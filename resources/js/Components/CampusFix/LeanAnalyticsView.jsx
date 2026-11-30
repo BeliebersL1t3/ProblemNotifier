@@ -1743,31 +1743,32 @@ export function LeanAnalyticsView({
             {/* ========================================================= */}
             {/* 2. CORE KPI METRICS 4-GRID BAR                            */}
             {/* ========================================================= */}
-            <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-3.5">
+            <div className="grid grid-cols-2 lg:grid-cols-4 gap-2.5 sm:gap-3.5">
                 {/* KPI 1: Total Tiket */}
-                <div className={`p-4 rounded-2xl border shadow-sm relative overflow-hidden transition-all flex flex-col justify-between liquid-glass-card ${
+                <div className={`p-3 sm:p-4 rounded-xl sm:rounded-2xl border shadow-sm relative overflow-hidden transition-all flex flex-col justify-between liquid-glass-card ${
                     isDark ? 'border-slate-700/80' : 'border-slate-200'
                 }`}>
                     <div>
-                        <div className="flex items-center justify-between">
-                            <span className={`text-xs font-semibold ${isDark ? 'text-slate-400' : 'text-slate-500'}`}>
-                                {isEn ? 'Total Incoming Tickets' : 'Total Tiket Masuk'}
+                        <div className="flex items-center justify-between gap-1">
+                            <span className={`text-[11px] sm:text-xs font-semibold leading-tight ${isDark ? 'text-slate-400' : 'text-slate-500'}`}>
+                                {isEn ? 'Total Tickets' : 'Total Tiket'}
+                                <span className="hidden sm:inline">{isEn ? ' Incoming' : ' Masuk'}</span>
                             </span>
-                            <div className="w-8 h-8 rounded-xl bg-emerald-500/20 text-emerald-400 flex items-center justify-center">
-                                <Layers className="w-4 h-4" />
+                            <div className="w-6 h-6 sm:w-8 sm:h-8 rounded-lg sm:rounded-xl bg-emerald-500/20 text-emerald-400 flex items-center justify-center shrink-0">
+                                <Layers className="w-3.5 h-3.5 sm:w-4 sm:h-4" />
                             </div>
                         </div>
-                        <div className="mt-2 flex items-baseline gap-2 flex-wrap">
-                            <span className={`text-2xl font-black ${isDark ? 'text-white' : 'text-slate-900'}`}>
+                        <div className="mt-1.5 sm:mt-2 flex items-baseline gap-1.5 sm:gap-2 flex-wrap">
+                            <span className={`text-xl sm:text-2xl font-black leading-none ${isDark ? 'text-white' : 'text-slate-900'}`}>
                                 {stats.total}
                             </span>
-                            <span className={`text-[10px] font-bold px-2 py-0.5 rounded-full border ${
+                            <span className={`text-[9.5px] sm:text-[10px] font-bold px-1.5 sm:px-2 py-0.5 rounded-full border ${
                                 isDark ? 'bg-emerald-950/80 border-emerald-800/60 text-emerald-300' : 'bg-emerald-100 border-emerald-300 text-emerald-800'
                             }`}>
-                                {stats.resolutionRate}% {isEn ? 'Resolved' : 'Selesai'}
+                                {stats.resolutionRate}% {isEn ? 'Done' : 'Selesai'}
                             </span>
                             {stats.evaluatedSlaCount > 0 && (
-                                <span className={`text-[10px] font-bold px-2 py-0.5 rounded-full border ${
+                                <span className={`text-[9px] sm:text-[10px] font-bold px-1.5 sm:px-2 py-0.5 rounded-full border ${
                                     stats.onTimeRate >= 80
                                         ? (isDark ? 'bg-sky-950/80 border-sky-800/60 text-sky-300' : 'bg-sky-100 border-sky-300 text-sky-800')
                                         : (isDark ? 'bg-amber-950/80 border-amber-800/60 text-amber-300' : 'bg-amber-100 border-amber-300 text-amber-800')
@@ -1777,10 +1778,15 @@ export function LeanAnalyticsView({
                             )}
                         </div>
                     </div>
-                    <p className={`text-[11px] mt-2 ${isDark ? 'text-slate-400' : 'text-slate-500'}`}>
-                        {isEn
-                            ? `${stats.resolved} of ${stats.total} tickets resolved by the field team`
-                            : `${stats.resolved} dari ${stats.total} tiket telah dituntaskan tim lapangan`}
+                    <p className={`text-[10px] sm:text-[11px] mt-1.5 sm:mt-2 leading-snug ${isDark ? 'text-slate-400' : 'text-slate-500'}`}>
+                        <span className="sm:hidden">
+                            {isEn ? `${stats.resolved}/${stats.total} resolved` : `${stats.resolved}/${stats.total} tiket selesai`}
+                        </span>
+                        <span className="hidden sm:inline">
+                            {isEn
+                                ? `${stats.resolved} of ${stats.total} tickets resolved by the field team`
+                                : `${stats.resolved} dari ${stats.total} tiket telah dituntaskan tim lapangan`}
+                        </span>
                     </p>
                 </div>
 
@@ -1822,23 +1828,23 @@ export function LeanAnalyticsView({
                                     ? (isEn ? 'Click to view all unresolved tickets' : 'Klik untuk melihat seluruh tiket yang belum selesai')
                                     : undefined
                             }
-                            className={`p-4 rounded-2xl border shadow-sm relative overflow-hidden transition-all flex flex-col justify-between liquid-glass-card ${
+                            className={`p-3 sm:p-4 rounded-xl sm:rounded-2xl border shadow-sm relative overflow-hidden transition-all flex flex-col justify-between liquid-glass-card ${
                                 isDark
                                     ? `border-slate-700/80 ${canOpenActiveModal ? 'hover:border-rose-500/50 cursor-pointer' : ''}`
                                     : `border-slate-200 ${canOpenActiveModal ? 'hover:border-rose-400 cursor-pointer' : ''}`
                             }`}
                         >
                             <div>
-                                <div className="flex items-center justify-between">
-                                    <span className={`text-xs font-semibold ${isDark ? 'text-slate-400' : 'text-slate-500'}`}>
-                                        {isEn ? 'Unresolved Tickets' : 'Tiket Belum Selesai'}
+                                <div className="flex items-center justify-between gap-1">
+                                    <span className={`text-[11px] sm:text-xs font-semibold leading-tight ${isDark ? 'text-slate-400' : 'text-slate-500'}`}>
+                                        {isEn ? 'Unresolved' : 'Belum Selesai'}
                                     </span>
-                                    <div className="w-8 h-8 rounded-xl bg-rose-500/20 text-rose-400 flex items-center justify-center">
-                                        <Clock className="w-4 h-4" />
+                                    <div className="w-6 h-6 sm:w-8 sm:h-8 rounded-lg sm:rounded-xl bg-rose-500/20 text-rose-400 flex items-center justify-center shrink-0">
+                                        <Clock className="w-3.5 h-3.5 sm:w-4 sm:h-4" />
                                     </div>
                                 </div>
-                                <div className="mt-2 flex items-center gap-2 flex-wrap">
-                                    <span className={`text-2xl font-black ${isDark ? 'text-rose-400' : 'text-rose-600'}`}>
+                                <div className="mt-1.5 sm:mt-2 flex items-center gap-1.5 sm:gap-2 flex-wrap">
+                                    <span className={`text-xl sm:text-2xl font-black leading-none ${isDark ? 'text-rose-400' : 'text-rose-600'}`}>
                                         {stats.activeCount}
                                     </span>
                                     <span
@@ -1847,11 +1853,11 @@ export function LeanAnalyticsView({
                                                 ? `${stats.activeCount} of ${stats.total} total tickets in this period are still unresolved (${stats.activeRatio}%).`
                                                 : `${stats.activeCount} dari ${stats.total} total tiket pada periode ini belum selesai (${stats.activeRatio}%).`
                                         }
-                                        className={`text-[10px] font-bold px-2 py-0.5 rounded-full border ${
+                                        className={`text-[9.5px] sm:text-[10px] font-bold px-1.5 sm:px-2 py-0.5 rounded-full border ${
                                             isDark ? 'bg-rose-950/80 border-rose-800/60 text-rose-300' : 'bg-rose-100 border-rose-300 text-rose-800'
                                         }`}
                                     >
-                                        {stats.activeRatio}% {isEn ? 'of total' : 'dari total'}
+                                        {stats.activeRatio}%<span className="hidden sm:inline"> {isEn ? 'of total' : 'dari total'}</span>
                                     </span>
                                     {stats.overdueActiveCount > 0 && (
                                         <button
@@ -1865,24 +1871,29 @@ export function LeanAnalyticsView({
                                                     ? `${stats.overdueActiveCount} active tickets have no progress update for >1 hour (escalated to Supervisor) or >3 hours (escalated to Owner). Click to inspect.`
                                                     : `${stats.overdueActiveCount} tiket aktif belum mendapat update progres >1 jam (eskalasi Supervisor) atau >3 jam (eskalasi Owner). Klik untuk lihat daftarnya.`
                                             }
-                                            className={`text-[10px] font-bold px-2 py-0.5 rounded-full border transition-colors cursor-pointer ${
+                                            className={`text-[9px] sm:text-[10px] font-bold px-1.5 sm:px-2 py-0.5 rounded-full border transition-colors cursor-pointer ${
                                                 isDark
                                                     ? 'bg-rose-950/90 border-rose-600/70 text-rose-200 hover:bg-rose-900'
                                                     : 'bg-rose-50 border-rose-400 text-rose-700 hover:bg-rose-100'
                                             }`}
                                         >
-                                            {stats.overdueActiveCount} {isEn ? 'no update >1h' : 'tanpa update >1 jam'}
+                                            {stats.overdueActiveCount} <span className="sm:hidden">{isEn ? '>1h' : '>1 jam'}</span><span className="hidden sm:inline">{isEn ? 'no update >1h' : 'tanpa update >1 jam'}</span>
                                         </button>
                                     )}
                                 </div>
                             </div>
-                            <p className={`text-[11px] mt-2 flex items-center justify-between gap-2 flex-wrap ${isDark ? 'text-slate-400' : 'text-slate-500'}`}>
+                            <p className={`text-[10px] sm:text-[11px] mt-1.5 sm:mt-2 flex items-center justify-between gap-1.5 flex-wrap leading-snug ${isDark ? 'text-slate-400' : 'text-slate-500'}`}>
                                 <span>
-                                    Open: <strong className={isDark ? 'text-rose-400' : 'text-rose-600'}>{stats.openCount}</strong> • Progress: <strong className={isDark ? 'text-sky-400' : 'text-sky-600'}>{stats.inProgressCount}</strong> • {isEn ? 'Pending' : 'Tertunda'}: <strong className={isDark ? 'text-amber-400' : 'text-amber-600'}>{stats.pendingCount}</strong>
+                                    <span className="sm:hidden">
+                                        O:<strong className={isDark ? 'text-rose-400' : 'text-rose-600'}>{stats.openCount}</strong> · P:<strong className={isDark ? 'text-sky-400' : 'text-sky-600'}>{stats.inProgressCount}</strong> · T:<strong className={isDark ? 'text-amber-400' : 'text-amber-600'}>{stats.pendingCount}</strong>
+                                    </span>
+                                    <span className="hidden sm:inline">
+                                        Open: <strong className={isDark ? 'text-rose-400' : 'text-rose-600'}>{stats.openCount}</strong> • Progress: <strong className={isDark ? 'text-sky-400' : 'text-sky-600'}>{stats.inProgressCount}</strong> • {isEn ? 'Pending' : 'Tertunda'}: <strong className={isDark ? 'text-amber-400' : 'text-amber-600'}>{stats.pendingCount}</strong>
+                                    </span>
                                 </span>
                                 {canOpenActiveModal && (
-                                    <span className={`text-[10px] font-semibold ${isDark ? 'text-rose-400/80' : 'text-rose-600/80'}`}>
-                                        {isEn ? 'Click details' : 'Klik rincian'}
+                                    <span className={`text-[9.5px] sm:text-[10px] font-semibold ${isDark ? 'text-rose-400/80' : 'text-rose-600/80'}`}>
+                                        {isEn ? 'Details' : 'Rincian'}
                                     </span>
                                 )}
                             </p>
@@ -1935,19 +1946,19 @@ export function LeanAnalyticsView({
                     }
 
                     return (
-                        <div className={`p-4 rounded-2xl border shadow-sm relative overflow-hidden transition-all flex flex-col justify-between liquid-glass-card ${
+                        <div className={`p-3 sm:p-4 rounded-xl sm:rounded-2xl border shadow-sm relative overflow-hidden transition-all flex flex-col justify-between liquid-glass-card ${
                             isDark ? 'border-slate-700/80' : 'border-slate-200'
                         }`}>
                             <div>
-                                <div className="flex items-center justify-between gap-1.5">
-                                    <span className={`text-xs font-semibold shrink-0 ${isDark ? 'text-slate-400' : 'text-slate-500'}`}>
-                                        {isEn ? 'Top Department' : 'Departemen Terbanyak'}
+                                <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-1 sm:gap-1.5">
+                                    <span className={`text-[11px] sm:text-xs font-semibold shrink-0 leading-tight ${isDark ? 'text-slate-400' : 'text-slate-500'}`}>
+                                        {isEn ? 'Top Dept' : 'Dept Terbanyak'}
                                     </span>
                                     {/* Mini Switcher Selector */}
                                     <select
                                         value={deptMode}
                                         onChange={(e) => setDeptMode(e.target.value)}
-                                        className={`text-[10px] font-bold rounded-lg px-2 py-0.5 border cursor-pointer transition-colors focus:ring-1 focus:ring-sky-500 max-w-[130px] truncate ${
+                                        className={`w-full sm:w-auto sm:max-w-[135px] text-[10px] font-bold rounded-lg pl-2 pr-6 py-0.5 border cursor-pointer transition-colors focus:ring-1 focus:ring-sky-500 truncate ${
                                             isDark ? 'bg-slate-900 border-slate-700 text-slate-200' : 'bg-slate-100 border-slate-300 text-slate-800'
                                         }`}
                                         title={isEn ? 'Choose department metric: Most Issues, Top Reporters, or Unresolved / Total' : 'Pilih metrik departemen: Isu Terbanyak, Pelapor Terbanyak, atau Belum Selesai / Total'}
@@ -1957,21 +1968,21 @@ export function LeanAnalyticsView({
                                         <option value="backlog_ratio">{isEn ? '⏳ Unresolved / Total' : '⏳ Belum Selesai / Total'}</option>
                                     </select>
                                 </div>
-                                <div className="mt-2">
-                                    <span className={`text-base font-bold truncate block ${isDark ? 'text-sky-300' : 'text-sky-700'}`}>
+                                <div className="mt-1.5 sm:mt-2">
+                                    <span className={`text-xs sm:text-base font-bold truncate block ${isDark ? 'text-sky-300' : 'text-sky-700'}`}>
                                         {topDept ? `#1 ${formatDeptDisplay(topDept.name)}` : '-'}
                                     </span>
-                                    <div className="mt-1 flex items-baseline gap-2 flex-wrap">
-                                        <span className={`text-xl font-black ${isDark ? 'text-white' : 'text-slate-900'}`}>
+                                    <div className="mt-0.5 sm:mt-1 flex items-baseline gap-1.5 sm:gap-2 flex-wrap">
+                                        <span className={`text-base sm:text-xl font-black leading-tight ${isDark ? 'text-white' : 'text-slate-900'}`}>
                                             {bigValue}
                                         </span>
-                                        <span className={`text-[10px] font-bold px-2 py-0.5 rounded-full border ${badgeStyle}`}>
+                                        <span className={`text-[9.5px] sm:text-[10px] font-bold px-1.5 sm:px-2 py-0.5 rounded-full border ${badgeStyle}`}>
                                             {badgeText}
                                         </span>
                                     </div>
                                 </div>
                             </div>
-                            <p className={`text-[11px] mt-2 truncate ${isDark ? 'text-slate-400' : 'text-slate-500'}`} title={subInfo}>
+                            <p className={`text-[10px] sm:text-[11px] mt-1.5 sm:mt-2 truncate ${isDark ? 'text-slate-400' : 'text-slate-500'}`} title={subInfo}>
                                 {subInfo}
                             </p>
                         </div>
@@ -2126,12 +2137,12 @@ export function LeanAnalyticsView({
                                     handleOpenPerfModal();
                                 }
                             }}
-                            className={`p-4 rounded-2xl border shadow-sm relative overflow-hidden transition-all ${canOpenModal ? 'cursor-pointer' : 'cursor-default'} group flex flex-col justify-between liquid-glass-card liquid-glass-interactive ${hoverBorder}`}
+                            className={`p-3 sm:p-4 rounded-xl sm:rounded-2xl border shadow-sm relative overflow-hidden transition-all ${canOpenModal ? 'cursor-pointer' : 'cursor-default'} group flex flex-col justify-between liquid-glass-card liquid-glass-interactive ${hoverBorder}`}
                             title={canOpenModal ? (isEn ? 'Click to view ticket breakdown' : 'Klik untuk melihat rincian tiket') : undefined}
                         >
                             <div>
-                                <div className="flex items-center justify-between gap-1.5">
-                                    <span className={`text-xs font-semibold shrink-0 ${isDark ? 'text-slate-400' : 'text-slate-500'}`}>
+                                <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-1 sm:gap-1.5">
+                                    <span className={`text-[11px] sm:text-xs font-semibold shrink-0 leading-tight ${isDark ? 'text-slate-400' : 'text-slate-500'}`}>
                                         {isEn ? 'Speed & Team' : 'Performa & Tim'}
                                     </span>
                                     <select
@@ -2144,7 +2155,7 @@ export function LeanAnalyticsView({
                                             if (nextMode === 'mttr') setChart4Mode('mttr_dept');
                                             if (nextMode === 'top_resolver') setChart4Mode('top_workers');
                                         }}
-                                        className={`text-[10px] font-bold rounded-lg px-2 py-0.5 border cursor-pointer transition-colors focus:ring-1 focus:ring-sky-500 max-w-[135px] truncate ${
+                                        className={`w-full sm:w-auto sm:max-w-[140px] text-[10px] font-bold rounded-lg pl-2 pr-6 py-0.5 border cursor-pointer transition-colors focus:ring-1 focus:ring-sky-500 truncate ${
                                             isDark ? 'bg-slate-900 border-slate-700 text-slate-200' : 'bg-slate-100 border-slate-300 text-slate-800'
                                         }`}
                                         title={isEn ? 'Switch metric: MTTR, Top Technician, or Oldest Active' : 'Pilih metrik: Rata-rata Selesai (MTTR), Teknisi Teraktif, atau Isu Terlama'}
@@ -2154,24 +2165,24 @@ export function LeanAnalyticsView({
                                         <option value="oldest_active">{isEn ? '🚨 Oldest Active' : '🚨 Isu Terlama'}</option>
                                     </select>
                                 </div>
-                                <div className="mt-2">
+                                <div className="mt-1.5 sm:mt-2">
                                     <span
                                         title={headline}
-                                        className={`text-sm sm:text-base font-bold line-clamp-1 leading-snug block ${canOpenModal ? 'group-hover:underline' : ''} ${accentText}`}
+                                        className={`text-xs sm:text-base font-bold line-clamp-1 leading-snug block ${canOpenModal ? 'group-hover:underline' : ''} ${accentText}`}
                                     >
                                         {headline}
                                     </span>
-                                    <div className="mt-1 flex items-baseline gap-2 flex-wrap">
-                                        <span className={`text-xl font-black ${isDark ? 'text-white' : 'text-slate-900'}`}>
+                                    <div className="mt-0.5 sm:mt-1 flex items-baseline gap-1.5 sm:gap-2 flex-wrap">
+                                        <span className={`text-base sm:text-xl font-black leading-tight ${isDark ? 'text-white' : 'text-slate-900'}`}>
                                             {bigValue}
                                         </span>
-                                        <span className={`text-[10px] font-bold px-2 py-0.5 rounded-full border ${badgeStyle}`}>
+                                        <span className={`text-[9.5px] sm:text-[10px] font-bold px-1.5 sm:px-2 py-0.5 rounded-full border ${badgeStyle}`}>
                                             {badgeText}
                                         </span>
                                     </div>
                                 </div>
                             </div>
-                            <p className={`text-[11px] mt-2 truncate ${isDark ? 'text-slate-400' : 'text-slate-500'}`} title={subInfo}>
+                            <p className={`text-[10px] sm:text-[11px] mt-1.5 sm:mt-2 truncate ${isDark ? 'text-slate-400' : 'text-slate-500'}`} title={subInfo}>
                                 {subInfo}
                             </p>
                         </div>
@@ -2180,7 +2191,7 @@ export function LeanAnalyticsView({
             </div>
 
             {stats.withEtaCount > 0 && (
-                <div className={`px-4 py-3 rounded-2xl border flex flex-col sm:flex-row sm:items-center justify-between gap-2.5 text-xs liquid-glass-card ${
+                <div className={`hidden sm:flex px-4 py-3 rounded-2xl border sm:flex-row sm:items-center justify-between gap-2.5 text-xs liquid-glass-card ${
                     isDark ? 'border-slate-700/80' : 'border-slate-200 shadow-sm'
                 }`}>
                     <div className="flex items-center gap-2">
