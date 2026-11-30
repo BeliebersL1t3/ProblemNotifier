@@ -2255,7 +2255,7 @@ export function LeanAnalyticsView({
                                     <span>{isEn ? 'Resolved' : 'Sudah Selesai'}</span>
                                 </span>
                             </div>
-                            <span className={`text-[10.5px] ${isDark ? 'text-slate-400' : 'text-slate-500'}`}>
+                            <span className={`text-[10.5px] font-medium ${isDark ? 'text-slate-300' : 'text-slate-600'}`}>
                                 {isEn
                                     ? 'Green dot shows how many issues have been resolved.'
                                     : 'Titik hijau menunjukkan jumlah isu yang telah diselesaikan.'}
@@ -2322,17 +2322,34 @@ export function LeanAnalyticsView({
                                                 if (!row || row.total <= 0 || value === row.total) {
                                                     return null;
                                                 }
+                                                const labelStr = String(value);
+                                                const pillW = Math.max(20, labelStr.length * 7 + 10);
+                                                const pillH = 16;
+                                                const cx = Number(x);
+                                                const cy = Number(y) + 15;
                                                 return (
-                                                    <text
-                                                        x={x}
-                                                        y={Number(y) + 15}
-                                                        textAnchor="middle"
-                                                        fill={isDark ? '#6ee7b7' : '#047857'}
-                                                        fontSize={10}
-                                                        fontWeight={700}
-                                                    >
-                                                        {value}
-                                                    </text>
+                                                    <g>
+                                                        <rect
+                                                            x={cx - pillW / 2}
+                                                            y={cy - pillH / 2}
+                                                            width={pillW}
+                                                            height={pillH}
+                                                            rx={5}
+                                                            fill="#065f46"
+                                                            stroke="#34d399"
+                                                            strokeWidth={1}
+                                                        />
+                                                        <text
+                                                            x={cx}
+                                                            y={cy + 3.5}
+                                                            textAnchor="middle"
+                                                            fill="#ffffff"
+                                                            fontSize={10}
+                                                            fontWeight={800}
+                                                        >
+                                                            {labelStr}
+                                                        </text>
+                                                    </g>
                                                 );
                                             }}
                                         />
