@@ -2263,8 +2263,8 @@ export function LeanAnalyticsView({
                             </div>
                             <span className={`text-[10.5px] font-medium ${isDark ? 'text-slate-300' : 'text-slate-600'}`}>
                                 {isEn
-                                    ? 'Bar height = total incoming issues'
-                                    : 'Tinggi batang = total isu masuk'}
+                                    ? 'Format: Total (Resolved✓)'
+                                    : 'Format: Total (Selesai✓)'}
                             </span>
                         </div>
                         <div className="w-full h-[235px]">
@@ -2323,16 +2323,18 @@ export function LeanAnalyticsView({
                                                 const row = payload || (typeof props.index === 'number' ? trendChartData[props.index] : null);
                                                 if (!row || !row.total || row.total <= 0 || (row.unresolved && row.unresolved > 0)) return null;
                                                 const cx = Number(x) + Number(width) / 2;
+                                                const resolvedCount = row.resolved || 0;
+                                                const label = `${row.total} (${resolvedCount}✓)`;
                                                 return (
                                                     <text
                                                         x={cx}
                                                         y={Number(y) - 6}
                                                         textAnchor="middle"
                                                         fill={isDark ? '#e2e8f0' : '#1e293b'}
-                                                        fontSize={10.5}
-                                                        fontWeight={800}
+                                                        fontSize={trendPeriodMode === '1y' ? 9 : 10}
+                                                        fontWeight={700}
                                                     >
-                                                        {row.total}
+                                                        {label}
                                                     </text>
                                                 );
                                             }}
@@ -2353,16 +2355,18 @@ export function LeanAnalyticsView({
                                                 const row = payload || (typeof props.index === 'number' ? trendChartData[props.index] : null);
                                                 if (!row || !row.total || row.total <= 0 || !row.unresolved || row.unresolved <= 0) return null;
                                                 const cx = Number(x) + Number(width) / 2;
+                                                const resolvedCount = row.resolved || 0;
+                                                const label = `${row.total} (${resolvedCount}✓)`;
                                                 return (
                                                     <text
                                                         x={cx}
                                                         y={Number(y) - 6}
                                                         textAnchor="middle"
                                                         fill={isDark ? '#e2e8f0' : '#1e293b'}
-                                                        fontSize={10.5}
-                                                        fontWeight={800}
+                                                        fontSize={trendPeriodMode === '1y' ? 9 : 10}
+                                                        fontWeight={700}
                                                     >
-                                                        {row.total}
+                                                        {label}
                                                     </text>
                                                 );
                                             }}
