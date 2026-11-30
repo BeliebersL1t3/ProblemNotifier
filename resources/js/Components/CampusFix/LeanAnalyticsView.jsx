@@ -2279,6 +2279,7 @@ export function LeanAnalyticsView({
                                     />
                                     <YAxis
                                         allowDecimals={false}
+                                        domain={[0, (dataMax) => Math.max(8, Math.ceil(dataMax * 1.15))]}
                                         tick={{ fill: isDark ? '#94a3b8' : '#64748b', fontSize: 11 }}
                                         axisLine={{ stroke: isDark ? '#334155' : '#cbd5e1' }}
                                         tickLine={false}
@@ -2318,9 +2319,9 @@ export function LeanAnalyticsView({
                                         <LabelList
                                             dataKey="total"
                                             content={(props) => {
-                                                const { x, y, width, index } = props;
-                                                const row = trendChartData[index];
-                                                if (!row || !row.total || row.total <= 0 || row.unresolved > 0) return null;
+                                                const { x, y, width, payload } = props;
+                                                const row = payload || (typeof props.index === 'number' ? trendChartData[props.index] : null);
+                                                if (!row || !row.total || row.total <= 0 || (row.unresolved && row.unresolved > 0)) return null;
                                                 const cx = Number(x) + Number(width) / 2;
                                                 return (
                                                     <text
@@ -2348,9 +2349,9 @@ export function LeanAnalyticsView({
                                         <LabelList
                                             dataKey="total"
                                             content={(props) => {
-                                                const { x, y, width, index } = props;
-                                                const row = trendChartData[index];
-                                                if (!row || !row.total || row.total <= 0 || row.unresolved <= 0) return null;
+                                                const { x, y, width, payload } = props;
+                                                const row = payload || (typeof props.index === 'number' ? trendChartData[props.index] : null);
+                                                if (!row || !row.total || row.total <= 0 || !row.unresolved || row.unresolved <= 0) return null;
                                                 const cx = Number(x) + Number(width) / 2;
                                                 return (
                                                     <text
@@ -2734,9 +2735,9 @@ export function LeanAnalyticsView({
                                                 <LabelList
                                                     dataKey="total"
                                                     content={(props) => {
-                                                        const { x, y, width, height, index } = props;
-                                                        const row = deptWorkloadChartData[index];
-                                                        if (!row || row.active > 0) return null;
+                                                        const { x, y, width, height, payload } = props;
+                                                        const row = payload || (typeof props.index === 'number' ? deptWorkloadChartData[props.index] : null);
+                                                        if (!row || Number(row.active || 0) > 0) return null;
                                                         const label = row.total > 0
                                                             ? `${row.total} (${row.resolved}✓)`
                                                             : '0';
@@ -2766,9 +2767,9 @@ export function LeanAnalyticsView({
                                                 <LabelList
                                                     dataKey="total"
                                                     content={(props) => {
-                                                        const { x, y, width, height, index } = props;
-                                                        const row = deptWorkloadChartData[index];
-                                                        if (!row || row.active <= 0) return null;
+                                                        const { x, y, width, height, payload } = props;
+                                                        const row = payload || (typeof props.index === 'number' ? deptWorkloadChartData[props.index] : null);
+                                                        if (!row || Number(row.active || 0) <= 0) return null;
                                                         const label = `${row.total} (${row.resolved}✓)`;
                                                         return (
                                                             <text
@@ -2945,8 +2946,8 @@ export function LeanAnalyticsView({
                                                 <LabelList
                                                     dataKey="avgHours"
                                                     content={(props) => {
-                                                        const { x, y, width, height, index } = props;
-                                                        const row = mttrChartData[index];
+                                                        const { x, y, width, height, payload } = props;
+                                                        const row = payload || (typeof props.index === 'number' ? mttrChartData[props.index] : null);
                                                         if (!row) return null;
                                                         const label = `${row.avgHours}${isEn ? 'h' : 'j'} (${row.solvedCount} ${isEn ? 'tkt' : 'tkt'})`;
                                                         return (
