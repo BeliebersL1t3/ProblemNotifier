@@ -5824,7 +5824,10 @@ export default function LeanIndex({
             )}
 
             {/* Mobile Bottom Navigation Bar */}
-            <LeanBottomNav activePage="dashboard" />
+            <LeanBottomNav
+                activePage="dashboard"
+                onReport={() => setShowReportModal(true)}
+            />
         </div>
     );
 }

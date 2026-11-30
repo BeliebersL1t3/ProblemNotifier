@@ -1,13 +1,21 @@
 import React from 'react';
-import { Link } from '@inertiajs/react';
-import { LayoutGrid, MapPin, BarChart3 } from 'lucide-react';
+import { Link, router } from '@inertiajs/react';
+import { LayoutGrid, MapPin, Plus, BarChart3, User } from 'lucide-react';
 import { useLeanTheme } from '@/hooks/useLeanTheme';
 import { useLanguage } from '@/context/LanguageContext';
 
-export default function LeanBottomNav({ activePage = 'dashboard' }) {
+export default function LeanBottomNav({ activePage = 'dashboard', onReport = null }) {
     const { isDark } = useLeanTheme();
     const { lang } = useLanguage();
     const isEn = lang === 'en';
+
+    const handleReportClick = () => {
+        if (typeof onReport === 'function') {
+            onReport();
+        } else {
+            router.visit('/lapangan?report=1');
+        }
+    };
 
     const navItems = [
         {
@@ -27,6 +35,14 @@ export default function LeanBottomNav({ activePage = 'dashboard' }) {
             title: isEn ? 'Resort Island Map' : 'Peta Denah Resort',
         },
         {
+            id: 'report',
+            isAction: true,
+            label: isEn ? 'Report' : 'Lapor',
+            icon: Plus,
+            onClick: handleReportClick,
+            title: isEn ? 'Create / Upload New Issue Report' : 'Buat / Upload Laporan Isu Baru',
+        },
+        {
             id: 'analytics',
             href: '/lapangan/analisis',
             label: isEn ? 'Analytics' : 'Analisis',
@@ -34,19 +50,51 @@ export default function LeanBottomNav({ activePage = 'dashboard' }) {
             active: activePage === 'analytics',
             title: isEn ? 'SLA & Operations Analytics' : 'Analisis SLA & Operasional',
         },
+        {
+            id: 'profile',
+            href: '/profile',
+            label: isEn ? 'Profile' : 'Profil',
+            icon: User,
+            active: activePage === 'profile',
+            title: isEn ? 'Account Profile & Settings' : 'Profil Akun & Pengaturan',
+        },
     ];
 
     return (
         <nav
             aria-label="Mobile Bottom Navigation"
-            className={`md:hidden fixed bottom-0 inset-x-0 z-40 border-t backdrop-blur-xl transition-colors duration-200 pb-[max(0.35rem,env(safe-area-inset-bottom))] pt-1 px-3 ${
+            className={`md:hidden fixed bottom-0 inset-x-0 z-40 border-t backdrop-blur-xl transition-colors duration-200 pb-[max(0.35rem,env(safe-area-inset-bottom))] pt-1 px-2 ${
                 isDark
                     ? 'bg-slate-900/95 border-slate-800 text-slate-300 shadow-[0_-4px_20px_rgba(0,0,0,0.4)]'
                     : 'bg-white/95 border-slate-200 text-slate-600 shadow-[0_-4px_20px_rgba(0,0,0,0.06)]'
             }`}
         >
-            <div className="max-w-md mx-auto grid grid-cols-3 gap-1">
+            <div className="max-w-md mx-auto grid grid-cols-5 items-end gap-1">
                 {navItems.map((item) => {
+                    if (item.isAction) {
+                        return (
+                            <button
+                                key={item.id}
+                                type="button"
+                                onClick={item.onClick}
+                                title={item.title}
+                                aria-label={item.title}
+                                className="flex flex-col items-center justify-center pb-1 pt-0 rounded-xl select-none group cursor-pointer min-h-[48px]"
+                            >
+                                <div className="w-11 h-11 -mt-4 rounded-full bg-emerald-600 hover:bg-emerald-500 text-white keep-white flex items-center justify-center ring-2 ring-white/70 dark:ring-slate-900 shadow-[0_6px_18px_rgba(16,185,129,0.48)] group-active:scale-90 group-hover:scale-105 transition-all">
+                                    <Plus className="w-5 h-5 text-white keep-white stroke-[2.8] group-hover:rotate-90 transition-transform duration-300" />
+                                </div>
+                                <span
+                                    className={`text-[10px] font-extrabold tracking-tight mt-0.5 leading-none ${
+                                        isDark ? 'text-emerald-400' : 'text-emerald-700'
+                                    }`}
+                                >
+                                    {item.label}
+                                </span>
+                            </button>
+                        );
+                    }
+
                     const Icon = item.icon;
                     return (
                         <Link
@@ -70,7 +118,7 @@ export default function LeanBottomNav({ activePage = 'dashboard' }) {
                                     item.active ? 'scale-110 text-emerald-600 dark:text-emerald-400' : ''
                                 }`}
                             />
-                            <span className="text-[10px] tracking-tight mt-0.5 leading-none">
+                            <span className="text-[10px] tracking-tight mt-0.5 leading-none truncate max-w-full">
                                 {item.label}
                             </span>
                         </Link>
