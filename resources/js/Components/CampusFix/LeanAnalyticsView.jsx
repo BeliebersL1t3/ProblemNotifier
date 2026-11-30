@@ -1605,20 +1605,25 @@ export function LeanAnalyticsView({
             {/* ========================================================= */}
             {/* 1. TOP CONTROL BAR (TIME FILTER + QUICK ACTIONS)           */}
             {/* ========================================================= */}
-            <div className="border rounded-2xl p-3.5 sm:p-4 transition-all liquid-glass-card">
-                <div className="flex flex-col md:flex-row md:items-center justify-between gap-3">
+            <div className="border rounded-2xl p-3 sm:p-4 transition-all liquid-glass-card">
+                <div className="flex flex-col lg:flex-row lg:items-center justify-between gap-3">
                     {/* Filter Controls (Year Filter + Time / Month Filter) */}
-                    <div className="flex items-center gap-2 flex-wrap">
+                    <div className="grid grid-cols-2 gap-2.5 lg:flex lg:items-center lg:gap-3 lg:flex-wrap">
                         {/* 1. Global Year Filter Dropdown */}
-                        <div className="flex items-center gap-1.5">
-                            <span className={`text-xs font-semibold flex items-center gap-1.5 ${isDark ? 'text-slate-400' : 'text-slate-600'}`}>
-                                <Calendar className="w-3.5 h-3.5 text-emerald-500" />
-                                {isEn ? 'Year:' : 'Tahun:'}
-                            </span>
+                        <div className="flex flex-col gap-1 lg:flex-row lg:items-center lg:gap-1.5 min-w-0">
+                            <label
+                                htmlFor="analytics-year-filter"
+                                className={`text-[11px] lg:text-xs font-semibold flex items-center gap-1 whitespace-nowrap ${isDark ? 'text-slate-400' : 'text-slate-600'}`}
+                            >
+                                <Calendar className="w-3.5 h-3.5 text-emerald-500 shrink-0" />
+                                <span>{isEn ? 'Year' : 'Tahun'}</span>
+                                <span className="hidden lg:inline">:</span>
+                            </label>
                             <select
+                                id="analytics-year-filter"
                                 value={selectedYear}
                                 onChange={(e) => setSelectedYear(e.target.value)}
-                                className={`text-xs font-semibold rounded-xl px-3 py-2 border shadow-sm cursor-pointer transition-all focus:ring-1 focus:ring-emerald-500 liquid-glass-control ${
+                                className={`w-full lg:w-auto text-xs font-semibold rounded-xl pl-3 pr-9 py-2 border shadow-sm cursor-pointer transition-all focus:ring-1 focus:ring-emerald-500 truncate liquid-glass-control ${
                                     isDark ? 'bg-slate-800 border-slate-700 text-slate-200' : 'bg-white border-slate-300 text-slate-800'
                                 }`}
                                 title={isEn ? 'Filter by Operating Year' : 'Filter berdasarkan Tahun Operasional'}
@@ -1635,15 +1640,20 @@ export function LeanAnalyticsView({
                         </div>
 
                         {/* 2. Time Filter Dropdown */}
-                        <div className="flex items-center gap-1.5">
-                            <span className={`text-xs font-semibold flex items-center gap-1.5 ${isDark ? 'text-slate-400' : 'text-slate-600'}`}>
-                                <Clock className="w-3.5 h-3.5 text-emerald-500" />
-                                {isEn ? 'Period:' : 'Periode:'}
-                            </span>
+                        <div className="flex flex-col gap-1 lg:flex-row lg:items-center lg:gap-1.5 min-w-0">
+                            <label
+                                htmlFor="analytics-period-filter"
+                                className={`text-[11px] lg:text-xs font-semibold flex items-center gap-1 whitespace-nowrap ${isDark ? 'text-slate-400' : 'text-slate-600'}`}
+                            >
+                                <Clock className="w-3.5 h-3.5 text-emerald-500 shrink-0" />
+                                <span>{isEn ? 'Period' : 'Periode'}</span>
+                                <span className="hidden lg:inline">:</span>
+                            </label>
                             <select
+                                id="analytics-period-filter"
                                 value={timeRange}
                                 onChange={(e) => setTimeRange(e.target.value)}
-                                className={`text-xs font-semibold rounded-xl px-3 py-2 border shadow-sm cursor-pointer transition-all focus:ring-1 focus:ring-emerald-500 liquid-glass-control ${
+                                className={`w-full lg:w-auto text-xs font-semibold rounded-xl pl-3 pr-9 py-2 border shadow-sm cursor-pointer transition-all focus:ring-1 focus:ring-emerald-500 truncate liquid-glass-control ${
                                     isDark ? 'bg-slate-800 border-slate-700 text-slate-200' : 'bg-white border-slate-300 text-slate-800'
                                 }`}
                             >
@@ -1670,7 +1680,7 @@ export function LeanAnalyticsView({
                     </div>
 
                     {/* Quick Actions Bar: Ke Sheet Utama, Kelola Sheet (Hanya Admin) & Download PDF */}
-                    <div className="flex items-center gap-2 flex-wrap justify-end">
+                    <div className="grid grid-cols-2 gap-2 lg:flex lg:items-center lg:gap-2 lg:flex-wrap lg:justify-end">
                         {isAdmin && (
                             <>
                                 {/* Tombol Ke Sheet Utama (Dinamis per Tab Bulan & Tahun - Khusus Admin) */}
@@ -1679,7 +1689,7 @@ export function LeanAnalyticsView({
                                         href={dynamicSheetUrl}
                                         target="_blank"
                                         rel="noopener noreferrer"
-                                        className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl text-xs font-bold bg-emerald-600 hover:bg-emerald-500 text-white keep-white shadow-sm transition-all cursor-pointer group"
+                                        className="col-span-2 lg:col-span-1 w-full lg:w-auto inline-flex items-center justify-center gap-1.5 px-3.5 py-2.5 lg:py-2 rounded-xl text-xs font-bold bg-emerald-600 hover:bg-emerald-500 text-white keep-white shadow-sm transition-all cursor-pointer group"
                                         title={
                                             isEn
                                                 ? `Open Google Sheet: ${activeMonthDisplayName} Tab (${selectedYear !== 'all' ? selectedYear : '2026'})`
@@ -1687,12 +1697,12 @@ export function LeanAnalyticsView({
                                         }
                                     >
                                         <FileSpreadsheet className="w-4 h-4 shrink-0 text-white" />
-                                        <span className="text-white">
+                                        <span className="text-white truncate">
                                             {isEn
                                                 ? `Open Sheet (${activeMonthDisplayName}${selectedYear !== 'all' ? ` '${String(selectedYear).slice(-2)}` : ''})`
                                                 : `Ke Sheet (${activeMonthName}${selectedYear !== 'all' ? ` '${String(selectedYear).slice(-2)}` : ''})`}
                                         </span>
-                                        <ExternalLink className="w-3.5 h-3.5 opacity-90 group-hover:translate-x-0.5 group-hover:-translate-y-0.5 transition-transform text-white" />
+                                        <ExternalLink className="w-3.5 h-3.5 shrink-0 opacity-90 group-hover:translate-x-0.5 group-hover:-translate-y-0.5 transition-transform text-white" />
                                     </a>
                                 )}
 
@@ -1703,7 +1713,7 @@ export function LeanAnalyticsView({
                                         setIsSpreadsheetModalOpen(true);
                                         setSheetConnectMessage(null);
                                     }}
-                                    className={`inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl text-xs font-bold border shadow-sm transition-all cursor-pointer ${
+                                    className={`w-full lg:w-auto inline-flex items-center justify-center gap-1.5 px-3 py-2.5 lg:px-3.5 lg:py-2 rounded-xl text-xs font-bold border shadow-sm transition-all cursor-pointer ${
                                         isDark 
                                             ? 'bg-slate-800 hover:bg-slate-700 text-emerald-400 border-slate-700' 
                                             : 'bg-white hover:bg-slate-50 text-emerald-700 border-slate-300'
@@ -1711,7 +1721,7 @@ export function LeanAnalyticsView({
                                     title={isEn ? 'Manage Yearly Google Spreadsheets' : 'Kelola Google Spreadsheet Tahunan'}
                                 >
                                     <Settings className="w-4 h-4 shrink-0" />
-                                    <span>{isEn ? 'Manage Sheets' : 'Kelola Sheet'}</span>
+                                    <span className="truncate">{isEn ? 'Manage Sheets' : 'Kelola Sheet'}</span>
                                 </button>
                             </>
                         )}
@@ -1720,11 +1730,11 @@ export function LeanAnalyticsView({
                         <button
                             type="button"
                             onClick={handleDownloadPdf}
-                            className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl text-xs font-bold bg-rose-600 hover:bg-rose-500 text-white keep-white shadow-sm transition-all cursor-pointer hover:scale-[1.02] active:scale-95"
+                            className={`${isAdmin ? '' : 'col-span-2 lg:col-span-1'} w-full lg:w-auto inline-flex items-center justify-center gap-1.5 px-3 py-2.5 lg:px-3.5 lg:py-2 rounded-xl text-xs font-bold bg-rose-600 hover:bg-rose-500 text-white keep-white shadow-sm transition-all cursor-pointer hover:scale-[1.02] active:scale-95`}
                             title={isEn ? 'Open Official Telunas Landscape PDF Export (Classic Report with Preview)' : 'Buka Ekspor PDF Resmi Telunas (Format Klasik Landscape & Pratinjau)'}
                         >
                             <Download className="w-4 h-4 shrink-0 text-white" />
-                            <span className="text-white">Download PDF</span>
+                            <span className="text-white truncate">Download PDF</span>
                         </button>
                     </div>
                 </div>
