@@ -312,6 +312,24 @@ class LeanController extends Controller
     /**
      * Build shared dataset for Lean views (Dashboard, Map, Analytics).
      */
+    protected static function appendLocalUploadVersion(?string $rawUrl): ?string
+    {
+        if (!$rawUrl) {
+            return null;
+        }
+        $path = parse_url($rawUrl, PHP_URL_PATH) ?: $rawUrl;
+        if (str_starts_with($path, '/uploads/') && !str_contains($path, '..')) {
+            $fullPath = public_path(ltrim($path, '/'));
+            if (is_file($fullPath)) {
+                $mtime = filemtime($fullPath);
+                if ($mtime !== false) {
+                    return $path . '?v=' . $mtime;
+                }
+            }
+        }
+        return $path;
+    }
+
     protected function buildSharedLeanData(): array
     {
         $authUser = auth()->user();
@@ -321,8 +339,8 @@ class LeanController extends Controller
 
         $issues = LeanIssue::orderBy('created_at', 'desc')->get()->map(function ($item) use ($authUser) {
             $code = self::formatIssueCode($item);
-            $imageUrl = $item->image_url ? (parse_url($item->image_url, PHP_URL_PATH) ?: $item->image_url) : null;
-            $resImageUrl = $item->resolution_image_url ? (parse_url($item->resolution_image_url, PHP_URL_PATH) ?: $item->resolution_image_url) : null;
+            $imageUrl = self::appendLocalUploadVersion($item->image_url);
+            $resImageUrl = self::appendLocalUploadVersion($item->resolution_image_url);
 
             return [
                 'id'                   => $item->id,

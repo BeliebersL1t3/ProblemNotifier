@@ -1,9 +1,9 @@
 /**
- * Telunas Fix - Offline-First Service Worker (v7)
+ * Telunas Fix - Offline-First Service Worker (v8)
  * Caches app shell, Vite build assets, maps, and handles offline outbox & web push.
  */
 
-const SHELL_CACHE_NAME = 'telunas-shell-v7';
+const SHELL_CACHE_NAME = 'telunas-shell-v8';
 const MAPS_CACHE_NAME = 'telunas-maps-v7';
 
 const PRECACHE_ASSETS = [
@@ -136,6 +136,32 @@ self.addEventListener('fetch', (event) => {
                     throw fetchErr;
                 }
             })
+        );
+        return;
+    }
+
+    // 3b. Uploaded issue photos (/uploads/): Network-First with cache fallback
+    // Ensures repaired/updated uploads are never stuck behind stale SW cache
+    if (url.pathname.startsWith('/uploads/')) {
+        event.respondWith(
+            fetch(request)
+                .then((networkResponse) => {
+                    if (networkResponse && networkResponse.status === 200) {
+                        const clone = networkResponse.clone();
+                        caches.open(SHELL_CACHE_NAME).then((cache) => {
+                            cache.put(request, clone);
+                        }).catch((cacheErr) => {
+                            console.warn('[SW] Failed caching uploaded media:', url.pathname, cacheErr);
+                        });
+                    }
+                    return networkResponse;
+                })
+                .catch(async (netErr) => {
+                    const cache = await caches.open(SHELL_CACHE_NAME);
+                    const cached = await cache.match(request);
+                    if (cached) return cached;
+                    throw netErr;
+                })
         );
         return;
     }
