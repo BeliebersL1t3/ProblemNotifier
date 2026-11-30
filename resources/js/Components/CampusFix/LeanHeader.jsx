@@ -13,7 +13,6 @@ import {
     Moon,
     Ticket,
     Users,
-    LogOut,
     LogIn,
 } from 'lucide-react';
 import { useLanguage } from '@/context/LanguageContext';
@@ -514,10 +513,10 @@ export function LeanHeader({
                                     <NotificationDropdown themeVariant="lean" isDark={isDark} />
                                 )}
 
-                                {/* Account Profile Link */}
+                                {/* Account Profile Link (Desktop only — on mobile, profile logo lives in the bottom nav bar) */}
                                 <Link
                                     href="/profile"
-                                    className={`${navChipBase} w-7 sm:w-auto sm:px-2 ${
+                                    className={`hidden md:flex h-8 items-center justify-center gap-1.5 rounded-lg border text-xs font-bold transition-all shadow-xs shrink-0 px-2 ${
                                         isProfile
                                             ? activeEmeraldNavClass
                                             : `${inactiveNavClass} ${isDark ? 'hover:border-emerald-500/50' : ''}`
@@ -574,21 +573,6 @@ export function LeanHeader({
                                             : formatDeptDisplay(displayDept)}
                                     </span>
                                 </Link>
-
-                                {/* Logout Button */}
-                                <button
-                                    type="button"
-                                    onClick={() => router.post(route('logout'))}
-                                    className={`h-7 w-7 sm:h-8 sm:w-8 flex items-center justify-center rounded-lg border transition-all cursor-pointer shrink-0 liquid-glass-subtle ${
-                                        isDark
-                                            ? 'liquid-glass-dark hover:bg-rose-950/70 hover:text-rose-300 text-slate-300 hover:border-rose-500/60'
-                                            : 'liquid-glass-light hover:bg-rose-50/90 hover:text-rose-700 text-slate-700 hover:border-rose-300'
-                                    }`}
-                                    title={isEn ? 'Sign Out (Logout)' : 'Keluar dari Akun (Logout)'}
-                                    aria-label={isEn ? 'Sign Out' : 'Keluar dari Akun'}
-                                >
-                                    <LogOut className="w-3.5 h-3.5" />
-                                </button>
                             </>
                         ) : (
                             <Link

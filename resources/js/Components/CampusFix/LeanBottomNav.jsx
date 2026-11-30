@@ -1,5 +1,5 @@
 import React from 'react';
-import { Link, router } from '@inertiajs/react';
+import { Link, router, usePage } from '@inertiajs/react';
 import { LayoutGrid, MapPin, Plus, BarChart3, User } from 'lucide-react';
 import { useLeanTheme } from '@/hooks/useLeanTheme';
 import { useLanguage } from '@/context/LanguageContext';
@@ -7,7 +7,18 @@ import { useLanguage } from '@/context/LanguageContext';
 export default function LeanBottomNav({ activePage = 'dashboard', onReport = null }) {
     const { isDark } = useLeanTheme();
     const { lang } = useLanguage();
+    const { props: pageProps } = usePage();
     const isEn = lang === 'en';
+
+    const authUser = pageProps?.auth?.user || null;
+    const displayName = authUser?.staff_name || authUser?.name || '';
+    const avatarSrc =
+        authUser?.avatar_url ||
+        (authUser?.avatar
+            ? authUser.avatar.startsWith('http')
+                ? authUser.avatar
+                : `/uploads/avatars/${authUser.avatar}`
+            : null);
 
     const handleReportClick = () => {
         if (typeof onReport === 'function') {
@@ -96,6 +107,7 @@ export default function LeanBottomNav({ activePage = 'dashboard', onReport = nul
                     }
 
                     const Icon = item.icon;
+                    const isProfileItem = item.id === 'profile';
                     return (
                         <Link
                             key={item.id}
@@ -113,11 +125,35 @@ export default function LeanBottomNav({ activePage = 'dashboard', onReport = nul
                                     : 'text-slate-500 hover:text-slate-900 hover:bg-slate-100/70 active:scale-95'
                             }`}
                         >
-                            <Icon
-                                className={`w-5 h-5 transition-transform ${
-                                    item.active ? 'scale-110 text-emerald-600 dark:text-emerald-400' : ''
-                                }`}
-                            />
+                            {isProfileItem && authUser ? (
+                                avatarSrc ? (
+                                    <img
+                                        src={avatarSrc}
+                                        alt={displayName || 'Profil'}
+                                        className={`w-5 h-5 rounded-full object-cover border transition-transform ${
+                                            item.active
+                                                ? 'scale-110 border-emerald-400 ring-1 ring-emerald-400/50'
+                                                : isDark
+                                                ? 'border-emerald-500/50'
+                                                : 'border-emerald-600/40'
+                                        }`}
+                                    />
+                                ) : (
+                                    <span
+                                        className={`w-5 h-5 rounded-full text-[10px] font-bold flex items-center justify-center transition-transform bg-emerald-600 text-white keep-white ${
+                                            item.active ? 'scale-110 ring-2 ring-emerald-400/60' : ''
+                                        }`}
+                                    >
+                                        {(displayName || 'S').charAt(0).toUpperCase()}
+                                    </span>
+                                )
+                            ) : (
+                                <Icon
+                                    className={`w-5 h-5 transition-transform ${
+                                        item.active ? 'scale-110 text-emerald-600 dark:text-emerald-400' : ''
+                                    }`}
+                                />
+                            )}
                             <span className="text-[10px] tracking-tight mt-0.5 leading-none truncate max-w-full">
                                 {item.label}
                             </span>
