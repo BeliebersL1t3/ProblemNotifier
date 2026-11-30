@@ -531,11 +531,15 @@ class EmployeeSheetService
                 continue;
             }
 
-            // Department resolution
-            $normalizedDept = LeanController::normalizeDepartment($rawDept) ?: ($rawDept ?: 'Umum');
-
             // Role resolution
             $role = in_array($rawRole, ['admin', 'administrator', 'spv', 'supervisor'], true) ? 'admin' : 'staff';
+
+            // Department resolution (default to 'Admin' for Administrator accounts when blank/Umum)
+            if ($role === 'admin' && ($rawDept === '' || strcasecmp($rawDept, 'Umum') === 0)) {
+                $normalizedDept = 'Admin';
+            } else {
+                $normalizedDept = LeanController::normalizeDepartment($rawDept) ?: ($rawDept ?: 'Umum');
+            }
 
             // Active / Archive state
             $isInactive = in_array($rawStatus, ['nonaktif', 'inactive', '0', 'false', 'non-aktif', 'keluar', 'resign'], true);
@@ -1336,7 +1340,9 @@ class EmployeeSheetService
 
         foreach ($users as $user) {
             $name = $user->staff_name ?: $user->name;
-            $dept = $user->department ?: 'Umum';
+            $dept = ($user->role === 'admin' && (empty($user->department) || strcasecmp((string) $user->department, 'Umum') === 0))
+                ? 'Admin'
+                : ($user->department ?: 'Umum');
             $phone = $user->whatsapp_number ?: '';
             $email = $user->email ?: '';
             $password = $user->password ?: ''; // Bcrypt hash string ($2y$...)
@@ -1449,7 +1455,9 @@ class EmployeeSheetService
             $createdByStr = self::resolveCreatorNameForUser($user);
             $rowData = [
                 $user->staff_name ?: $user->name,
-                $user->department ?: 'Umum',
+                ($user->role === 'admin' && (empty($user->department) || strcasecmp((string) $user->department, 'Umum') === 0))
+                    ? 'Admin'
+                    : ($user->department ?: 'Umum'),
                 $user->whatsapp_number ?: '',
                 $user->email ?: '',
                 $user->password ?: '', // Bcrypt hash string ($2y$...)

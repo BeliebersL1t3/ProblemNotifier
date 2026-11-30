@@ -158,7 +158,7 @@ export function UserModal({ isOpen, onClose, user = null, onSaved }) {
             staff_name: (staffName || name).trim(),
             email: email.trim() || undefined,
             role,
-            department: role === 'admin' ? null : department,
+            department: role === 'admin' ? 'Admin' : department,
             subdivision: effectiveSubdivision,
             whatsapp_number: whatsappNumber,
             is_supervisor: role !== 'admin' && isSupervisor,

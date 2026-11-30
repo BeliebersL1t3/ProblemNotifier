@@ -141,7 +141,7 @@ export default function LeanIndex({
 
     // --- Supervisor / Department Account Info ---
     const myName = currentUser?.name || 'Supervisor';
-    const myDept = currentUser?.department || 'Supervisor';
+    const myDept = currentUser?.department || (currentUser?.is_admin ? 'Admin' : 'Supervisor');
 
     // --- Unified staff suggestions for fast autocomplete (DB users + fallback static list) ---
     const staffSuggestions = useMemo(() => {
@@ -629,19 +629,17 @@ export default function LeanIndex({
             (issue.contributors || []).forEach(addName);
         }
 
-        // 2. Current user (if matched dept or non-admin dept user)
+        // 2. Current user (include admin too so admin can assign themselves or anyone during testing)
         if (currentUser && (currentUser.staff_name || currentUser.name)) {
             const uName = currentUser.staff_name || currentUser.name;
-            if (!currentUser.is_admin) {
-                addName(uName);
-            }
+            addName(uName);
         }
 
         // 3. Matching staff from live database directory & static roster for issue target_departments
         const targetDeptsNorm = (issue?.target_departments || []).map((d) =>
             normalizeDepartment(d).toLowerCase()
         );
-        if (targetDeptsNorm.length === 0 && myDept && myDept !== 'Supervisor') {
+        if (targetDeptsNorm.length === 0 && myDept && myDept !== 'Supervisor' && myDept.toLowerCase() !== 'admin') {
             targetDeptsNorm.push(normalizeDepartment(myDept).toLowerCase());
         }
 
@@ -658,6 +656,18 @@ export default function LeanIndex({
                     roster.forEach(addName);
                 }
             });
+        }
+
+        // 4. For Admin users: also allow selecting ANY worker across all departments (for testing & cross-dept operations)
+        if (currentUser?.is_admin) {
+            (staffDirectory || []).forEach((u) => {
+                if (u.name) addName(u.name);
+            });
+            if (DEPARTMENT_STAFF) {
+                Object.values(DEPARTMENT_STAFF).forEach((roster) => {
+                    if (Array.isArray(roster)) roster.forEach(addName);
+                });
+            }
         }
 
         return result;
@@ -765,6 +775,7 @@ export default function LeanIndex({
     const staffDropdownRef = useRef(null);
     const [assignedWorkers, setAssignedWorkers] = useState([]);
     const [customWorkerInput, setCustomWorkerInput] = useState('');
+    const [workerPickerQuery, setWorkerPickerQuery] = useState('');
     const [formEta, setFormEta] = useState('');
 
     // Dismiss staff autocomplete dropdown when clicking/tapping outside or pressing Escape
@@ -790,6 +801,11 @@ export default function LeanIndex({
         };
     }, [showStaffDropdown]);
 
+    // Reset worker quick-search whenever switching or closing worker-assignment modals
+    useEffect(() => {
+        setWorkerPickerQuery('');
+    }, [showReportModal, showResolveModal, showClaimModal, showProgressModal]);
+
     // Auto-select recording supervisor when Create Report modal opens in default In Progress mode
     useEffect(() => {
         if (showReportModal && startInProgress && assignedWorkers.length === 0 && myName) {
@@ -797,7 +813,116 @@ export default function LeanIndex({
         }
     }, [showReportModal, startInProgress, assignedWorkers.length, myName]);
 
-    // Coworkers in the recording leader's department for assigning
+    // Lookup map: lowercase worker name -> formatted department label (shown on chips when Admin views all depts)
+    const workerDeptByName = useMemo(() => {
+        const map = new Map();
+        (staffDirectory || []).forEach((u) => {
+            if (u.name && u.department) {
+                map.set(String(u.name).toLowerCase().trim(), formatDeptDisplay(u.department));
+            }
+        });
+        if (DEPARTMENT_STAFF) {
+            Object.entries(DEPARTMENT_STAFF).forEach(([deptKey, roster]) => {
+                if (Array.isArray(roster)) {
+                    roster.forEach((name) => {
+                        const k = String(name).toLowerCase().trim();
+                        if (k && !map.has(k)) {
+                            map.set(k, formatDeptDisplay(deptKey));
+                        }
+                    });
+                }
+            });
+        }
+        return map;
+    }, [staffDirectory]);
+
+    const filterWorkerListByQuery = (chips, query) => {
+        const q = String(query || '').trim().toLowerCase();
+        if (!q) return chips;
+        return chips.filter((workerName) => {
+            const nameLower = String(workerName).toLowerCase();
+            const deptLower = String(workerDeptByName.get(nameLower) || '').toLowerCase();
+            return nameLower.includes(q) || deptLower.includes(q);
+        });
+    };
+
+    const isAllWorkersAdmin = Boolean(currentUser?.is_admin) || (myDept && myDept.toLowerCase() === 'admin');
+
+    const renderWorkerChipsPicker = ({
+        chips,
+        selectedList,
+        onToggle,
+        activeClass,
+        inactiveClass = 'bg-slate-900 text-slate-400 border-slate-700 hover:text-slate-200',
+        focusBorderClass = 'focus:border-amber-500',
+        chipSizeClass = 'px-2.5 py-1 rounded-lg text-[11px]',
+    }) => {
+        const showSearch = chips.length > 8;
+        const displayedChips = showSearch ? filterWorkerListByQuery(chips, workerPickerQuery) : chips;
+
+        return (
+            <div className="space-y-2">
+                {showSearch && (
+                    <div className="relative">
+                        <Search className="w-3.5 h-3.5 text-slate-400 absolute left-2.5 top-1/2 -translate-y-1/2 pointer-events-none" />
+                        <input
+                            type="text"
+                            value={workerPickerQuery}
+                            onChange={(e) => setWorkerPickerQuery(e.target.value)}
+                            placeholder={isEn ? 'Search worker or department...' : 'Cari nama pekerja atau departemen...'}
+                            className={`w-full text-xs bg-slate-900/90 border border-slate-700 rounded-lg pl-8 pr-7 py-1.5 text-white placeholder-slate-500 focus:outline-none ${focusBorderClass}`}
+                        />
+                        {workerPickerQuery && (
+                            <button
+                                type="button"
+                                onClick={() => setWorkerPickerQuery('')}
+                                aria-label={isEn ? 'Clear worker search' : 'Hapus pencarian pekerja'}
+                                className="absolute right-2 top-1/2 -translate-y-1/2 text-slate-400 hover:text-white cursor-pointer"
+                            >
+                                <X className="w-3.5 h-3.5" />
+                            </button>
+                        )}
+                    </div>
+                )}
+
+                <div className={`flex flex-wrap gap-1.5 ${showSearch ? 'max-h-36 overflow-y-auto pr-1' : ''}`}>
+                    {displayedChips.length > 0 ? (
+                        displayedChips.map((workerName) => {
+                            const keyLower = String(workerName).toLowerCase().trim();
+                            const selected = selectedList.some((w) => String(w).toLowerCase().trim() === keyLower);
+                            const deptTag = isAllWorkersAdmin ? workerDeptByName.get(keyLower) : null;
+                            return (
+                                <button
+                                    type="button"
+                                    key={workerName}
+                                    onClick={() => onToggle(workerName)}
+                                    className={`${chipSizeClass} font-semibold border flex items-center gap-1 transition-all cursor-pointer ${
+                                        selected ? activeClass : inactiveClass
+                                    }`}
+                                >
+                                    <span>{workerName}</span>
+                                    {deptTag && (
+                                        <span className={`text-[9px] font-medium ${selected ? 'text-white/80' : 'text-slate-500'}`}>
+                                            · {deptTag}
+                                        </span>
+                                    )}
+                                    {selected && <Check className="w-3 h-3 text-white shrink-0" />}
+                                </button>
+                            );
+                        })
+                    ) : (
+                        <p className="text-[11px] text-slate-400 py-1">
+                            {isEn
+                                ? `No workers match "${workerPickerQuery}".`
+                                : `Tidak ada pekerja yang cocok dengan "${workerPickerQuery}".`}
+                        </p>
+                    )}
+                </div>
+            </div>
+        );
+    };
+
+    // Coworkers in the recording leader's department for assigning (Admin can select ALL workers across all departments)
     const myDeptTeammates = useMemo(() => {
         const set = new Set();
         const list = [];
@@ -808,25 +933,39 @@ export default function LeanIndex({
             list.push(myName);
         }
 
-        // 2. Teammates from staffDirectory matching myDept
+        // 2. Teammates from staffDirectory (all staff for Admin; same department for non-Admin)
         (staffDirectory || []).forEach(u => {
             const name = u.name;
-            if (name && u.department && myDept && u.department.toLowerCase() === myDept.toLowerCase()) {
-                if (!set.has(name.toLowerCase())) {
-                    set.add(name.toLowerCase());
-                    list.push(name);
-                }
+            if (!name) return;
+            const matches = isAllWorkersAdmin
+                || (u.department && myDept && u.department.toLowerCase() === myDept.toLowerCase());
+            if (matches && !set.has(name.toLowerCase())) {
+                set.add(name.toLowerCase());
+                list.push(name);
             }
         });
 
-        // 3. Fallback static roster for myDept from DEPARTMENT_STAFF
-        if (DEPARTMENT_STAFF && myDept && DEPARTMENT_STAFF[myDept]) {
-            DEPARTMENT_STAFF[myDept].forEach(name => {
-                if (!set.has(name.toLowerCase())) {
-                    set.add(name.toLowerCase());
-                    list.push(name);
-                }
-            });
+        // 3. Fallback static roster from DEPARTMENT_STAFF
+        if (DEPARTMENT_STAFF) {
+            if (isAllWorkersAdmin) {
+                Object.values(DEPARTMENT_STAFF).forEach((roster) => {
+                    if (Array.isArray(roster)) {
+                        roster.forEach((name) => {
+                            if (name && !set.has(name.toLowerCase())) {
+                                set.add(name.toLowerCase());
+                                list.push(name);
+                            }
+                        });
+                    }
+                });
+            } else if (myDept && DEPARTMENT_STAFF[myDept]) {
+                DEPARTMENT_STAFF[myDept].forEach(name => {
+                    if (!set.has(name.toLowerCase())) {
+                        set.add(name.toLowerCase());
+                        list.push(name);
+                    }
+                });
+            }
         }
 
         if (list.length === 0 && myName) {
@@ -834,22 +973,26 @@ export default function LeanIndex({
         }
 
         return list;
-    }, [staffDirectory, myDept, myName]);
+    }, [staffDirectory, myDept, myName, currentUser?.is_admin]);
 
-    // Toggle multi-select worker
+    // Toggle multi-select worker (case-insensitive to match chip selection check)
     const toggleAssignedWorker = (name) => {
+        const key = String(name || '').toLowerCase().trim();
+        if (!key) return;
         setAssignedWorkers(prev => {
-            if (prev.includes(name)) {
-                return prev.filter(n => n !== name);
+            const exists = prev.some((n) => String(n).toLowerCase().trim() === key);
+            if (exists) {
+                return prev.filter((n) => String(n).toLowerCase().trim() !== key);
             }
-            return [...prev, name];
+            return [...prev, String(name).trim()];
         });
     };
 
     // Add custom worker name
     const handleAddCustomWorker = () => {
         const trimmed = customWorkerInput.trim();
-        if (trimmed && !assignedWorkers.includes(trimmed)) {
+        const key = trimmed.toLowerCase();
+        if (trimmed && !assignedWorkers.some((n) => String(n).toLowerCase().trim() === key)) {
             setAssignedWorkers(prev => [...prev, trimmed]);
             setCustomWorkerInput('');
         }
@@ -3846,31 +3989,28 @@ export default function LeanIndex({
                                     </div>
                                 </label>
 
-                                {startInProgress && (
+                                {startInProgress && (() => {
+                                    const reportChipMap = new Map();
+                                    [...myDeptTeammates, ...assignedWorkers].forEach((n) => {
+                                        const key = String(n).toLowerCase().trim();
+                                        if (key && !reportChipMap.has(key)) reportChipMap.set(key, String(n).trim());
+                                    });
+                                    const reportWorkerChips = Array.from(reportChipMap.values());
+
+                                    return (
                                     <div className="pt-2 border-t border-slate-700/80 space-y-2">
                                         <label className="block text-[11px] font-bold text-slate-300">
                                             {isEn ? 'Assigned / Handled by whom? (Select one or more):' : 'Ditugaskan / Dikerjakan oleh siapa? (Pilih satu atau lebih):'}
                                         </label>
-                                        <div className="flex flex-wrap gap-1.5">
-                                            {myDeptTeammates.map((workerName) => {
-                                                const isAssigned = assignedWorkers.includes(workerName);
-                                                return (
-                                                    <button
-                                                        type="button"
-                                                        key={workerName}
-                                                        onClick={() => toggleAssignedWorker(workerName)}
-                                                        className={`px-2.5 py-1.5 rounded-lg text-xs font-semibold border flex items-center gap-1.5 transition-all cursor-pointer ${
-                                                            isAssigned
-                                                                ? 'bg-amber-600 text-white border-amber-500 shadow-sm'
-                                                                : 'bg-slate-900/80 text-slate-400 border-slate-700 hover:text-slate-200'
-                                                        }`}
-                                                    >
-                                                        <span>{workerName}</span>
-                                                        {isAssigned && <Check className="w-3 h-3 text-white shrink-0" />}
-                                                    </button>
-                                                );
-                                            })}
-                                        </div>
+                                        {renderWorkerChipsPicker({
+                                            chips: reportWorkerChips,
+                                            selectedList: assignedWorkers,
+                                            onToggle: toggleAssignedWorker,
+                                            activeClass: 'bg-amber-600 text-white border-amber-500 shadow-sm',
+                                            inactiveClass: 'bg-slate-900/80 text-slate-400 border-slate-700 hover:text-slate-200',
+                                            focusBorderClass: 'focus:border-amber-500',
+                                            chipSizeClass: 'px-2.5 py-1.5 rounded-lg text-xs',
+                                        })}
 
                                         {/* Input nama teknisi tambahan jika belum ada di list */}
                                         <div className="flex items-center gap-2 pt-1">
@@ -3902,7 +4042,8 @@ export default function LeanIndex({
                                             </p>
                                         )}
                                     </div>
-                                )}
+                                    );
+                                })()}
                             </div>
 
                             {/* Offline Notice if connection dropped */}
@@ -4060,26 +4201,13 @@ export default function LeanIndex({
                                             {isEn ? '(retained cumulatively for evaluation).' : '(akan tetap terakumulasi untuk evaluasi).'}
                                         </p>
                                     )}
-                                    <div className="flex flex-wrap gap-1.5">
-                                        {workerChips.map((workerName) => {
-                                            const selected = resolveWorkers.some((w) => String(w).toLowerCase().trim() === workerName.toLowerCase());
-                                            return (
-                                                <button
-                                                    type="button"
-                                                    key={workerName}
-                                                    onClick={() => toggleListWorker(setResolveWorkers, workerName)}
-                                                    className={`px-2.5 py-1 rounded-lg text-[11px] font-semibold border flex items-center gap-1 transition-all cursor-pointer ${
-                                                        selected
-                                                            ? 'bg-emerald-600 text-white border-emerald-500 shadow-xs'
-                                                            : 'bg-slate-900 text-slate-400 border-slate-700 hover:text-slate-200'
-                                                    }`}
-                                                >
-                                                    <span>{workerName}</span>
-                                                    {selected && <Check className="w-3 h-3 text-white shrink-0" />}
-                                                </button>
-                                            );
-                                        })}
-                                    </div>
+                                    {renderWorkerChipsPicker({
+                                        chips: workerChips,
+                                        selectedList: resolveWorkers,
+                                        onToggle: (workerName) => toggleListWorker(setResolveWorkers, workerName),
+                                        activeClass: 'bg-emerald-600 text-white border-emerald-500 shadow-xs',
+                                        focusBorderClass: 'focus:border-emerald-500',
+                                    })}
                                     <div className="flex items-center gap-2 pt-1">
                                         <input
                                             type="text"
@@ -4171,28 +4299,15 @@ export default function LeanIndex({
                                         <Users className={`w-3.5 h-3.5 ${isResuming ? 'text-sky-400' : 'text-amber-400'}`} />
                                         {isEn ? 'Select Assigned Worker(s) * (Multiple allowed)' : 'Pilih Pekerja yang Mengerjakan * (Bisa lebih dari 1)'}
                                     </label>
-                                    <div className="flex flex-wrap gap-1.5">
-                                        {workerChips.map((workerName) => {
-                                            const selected = claimWorkers.some((w) => String(w).toLowerCase().trim() === workerName.toLowerCase());
-                                            return (
-                                                <button
-                                                    type="button"
-                                                    key={workerName}
-                                                    onClick={() => toggleListWorker(setClaimWorkers, workerName)}
-                                                    className={`px-2.5 py-1 rounded-lg text-[11px] font-semibold border flex items-center gap-1 transition-all cursor-pointer ${
-                                                        selected
-                                                            ? (isResuming
-                                                                ? 'bg-sky-600 text-white border-sky-500 shadow-xs'
-                                                                : 'bg-amber-600 text-white border-amber-500 shadow-xs')
-                                                            : 'bg-slate-900 text-slate-400 border-slate-700 hover:text-slate-200'
-                                                    }`}
-                                                >
-                                                    <span>{workerName}</span>
-                                                    {selected && <Check className="w-3 h-3 text-white shrink-0" />}
-                                                </button>
-                                            );
-                                        })}
-                                    </div>
+                                    {renderWorkerChipsPicker({
+                                        chips: workerChips,
+                                        selectedList: claimWorkers,
+                                        onToggle: (workerName) => toggleListWorker(setClaimWorkers, workerName),
+                                        activeClass: isResuming
+                                            ? 'bg-sky-600 text-white border-sky-500 shadow-xs'
+                                            : 'bg-amber-600 text-white border-amber-500 shadow-xs',
+                                        focusBorderClass: isResuming ? 'focus:border-sky-500' : 'focus:border-amber-500',
+                                    })}
                                     <div className="flex items-center gap-2 pt-1">
                                         <input
                                             type="text"
@@ -4359,26 +4474,13 @@ export default function LeanIndex({
                                             ? 'Click a name to add or remove from the active team. Removed workers remain recorded in contributor evaluation data.'
                                             : 'Klik nama untuk menambah atau mengeluarkan dari tim aktif. Pekerja yang dikurangi tetap tersimpan dalam data kontributor evaluasi.'}
                                     </p>
-                                    <div className="flex flex-wrap gap-1.5">
-                                        {workerChips.map((workerName) => {
-                                            const selected = progressWorkers.some((w) => String(w).toLowerCase().trim() === workerName.toLowerCase());
-                                            return (
-                                                <button
-                                                    type="button"
-                                                    key={workerName}
-                                                    onClick={() => toggleListWorker(setProgressWorkers, workerName)}
-                                                    className={`px-2.5 py-1 rounded-lg text-[11px] font-semibold border flex items-center gap-1 transition-all cursor-pointer ${
-                                                        selected
-                                                            ? 'bg-sky-600 text-white border-sky-500 shadow-xs'
-                                                            : 'bg-slate-900 text-slate-400 border-slate-700 hover:text-slate-200'
-                                                    }`}
-                                                >
-                                                    <span>{workerName}</span>
-                                                    {selected && <Check className="w-3 h-3 text-white shrink-0" />}
-                                                </button>
-                                            );
-                                        })}
-                                    </div>
+                                    {renderWorkerChipsPicker({
+                                        chips: workerChips,
+                                        selectedList: progressWorkers,
+                                        onToggle: (workerName) => toggleListWorker(setProgressWorkers, workerName),
+                                        activeClass: 'bg-sky-600 text-white border-sky-500 shadow-xs',
+                                        focusBorderClass: 'focus:border-sky-500',
+                                    })}
                                     <div className="flex items-center gap-2 pt-1">
                                         <input
                                             type="text"

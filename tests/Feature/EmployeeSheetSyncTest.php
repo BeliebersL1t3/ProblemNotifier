@@ -845,5 +845,24 @@ class EmployeeSheetSyncTest extends TestCase
         $indexRes->assertJsonPath('stats.total_admins', 1);
         $indexRes->assertJsonPath('stats.total_departments', 2); // Both 'department' and 'staff' counted!
         $this->assertCount(2, $indexRes->json('data'));
+
+        // 5. Verify creating an Admin via Web sets department = 'Admin' automatically
+        $mockSheetService = $this->createMock(EmployeeSheetService::class);
+        $mockSheetService->method('syncSingleEmployeeToSheet')->willReturn(true);
+        $this->app->instance(EmployeeSheetService::class, $mockSheetService);
+
+        $createAdminRes = $this->actingAs($adminUser)->postJson('/api/users', [
+            'name'            => 'Admin Baru Auto Dept',
+            'staff_name'      => 'Admin Baru Auto Dept',
+            'email'           => 'admin.autodept@telunasresorts.com',
+            'whatsapp_number' => '081299988877',
+            'password'        => 'SecretAdmin2026!',
+            'role'            => 'admin',
+            'department'      => null,
+        ]);
+        $createAdminRes->assertStatus(200);
+        $createdAdmin = User::where('email', 'admin.autodept@telunasresorts.com')->firstOrFail();
+        $this->assertEquals('Admin', $createdAdmin->department);
+        $this->assertNull($createdAdmin->subdivision);
     }
 }

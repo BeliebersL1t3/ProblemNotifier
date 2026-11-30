@@ -83,6 +83,8 @@ class LeanController extends Controller
             'lnd'             => 'HR',
             'transportasi'    => 'HR',
             'tekong'          => 'HR',
+            'admin'           => 'Admin',
+            'administrator'   => 'Admin',
         ];
 
         return $aliases[$clean] ?? trim($dept);

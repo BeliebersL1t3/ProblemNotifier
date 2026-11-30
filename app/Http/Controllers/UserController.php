@@ -229,8 +229,8 @@ class UserController extends Controller
 
         $role = $validated['role'];
         $permissions = $validated['permissions'] ?? self::getDefaultPermissions($role);
-        $department = $validated['department'] ?? null;
-        $subdivision = $validated['subdivision'] ?? null;
+        $department = $role === 'admin' ? 'Admin' : ($validated['department'] ?? null);
+        $subdivision = $role === 'admin' ? null : ($validated['subdivision'] ?? null);
 
         if ($role !== 'admin' && !empty($department)) {
             $availableSubs = User::getSubdivisionsForDepartment($department);
@@ -452,8 +452,8 @@ class UserController extends Controller
         }
 
         $newRole = $validated['role'];
-        $department = $validated['department'] ?? null;
-        $subdivision = $validated['subdivision'] ?? null;
+        $department = $newRole === 'admin' ? 'Admin' : ($validated['department'] ?? null);
+        $subdivision = $newRole === 'admin' ? null : ($validated['subdivision'] ?? null);
 
         if ($newRole !== 'admin' && !empty($department)) {
             $availableSubs = User::getSubdivisionsForDepartment($department);
