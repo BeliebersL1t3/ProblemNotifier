@@ -2335,7 +2335,29 @@ export function LeanAnalyticsView({
                                         stackId="vol"
                                         fill="#10b981"
                                         barSize={trendPeriodMode === '1y' ? 14 : (trendPeriodMode === 'yearly' || trendPeriodMode === 'semester' ? 36 : 22)}
-                                    />
+                                    >
+                                        <LabelList
+                                            dataKey="total"
+                                            content={(props) => {
+                                                const { x, y, width, index } = props;
+                                                const row = trendChartData[index];
+                                                if (!row || !row.total || row.total <= 0 || row.unresolved > 0) return null;
+                                                const cx = Number(x) + Number(width) / 2;
+                                                return (
+                                                    <text
+                                                        x={cx}
+                                                        y={Number(y) - 6}
+                                                        textAnchor="middle"
+                                                        fill={isDark ? '#e2e8f0' : '#1e293b'}
+                                                        fontSize={10.5}
+                                                        fontWeight={800}
+                                                    >
+                                                        {row.total}
+                                                    </text>
+                                                );
+                                            }}
+                                        />
+                                    </Bar>
                                     <Bar
                                         dataKey="unresolved"
                                         name={isEn ? 'Unresolved' : 'Belum Selesai'}
@@ -2349,7 +2371,7 @@ export function LeanAnalyticsView({
                                             content={(props) => {
                                                 const { x, y, width, index } = props;
                                                 const row = trendChartData[index];
-                                                if (!row || !row.total || row.total <= 0) return null;
+                                                if (!row || !row.total || row.total <= 0 || row.unresolved <= 0) return null;
                                                 const cx = Number(x) + Number(width) / 2;
                                                 return (
                                                     <text
@@ -2494,6 +2516,7 @@ export function LeanAnalyticsView({
                                         if (val === 'custom') return;
                                         setDeptChartSelectedDepts(null);
                                         setDeptChartLimit(val);
+                                        setDeptChartIncludeZero(val === 'all');
                                     }}
                                     className={`text-[11px] font-semibold rounded-lg px-2 py-1 border cursor-pointer transition-colors focus:outline-none focus:ring-1 focus:ring-emerald-500 ${
                                         isDark
@@ -2728,7 +2751,31 @@ export function LeanAnalyticsView({
                                                 stackId="deptStack"
                                                 fill="#10b981"
                                                 barSize={16}
-                                            />
+                                            >
+                                                <LabelList
+                                                    dataKey="total"
+                                                    content={(props) => {
+                                                        const { x, y, width, height, index } = props;
+                                                        const row = deptWorkloadChartData[index];
+                                                        if (!row || row.active > 0) return null;
+                                                        const label = row.total > 0
+                                                            ? `${row.total} (${row.resolved}✓)`
+                                                            : '0';
+                                                        return (
+                                                            <text
+                                                                x={Number(x) + Number(width) + 6}
+                                                                y={Number(y) + Number(height) / 2 + 3.5}
+                                                                textAnchor="start"
+                                                                fill={isDark ? '#cbd5e1' : '#334155'}
+                                                                fontSize={10}
+                                                                fontWeight={700}
+                                                            >
+                                                                {label}
+                                                            </text>
+                                                        );
+                                                    }}
+                                                />
+                                            </Bar>
                                             <Bar
                                                 dataKey="active"
                                                 name={isEn ? 'Active / Backlog' : 'Sedang Berjalan'}
@@ -2742,10 +2789,8 @@ export function LeanAnalyticsView({
                                                     content={(props) => {
                                                         const { x, y, width, height, index } = props;
                                                         const row = deptWorkloadChartData[index];
-                                                        if (!row) return null;
-                                                        const label = row.total > 0
-                                                            ? `${row.total} (${row.resolved}✓)`
-                                                            : '0';
+                                                        if (!row || row.active <= 0) return null;
+                                                        const label = `${row.total} (${row.resolved}✓)`;
                                                         return (
                                                             <text
                                                                 x={Number(x) + Number(width) + 6}
