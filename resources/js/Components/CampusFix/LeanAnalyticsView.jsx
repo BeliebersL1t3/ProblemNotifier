@@ -2190,53 +2190,6 @@ export function LeanAnalyticsView({
                 })()}
             </div>
 
-            {stats.withEtaCount > 0 && (
-                <div className={`hidden sm:flex px-4 py-3 rounded-2xl border sm:flex-row sm:items-center justify-between gap-2.5 text-xs liquid-glass-card ${
-                    isDark ? 'border-slate-700/80' : 'border-slate-200 shadow-sm'
-                }`}>
-                    <div className="flex items-center gap-2">
-                        <div className={`w-7 h-7 rounded-lg flex items-center justify-center shrink-0 ${
-                            isDark ? 'bg-sky-500/20 text-sky-400' : 'bg-sky-100 text-sky-700'
-                        }`}>
-                            <CalendarClock className="w-4 h-4" />
-                        </div>
-                        <div>
-                            <span className={`font-bold ${isDark ? 'text-white' : 'text-slate-900'}`}>
-                                {isEn ? 'Auto Progress Timer & Escalation Overview' : 'Ringkasan Timer Progres & Eskalasi Otomatis'}
-                            </span>
-                            <p className={`text-[11px] ${isDark ? 'text-slate-400' : 'text-slate-500'}`}>
-                                {isEn
-                                    ? `${stats.withEtaCount} ticket(s) tracked by 1h Supervisor / 3h Owner escalation timer in this period`
-                                    : `${stats.withEtaCount} tiket terpantau timer eskalasi otomatis (1j Supervisor / 3j Owner) pada periode ini`}
-                            </p>
-                        </div>
-                    </div>
-
-                    <div className="flex flex-wrap items-center gap-2">
-                        {stats.evaluatedSlaCount > 0 && (
-                            <span className={`px-2.5 py-1 rounded-lg border text-[11px] font-bold ${
-                                stats.onTimeRate >= 80
-                                    ? (isDark ? 'bg-emerald-950/75 border-emerald-700/60 text-emerald-300' : 'bg-emerald-50 border-emerald-300 text-emerald-800')
-                                    : (isDark ? 'bg-amber-950/75 border-amber-700/60 text-amber-300' : 'bg-amber-50 border-amber-300 text-amber-800')
-                            }`}>
-                                {isEn
-                                    ? `Clean Resolved: ${stats.onTimeResolvedCount}/${stats.evaluatedSlaCount} (${stats.onTimeRate}%)`
-                                    : `Tanpa Eskalasi: ${stats.onTimeResolvedCount}/${stats.evaluatedSlaCount} (${stats.onTimeRate}%)`}
-                            </span>
-                        )}
-                        <span className={`px-2.5 py-1 rounded-lg border text-[11px] font-bold ${
-                            stats.overdueActiveCount > 0
-                                ? (isDark ? 'bg-rose-950/75 border-rose-700/60 text-rose-300' : 'bg-rose-50 border-rose-300 text-rose-700')
-                                : (isDark ? 'bg-emerald-950/60 border-emerald-800/50 text-emerald-300' : 'bg-emerald-50 border-emerald-200 text-emerald-700')
-                        }`}>
-                            {stats.overdueActiveCount > 0
-                                ? (isEn ? `Active Escalated (1h/3h+): ${stats.overdueActiveCount}` : `Aktif Eskalasi (1j/3j+): ${stats.overdueActiveCount}`)
-                                : (isEn ? 'All Active Tickets Safe (< 1h)' : 'Semua Tiket Aktif Aman (< 1j)')}
-                        </span>
-                    </div>
-                </div>
-            )}
-
             {/* ========================================================= */}
             {/* 4.5. EXECUTIVE OPERATIONS VISUAL CHARTS (THE BIG 4)        */}
             {/* ========================================================= */}
