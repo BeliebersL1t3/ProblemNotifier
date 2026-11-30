@@ -30,15 +30,16 @@ export async function compressImage(file, options = {}) {
         reader.onload = (event) => {
             const img = new Image();
             img.onload = () => {
-                let { width, height } = img;
+                let width = img.naturalWidth || img.width;
+                let height = img.naturalHeight || img.height;
 
-                if (width > maxWidth || height > maxHeight) {
+                if (width > 0 && height > 0 && (width > maxWidth || height > maxHeight)) {
                     if (width / height > maxWidth / maxHeight) {
-                        height = Math.round((height * maxWidth) / width);
+                        height = Math.max(1, Math.round((height * maxWidth) / width));
                         width = maxWidth;
                     } else {
-                        width = Math.round((width * maxHeight) / height);
-                        maxHeight;
+                        width = Math.max(1, Math.round((width * maxHeight) / height));
+                        height = maxHeight;
                     }
                 }
 
@@ -60,6 +61,8 @@ export async function compressImage(file, options = {}) {
                     return;
                 }
 
+                ctx.imageSmoothingEnabled = true;
+                ctx.imageSmoothingQuality = 'high';
                 ctx.drawImage(img, 0, 0, width, height);
 
                 canvas.toBlob(
