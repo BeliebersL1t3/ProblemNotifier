@@ -1239,6 +1239,10 @@ export function LeanAnalyticsView({
     const trendChartData = useMemo(() => {
         const monthNamesId = ['Jan', 'Feb', 'Mar', 'Apr', 'Mei', 'Jun', 'Jul', 'Agt', 'Sep', 'Okt', 'Nov', 'Des'];
         const monthNamesEn = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
+        const attachUnresolved = (arr) => arr.map((row) => ({
+            ...row,
+            unresolved: Math.max(0, (row.total || 0) - (row.resolved || 0)),
+        }));
 
         if (trendPeriodMode === 'yearly') {
             // Group by calendar year
@@ -1257,7 +1261,7 @@ export function LeanAnalyticsView({
                 }
             });
             const result = Object.values(yearMap).sort((a, b) => a.name.localeCompare(b.name));
-            return result.length > 0 ? result : [{ name: '2026', total: 0, resolved: 0 }];
+            return attachUnresolved(result.length > 0 ? result : [{ name: '2026', total: 0, resolved: 0 }]);
         }
 
         if (trendPeriodMode === 'semester') {
@@ -1290,10 +1294,10 @@ export function LeanAnalyticsView({
                 }
             });
             const result = Object.values(semMap).sort((a, b) => a.key.localeCompare(b.key));
-            return result.length > 0 ? result : [
+            return attachUnresolved(result.length > 0 ? result : [
                 { name: 'S1 (Jan-Jun)', total: 0, resolved: 0 },
                 { name: isEn ? 'S2 (Jul-Dec)' : 'S2 (Jul-Des)', total: 0, resolved: 0 },
-            ];
+            ]);
         }
 
         if (trendPeriodMode === '1y') {
@@ -1336,7 +1340,7 @@ export function LeanAnalyticsView({
                 }
             });
 
-            return yearMonths;
+            return attachUnresolved(yearMonths);
         }
 
         // Default '6m': Last 6 active monthly entries
@@ -1365,37 +1369,65 @@ export function LeanAnalyticsView({
         });
 
         const sorted = Object.values(map).sort((a, b) => a.key.localeCompare(b.key));
-        return sorted.length > 6 ? sorted.slice(-6) : sorted;
+        return attachUnresolved(sorted.length > 6 ? sorted.slice(-6) : sorted);
     }, [issues, trendPeriodMode, isEn, selectedYear]);
 
     // 2. Auto Progress Timer & Escalation Donut Data (1h Group / 3h Owner)
-    const slaDonutData = useMemo(() => {
+    const slaStatusSummary = useMemo(() => {
         const onTime = stats.onTimeResolvedCount || 0;
         const late = (stats.lateResolvedCount || 0) + (stats.overdueActiveCount || 0);
         const activeScheduled = Math.max(0, (stats.withEtaCount || 0) - onTime - late);
+        const totalTracked = onTime + late + activeScheduled;
 
-        const data = [
+        const pct = (v) => (totalTracked > 0 ? Math.round((v / totalTracked) * 100) : 0);
+
+        const rows = [
             {
-                name: isEn ? 'Resolved Clean (No Escalation)' : 'Selesai Tanpa Eskalasi',
+                key: 'clean',
+                name: isEn ? 'Resolved Clean' : 'Selesai Tanpa Eskalasi',
+                sublabel: isEn ? 'Solved before escalation' : 'Selesai tepat waktu',
                 value: onTime,
-                color: '#10b981', // emerald-500
+                pct: pct(onTime),
+                color: '#10b981',
+                dotClass: 'bg-emerald-500',
+                barClass: 'bg-emerald-500',
+                textClass: isDark ? 'text-emerald-300' : 'text-emerald-700',
             },
             {
-                name: isEn ? 'Escalated (1h/3h+ No Update)' : 'Kena Eskalasi (1j/3j+)',
+                key: 'escalated',
+                name: isEn ? 'Escalated (>1h / >3h)' : 'Kena Eskalasi (>1j / >3j)',
+                sublabel: isEn ? 'No update past threshold' : 'Lewat batas tanpa update',
                 value: late,
-                color: '#f43f5e', // rose-500
+                pct: pct(late),
+                color: '#f43f5e',
+                dotClass: 'bg-rose-500',
+                barClass: 'bg-rose-500',
+                textClass: isDark ? 'text-rose-300' : 'text-rose-700',
             },
             {
+                key: 'safe',
                 name: isEn ? 'Active / Paused (Safe)' : 'Aktif / Dijeda (Aman)',
+                sublabel: isEn ? 'Within timer window' : 'Masih dalam batas aman',
                 value: activeScheduled,
-                color: '#0284c7', // sky-600
+                pct: pct(activeScheduled),
+                color: '#0284c7',
+                dotClass: 'bg-sky-500',
+                barClass: 'bg-sky-500',
+                textClass: isDark ? 'text-sky-300' : 'text-sky-700',
             },
-        ].filter((d) => d.value > 0);
+        ];
 
-        return data.length > 0 ? data : [{ name: isEn ? 'No Data' : 'Belum Ada', value: 1, color: '#94a3b8' }];
-    }, [stats, isEn]);
+        const slices = rows.filter((d) => d.value > 0);
+        return {
+            totalTracked,
+            rows,
+            slices: slices.length > 0 ? slices : [{ name: isEn ? 'No Data' : 'Belum Ada', value: 1, color: '#94a3b8' }],
+        };
+    }, [stats, isEn, isDark]);
 
-    // 3. Department Workload Data (Stacked Bar: Resolved vs Active)
+    const slaDonutData = slaStatusSummary.slices;
+
+    // 3. Department Workload Data (Stacked Bar: Resolved vs Active — highest workload at TOP)
     // Supports Top N / All limit, custom multi-department selection, and optional 0-issue departments
     const deptWorkloadFilteredItems = useMemo(() => {
         if (Array.isArray(deptChartSelectedDepts)) {
@@ -1413,15 +1445,13 @@ export function LeanAnalyticsView({
     }, [deptMetrics.allTargetList, deptMetrics.targetList, deptChartSelectedDepts, deptChartIncludeZero, deptChartLimit]);
 
     const deptWorkloadChartData = useMemo(() => {
-        return deptWorkloadFilteredItems
-            .map((d) => ({
-                rawName: d.name,
-                name: formatDeptDisplay(d.name),
-                resolved: d.resolved,
-                active: d.active,
-                total: d.total,
-            }))
-            .reverse();
+        return deptWorkloadFilteredItems.map((d) => ({
+            rawName: d.name,
+            name: formatDeptDisplay(d.name),
+            resolved: d.resolved,
+            active: d.active,
+            total: d.total,
+        }));
     }, [deptWorkloadFilteredItems]);
 
     const deptWorkloadActiveNamesSet = useMemo(
@@ -2243,27 +2273,24 @@ export function LeanAnalyticsView({
                         {/* Clear Top Legend & Explanation */}
                         <div className="flex flex-wrap items-center justify-between gap-2 mb-2.5 text-[11px]">
                             <div className="flex flex-wrap items-center gap-3">
-                                <span className={`inline-flex items-center gap-1.5 font-semibold ${isDark ? 'text-sky-300' : 'text-sky-700'}`}>
-                                    <span className="w-2.5 h-2.5 rounded-xs bg-sky-400 inline-block shrink-0" />
-                                    <span>{isEn ? 'New Issues (Total)' : 'Isu Masuk (Total)'}</span>
-                                </span>
                                 <span className={`inline-flex items-center gap-1.5 font-semibold ${isDark ? 'text-emerald-300' : 'text-emerald-700'}`}>
-                                    <span className="inline-flex items-center shrink-0">
-                                        <span className="w-3 h-0.5 bg-emerald-500 inline-block" />
-                                        <span className="w-2 h-2 rounded-full bg-emerald-500 -ml-2 inline-block" />
-                                    </span>
+                                    <span className="w-2.5 h-2.5 rounded-xs bg-emerald-500 inline-block shrink-0" />
                                     <span>{isEn ? 'Resolved' : 'Sudah Selesai'}</span>
+                                </span>
+                                <span className={`inline-flex items-center gap-1.5 font-semibold ${isDark ? 'text-amber-300' : 'text-amber-700'}`}>
+                                    <span className="w-2.5 h-2.5 rounded-xs bg-amber-500 inline-block shrink-0" />
+                                    <span>{isEn ? 'Unresolved' : 'Belum Selesai'}</span>
                                 </span>
                             </div>
                             <span className={`text-[10.5px] font-medium ${isDark ? 'text-slate-300' : 'text-slate-600'}`}>
                                 {isEn
-                                    ? 'Green dot shows how many issues have been resolved.'
-                                    : 'Titik hijau menunjukkan jumlah isu yang telah diselesaikan.'}
+                                    ? 'Bar height = total incoming issues'
+                                    : 'Tinggi batang = total isu masuk'}
                             </span>
                         </div>
                         <div className="w-full h-[235px]">
                             <ResponsiveContainer width="100%" height="100%">
-                                <ComposedChart data={trendChartData} margin={{ top: 20, right: 14, left: -20, bottom: 0 }}>
+                                <BarChart data={trendChartData} margin={{ top: 22, right: 14, left: -20, bottom: 0 }}>
                                     <CartesianGrid strokeDasharray="3 3" stroke={isDark ? '#334155' : '#e2e8f0'} opacity={0.6} />
                                     <XAxis
                                         dataKey="name"
@@ -2278,92 +2305,77 @@ export function LeanAnalyticsView({
                                         tickLine={false}
                                     />
                                     <RechartsTooltip
-                                        contentStyle={{
-                                            backgroundColor: isDark ? '#0f172a' : '#ffffff',
-                                            borderColor: isDark ? '#334155' : '#e2e8f0',
-                                            borderRadius: '0.75rem',
-                                            fontSize: '11px',
-                                            color: isDark ? '#f8fafc' : '#0f172a',
+                                        cursor={{ fill: isDark ? 'rgba(148, 163, 184, 0.12)' : 'rgba(15, 23, 42, 0.06)' }}
+                                        content={({ active, payload, label }) => {
+                                            if (!active || !payload || !payload.length) return null;
+                                            const row = payload[0]?.payload || {};
+                                            return (
+                                                <div className={`px-3 py-2 rounded-xl border shadow-xl text-[11px] space-y-1 ${
+                                                    isDark ? 'bg-slate-900 border-slate-700 text-slate-100' : 'bg-white border-slate-200 text-slate-800'
+                                                }`}>
+                                                    <div className="font-bold">{row.fullName || label}</div>
+                                                    <div className={`font-semibold ${isDark ? 'text-sky-300' : 'text-sky-700'}`}>
+                                                        {isEn ? 'Total Incoming' : 'Total Isu Masuk'}: {row.total ?? 0}
+                                                    </div>
+                                                    <div className="flex items-center gap-1.5">
+                                                        <span className="w-2 h-2 rounded-xs bg-emerald-500 inline-block" />
+                                                        <span>{isEn ? 'Resolved' : 'Sudah Selesai'}: <strong>{row.resolved ?? 0}</strong></span>
+                                                    </div>
+                                                    <div className="flex items-center gap-1.5">
+                                                        <span className="w-2 h-2 rounded-xs bg-amber-500 inline-block" />
+                                                        <span>{isEn ? 'Unresolved' : 'Belum Selesai'}: <strong>{row.unresolved ?? 0}</strong></span>
+                                                    </div>
+                                                </div>
+                                            );
                                         }}
-                                        itemStyle={{ color: isDark ? '#f8fafc' : '#0f172a' }}
                                     />
                                     <Bar
-                                        dataKey="total"
-                                        name={isEn ? 'New Issues (Total)' : 'Isu Masuk (Total)'}
-                                        fill="#38bdf8"
+                                        dataKey="resolved"
+                                        name={isEn ? 'Resolved' : 'Sudah Selesai'}
+                                        stackId="vol"
+                                        fill="#10b981"
+                                        barSize={trendPeriodMode === '1y' ? 14 : (trendPeriodMode === 'yearly' || trendPeriodMode === 'semester' ? 36 : 22)}
+                                    />
+                                    <Bar
+                                        dataKey="unresolved"
+                                        name={isEn ? 'Unresolved' : 'Belum Selesai'}
+                                        stackId="vol"
+                                        fill="#f59e0b"
                                         radius={[4, 4, 0, 0]}
-                                        barSize={trendPeriodMode === '1y' ? 12 : (trendPeriodMode === 'yearly' || trendPeriodMode === 'semester' ? 32 : 18)}
+                                        barSize={trendPeriodMode === '1y' ? 14 : (trendPeriodMode === 'yearly' || trendPeriodMode === 'semester' ? 36 : 22)}
                                     >
                                         <LabelList
                                             dataKey="total"
-                                            position="top"
-                                            formatter={(val) => (val > 0 ? val : '')}
-                                            style={{
-                                                fill: isDark ? '#7dd3fc' : '#0369a1',
-                                                fontSize: '10px',
-                                                fontWeight: 700,
-                                            }}
-                                        />
-                                    </Bar>
-                                    <Line
-                                        type="monotone"
-                                        dataKey="resolved"
-                                        name={isEn ? 'Resolved' : 'Sudah Selesai'}
-                                        stroke="#10b981"
-                                        strokeWidth={2.5}
-                                        dot={{ r: 3.5, fill: '#10b981' }}
-                                        activeDot={{ r: 5 }}
-                                    >
-                                        <LabelList
-                                            dataKey="resolved"
                                             content={(props) => {
-                                                const { x, y, value, index } = props;
+                                                const { x, y, width, index } = props;
                                                 const row = trendChartData[index];
-                                                if (!row || row.total <= 0 || value === row.total) {
-                                                    return null;
-                                                }
-                                                const labelStr = String(value);
-                                                const pillW = Math.max(20, labelStr.length * 7 + 10);
-                                                const pillH = 16;
-                                                const cx = Number(x);
-                                                const cy = Number(y) + 15;
+                                                if (!row || !row.total || row.total <= 0) return null;
+                                                const cx = Number(x) + Number(width) / 2;
                                                 return (
-                                                    <g>
-                                                        <rect
-                                                            x={cx - pillW / 2}
-                                                            y={cy - pillH / 2}
-                                                            width={pillW}
-                                                            height={pillH}
-                                                            rx={5}
-                                                            fill="#065f46"
-                                                            stroke="#34d399"
-                                                            strokeWidth={1}
-                                                        />
-                                                        <text
-                                                            x={cx}
-                                                            y={cy + 3.5}
-                                                            textAnchor="middle"
-                                                            fill="#ffffff"
-                                                            fontSize={10}
-                                                            fontWeight={800}
-                                                        >
-                                                            {labelStr}
-                                                        </text>
-                                                    </g>
+                                                    <text
+                                                        x={cx}
+                                                        y={Number(y) - 6}
+                                                        textAnchor="middle"
+                                                        fill={isDark ? '#e2e8f0' : '#1e293b'}
+                                                        fontSize={10.5}
+                                                        fontWeight={800}
+                                                    >
+                                                        {row.total}
+                                                    </text>
                                                 );
                                             }}
                                         />
-                                    </Line>
-                                </ComposedChart>
+                                    </Bar>
+                                </BarChart>
                             </ResponsiveContainer>
                         </div>
                     </div>
 
-                    {/* CHART 2: SLA Target Compliance (Donut) */}
+                    {/* CHART 2: SLA Target Compliance (Split Layout: Donut + Clear Count Breakdown Panel) */}
                     <div className={`p-4 sm:p-5 rounded-2xl border shadow-sm transition-all liquid-glass-card min-w-0 flex flex-col justify-between ${
                         isDark ? 'border-slate-700/80 bg-slate-900/40' : 'border-slate-200 bg-white/70'
                     }`}>
-                        <div className="flex items-center justify-between pb-3 border-b border-slate-700/20 mb-3">
+                        <div className="flex items-center justify-between pb-3 border-b border-slate-700/20 mb-3 gap-2 flex-wrap">
                             <div className="flex items-center gap-2">
                                 <Clock className="w-4 h-4 text-emerald-400" />
                                 <h4 className={`text-xs sm:text-sm font-bold ${isDark ? 'text-white' : 'text-slate-900'}`}>
@@ -2371,52 +2383,89 @@ export function LeanAnalyticsView({
                                 </h4>
                             </div>
                             <span className={`text-[10px] px-2 py-0.5 rounded-full font-semibold ${
-                                (stats.onTimeRate ?? 0) >= 80
-                                    ? isDark ? 'bg-emerald-950/80 text-emerald-300' : 'bg-emerald-100 text-emerald-800'
-                                    : isDark ? 'bg-amber-950/80 text-amber-300' : 'bg-amber-100 text-amber-800'
+                                isDark ? 'bg-slate-800 text-slate-300 border border-slate-700' : 'bg-slate-100 text-slate-700 border border-slate-200'
                             }`}>
-                                {stats.onTimeRate !== null ? `${stats.onTimeRate}% ${isEn ? 'Clean' : 'Tanpa Eskalasi'}` : (isEn ? 'No Data' : 'Belum Ada')}
+                                {slaStatusSummary.totalTracked} {isEn ? 'Tracked Tickets' : 'Tiket Terpantau'}
                             </span>
                         </div>
-                        <div className="relative w-full h-[240px] flex items-center justify-center">
-                            <ResponsiveContainer width="100%" height="100%">
-                                <PieChart>
-                                    <Pie
-                                        data={slaDonutData}
-                                        dataKey="value"
-                                        nameKey="name"
-                                        cx="50%"
-                                        cy="50%"
-                                        innerRadius={55}
-                                        outerRadius={80}
-                                        paddingAngle={4}
+
+                        <div className="flex flex-col sm:flex-row items-center gap-4 min-h-[235px]">
+                            {/* Left: Donut with consistent Total center readout */}
+                            <div className="relative w-[176px] h-[176px] shrink-0 flex items-center justify-center">
+                                <ResponsiveContainer width="100%" height="100%">
+                                    <PieChart>
+                                        <Pie
+                                            data={slaDonutData}
+                                            dataKey="value"
+                                            nameKey="name"
+                                            cx="50%"
+                                            cy="50%"
+                                            innerRadius={52}
+                                            outerRadius={76}
+                                            paddingAngle={3}
+                                        >
+                                            {slaDonutData.map((entry, idx) => (
+                                                <Cell key={`sla-cell-${idx}`} fill={entry.color} />
+                                            ))}
+                                        </Pie>
+                                        <RechartsTooltip
+                                            contentStyle={{
+                                                backgroundColor: isDark ? '#0f172a' : '#ffffff',
+                                                borderColor: isDark ? '#334155' : '#e2e8f0',
+                                                borderRadius: '0.75rem',
+                                                fontSize: '11px',
+                                                color: isDark ? '#f8fafc' : '#0f172a',
+                                            }}
+                                            itemStyle={{ color: isDark ? '#f8fafc' : '#0f172a' }}
+                                        />
+                                    </PieChart>
+                                </ResponsiveContainer>
+                                <div className="absolute inset-0 flex flex-col items-center justify-center pointer-events-none">
+                                    <span className={`text-2xl font-black leading-none ${isDark ? 'text-white' : 'text-slate-900'}`}>
+                                        {slaStatusSummary.totalTracked}
+                                    </span>
+                                    <span className={`text-[10px] font-semibold mt-1 ${isDark ? 'text-slate-400' : 'text-slate-500'}`}>
+                                        {isEn ? 'Total Tickets' : 'Total Tiket'}
+                                    </span>
+                                </div>
+                            </div>
+
+                            {/* Right: Always-visible breakdown cards (count + % + mini bar) */}
+                            <div className="flex-1 w-full space-y-2.5">
+                                {slaStatusSummary.rows.map((row) => (
+                                    <div
+                                        key={row.key}
+                                        className={`p-2.5 rounded-xl border space-y-1.5 ${
+                                            isDark ? 'bg-slate-900/70 border-slate-800' : 'bg-slate-50/90 border-slate-200/80'
+                                        }`}
                                     >
-                                        {slaDonutData.map((entry, idx) => (
-                                            <Cell key={`sla-cell-${idx}`} fill={entry.color} />
-                                        ))}
-                                    </Pie>
-                                    <RechartsTooltip
-                                        contentStyle={{
-                                            backgroundColor: isDark ? '#0f172a' : '#ffffff',
-                                            borderColor: isDark ? '#334155' : '#e2e8f0',
-                                            borderRadius: '0.75rem',
-                                            fontSize: '11px',
-                                            color: isDark ? '#f8fafc' : '#0f172a',
-                                        }}
-                                        itemStyle={{ color: isDark ? '#f8fafc' : '#0f172a' }}
-                                    />
-                                    <Legend wrapperStyle={{ fontSize: '11px', paddingTop: '6px' }} />
-                                </PieChart>
-                            </ResponsiveContainer>
-                            <div className="absolute inset-0 flex flex-col items-center justify-center pointer-events-none pb-6">
-                                <span className={`text-xl font-extrabold ${
-                                    (stats.onTimeRate ?? 0) >= 80 ? 'text-emerald-500' : 'text-amber-500'
-                                }`}>
-                                    {stats.onTimeRate !== null ? `${stats.onTimeRate}%` : '-'}
-                                </span>
-                                <span className={`text-[10px] font-medium ${isDark ? 'text-slate-400' : 'text-slate-500'}`}>
-                                    {isEn ? 'Clean' : 'Tanpa Eskalasi'}
-                                </span>
+                                        <div className="flex items-center justify-between gap-2 text-xs">
+                                            <div className="flex items-center gap-2 min-w-0">
+                                                <span className={`w-2.5 h-2.5 rounded-full shrink-0 ${row.dotClass}`} />
+                                                <div className="min-w-0">
+                                                    <div className={`font-bold truncate ${isDark ? 'text-slate-100' : 'text-slate-800'}`}>
+                                                        {row.name}
+                                                    </div>
+                                                    <div className={`text-[10px] truncate ${isDark ? 'text-slate-400' : 'text-slate-500'}`}>
+                                                        {row.sublabel}
+                                                    </div>
+                                                </div>
+                                            </div>
+                                            <div className="text-right shrink-0">
+                                                <span className={`text-sm font-black ${row.textClass}`}>{row.value}</span>
+                                                <span className={`text-[10px] font-semibold ml-1 ${isDark ? 'text-slate-400' : 'text-slate-500'}`}>
+                                                    ({row.pct}%)
+                                                </span>
+                                            </div>
+                                        </div>
+                                        <div className={`w-full h-1.5 rounded-full overflow-hidden ${isDark ? 'bg-slate-800' : 'bg-slate-200'}`}>
+                                            <div
+                                                className={`h-full rounded-full transition-all duration-300 ${row.barClass}`}
+                                                style={{ width: `${row.pct}%` }}
+                                            />
+                                        </div>
+                                    </div>
+                                ))}
                             </div>
                         </div>
                     </div>
@@ -2643,7 +2692,7 @@ export function LeanAnalyticsView({
                                         <BarChart
                                             layout="vertical"
                                             data={deptWorkloadChartData}
-                                            margin={{ top: 5, right: 20, left: 10, bottom: 5 }}
+                                            margin={{ top: 5, right: 76, left: 10, bottom: 5 }}
                                         >
                                             <CartesianGrid strokeDasharray="3 3" stroke={isDark ? '#334155' : '#e2e8f0'} opacity={0.6} horizontal={false} />
                                             <XAxis
@@ -2662,6 +2711,7 @@ export function LeanAnalyticsView({
                                                 tickLine={false}
                                             />
                                             <RechartsTooltip
+                                                cursor={{ fill: isDark ? 'rgba(148, 163, 184, 0.12)' : 'rgba(15, 23, 42, 0.06)' }}
                                                 contentStyle={{
                                                     backgroundColor: isDark ? '#0f172a' : '#ffffff',
                                                     borderColor: isDark ? '#334155' : '#e2e8f0',
@@ -2686,7 +2736,31 @@ export function LeanAnalyticsView({
                                                 fill="#f59e0b"
                                                 radius={[0, 4, 4, 0]}
                                                 barSize={16}
-                                            />
+                                            >
+                                                <LabelList
+                                                    dataKey="total"
+                                                    content={(props) => {
+                                                        const { x, y, width, height, index } = props;
+                                                        const row = deptWorkloadChartData[index];
+                                                        if (!row) return null;
+                                                        const label = row.total > 0
+                                                            ? `${row.total} (${row.resolved}✓)`
+                                                            : '0';
+                                                        return (
+                                                            <text
+                                                                x={Number(x) + Number(width) + 6}
+                                                                y={Number(y) + Number(height) / 2 + 3.5}
+                                                                textAnchor="start"
+                                                                fill={isDark ? '#cbd5e1' : '#334155'}
+                                                                fontSize={10}
+                                                                fontWeight={700}
+                                                            >
+                                                                {label}
+                                                            </text>
+                                                        );
+                                                    }}
+                                                />
+                                            </Bar>
                                         </BarChart>
                                     </ResponsiveContainer>
                                 </div>
@@ -2739,14 +2813,38 @@ export function LeanAnalyticsView({
                             </div>
                         </div>
 
-                        <div className="w-full h-[240px]">
+                        {chart4Mode === 'mttr_dept' && mttrChartData.length > 0 && (
+                            <div className="flex flex-wrap items-center justify-between gap-2 mb-2 text-[10.5px]">
+                                <div className="flex flex-wrap items-center gap-2.5 font-semibold">
+                                    <span className={`inline-flex items-center gap-1 ${isDark ? 'text-emerald-300' : 'text-emerald-700'}`}>
+                                        <span className="w-2 h-2 rounded-full bg-emerald-500 inline-block" />
+                                        <span>{isEn ? 'Fast ≤3h' : 'Cepat ≤3j'}</span>
+                                    </span>
+                                    <span className={`inline-flex items-center gap-1 ${isDark ? 'text-amber-300' : 'text-amber-700'}`}>
+                                        <span className="w-2 h-2 rounded-full bg-amber-500 inline-block" />
+                                        <span>{isEn ? 'Medium 3–6h' : 'Sedang 3–6j'}</span>
+                                    </span>
+                                    <span className={`inline-flex items-center gap-1 ${isDark ? 'text-rose-300' : 'text-rose-700'}`}>
+                                        <span className="w-2 h-2 rounded-full bg-rose-500 inline-block" />
+                                        <span>{isEn ? 'Slow >6h' : 'Lambat >6j'}</span>
+                                    </span>
+                                </div>
+                                {performanceMetrics.avgMttrMinutes !== null && (
+                                    <span className={`font-bold ${isDark ? 'text-sky-300' : 'text-sky-700'}`}>
+                                        {isEn ? 'Overall Avg:' : 'Rata-rata:'} {Number((performanceMetrics.avgMttrMinutes / 60).toFixed(1))}{isEn ? 'h' : 'j'}
+                                    </span>
+                                )}
+                            </div>
+                        )}
+
+                        <div className="w-full h-[230px]">
                             {chart4Mode === 'mttr_dept' ? (
                                 mttrChartData.length > 0 ? (
                                     <ResponsiveContainer width="100%" height="100%">
                                         <BarChart
                                             layout="vertical"
                                             data={mttrChartData}
-                                            margin={{ top: 5, right: 42, left: 10, bottom: 5 }}
+                                            margin={{ top: 18, right: 82, left: 10, bottom: 5 }}
                                         >
                                             <CartesianGrid strokeDasharray="3 3" stroke={isDark ? '#334155' : '#e2e8f0'} opacity={0.6} horizontal={false} />
                                             <XAxis
@@ -2764,7 +2862,25 @@ export function LeanAnalyticsView({
                                                 axisLine={{ stroke: isDark ? '#334155' : '#cbd5e1' }}
                                                 tickLine={false}
                                             />
-                                            <RechartsTooltip content={<CustomMttrTooltip />} />
+                                            <RechartsTooltip
+                                                cursor={{ fill: isDark ? 'rgba(148, 163, 184, 0.12)' : 'rgba(15, 23, 42, 0.06)' }}
+                                                content={<CustomMttrTooltip />}
+                                            />
+                                            {performanceMetrics.avgMttrMinutes !== null && performanceMetrics.avgMttrMinutes > 0 && (
+                                                <ReferenceLine
+                                                    x={Number((performanceMetrics.avgMttrMinutes / 60).toFixed(1))}
+                                                    stroke={isDark ? '#38bdf8' : '#0284c7'}
+                                                    strokeDasharray="4 4"
+                                                    strokeWidth={1.5}
+                                                    label={{
+                                                        value: `${isEn ? 'Avg' : 'Rata²'} ${Number((performanceMetrics.avgMttrMinutes / 60).toFixed(1))}${isEn ? 'h' : 'j'}`,
+                                                        position: 'top',
+                                                        fill: isDark ? '#7dd3fc' : '#0369a1',
+                                                        fontSize: 10,
+                                                        fontWeight: 700,
+                                                    }}
+                                                />
+                                            )}
                                             <Bar
                                                 dataKey="avgHours"
                                                 name={isEn ? 'Avg. Hours' : 'Rata-rata Jam'}
@@ -2794,23 +2910,34 @@ export function LeanAnalyticsView({
                                                     <Cell
                                                         key={`mttr-cell-${idx}`}
                                                         fill={
-                                                            entry.statusType === 'fast'
+                                                            entry.avgHours <= 3
                                                                 ? '#10b981'
-                                                                : entry.statusType === 'pending_delay'
+                                                                : entry.avgHours <= 6
                                                                 ? '#f59e0b'
-                                                                : entry.statusType === 'slow'
-                                                                ? '#f43f5e'
-                                                                : '#0ea5e9'
+                                                                : '#f43f5e'
                                                         }
                                                     />
                                                 ))}
                                                 <LabelList
                                                     dataKey="avgHours"
-                                                    position="right"
-                                                    formatter={(v) => `${v}${isEn ? 'h' : 'j'}`}
-                                                    fill={isDark ? '#e2e8f0' : '#334155'}
-                                                    fontSize={10}
-                                                    fontWeight={600}
+                                                    content={(props) => {
+                                                        const { x, y, width, height, index } = props;
+                                                        const row = mttrChartData[index];
+                                                        if (!row) return null;
+                                                        const label = `${row.avgHours}${isEn ? 'h' : 'j'} (${row.solvedCount} ${isEn ? 'tkt' : 'tkt'})`;
+                                                        return (
+                                                            <text
+                                                                x={Number(x) + Number(width) + 6}
+                                                                y={Number(y) + Number(height) / 2 + 3.5}
+                                                                textAnchor="start"
+                                                                fill={isDark ? '#e2e8f0' : '#334155'}
+                                                                fontSize={10}
+                                                                fontWeight={700}
+                                                            >
+                                                                {label}
+                                                            </text>
+                                                        );
+                                                    }}
                                                 />
                                             </Bar>
                                         </BarChart>
@@ -2848,6 +2975,7 @@ export function LeanAnalyticsView({
                                                 tickLine={false}
                                             />
                                             <RechartsTooltip
+                                                cursor={{ fill: isDark ? 'rgba(148, 163, 184, 0.12)' : 'rgba(15, 23, 42, 0.06)' }}
                                                 formatter={(value, _name, item) => {
                                                     const avgStr = item?.payload?.avgMinutes !== null && item?.payload?.avgMinutes !== undefined
                                                         ? ` • Avg ${formatDurationCompact(item.payload.avgMinutes, isEn)}`
