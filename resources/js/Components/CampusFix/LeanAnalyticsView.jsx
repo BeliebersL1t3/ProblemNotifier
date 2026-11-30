@@ -2194,13 +2194,17 @@ export function LeanAnalyticsView({
             {/* 4.5. EXECUTIVE OPERATIONS VISUAL CHARTS (THE BIG 4)        */}
             {/* ========================================================= */}
             <div className="space-y-4">
-                <div className="flex items-center justify-between">
+                <div className={`px-3.5 py-2.5 sm:px-4 sm:py-3 rounded-xl sm:rounded-2xl border shadow-2xs transition-all liquid-glass-card flex items-center justify-between gap-3 ${
+                    isDark
+                        ? 'border-slate-700/60 bg-slate-900/40'
+                        : 'border-slate-200/80 bg-white/75'
+                }`}>
                     <div>
                         <h3 className={`text-sm sm:text-base font-bold flex items-center gap-2 ${isDark ? 'text-white' : 'text-slate-900'}`}>
                             <BarChart2 className={`w-4 h-4 shrink-0 ${isDark ? 'text-sky-400' : 'text-sky-600'}`} />
                             {isEn ? 'Executive Operations Analytics' : 'Grafik Analisis Operasional Eksekutif'}
                         </h3>
-                        <p className={`text-[11px] sm:text-xs mt-0.5 font-medium ${isDark ? 'text-slate-400' : 'text-slate-700'}`}>
+                        <p className={`text-[11px] sm:text-xs mt-0.5 font-medium ${isDark ? 'text-slate-400' : 'text-slate-600'}`}>
                             {isEn
                                 ? 'Visual intelligence for monthly issue trends, auto escalation timer status (1h/3h), department workloads, and resolution speed (MTTR)'
                                 : 'Visualisasi tren isu bulanan, status timer eskalasi (1j/3j), beban kerja departemen, serta kecepatan penyelesaian (MTTR) & performa tim'}
