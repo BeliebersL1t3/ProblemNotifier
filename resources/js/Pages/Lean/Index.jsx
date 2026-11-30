@@ -143,6 +143,12 @@ export default function LeanIndex({
     const myName = currentUser?.name || 'Supervisor';
     const myDept = currentUser?.department || (currentUser?.is_admin ? 'Admin' : 'Supervisor');
 
+    const formatDeptDisplay = (dept) => {
+        if (!dept) return dept;
+        if (isEn && (dept === 'Umum' || dept === 'Lainnya')) return 'General';
+        return dept;
+    };
+
     // --- Unified staff suggestions for fast autocomplete (DB users + fallback static list) ---
     const staffSuggestions = useMemo(() => {
         const map = new Map();
@@ -834,7 +840,7 @@ export default function LeanIndex({
             });
         }
         return map;
-    }, [staffDirectory]);
+    }, [staffDirectory, isEn]);
 
     const filterWorkerListByQuery = (chips, query) => {
         const q = String(query || '').trim().toLowerCase();
@@ -1848,12 +1854,6 @@ export default function LeanIndex({
 
         return { total, open, inProgress, pending, resolved };
     }, [issues, selectedDeptFilter]);
-
-    const formatDeptDisplay = (dept) => {
-        if (!dept) return dept;
-        if (isEn && (dept === 'Umum' || dept === 'Lainnya')) return 'General';
-        return dept;
-    };
 
     const formatMainLocDisplay = (loc) => {
         if (isEn && loc === 'Kantor') return 'Office';
