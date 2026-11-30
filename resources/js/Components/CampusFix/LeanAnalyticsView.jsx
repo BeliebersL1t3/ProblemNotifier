@@ -67,6 +67,7 @@ import {
     CheckCheck,
     Loader2,
     PlusCircle,
+    ChevronRight,
 } from 'lucide-react';
 import axios from 'axios';
 import { getEtaBadgeInfo, formatEtaDisplayWib } from '@/Components/CampusFix/EtaPickerField';
@@ -581,6 +582,8 @@ export function LeanAnalyticsView({
     const [deptMode, setDeptMode] = useState('target_issues');
     // 2.1. Trend Chart Period Mode: '6m' | '1y' | 'semester' | 'yearly'
     const [trendPeriodMode, setTrendPeriodMode] = useState('6m');
+    // 2.1.1. Trend Chart Display Type: 'grouped' (side-by-side) | 'stacked' (vertical stack)
+    const [trendDisplayType, setTrendDisplayType] = useState('grouped');
     // 2.2. Chart 3 (Workload per Department) Controls: Top N / All + Multi-Department Picker
     const [deptChartLimit, setDeptChartLimit] = useState('6');
     const [deptChartSelectedDepts, setDeptChartSelectedDepts] = useState(null); // null = automatic Top N, string[] = custom multi-select
@@ -899,20 +902,35 @@ export function LeanAnalyticsView({
         let onTimeResolvedCount = 0;
         let lateResolvedCount = 0;
 
+        const cleanResolvedList = [];
+        const escalatedResolvedList = [];
+        const escalatedActiveList = [];
+        const safeActiveList = [];
+
         filteredIssues.forEach((issue) => {
             const timerBadge = getEtaBadgeInfo(issue, nowMs, isEn);
-            if (!timerBadge) return;
-            withEtaCount += 1;
+            const status = String(issue.status || 'open').toLowerCase();
 
-            if (issue.status === 'resolved') {
+            if (timerBadge) {
+                withEtaCount += 1;
+            }
+
+            if (status === 'resolved') {
                 evaluatedSlaCount += 1;
-                if (timerBadge.state === 'resolved_clean') {
+                if (!timerBadge || timerBadge.state === 'resolved_clean') {
                     onTimeResolvedCount += 1;
+                    cleanResolvedList.push(issue);
                 } else {
                     lateResolvedCount += 1;
+                    escalatedResolvedList.push(issue);
                 }
-            } else if (timerBadge.state === 'owner_escalated' || timerBadge.state === 'group_escalated') {
-                overdueActiveCount += 1;
+            } else {
+                if (timerBadge && (timerBadge.state === 'owner_escalated' || timerBadge.state === 'group_escalated')) {
+                    overdueActiveCount += 1;
+                    escalatedActiveList.push(issue);
+                } else {
+                    safeActiveList.push(issue);
+                }
             }
         });
 
@@ -935,6 +953,10 @@ export function LeanAnalyticsView({
             onTimeResolvedCount,
             lateResolvedCount,
             onTimeRate,
+            cleanResolvedList,
+            escalatedResolvedList,
+            escalatedActiveList,
+            safeActiveList,
         };
     }, [filteredIssues, nowMs, isEn]);
 
@@ -1372,48 +1394,73 @@ export function LeanAnalyticsView({
         return attachUnresolved(sorted.length > 6 ? sorted.slice(-6) : sorted);
     }, [issues, trendPeriodMode, isEn, selectedYear]);
 
-    // 2. Auto Progress Timer & Escalation Donut Data (1h Group / 3h Owner)
+    // 2. Auto Progress Timer & Escalation Donut Data (4 Transparent Categories - Opsi A)
     const slaStatusSummary = useMemo(() => {
-        const onTime = stats.onTimeResolvedCount || 0;
-        const late = (stats.lateResolvedCount || 0) + (stats.overdueActiveCount || 0);
-        const activeScheduled = Math.max(0, (stats.withEtaCount || 0) - onTime - late);
-        const totalTracked = onTime + late + activeScheduled;
+        const cleanList = stats.cleanResolvedList || [];
+        const escalatedResolvedList = stats.escalatedResolvedList || [];
+        const escalatedActiveList = stats.escalatedActiveList || [];
+        const safeActiveList = stats.safeActiveList || [];
+
+        const totalTracked = cleanList.length + escalatedResolvedList.length + escalatedActiveList.length + safeActiveList.length;
 
         const pct = (v) => (totalTracked > 0 ? Math.round((v / totalTracked) * 100) : 0);
 
         const rows = [
             {
                 key: 'clean',
-                name: isEn ? 'Resolved Clean' : 'Selesai Tanpa Eskalasi',
-                sublabel: isEn ? 'Solved before escalation' : 'Selesai tepat waktu',
-                value: onTime,
-                pct: pct(onTime),
+                name: isEn ? 'Resolved (Clean)' : 'Selesai Tepat Waktu (Bersih)',
+                sublabel: isEn ? 'Solved without escalation' : 'Tuntas tanpa eskalasi',
+                modalSubtitle: isEn ? 'Issues resolved on time without any escalation' : 'Tiket yang selesai tepat waktu tanpa pernah terkena eskalasi timer',
+                value: cleanList.length,
+                items: cleanList,
+                pct: pct(cleanList.length),
                 color: '#10b981',
                 dotClass: 'bg-emerald-500',
                 barClass: 'bg-emerald-500',
                 textClass: isDark ? 'text-emerald-300' : 'text-emerald-700',
+                accent: 'emerald',
             },
             {
-                key: 'escalated',
-                name: isEn ? 'Escalated (>1h / >3h)' : 'Kena Eskalasi (>1j / >3j)',
-                sublabel: isEn ? 'No update past threshold' : 'Lewat batas tanpa update',
-                value: late,
-                pct: pct(late),
+                key: 'escalated_resolved',
+                name: isEn ? 'Resolved (Escalated History)' : 'Selesai (Sempat Eskalasi)',
+                sublabel: isEn ? 'Solved after timer escalation' : 'Tuntas setelah sempat eskalasi',
+                modalSubtitle: isEn ? 'Issues that were resolved but had triggered supervisor (>1h) or owner (>3h) escalation' : 'Tiket yang sudah tuntas namun sempat melewati batas eskalasi (>1j / >3j)',
+                value: escalatedResolvedList.length,
+                items: escalatedResolvedList,
+                pct: pct(escalatedResolvedList.length),
+                color: '#f59e0b',
+                dotClass: 'bg-amber-500',
+                barClass: 'bg-amber-500',
+                textClass: isDark ? 'text-amber-300' : 'text-amber-700',
+                accent: 'amber',
+            },
+            {
+                key: 'escalated_active',
+                name: isEn ? 'Active Escalated (>1h / >3h)' : 'Aktif Kena Eskalasi (>1j / >3j)',
+                sublabel: isEn ? 'Needs immediate attention' : 'Perlu respon & tindakan segera',
+                modalSubtitle: isEn ? 'Active issues currently exceeding 1h or 3h limit without updates' : 'Tiket aktif yang saat ini sedang melewati batas timer 1 jam / 3 jam tanpa update',
+                value: escalatedActiveList.length,
+                items: escalatedActiveList,
+                pct: pct(escalatedActiveList.length),
                 color: '#f43f5e',
                 dotClass: 'bg-rose-500',
                 barClass: 'bg-rose-500',
                 textClass: isDark ? 'text-rose-300' : 'text-rose-700',
+                accent: 'rose',
             },
             {
-                key: 'safe',
+                key: 'safe_active',
                 name: isEn ? 'Active / Paused (Safe)' : 'Aktif / Dijeda (Aman)',
-                sublabel: isEn ? 'Within timer window' : 'Masih dalam batas aman',
-                value: activeScheduled,
-                pct: pct(activeScheduled),
+                sublabel: isEn ? 'Within safe timer window' : 'Masih dalam batas aman / pending',
+                modalSubtitle: isEn ? 'Active issues in progress within safe time window or paused for spare parts' : 'Tiket aktif yang berjalan normal dalam batas waktu aman atau dijeda sparepart',
+                value: safeActiveList.length,
+                items: safeActiveList,
+                pct: pct(safeActiveList.length),
                 color: '#0284c7',
                 dotClass: 'bg-sky-500',
                 barClass: 'bg-sky-500',
                 textClass: isDark ? 'text-sky-300' : 'text-sky-700',
+                accent: 'sky',
             },
         ];
 
@@ -1421,7 +1468,7 @@ export function LeanAnalyticsView({
         return {
             totalTracked,
             rows,
-            slices: slices.length > 0 ? slices : [{ name: isEn ? 'No Data' : 'Belum Ada', value: 1, color: '#94a3b8' }],
+            slices: slices.length > 0 ? slices : [{ name: isEn ? 'No Data' : 'Belum Ada', value: 1, color: '#94a3b8', key: 'empty' }],
         };
     }, [stats, isEn, isDark]);
 
@@ -1562,6 +1609,66 @@ export function LeanAnalyticsView({
     // Handle Download PDF: Open official landscape export modal with interactive preview
     const handleDownloadPdf = () => {
         setIsExportPdfModalOpen(true);
+    };
+
+    // Open SLA / Progress Timer Modal (4 Transparent Categories - Opsi A)
+    const handleOpenSlaModal = (row) => {
+        if (!row || !row.items || row.items.length === 0) return;
+        setSelectedPerfModal({
+            title: row.name,
+            subtitle: `${row.value} ${isEn ? 'tickets' : 'tiket'} (${row.pct}%) • ${row.modalSubtitle || row.sublabel}`,
+            accent: row.accent || 'sky',
+            items: row.items.map((iss) => {
+                const timerBadge = getEtaBadgeInfo(iss, nowMs, isEn);
+                const durationLabel = iss.status === 'resolved'
+                    ? (timerBadge?.primaryLabel || (iss.resolved_at && iss.created_at ? formatDurationCompact(Math.max(0, new Date(iss.resolved_at).getTime() - new Date(iss.created_at).getTime()) / 60000, isEn) : null))
+                    : (timerBadge?.statusLabel || timerBadge?.primaryLabel || null);
+                return { issue: iss, durationLabel };
+            }),
+        });
+    };
+
+    // Open Monthly Trend Modal (Shows all tickets in selected month / period)
+    const handleOpenMonthModal = (entry) => {
+        if (!entry) return;
+        const targetIssues = (issues || []).filter((iss) => {
+            if (!iss.created_at) return false;
+            const d = new Date(iss.created_at);
+            if (isNaN(d.getTime())) return false;
+            const y = d.getFullYear();
+            const m = d.getMonth();
+            if (entry.monthIndex !== undefined) {
+                if (selectedYear !== 'all' && y !== parseInt(selectedYear, 10)) return false;
+                return m === entry.monthIndex;
+            }
+            if (entry.key && entry.key.includes('-S')) {
+                const semNum = m < 6 ? 1 : 2;
+                return `${y}-S${semNum}` === entry.key;
+            }
+            if (entry.key && entry.key.includes('-')) {
+                const k = `${y}-${String(m + 1).padStart(2, '0')}`;
+                return k === entry.key;
+            }
+            return String(y) === String(entry.name);
+        });
+
+        if (targetIssues.length === 0) return;
+
+        const resolvedCount = targetIssues.filter((iss) => iss.status === 'resolved').length;
+        const unresolvedCount = targetIssues.length - resolvedCount;
+
+        setSelectedPerfModal({
+            title: `${isEn ? 'Period Tickets' : 'Isu Periode'}: ${entry.fullName || entry.name}`,
+            subtitle: `${targetIssues.length} ${isEn ? 'tickets' : 'tiket'} • ${resolvedCount} ${isEn ? 'resolved' : 'selesai'}, ${unresolvedCount} ${isEn ? 'unresolved' : 'belum selesai'}`,
+            accent: unresolvedCount > 0 ? 'amber' : 'emerald',
+            items: targetIssues.map((iss) => {
+                const timerBadge = getEtaBadgeInfo(iss, nowMs, isEn);
+                const durationLabel = iss.status === 'resolved'
+                    ? (iss.resolved_at && iss.created_at ? formatDurationCompact(Math.max(0, new Date(iss.resolved_at).getTime() - new Date(iss.created_at).getTime()) / 60000, isEn) : null)
+                    : (timerBadge?.statusLabel || timerBadge?.primaryLabel || null);
+                return { issue: iss, durationLabel };
+            }),
+        });
     };
 
     return (
@@ -2232,22 +2339,55 @@ export function LeanAnalyticsView({
                                 </h4>
                             </div>
 
-                            {/* Interactive Period Switcher */}
-                            <select
-                                value={trendPeriodMode}
-                                onChange={(e) => setTrendPeriodMode(e.target.value)}
-                                className={`text-[10.5px] font-semibold rounded-lg px-2.5 py-1 border shadow-2xs cursor-pointer transition-all focus:ring-1 focus:ring-sky-500 ${
-                                    isDark
-                                        ? 'bg-slate-800 border-slate-700 text-slate-200 hover:bg-slate-700'
-                                        : 'bg-white border-slate-300 text-slate-800 hover:bg-slate-50'
-                                }`}
-                                title={isEn ? 'Select trend aggregation period' : 'Pilih periode agregasi tren'}
-                            >
-                                <option value="6m">{isEn ? '📅 Last 6 Months' : '📅 6 Bulan Terakhir'}</option>
-                                <option value="1y">{isEn ? '🗓️ Full Year (12 Mos)' : '🗓️ 1 Tahun (12 Bulan)'}</option>
-                                <option value="semester">{isEn ? '🌓 Half-Yearly (Semesters)' : '🌓 Per 6 Bulan (Semester)'}</option>
-                                <option value="yearly">{isEn ? '📆 Yearly (Annual)' : '📆 Per Tahun (Tahunan)'}</option>
-                            </select>
+                            {/* Interactive Controls: Mode Toggle (Grouped vs Stacked) + Period Switcher */}
+                            <div className="flex items-center gap-2 flex-wrap">
+                                <div className={`inline-flex items-center p-0.5 rounded-lg border text-[10.5px] font-semibold ${
+                                    isDark ? 'bg-slate-800/80 border-slate-700' : 'bg-slate-100 border-slate-200'
+                                }`}>
+                                    <button
+                                        type="button"
+                                        onClick={() => setTrendDisplayType('grouped')}
+                                        className={`px-2 py-0.5 rounded-md transition-all cursor-pointer flex items-center gap-1 ${
+                                            trendDisplayType === 'grouped'
+                                                ? (isDark ? 'bg-sky-600 text-white shadow-xs' : 'bg-white text-sky-700 font-bold shadow-xs')
+                                                : (isDark ? 'text-slate-400 hover:text-white' : 'text-slate-600 hover:text-slate-900')
+                                        }`}
+                                        title={isEn ? 'Side-by-side comparison of resolved vs unresolved' : 'Tampilan batang berdampingan'}
+                                    >
+                                        <span>📶</span>
+                                        <span>{isEn ? 'Side-by-Side' : 'Berdampingan'}</span>
+                                    </button>
+                                    <button
+                                        type="button"
+                                        onClick={() => setTrendDisplayType('stacked')}
+                                        className={`px-2 py-0.5 rounded-md transition-all cursor-pointer flex items-center gap-1 ${
+                                            trendDisplayType === 'stacked'
+                                                ? (isDark ? 'bg-sky-600 text-white shadow-xs' : 'bg-white text-sky-700 font-bold shadow-xs')
+                                                : (isDark ? 'text-slate-400 hover:text-white' : 'text-slate-600 hover:text-slate-900')
+                                        }`}
+                                        title={isEn ? 'Stacked total issue volume' : 'Tampilan bertumpuk'}
+                                    >
+                                        <span>📊</span>
+                                        <span>{isEn ? 'Stacked' : 'Tumpuk'}</span>
+                                    </button>
+                                </div>
+
+                                <select
+                                    value={trendPeriodMode}
+                                    onChange={(e) => setTrendPeriodMode(e.target.value)}
+                                    className={`text-[10.5px] font-semibold rounded-lg px-2.5 py-1 border shadow-2xs cursor-pointer transition-all focus:ring-1 focus:ring-sky-500 ${
+                                        isDark
+                                            ? 'bg-slate-800 border-slate-700 text-slate-200 hover:bg-slate-700'
+                                            : 'bg-white border-slate-300 text-slate-800 hover:bg-slate-50'
+                                    }`}
+                                    title={isEn ? 'Select trend aggregation period' : 'Pilih periode agregasi tren'}
+                                >
+                                    <option value="6m">{isEn ? '📅 Last 6 Months' : '📅 6 Bulan Terakhir'}</option>
+                                    <option value="1y">{isEn ? '🗓️ Full Year (12 Mos)' : '🗓️ 1 Tahun (12 Bulan)'}</option>
+                                    <option value="semester">{isEn ? '🌓 Half-Yearly (Semesters)' : '🌓 Per 6 Bulan (Semester)'}</option>
+                                    <option value="yearly">{isEn ? '📆 Yearly (Annual)' : '📆 Per Tahun (Tahunan)'}</option>
+                                </select>
+                            </div>
                         </div>
                         {/* Clear Top Legend & Explanation */}
                         <div className="flex flex-wrap items-center justify-between gap-2 mb-2.5 text-[11px]">
@@ -2261,15 +2401,19 @@ export function LeanAnalyticsView({
                                     <span>{isEn ? 'Unresolved' : 'Belum Selesai'}</span>
                                 </span>
                             </div>
-                            <span className={`text-[10.5px] font-medium ${isDark ? 'text-slate-300' : 'text-slate-600'}`}>
-                                {isEn
-                                    ? 'Format: Total (Resolved✓)'
-                                    : 'Format: Total (Selesai✓)'}
+                            <span className={`text-[10.5px] font-medium flex items-center gap-1.5 ${isDark ? 'text-slate-400' : 'text-slate-500'}`}>
+                                <span>💡 {isEn ? 'Click bar to view tickets' : 'Klik batang untuk rincian'}</span>
+                                <span className="opacity-40">•</span>
+                                <span>
+                                    {trendDisplayType === 'grouped'
+                                        ? (isEn ? 'Side-by-side values' : 'Nilai per kategori')
+                                        : (isEn ? 'Total on top' : 'Total di atas batang')}
+                                </span>
                             </span>
                         </div>
                         <div className="w-full h-[235px]">
                             <ResponsiveContainer width="100%" height="100%">
-                                <BarChart data={trendChartData} margin={{ top: 22, right: 14, left: -20, bottom: 0 }}>
+                                <ComposedChart data={trendChartData} margin={{ top: 22, right: 14, left: -20, bottom: 0 }}>
                                     <CartesianGrid strokeDasharray="3 3" stroke={isDark ? '#334155' : '#e2e8f0'} opacity={0.6} />
                                     <XAxis
                                         dataKey="name"
@@ -2279,7 +2423,7 @@ export function LeanAnalyticsView({
                                     />
                                     <YAxis
                                         allowDecimals={false}
-                                        domain={[0, (dataMax) => Math.max(8, Math.ceil(dataMax * 1.15))]}
+                                        domain={[0, (dataMax) => Math.max(8, Math.ceil(dataMax * 1.2))]}
                                         tick={{ fill: isDark ? '#94a3b8' : '#64748b', fontSize: 11 }}
                                         axisLine={{ stroke: isDark ? '#334155' : '#cbd5e1' }}
                                         tickLine={false}
@@ -2293,7 +2437,10 @@ export function LeanAnalyticsView({
                                                 <div className={`px-3 py-2 rounded-xl border shadow-xl text-[11px] space-y-1 ${
                                                     isDark ? 'bg-slate-900 border-slate-700 text-slate-100' : 'bg-white border-slate-200 text-slate-800'
                                                 }`}>
-                                                    <div className="font-bold">{row.fullName || label}</div>
+                                                    <div className="font-bold flex items-center justify-between gap-2">
+                                                        <span>{row.fullName || label}</span>
+                                                        <span className="text-[10px] text-sky-400 font-normal">({isEn ? 'Click to open' : 'Klik untuk rincian'})</span>
+                                                    </div>
                                                     <div className={`font-semibold ${isDark ? 'text-sky-300' : 'text-sky-700'}`}>
                                                         {isEn ? 'Total Incoming' : 'Total Isu Masuk'}: {row.total ?? 0}
                                                     </div>
@@ -2312,67 +2459,82 @@ export function LeanAnalyticsView({
                                     <Bar
                                         dataKey="resolved"
                                         name={isEn ? 'Resolved' : 'Sudah Selesai'}
-                                        stackId="vol"
+                                        stackId={trendDisplayType === 'stacked' ? 'vol' : undefined}
                                         fill="#10b981"
-                                        barSize={trendPeriodMode === '1y' ? 14 : (trendPeriodMode === 'yearly' || trendPeriodMode === 'semester' ? 36 : 22)}
+                                        radius={trendDisplayType === 'grouped' ? [4, 4, 0, 0] : undefined}
+                                        barSize={
+                                            trendDisplayType === 'grouped'
+                                                ? (trendPeriodMode === '1y' ? 8 : (trendPeriodMode === 'yearly' || trendPeriodMode === 'semester' ? 20 : 12))
+                                                : (trendPeriodMode === '1y' ? 14 : (trendPeriodMode === 'yearly' || trendPeriodMode === 'semester' ? 36 : 22))
+                                        }
+                                        onClick={(data) => {
+                                            const entry = data?.payload || data;
+                                            handleOpenMonthModal(entry);
+                                        }}
+                                        className="cursor-pointer transition-opacity hover:opacity-85"
                                     >
-                                        <LabelList
-                                            dataKey="total"
-                                            content={(props) => {
-                                                const { x, y, width, payload } = props;
-                                                const row = payload || (typeof props.index === 'number' ? trendChartData[props.index] : null);
-                                                if (!row || !row.total || row.total <= 0 || (row.unresolved && row.unresolved > 0)) return null;
-                                                const cx = Number(x) + Number(width) / 2;
-                                                const resolvedCount = row.resolved || 0;
-                                                const label = `${row.total} (${resolvedCount}✓)`;
-                                                return (
-                                                    <text
-                                                        x={cx}
-                                                        y={Number(y) - 6}
-                                                        textAnchor="middle"
-                                                        fill={isDark ? '#e2e8f0' : '#1e293b'}
-                                                        fontSize={trendPeriodMode === '1y' ? 9 : 10}
-                                                        fontWeight={700}
-                                                    >
-                                                        {label}
-                                                    </text>
-                                                );
-                                            }}
-                                        />
+                                        {trendDisplayType === 'grouped' && (
+                                            <LabelList
+                                                dataKey="resolved"
+                                                position="top"
+                                                formatter={(val) => (Number(val) > 0 ? String(val) : '')}
+                                                fill={isDark ? '#a7f3d0' : '#065f46'}
+                                                fontSize={trendPeriodMode === '1y' ? 9 : 10}
+                                                fontWeight={700}
+                                            />
+                                        )}
                                     </Bar>
                                     <Bar
                                         dataKey="unresolved"
                                         name={isEn ? 'Unresolved' : 'Belum Selesai'}
-                                        stackId="vol"
+                                        stackId={trendDisplayType === 'stacked' ? 'vol' : undefined}
                                         fill="#f59e0b"
                                         radius={[4, 4, 0, 0]}
-                                        barSize={trendPeriodMode === '1y' ? 14 : (trendPeriodMode === 'yearly' || trendPeriodMode === 'semester' ? 36 : 22)}
+                                        barSize={
+                                            trendDisplayType === 'grouped'
+                                                ? (trendPeriodMode === '1y' ? 8 : (trendPeriodMode === 'yearly' || trendPeriodMode === 'semester' ? 20 : 12))
+                                                : (trendPeriodMode === '1y' ? 14 : (trendPeriodMode === 'yearly' || trendPeriodMode === 'semester' ? 36 : 22))
+                                        }
+                                        onClick={(data) => {
+                                            const entry = data?.payload || data;
+                                            handleOpenMonthModal(entry);
+                                        }}
+                                        className="cursor-pointer transition-opacity hover:opacity-85"
                                     >
-                                        <LabelList
-                                            dataKey="total"
-                                            content={(props) => {
-                                                const { x, y, width, payload } = props;
-                                                const row = payload || (typeof props.index === 'number' ? trendChartData[props.index] : null);
-                                                if (!row || !row.total || row.total <= 0 || !row.unresolved || row.unresolved <= 0) return null;
-                                                const cx = Number(x) + Number(width) / 2;
-                                                const resolvedCount = row.resolved || 0;
-                                                const label = `${row.total} (${resolvedCount}✓)`;
-                                                return (
-                                                    <text
-                                                        x={cx}
-                                                        y={Number(y) - 6}
-                                                        textAnchor="middle"
-                                                        fill={isDark ? '#e2e8f0' : '#1e293b'}
-                                                        fontSize={trendPeriodMode === '1y' ? 9 : 10}
-                                                        fontWeight={700}
-                                                    >
-                                                        {label}
-                                                    </text>
-                                                );
-                                            }}
-                                        />
+                                        {trendDisplayType === 'grouped' && (
+                                            <LabelList
+                                                dataKey="unresolved"
+                                                position="top"
+                                                formatter={(val) => (Number(val) > 0 ? String(val) : '')}
+                                                fill={isDark ? '#fde68a' : '#92400e'}
+                                                fontSize={trendPeriodMode === '1y' ? 9 : 10}
+                                                fontWeight={700}
+                                            />
+                                        )}
                                     </Bar>
-                                </BarChart>
+
+                                    {/* In Stacked mode: robust total label on top of stack */}
+                                    {trendDisplayType === 'stacked' && (
+                                        <Line
+                                            type="monotone"
+                                            dataKey="total"
+                                            stroke="transparent"
+                                            dot={false}
+                                            activeDot={false}
+                                            legendType="none"
+                                            isAnimationActive={false}
+                                        >
+                                            <LabelList
+                                                dataKey="total"
+                                                position="top"
+                                                formatter={(val) => (Number(val) > 0 ? String(val) : '')}
+                                                fill={isDark ? '#e2e8f0' : '#1e293b'}
+                                                fontSize={trendPeriodMode === '1y' ? 9 : 10}
+                                                fontWeight={700}
+                                            />
+                                        </Line>
+                                    )}
+                                </ComposedChart>
                             </ResponsiveContainer>
                         </div>
                     </div>
@@ -2409,9 +2571,20 @@ export function LeanAnalyticsView({
                                             innerRadius={52}
                                             outerRadius={76}
                                             paddingAngle={3}
+                                            cursor="pointer"
+                                            onClick={(entry) => {
+                                                const row = entry?.payload || entry;
+                                                if (row && row.key && row.key !== 'empty') {
+                                                    handleOpenSlaModal(row);
+                                                }
+                                            }}
                                         >
                                             {slaDonutData.map((entry, idx) => (
-                                                <Cell key={`sla-cell-${idx}`} fill={entry.color} />
+                                                <Cell
+                                                    key={`sla-cell-${idx}`}
+                                                    fill={entry.color}
+                                                    className="cursor-pointer transition-opacity hover:opacity-80"
+                                                />
                                             ))}
                                         </Pie>
                                         <RechartsTooltip
@@ -2436,42 +2609,64 @@ export function LeanAnalyticsView({
                                 </div>
                             </div>
 
-                            {/* Right: Always-visible breakdown cards (count + % + mini bar) */}
+                            {/* Right: Always-visible breakdown cards (count + % + mini bar, clickable drill-down) */}
                             <div className="flex-1 w-full space-y-2.5">
-                                {slaStatusSummary.rows.map((row) => (
-                                    <div
-                                        key={row.key}
-                                        className={`p-2.5 rounded-xl border space-y-1.5 ${
-                                            isDark ? 'bg-slate-900/70 border-slate-800' : 'bg-slate-50/90 border-slate-200/80'
-                                        }`}
-                                    >
-                                        <div className="flex items-center justify-between gap-2 text-xs">
-                                            <div className="flex items-center gap-2 min-w-0">
-                                                <span className={`w-2.5 h-2.5 rounded-full shrink-0 ${row.dotClass}`} />
-                                                <div className="min-w-0">
-                                                    <div className={`font-bold truncate ${isDark ? 'text-slate-100' : 'text-slate-800'}`}>
-                                                        {row.name}
-                                                    </div>
-                                                    <div className={`text-[10px] truncate ${isDark ? 'text-slate-400' : 'text-slate-500'}`}>
-                                                        {row.sublabel}
+                                {slaStatusSummary.rows.map((row) => {
+                                    const hasTickets = (row.items || []).length > 0;
+                                    return (
+                                        <div
+                                            key={row.key}
+                                            role={hasTickets ? 'button' : undefined}
+                                            tabIndex={hasTickets ? 0 : undefined}
+                                            onClick={() => hasTickets && handleOpenSlaModal(row)}
+                                            onKeyDown={(e) => {
+                                                if (hasTickets && (e.key === 'Enter' || e.key === ' ')) {
+                                                    e.preventDefault();
+                                                    handleOpenSlaModal(row);
+                                                }
+                                            }}
+                                            className={`p-2.5 rounded-xl border space-y-1.5 transition-all group ${
+                                                hasTickets
+                                                    ? 'cursor-pointer hover:border-slate-400 dark:hover:border-slate-500 hover:shadow-xs active:scale-[0.99]'
+                                                    : 'opacity-70 cursor-default'
+                                            } ${
+                                                isDark ? 'bg-slate-900/70 border-slate-800' : 'bg-slate-50/90 border-slate-200/80'
+                                            }`}
+                                            title={hasTickets ? (isEn ? 'Click to view ticket details' : 'Klik untuk melihat rincian tiket') : undefined}
+                                        >
+                                            <div className="flex items-center justify-between gap-2 text-xs">
+                                                <div className="flex items-center gap-2 min-w-0">
+                                                    <span className={`w-2.5 h-2.5 rounded-full shrink-0 ${row.dotClass}`} />
+                                                    <div className="min-w-0">
+                                                        <div className={`font-bold truncate ${isDark ? 'text-slate-100' : 'text-slate-800'}`}>
+                                                            {row.name}
+                                                        </div>
+                                                        <div className={`text-[10px] truncate ${isDark ? 'text-slate-400' : 'text-slate-500'}`}>
+                                                            {row.sublabel}
+                                                        </div>
                                                     </div>
                                                 </div>
+                                                <div className="flex items-center gap-1.5 shrink-0">
+                                                    <div className="text-right">
+                                                        <span className={`text-sm font-black ${row.textClass}`}>{row.value}</span>
+                                                        <span className={`text-[10px] font-semibold ml-1 ${isDark ? 'text-slate-400' : 'text-slate-500'}`}>
+                                                            ({row.pct}%)
+                                                        </span>
+                                                    </div>
+                                                    {hasTickets && (
+                                                        <ChevronRight className="w-3.5 h-3.5 text-slate-400 opacity-60 group-hover:opacity-100 group-hover:translate-x-0.5 transition-all shrink-0" />
+                                                    )}
+                                                </div>
                                             </div>
-                                            <div className="text-right shrink-0">
-                                                <span className={`text-sm font-black ${row.textClass}`}>{row.value}</span>
-                                                <span className={`text-[10px] font-semibold ml-1 ${isDark ? 'text-slate-400' : 'text-slate-500'}`}>
-                                                    ({row.pct}%)
-                                                </span>
+                                            <div className={`w-full h-1.5 rounded-full overflow-hidden ${isDark ? 'bg-slate-800' : 'bg-slate-200'}`}>
+                                                <div
+                                                    className={`h-full rounded-full transition-all duration-300 ${row.barClass}`}
+                                                    style={{ width: `${row.pct}%` }}
+                                                />
                                             </div>
                                         </div>
-                                        <div className={`w-full h-1.5 rounded-full overflow-hidden ${isDark ? 'bg-slate-800' : 'bg-slate-200'}`}>
-                                            <div
-                                                className={`h-full rounded-full transition-all duration-300 ${row.barClass}`}
-                                                style={{ width: `${row.pct}%` }}
-                                            />
-                                        </div>
-                                    </div>
-                                ))}
+                                    );
+                                })}
                             </div>
                         </div>
                     </div>
@@ -3085,12 +3280,16 @@ export function LeanAnalyticsView({
                                         ? 'bg-emerald-500/20 text-emerald-400'
                                         : selectedPerfModal.accent === 'rose'
                                         ? 'bg-rose-500/20 text-rose-400'
+                                        : selectedPerfModal.accent === 'amber'
+                                        ? 'bg-amber-500/20 text-amber-400'
                                         : 'bg-sky-500/20 text-sky-400'
                                 }`}>
                                     {selectedPerfModal.accent === 'emerald' ? (
                                         <Wrench className="w-4 h-4" />
                                     ) : selectedPerfModal.accent === 'rose' ? (
                                         <AlertTriangle className="w-4 h-4" />
+                                    ) : selectedPerfModal.accent === 'amber' ? (
+                                        <Clock className="w-4 h-4 text-amber-400" />
                                     ) : (
                                         <Clock className="w-4 h-4" />
                                     )}
@@ -3225,6 +3424,10 @@ export function LeanAnalyticsView({
                                                 <span className={`text-[10px] font-bold px-2 py-0.5 rounded-full border inline-flex items-center gap-1 ${
                                                     selectedPerfModal.accent === 'rose'
                                                         ? (isDark ? 'bg-rose-950/75 border-rose-600/50 text-rose-300' : 'bg-rose-50 border-rose-300 text-rose-700')
+                                                        : selectedPerfModal.accent === 'amber'
+                                                        ? (isDark ? 'bg-amber-950/75 border-amber-600/50 text-amber-300' : 'bg-amber-50 border-amber-300 text-amber-800')
+                                                        : selectedPerfModal.accent === 'emerald'
+                                                        ? (isDark ? 'bg-emerald-950/75 border-emerald-600/50 text-emerald-300' : 'bg-emerald-50 border-emerald-300 text-emerald-800')
                                                         : (isDark ? 'bg-sky-950/75 border-sky-600/50 text-sky-300' : 'bg-sky-50 border-sky-300 text-sky-700')
                                                 }`}>
                                                     <Clock className="w-2.5 h-2.5 shrink-0" />
