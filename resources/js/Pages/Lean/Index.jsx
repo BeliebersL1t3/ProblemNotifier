@@ -402,6 +402,121 @@ export default function LeanIndex({
     // Theme preference (dark / light) synced across Lean pages & header
     const { theme, isDark } = useLeanTheme();
 
+    // Unified location badge showing whether the issue is already pinned on the Map, unpinned, or Office (non-map)
+    const renderLocationBadge = (issue, variant = 'card') => {
+        if (!issue || !issue.location) return null;
+
+        const hasMapPin = issue.map_x != null && issue.map_y != null;
+        const locInfo = resolveIssueResortAndZone(issue);
+        const isOfficeNonMap = !hasMapPin && locInfo.isOffice;
+        const canPlacePin = !hasMapPin && !isOfficeNonMap && canManageIssuePin(issue);
+        const canClickMap = hasMapPin || canPlacePin;
+
+        const statusLabel = hasMapPin
+            ? (isEn ? 'On Map' : 'Di Map')
+            : isOfficeNonMap
+            ? (isEn ? 'No Map' : 'Non-Peta')
+            : (isEn ? 'Not on Map' : 'Belum di Map');
+
+        const tooltipText = hasMapPin
+            ? `${issue.location} — ${isEn ? 'Pinned on Map (click to view on Map)' : 'Sudah diletakkan di Peta (klik untuk lihat di Peta)'}`
+            : canPlacePin
+            ? `${issue.location} — ${isEn ? 'Not yet pinned on Map (click to place pin)' : 'Belum diletakkan di Peta (klik untuk letakkan pin di Peta)'}`
+            : isOfficeNonMap
+            ? `${issue.location} — ${isEn ? 'Office location (no island map)' : 'Lokasi Kantor (tidak memiliki denah pulau)'}`
+            : `${issue.location} — ${isEn ? 'Not yet pinned on Map' : 'Belum diletakkan di Peta'}`;
+
+        const toneClasses = hasMapPin
+            ? (isDark
+                ? 'bg-emerald-950/75 text-emerald-300 border-emerald-700/70 hover:bg-emerald-900/80 hover:border-emerald-500'
+                : 'bg-emerald-50 text-emerald-800 border-emerald-200 hover:bg-emerald-100 hover:border-emerald-400')
+            : isOfficeNonMap
+            ? (isDark
+                ? 'bg-slate-800/80 text-slate-300 border-slate-700/80'
+                : 'bg-slate-100 text-slate-700 border-slate-200')
+            : (isDark
+                ? `bg-amber-950/60 text-amber-300 border-amber-700/60 ${canPlacePin ? 'hover:bg-amber-900/70 hover:border-amber-500' : ''}`
+                : `bg-amber-50 text-amber-800 border-amber-200 ${canPlacePin ? 'hover:bg-amber-100 hover:border-amber-400' : ''}`);
+
+        const pillClasses = hasMapPin
+            ? (isDark ? 'bg-emerald-500/20 text-emerald-200' : 'bg-emerald-200/75 text-emerald-900')
+            : isOfficeNonMap
+            ? (isDark ? 'bg-slate-700/80 text-slate-300' : 'bg-slate-200/80 text-slate-600')
+            : (isDark ? 'bg-amber-500/20 text-amber-200' : 'bg-amber-200/75 text-amber-900');
+
+        const iconColor = hasMapPin
+            ? (isDark ? 'text-emerald-400' : 'text-emerald-600')
+            : isOfficeNonMap
+            ? 'text-slate-400'
+            : (isDark ? 'text-amber-400' : 'text-amber-600');
+
+        const sizeConfig = variant === 'card'
+            ? {
+                wrap: 'px-2 py-0.5 rounded-md font-bold text-[10px] gap-1 shadow-2xs max-w-full',
+                icon: 'w-3 h-3',
+                text: cardGridCols === 1 ? 'max-w-[260px]' : isCompactCard ? 'max-w-[85px]' : 'max-w-[125px]',
+                pill: 'px-1 py-0.2 rounded text-[8.5px] font-bold',
+            }
+            : variant === 'table'
+            ? {
+                wrap: 'px-1.5 py-0.5 rounded font-bold text-[10px] gap-1',
+                icon: 'w-2.5 h-2.5',
+                text: 'max-w-[125px]',
+                pill: 'px-1 py-0.2 rounded text-[8.5px] font-bold',
+            }
+            : variant === 'mobile-sheet'
+            ? {
+                wrap: 'px-1.5 py-0.5 rounded font-bold text-[9.5px] gap-1',
+                icon: 'w-2.5 h-2.5',
+                text: 'max-w-[95px]',
+                pill: 'px-1 py-0.2 rounded text-[8px] font-bold',
+            }
+            : {
+                wrap: 'px-1.5 py-0.2 rounded font-semibold text-[9px] gap-1',
+                icon: 'w-2.5 h-2.5',
+                text: 'max-w-[90px]',
+                pill: 'px-1 py-0.2 rounded text-[7.5px] font-bold',
+            };
+
+        const content = (
+            <>
+                <MapPin className={`${sizeConfig.icon} ${iconColor} shrink-0`} />
+                <span className={`truncate ${sizeConfig.text}`}>{issue.location}</span>
+                <span className={`${sizeConfig.pill} ${pillClasses} shrink-0 leading-tight whitespace-nowrap`}>
+                    {statusLabel}
+                </span>
+            </>
+        );
+
+        const baseClasses = `inline-flex items-center border transition-colors ${sizeConfig.wrap} ${toneClasses}`;
+
+        if (canClickMap) {
+            return (
+                <button
+                    type="button"
+                    onClick={(e) => {
+                        e.stopPropagation();
+                        if (hasMapPin) {
+                            handleNavigateToMap(issue);
+                        } else if (canPlacePin) {
+                            handleStartPinningFromModal(issue);
+                        }
+                    }}
+                    title={tooltipText}
+                    className={`${baseClasses} cursor-pointer text-left`}
+                >
+                    {content}
+                </button>
+            );
+        }
+
+        return (
+            <span title={tooltipText} className={baseClasses}>
+                {content}
+            </span>
+        );
+    };
+
     const toggleColumn = (colId) => {
         setVisibleColumns((prev) => ({ ...prev, [colId]: !prev[colId] }));
     };
@@ -2648,16 +2763,7 @@ export default function LeanIndex({
                                                             )}
 
                                                             <div className="mt-1 flex items-center gap-1 flex-wrap">
-                                                                {visibleColumns.location && issue.location && (
-                                                                    <span className={`inline-flex items-center gap-0.5 px-1.5 py-0.2 rounded text-[9px] font-semibold max-w-[130px] truncate border ${
-                                                                        isDark
-                                                                            ? 'bg-emerald-950/70 text-emerald-300 border-emerald-800/60'
-                                                                            : 'bg-emerald-50 text-emerald-800 border-emerald-200'
-                                                                    }`}>
-                                                                        <MapPin className="w-2.5 h-2.5 shrink-0 text-emerald-500" />
-                                                                        <span className="truncate">{issue.location}</span>
-                                                                    </span>
-                                                                )}
+                                                                {visibleColumns.location && issue.location && renderLocationBadge(issue, 'mobile-compact')}
                                                                 {visibleColumns.dept && targetDepts.length > 0 && (
                                                                     <span className={`px-1.5 py-0.2 rounded text-[9px] font-semibold border truncate max-w-[90px] ${
                                                                         isDark
@@ -3000,14 +3106,7 @@ export default function LeanIndex({
                                                             {/* Col 3: Location */}
                                                             {visibleColumns.location && (
                                                                 <td className="py-2 px-2 whitespace-nowrap">
-                                                                    <span className={`inline-flex items-center gap-1 px-1.5 py-0.5 rounded font-bold text-[9.5px] max-w-[140px] truncate border ${
-                                                                        isDark
-                                                                            ? 'bg-emerald-950/80 text-emerald-300 border-emerald-800/60'
-                                                                            : 'bg-emerald-50 text-emerald-800 border-emerald-200'
-                                                                    }`}>
-                                                                        <MapPin className="w-2.5 h-2.5 text-emerald-500 shrink-0" />
-                                                                        <span className="truncate">{issue.location}</span>
-                                                                    </span>
+                                                                    {renderLocationBadge(issue, 'mobile-sheet')}
                                                                 </td>
                                                             )}
 
@@ -3214,17 +3313,7 @@ export default function LeanIndex({
                                                 {/* LOKASI */}
                                                 {visibleColumns.location && (
                                                     <td className="py-2 px-2 whitespace-nowrap">
-                                                        <span
-                                                            className={`inline-flex items-center gap-1 px-1.5 py-0.5 rounded font-bold text-[10px] max-w-[170px] truncate border ${
-                                                                isDark
-                                                                    ? 'bg-emerald-950/80 text-emerald-300 border-emerald-800/60'
-                                                                    : 'bg-emerald-50 text-emerald-800 border-emerald-200'
-                                                            }`}
-                                                            title={issue.location}
-                                                        >
-                                                            <MapPin className="w-2.5 h-2.5 text-emerald-500 shrink-0" />
-                                                            <span className="truncate">{issue.location}</span>
-                                                        </span>
+                                                        {renderLocationBadge(issue, 'table')}
                                                     </td>
                                                 )}
 
@@ -3531,23 +3620,8 @@ export default function LeanIndex({
                                                 )}
 
                                                 <div className="flex items-center gap-1.5 flex-wrap">
-                                                    {/* Lokasi */}
-                                                    {visibleColumns.location && (
-                                                        <span className={`px-2 py-0.5 rounded-md font-bold text-[10px] flex items-center gap-1 border shadow-2xs ${
-                                                            isDark
-                                                                ? 'bg-emerald-950/70 text-emerald-300 border-emerald-800/60'
-                                                                : 'bg-emerald-50 text-emerald-800 border-emerald-200'
-                                                        }`}>
-                                                            <MapPin className="w-3 h-3 text-emerald-500 shrink-0" />
-                                                            <span className={`truncate ${
-                                                                cardGridCols === 1
-                                                                    ? 'max-w-[320px]'
-                                                                    : isCompactCard
-                                                                    ? 'max-w-[115px]'
-                                                                    : 'max-w-[150px]'
-                                                            }`}>{issue.location}</span>
-                                                        </span>
-                                                    )}
+                                                    {/* Lokasi + Status Pin Peta */}
+                                                    {visibleColumns.location && renderLocationBadge(issue, 'card')}
 
                                                     {/* Perkiraan Waktu Selesai (ETA) Badge */}
                                                     {visibleColumns.eta && (() => {
