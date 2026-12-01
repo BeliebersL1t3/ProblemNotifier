@@ -234,13 +234,11 @@ const CustomMttrTooltip = ({ active, payload }) => {
                 <span className={`text-[10px] font-bold px-1.5 py-0.2 rounded border ${
                     data.statusType === 'fast'
                         ? 'bg-emerald-500/20 text-emerald-300 border-emerald-500/40'
-                        : data.statusType === 'pending_delay'
+                        : data.statusType === 'medium'
                         ? 'bg-amber-500/20 text-amber-300 border-amber-500/40'
-                        : data.statusType === 'normal'
-                        ? 'bg-sky-500/20 text-sky-300 border-sky-500/40'
                         : 'bg-rose-500/20 text-rose-300 border-rose-500/40'
                 }`}>
-                    {data.speedStatus || (isEn ? 'Standard' : 'Standar')}
+                    {data.speedStatus || (isEn ? 'Medium' : 'Sedang')}
                 </span>
             </p>
             <div className="space-y-1.5 text-slate-300">
@@ -277,6 +275,30 @@ const resolveTargetDepts = (rawDepts) => {
         return [rawDepts.trim()];
     }
     return ['Umum'];
+};
+
+// Extract calendar parts strictly in Asia/Jakarta (WIB) regardless of viewer browser timezone
+const getWibDateParts = (dateInput) => {
+    if (!dateInput) return null;
+    const d = dateInput instanceof Date ? dateInput : new Date(dateInput);
+    if (isNaN(d.getTime())) return null;
+    const parts = new Intl.DateTimeFormat('en-CA', {
+        timeZone: 'Asia/Jakarta',
+        year: 'numeric',
+        month: '2-digit',
+        day: '2-digit',
+    }).formatToParts(d);
+    const year = parseInt(parts.find((p) => p.type === 'year')?.value || '', 10);
+    const month = parseInt(parts.find((p) => p.type === 'month')?.value || '', 10);
+    const day = parseInt(parts.find((p) => p.type === 'day')?.value || '', 10);
+    if (Number.isNaN(year) || Number.isNaN(month) || Number.isNaN(day)) return null;
+    return {
+        year,
+        month,
+        monthIndex: month - 1,
+        day,
+        ymd: `${year}-${String(month).padStart(2, '0')}-${String(day).padStart(2, '0')}`,
+    };
 };
 
 // =========================================================================
@@ -322,7 +344,11 @@ export function exportTelunasPdfReport({
 
     doc.setFontSize(8);
     doc.setTextColor(148, 163, 184); // Slate-400
-    const nowStr = new Date().toLocaleString(isEn ? 'en-US' : 'id-ID', { dateStyle: 'medium', timeStyle: 'short' });
+    const nowStr = new Date().toLocaleString(isEn ? 'en-US' : 'id-ID', {
+        timeZone: 'Asia/Jakarta',
+        dateStyle: 'medium',
+        timeStyle: 'short',
+    });
     doc.text(
         isEn
             ? `Printed: ${nowStr} WIB | Period Filter: ${resolvedTimeLabel}`
@@ -866,39 +892,40 @@ export function LeanAnalyticsView({
         return () => clearInterval(timer);
     }, []);
 
-    // Filter issues by year and time range
+    // Filter issues by year and time range (normalized to Asia/Jakarta WIB)
+    const todayWibKey = getWibDateParts(new Date(nowMs))?.ymd || '';
+    const fiveMinBucket = Math.floor(nowMs / 300000);
     const filteredIssues = useMemo(() => {
-        const now = new Date();
+        const targetYearNum = selectedYear !== 'all' ? parseInt(selectedYear, 10) : null;
         return issues.filter((i) => {
             if (!i.created_at) return true;
             const issueDate = new Date(i.created_at);
-            if (isNaN(issueDate.getTime())) return true;
+            const parts = getWibDateParts(issueDate);
+            if (!parts) return true;
 
-            // 1. Year filter
-            if (selectedYear !== 'all') {
-                if (issueDate.getFullYear() !== parseInt(selectedYear, 10)) {
-                    return false;
-                }
+            // 1. Year filter (WIB)
+            if (targetYearNum !== null && parts.year !== targetYearNum) {
+                return false;
             }
 
-            // 2. Time range / monthly tab filter
+            // 2. Time range / monthly tab filter (WIB)
             if (timeRange === 'all') return true;
 
             if (timeRange === 'today') {
-                return issueDate.toDateString() === now.toDateString();
+                return parts.ymd === todayWibKey;
             } else if (timeRange === '7d') {
-                const diffMs = now.getTime() - issueDate.getTime();
+                const diffMs = nowMs - issueDate.getTime();
                 return diffMs <= 7 * 24 * 60 * 60 * 1000;
             } else if (timeRange === '30d') {
-                const diffMs = now.getTime() - issueDate.getTime();
+                const diffMs = nowMs - issueDate.getTime();
                 return diffMs <= 30 * 24 * 60 * 60 * 1000;
             } else if (timeRange.startsWith('month_')) {
                 const mNum = parseInt(timeRange.replace('month_', ''), 10);
-                return issueDate.getMonth() + 1 === mNum;
+                return parts.month === mNum;
             }
             return true;
         });
-    }, [issues, timeRange, selectedYear]);
+    }, [issues, timeRange, selectedYear, todayWibKey, fiveMinBucket]);
 
     // KPI Metrics calculation
     const stats = useMemo(() => {
@@ -1084,102 +1111,107 @@ export function LeanAnalyticsView({
             return cleaned;
         };
 
+        // Pass 1: Aggregate resolved tickets first so deptMttrMap and resolverMap are initialized before active/pending counts
+        const pendingOrActiveIssues = [];
         filteredIssues.forEach((issue) => {
             const createdMs = issue.created_at ? new Date(issue.created_at).getTime() : NaN;
             const targetDepts = resolveTargetDepts(issue.target_departments);
 
-            if (issue.status === 'resolved') {
-                const rawRes = issue.resolved_at || issue.solved_at || issue.updated_at;
-                const resolvedMs = rawRes ? new Date(rawRes).getTime() : NaN;
-                const validDuration = !Number.isNaN(createdMs) && !Number.isNaN(resolvedMs) && resolvedMs >= createdMs;
-                const durationMinutes = validDuration ? (resolvedMs - createdMs) / 60000 : null;
+            if (issue.status !== 'resolved') {
+                pendingOrActiveIssues.push({ issue, createdMs, targetDepts });
+                return;
+            }
 
+            const rawRes = issue.resolved_at || issue.solved_at || issue.updated_at;
+            const resolvedMs = rawRes ? new Date(rawRes).getTime() : NaN;
+            const validDuration = !Number.isNaN(createdMs) && !Number.isNaN(resolvedMs) && resolvedMs >= createdMs;
+            const durationMinutes = validDuration ? (resolvedMs - createdMs) / 60000 : null;
+
+            if (durationMinutes !== null) {
+                resolvedWithDuration.push({ issue, durationMinutes });
+            }
+
+            // Aggregate MTTR per target department
+            targetDepts.forEach((deptName) => {
+                if (!deptMttrMap[deptName]) {
+                    deptMttrMap[deptName] = {
+                        department: deptName,
+                        totalMinutes: 0,
+                        timedCount: 0,
+                        minMinutes: Infinity,
+                        maxMinutes: 0,
+                        solvedCount: 0,
+                        pendingCount: 0,
+                        issues: [],
+                    };
+                }
+                deptMttrMap[deptName].solvedCount += 1;
+                deptMttrMap[deptName].issues.push(issue);
+                if (issue.pending_reason) {
+                    deptMttrMap[deptName].pendingCount += 1;
+                }
                 if (durationMinutes !== null) {
-                    resolvedWithDuration.push({ issue, durationMinutes });
+                    deptMttrMap[deptName].totalMinutes += durationMinutes;
+                    deptMttrMap[deptName].timedCount += 1;
+                    if (durationMinutes < deptMttrMap[deptName].minMinutes) {
+                        deptMttrMap[deptName].minMinutes = durationMinutes;
+                    }
+                    if (durationMinutes > deptMttrMap[deptName].maxMinutes) {
+                        deptMttrMap[deptName].maxMinutes = durationMinutes;
+                    }
                 }
+            });
 
-                // Aggregate MTTR per target department
+            // Aggregate Top Resolvers (Technicians / Staff)
+            const workers = extractWorkerNames(issue);
+            workers.forEach((workerName) => {
+                const key = workerName.toLowerCase();
+                if (!resolverMap[key]) {
+                    resolverMap[key] = {
+                        name: workerName,
+                        shortName: workerName.length > 16 ? `${workerName.substring(0, 16)}...` : workerName,
+                        resolvedCount: 0,
+                        activeCount: 0,
+                        totalMinutes: 0,
+                        timedCount: 0,
+                        issues: [],
+                    };
+                }
+                resolverMap[key].resolvedCount += 1;
+                resolverMap[key].issues.push(issue);
+                if (durationMinutes !== null) {
+                    resolverMap[key].totalMinutes += durationMinutes;
+                    resolverMap[key].timedCount += 1;
+                }
+            });
+        });
+
+        // Pass 2: Aggregate active & pending issues without dropping counts regardless of sort order
+        pendingOrActiveIssues.forEach(({ issue, createdMs, targetDepts }) => {
+            if (!Number.isNaN(createdMs)) {
+                const ageMinutes = Math.max(0, (nowMs - createdMs) / 60000);
+                const timerBadge = getEtaBadgeInfo(issue, nowMs, isEn);
+                const isOverdueEta = Boolean(
+                    timerBadge && (timerBadge.state === 'owner_escalated' || timerBadge.state === 'group_escalated')
+                );
+                oldestActiveList.push({ issue, ageMinutes, isOverdueEta });
+            }
+
+            if (issue.status === 'pending') {
                 targetDepts.forEach((deptName) => {
-                    if (!deptMttrMap[deptName]) {
-                        deptMttrMap[deptName] = {
-                            department: deptName,
-                            totalMinutes: 0,
-                            timedCount: 0,
-                            minMinutes: Infinity,
-                            maxMinutes: 0,
-                            solvedCount: 0,
-                            pendingCount: 0,
-                            issues: [],
-                        };
-                    }
-                    deptMttrMap[deptName].solvedCount += 1;
-                    deptMttrMap[deptName].issues.push(issue);
-                    if (issue.pending_reason) {
+                    if (deptMttrMap[deptName]) {
                         deptMttrMap[deptName].pendingCount += 1;
-                    }
-                    if (durationMinutes !== null) {
-                        deptMttrMap[deptName].totalMinutes += durationMinutes;
-                        deptMttrMap[deptName].timedCount += 1;
-                        if (durationMinutes < deptMttrMap[deptName].minMinutes) {
-                            deptMttrMap[deptName].minMinutes = durationMinutes;
-                        }
-                        if (durationMinutes > deptMttrMap[deptName].maxMinutes) {
-                            deptMttrMap[deptName].maxMinutes = durationMinutes;
-                        }
-                    }
-                });
-
-                // Aggregate Top Resolvers (Technicians / Staff)
-                const workers = extractWorkerNames(issue);
-                workers.forEach((workerName) => {
-                    const key = workerName.toLowerCase();
-                    if (!resolverMap[key]) {
-                        resolverMap[key] = {
-                            name: workerName,
-                            shortName: workerName.length > 16 ? `${workerName.substring(0, 16)}...` : workerName,
-                            resolvedCount: 0,
-                            activeCount: 0,
-                            totalMinutes: 0,
-                            timedCount: 0,
-                            issues: [],
-                        };
-                    }
-                    resolverMap[key].resolvedCount += 1;
-                    resolverMap[key].issues.push(issue);
-                    if (durationMinutes !== null) {
-                        resolverMap[key].totalMinutes += durationMinutes;
-                        resolverMap[key].timedCount += 1;
-                    }
-                });
-            } else {
-                // Active (unresolved) issues
-                if (!Number.isNaN(createdMs)) {
-                    const ageMinutes = Math.max(0, (nowMs - createdMs) / 60000);
-                    const timerBadge = getEtaBadgeInfo(issue, nowMs, isEn);
-                    const isOverdueEta = Boolean(
-                        timerBadge && (timerBadge.state === 'owner_escalated' || timerBadge.state === 'group_escalated')
-                    );
-                    oldestActiveList.push({ issue, ageMinutes, isOverdueEta });
-                }
-
-                // Count pending issues per dept for MTTR tooltip context
-                if (issue.status === 'pending') {
-                    targetDepts.forEach((deptName) => {
-                        if (deptMttrMap[deptName]) {
-                            deptMttrMap[deptName].pendingCount += 1;
-                        }
-                    });
-                }
-
-                // Track active workload for workers
-                const activeWorkers = extractWorkerNames(issue);
-                activeWorkers.forEach((workerName) => {
-                    const key = workerName.toLowerCase();
-                    if (resolverMap[key]) {
-                        resolverMap[key].activeCount += 1;
                     }
                 });
             }
+
+            const activeWorkers = extractWorkerNames(issue);
+            activeWorkers.forEach((workerName) => {
+                const key = workerName.toLowerCase();
+                if (resolverMap[key]) {
+                    resolverMap[key].activeCount += 1;
+                }
+            });
         });
 
         // Sort resolved tickets by duration descending (slowest first for inspection)
@@ -1191,23 +1223,25 @@ export function LeanAnalyticsView({
         const minMttrMinutes = resolvedTimedCount > 0 ? resolvedWithDuration[resolvedTimedCount - 1].durationMinutes : null;
         const maxMttrMinutes = resolvedTimedCount > 0 ? resolvedWithDuration[0].durationMinutes : null;
 
-        // Build per-department MTTR array
+        // Build per-department MTTR array (Unified Option A thresholds: Fast <=3h, Medium 3-6h, Slow >6h)
         const mttrByDept = Object.values(deptMttrMap)
             .filter((d) => d.timedCount > 0)
             .map((d) => {
                 const avgMins = d.totalMinutes / d.timedCount;
                 const avgHours = Number((avgMins / 60).toFixed(1));
-                let statusType = 'normal';
-                let speedStatus = isEn ? 'Standard' : 'Normal';
-                if (avgHours <= 4) {
+                let statusType = 'medium';
+                let speedStatus = isEn ? 'Medium (3–6h)' : 'Sedang (3–6j)';
+                if (avgHours <= 3) {
                     statusType = 'fast';
-                    speedStatus = isEn ? 'Fast' : 'Cepat';
-                } else if (d.pendingCount > 0 && avgHours > 12) {
-                    statusType = 'pending_delay';
-                    speedStatus = isEn ? 'Pending Delay' : 'Terkendala Pending';
-                } else if (avgHours > 24) {
-                    statusType = 'slow';
-                    speedStatus = isEn ? 'Needs Attention' : 'Perlu Evaluasi';
+                    speedStatus = isEn ? 'Fast (≤3h)' : 'Cepat (≤3j)';
+                } else if (avgHours > 6) {
+                    if (d.pendingCount > 0) {
+                        statusType = 'pending_delay';
+                        speedStatus = isEn ? 'Slow · Pending Delay' : 'Lambat · Terkendala Pending';
+                    } else {
+                        statusType = 'slow';
+                        speedStatus = isEn ? 'Slow (>6h)' : 'Lambat (>6j)';
+                    }
                 }
                 const displayDept = formatDeptDisplay(d.department);
                 return {
@@ -1275,13 +1309,12 @@ export function LeanAnalyticsView({
         }));
 
         if (trendPeriodMode === 'yearly') {
-            // Group by calendar year
+            // Group by calendar year (WIB)
             const yearMap = {};
             (issues || []).forEach((issue) => {
-                if (!issue.created_at) return;
-                const d = new Date(issue.created_at);
-                if (isNaN(d.getTime())) return;
-                const y = String(d.getFullYear());
+                const parts = getWibDateParts(issue.created_at);
+                if (!parts) return;
+                const y = String(parts.year);
                 if (!yearMap[y]) {
                     yearMap[y] = { name: y, fullName: isEn ? `Year ${y}` : `Tahun ${y}`, total: 0, resolved: 0 };
                 }
@@ -1295,15 +1328,14 @@ export function LeanAnalyticsView({
         }
 
         if (trendPeriodMode === 'semester') {
-            // Group by Semester: S1 (Jan - Jun) vs S2 (Jul - Des)
+            // Group by Semester: S1 (Jan - Jun) vs S2 (Jul - Des) in WIB
             const semMap = {};
             (issues || []).forEach((issue) => {
-                if (!issue.created_at) return;
-                const d = new Date(issue.created_at);
-                if (isNaN(d.getTime())) return;
-                const y = d.getFullYear();
+                const parts = getWibDateParts(issue.created_at);
+                if (!parts) return;
+                const y = parts.year;
                 if (selectedYear !== 'all' && y !== parseInt(selectedYear, 10)) return;
-                const m = d.getMonth();
+                const m = parts.monthIndex;
                 const semNum = m < 6 ? 1 : 2;
                 const key = `${y}-S${semNum}`;
                 if (!semMap[key]) {
@@ -1331,15 +1363,13 @@ export function LeanAnalyticsView({
         }
 
         if (trendPeriodMode === '1y') {
-            // 1 Year Full: 12 months (Jan s.d. Des) for selected year or latest year
+            // 1 Year Full: 12 months (Jan s.d. Des) for selected year or latest year (WIB)
             let targetYear = selectedYear !== 'all' ? parseInt(selectedYear, 10) : 2026;
             if (selectedYear === 'all') {
                 for (const issue of (issues || [])) {
-                    if (issue.created_at) {
-                        const d = new Date(issue.created_at);
-                        if (!isNaN(d.getTime())) {
-                            targetYear = Math.max(targetYear, d.getFullYear());
-                        }
+                    const parts = getWibDateParts(issue.created_at);
+                    if (parts) {
+                        targetYear = Math.max(targetYear, parts.year);
                     }
                 }
             }
@@ -1348,6 +1378,7 @@ export function LeanAnalyticsView({
             for (let m = 0; m < 12; m++) {
                 yearMonths.push({
                     monthIndex: m,
+                    targetYear,
                     name: isEn ? monthNamesEn[m] : monthNamesId[m],
                     fullName: `${isEn ? monthNamesEn[m] : monthNamesId[m]} ${targetYear}`,
                     total: 0,
@@ -1356,11 +1387,10 @@ export function LeanAnalyticsView({
             }
 
             (issues || []).forEach((issue) => {
-                if (!issue.created_at) return;
-                const d = new Date(issue.created_at);
-                if (isNaN(d.getTime())) return;
-                if (d.getFullYear() === targetYear) {
-                    const m = d.getMonth();
+                const parts = getWibDateParts(issue.created_at);
+                if (!parts) return;
+                if (parts.year === targetYear) {
+                    const m = parts.monthIndex;
                     if (yearMonths[m]) {
                         yearMonths[m].total += 1;
                         if (issue.status === 'resolved') {
@@ -1373,16 +1403,15 @@ export function LeanAnalyticsView({
             return attachUnresolved(yearMonths);
         }
 
-        // Default '6m': Last 6 active monthly entries
+        // Default '6m': Last 6 active monthly entries (WIB)
         const map = {};
         (issues || []).forEach((issue) => {
-            if (!issue.created_at) return;
-            const d = new Date(issue.created_at);
-            if (isNaN(d.getTime())) return;
-            const y = d.getFullYear();
+            const parts = getWibDateParts(issue.created_at);
+            if (!parts) return;
+            const y = parts.year;
             if (selectedYear !== 'all' && y !== parseInt(selectedYear, 10)) return;
-            const m = d.getMonth();
-            const key = `${y}-${String(m + 1).padStart(2, '0')}`;
+            const m = parts.monthIndex;
+            const key = `${y}-${String(parts.month).padStart(2, '0')}`;
             if (!map[key]) {
                 map[key] = {
                     key,
@@ -1507,7 +1536,7 @@ export function LeanAnalyticsView({
             active: d.active,
             total: d.total,
         }));
-    }, [deptWorkloadFilteredItems]);
+    }, [deptWorkloadFilteredItems, isEn]);
 
     const deptWorkloadActiveNamesSet = useMemo(
         () => new Set(deptWorkloadFilteredItems.map((d) => d.name)),
@@ -1636,17 +1665,19 @@ export function LeanAnalyticsView({
         });
     };
 
-    // Open Monthly Trend Modal (Shows all tickets in selected month / period)
+    // Open Monthly Trend Modal (Shows all tickets in selected month / period using exact WIB calendar & targetYear)
     const handleOpenMonthModal = (entry) => {
         if (!entry) return;
         const targetIssues = (issues || []).filter((iss) => {
-            if (!iss.created_at) return false;
-            const d = new Date(iss.created_at);
-            if (isNaN(d.getTime())) return false;
-            const y = d.getFullYear();
-            const m = d.getMonth();
+            const parts = getWibDateParts(iss.created_at);
+            if (!parts) return false;
+            const y = parts.year;
+            const m = parts.monthIndex;
             if (entry.monthIndex !== undefined) {
-                if (selectedYear !== 'all' && y !== parseInt(selectedYear, 10)) return false;
+                const requiredYear = entry.targetYear !== undefined
+                    ? entry.targetYear
+                    : (selectedYear !== 'all' ? parseInt(selectedYear, 10) : null);
+                if (requiredYear !== null && y !== requiredYear) return false;
                 return m === entry.monthIndex;
             }
             if (entry.key && entry.key.includes('-S')) {
@@ -1654,7 +1685,7 @@ export function LeanAnalyticsView({
                 return `${y}-S${semNum}` === entry.key;
             }
             if (entry.key && entry.key.includes('-')) {
-                const k = `${y}-${String(m + 1).padStart(2, '0')}`;
+                const k = `${y}-${String(parts.month).padStart(2, '0')}`;
                 return k === entry.key;
             }
             return String(y) === String(entry.name);
@@ -3446,16 +3477,24 @@ export function LeanAnalyticsView({
                                             {(() => {
                                                 const timerBadge = getEtaBadgeInfo(iss, nowMs, isEn);
                                                 if (!timerBadge || (!timerBadge.isEscalated && !timerBadge.isPaused)) return null;
+                                                const isResolvedEscalated =
+                                                    timerBadge.state === 'resolved_owner_escalated' ||
+                                                    timerBadge.state === 'resolved_group_escalated';
+                                                const badgeText = isResolvedEscalated ? timerBadge.subLabel : timerBadge.primaryLabel;
+                                                const badgeClass =
+                                                    timerBadge.state === 'owner_escalated'
+                                                        ? (isDark ? 'bg-rose-950/75 border-rose-600/50 text-rose-300' : 'bg-rose-50 border-rose-300 text-rose-700')
+                                                        : (
+                                                            timerBadge.state === 'group_escalated' ||
+                                                            timerBadge.state === 'resolved_owner_escalated' ||
+                                                            timerBadge.state === 'resolved_group_escalated'
+                                                        )
+                                                        ? (isDark ? 'bg-amber-950/75 border-amber-600/50 text-amber-300' : 'bg-amber-50 border-amber-300 text-amber-800')
+                                                        : (isDark ? 'bg-slate-800 border-slate-600 text-slate-300' : 'bg-slate-100 border-slate-300 text-slate-700');
                                                 return (
-                                                    <span className={`text-[10px] font-bold px-1.5 py-0.5 rounded border flex items-center gap-1 ${
-                                                        timerBadge.state === 'owner_escalated'
-                                                            ? (isDark ? 'bg-rose-950/75 border-rose-600/50 text-rose-300' : 'bg-rose-50 border-rose-300 text-rose-700')
-                                                            : timerBadge.state === 'group_escalated'
-                                                            ? (isDark ? 'bg-amber-950/75 border-amber-600/50 text-amber-300' : 'bg-amber-50 border-amber-300 text-amber-800')
-                                                            : (isDark ? 'bg-slate-800 border-slate-600 text-slate-300' : 'bg-slate-100 border-slate-300 text-slate-700')
-                                                    }`}>
+                                                    <span className={`text-[10px] font-bold px-1.5 py-0.5 rounded border flex items-center gap-1 ${badgeClass}`}>
                                                         <CalendarClock className="w-2.5 h-2.5 shrink-0" />
-                                                        <span>{timerBadge.primaryLabel}</span>
+                                                        <span>{badgeText}</span>
                                                     </span>
                                                 );
                                             })()}

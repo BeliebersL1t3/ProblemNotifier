@@ -144,6 +144,9 @@ export default function LeanIndex({
     // --- Supervisor / Department Account Info ---
     const myName = currentUser?.name || 'Supervisor';
     const myDept = currentUser?.department || (currentUser?.is_admin ? 'Admin' : 'Supervisor');
+    const hasOperationalDept = Boolean(myDept && myDept !== 'Supervisor' && myDept.toLowerCase() !== 'admin');
+    const defaultAdminTargetDept = (Array.isArray(departments) && departments.length > 0) ? departments[0] : 'Engineer';
+    const [formAdminTargetDept, setFormAdminTargetDept] = useState(defaultAdminTargetDept);
 
     const formatDeptDisplay = (dept) => {
         if (!dept) return dept;
@@ -536,16 +539,23 @@ export default function LeanIndex({
         return Object.values(visibleColumns).filter(Boolean).length;
     }, [visibleColumns]);
 
-    // --- Real-time Auto-refresh Polling (Every 4 seconds for fresh issues sync) ---
+    // --- Real-time Auto-refresh Polling (Every 4 seconds, online-only and serialized) ---
+    const isPollingRef = useRef(false);
     useEffect(() => {
         const pollTimer = setInterval(() => {
-            if (typeof document !== 'undefined' && document.visibilityState === 'visible') {
-                router.reload({
-                    only: ['issues'],
-                    preserveScroll: true,
-                    preserveState: true,
-                });
-            }
+            if (typeof document === 'undefined' || document.visibilityState !== 'visible') return;
+            if (typeof navigator !== 'undefined' && !navigator.onLine) return;
+            if (isPollingRef.current) return;
+
+            isPollingRef.current = true;
+            router.reload({
+                only: ['issues'],
+                preserveScroll: true,
+                preserveState: true,
+                onFinish: () => {
+                    isPollingRef.current = false;
+                },
+            });
         }, 4000);
 
         return () => clearInterval(pollTimer);
@@ -779,17 +789,29 @@ export default function LeanIndex({
         return result;
     };
 
+    // Extract month number (1-12) consistently in Asia/Jakarta (WIB)
+    const getWibMonthNumber = (isoStr) => {
+        if (!isoStr) return null;
+        const dt = new Date(isoStr);
+        if (isNaN(dt.getTime())) return null;
+        const mStr = new Intl.DateTimeFormat('en-CA', { timeZone: 'Asia/Jakarta', month: '2-digit' }).format(dt);
+        const mNum = parseInt(mStr, 10);
+        return Number.isNaN(mNum) ? null : mNum;
+    };
+
     const formatDateTimeId = (isoStr, withShortDateStyle = false) => {
         if (!isoStr) return '';
         try {
             const localeCode = isEn ? 'en-US' : 'id-ID';
             if (withShortDateStyle) {
                 return new Date(isoStr).toLocaleString(localeCode, {
+                    timeZone: 'Asia/Jakarta',
                     dateStyle: 'short',
                     timeStyle: 'short',
                 });
             }
             return new Date(isoStr).toLocaleString(localeCode, {
+                timeZone: 'Asia/Jakarta',
                 day: '2-digit',
                 month: 'short',
                 hour: '2-digit',
@@ -814,18 +836,32 @@ export default function LeanIndex({
             if (diffHour < 24) return isEn ? `${diffHour} hr${diffHour > 1 ? 's' : ''} ago` : `${diffHour} jam yang lalu`;
             const diffDay = Math.floor(diffHour / 24);
             if (diffDay < 30) return isEn ? `${diffDay} day${diffDay > 1 ? 's' : ''} ago` : `${diffDay} hari yang lalu`;
-            return dt.toLocaleDateString(isEn ? 'en-US' : 'id-ID', { day: '2-digit', month: 'short', year: 'numeric' });
+            return dt.toLocaleDateString(isEn ? 'en-US' : 'id-ID', {
+                timeZone: 'Asia/Jakarta',
+                day: '2-digit',
+                month: 'short',
+                year: 'numeric',
+            });
         } catch (err) {
             console.warn('[LeanIndex] Failed formatting relative time:', err);
             return fallbackHuman || '';
         }
     };
 
-    // Keep activeDetailIssue reactively in sync with fresh issues from polling
+    // Keep activeDetailIssue reactively in sync with fresh issues from polling (never keep deleted snapshot)
     const activeDetailIssue = useMemo(() => {
         if (!selectedDetailIssue) return null;
-        return issues.find((i) => i.id === selectedDetailIssue.id) || selectedDetailIssue;
+        return issues.find((i) => i.id === selectedDetailIssue.id) || null;
     }, [issues, selectedDetailIssue]);
+
+    useEffect(() => {
+        if (selectedDetailIssue && !issues.some((i) => i.id === selectedDetailIssue.id)) {
+            setSelectedDetailIssue(null);
+            showNotice('info', isEn
+                ? 'This ticket is no longer available (removed or archived).'
+                : 'Tiket ini sudah tidak tersedia (telah dihapus atau diarsipkan).');
+        }
+    }, [issues, selectedDetailIssue, isEn]);
 
     // --- Report Form State ---
     const [formMainLoc, setFormMainLoc] = useState(() => {
@@ -912,12 +948,15 @@ export default function LeanIndex({
         setWorkerPickerQuery('');
     }, [showReportModal, showResolveModal, showClaimModal, showProgressModal]);
 
-    // Auto-select recording supervisor when Create Report modal opens in default In Progress mode
+    // Auto-select recording supervisor ONLY when Create Report modal opens in default In Progress mode
+    const wasReportModalOpenRef = useRef(false);
     useEffect(() => {
-        if (showReportModal && startInProgress && assignedWorkers.length === 0 && myName) {
+        const justOpened = showReportModal && !wasReportModalOpenRef.current;
+        wasReportModalOpenRef.current = showReportModal;
+        if (justOpened && startInProgress && assignedWorkers.length === 0 && myName && myName !== 'Supervisor') {
             setAssignedWorkers([myName]);
         }
-    }, [showReportModal, startInProgress, assignedWorkers.length, myName]);
+    }, [showReportModal, startInProgress, myName]);
 
     // Lookup map: lowercase worker name -> formatted department label (shown on chips when Admin views all depts)
     const workerDeptByName = useMemo(() => {
@@ -1303,6 +1342,7 @@ export default function LeanIndex({
         setStaffReporterDept('');
         setStaffReporterPhone('');
         setStaffSearchQuery('');
+        setFormAdminTargetDept(defaultAdminTargetDept);
         setAssignedWorkers(myName ? [myName] : []);
         setCustomWorkerInput('');
         setFormEta('');
@@ -1381,8 +1421,8 @@ export default function LeanIndex({
         const actualReporter = staffNameTrimmed || myName;
         const actualReporterDept = staffReporterDept || null;
 
-        // Responsible department: locked directly to the recording supervisor's department
-        const resolvedDept = (myDept && myDept !== 'Supervisor') ? myDept : 'Umum';
+        // Responsible department: locked for operational dept users, selectable by dept-less Admin
+        const resolvedDept = hasOperationalDept ? myDept : (formAdminTargetDept || defaultAdminTargetDept);
         const targetDepts = [resolvedDept];
 
         // Assigned workers string
@@ -1614,7 +1654,7 @@ export default function LeanIndex({
         router.post(`/lapangan/issues/${showClaimModal.id}/claim`, {
             workers: claimWorkers,
             note: claimNote.trim(),
-            dept: (myDept && myDept !== 'Supervisor') ? myDept : (showClaimModal.target_departments?.[0] || ''),
+            dept: hasOperationalDept ? myDept : (showClaimModal.target_departments?.[0] || ''),
             notify_reporter: isResuming ? notifyOnResume : true,
         }, makeSafeInertiaHandlers({
             defaultErrorMsg: isResuming
@@ -1761,7 +1801,7 @@ export default function LeanIndex({
             }
 
             const data = new FormData();
-            data.append('dept', (myDept && myDept !== 'Supervisor') ? myDept : (showResolveModal.target_departments?.[0] || ''));
+            data.append('dept', hasOperationalDept ? myDept : (showResolveModal.target_departments?.[0] || ''));
             data.append('staff_name', resolveWorkers.join(', '));
             resolveWorkers.forEach((w) => data.append('final_workers[]', w));
             data.append('note', resolveNote.trim());
@@ -1866,21 +1906,22 @@ export default function LeanIndex({
             'Rendah': 1,
         };
 
+        const targetMonthNum = selectedMonthFilter !== 'all' ? parseInt(selectedMonthFilter, 10) : null;
+        const normalizedDeptFilter = selectedDeptFilter !== 'all' ? normalizeDepartment(selectedDeptFilter).toLowerCase() : null;
+
         const result = issues.filter((item) => {
-            // Month tab switcher filter (12 tab bulanan Google Sheet)
-            if (selectedMonthFilter !== 'all') {
-                if (!item.created_at) return false;
-                const d = new Date(item.created_at);
-                if (isNaN(d.getTime())) return false;
-                if (d.getMonth() + 1 !== parseInt(selectedMonthFilter, 10)) {
+            // Month tab switcher filter (12 tab bulanan Google Sheet, WIB)
+            if (targetMonthNum !== null) {
+                const mNum = getWibMonthNumber(item.created_at);
+                if (mNum === null || mNum !== targetMonthNum) {
                     return false;
                 }
             }
 
-            // 1. Department filter (all vs 1 dept)
-            if (selectedDeptFilter !== 'all') {
-                const targets = item.target_departments || [];
-                const matches = targets.some((d) => d.toLowerCase() === selectedDeptFilter.toLowerCase());
+            // 1. Department filter (all vs 1 normalized dept)
+            if (normalizedDeptFilter) {
+                const targets = Array.isArray(item.target_departments) ? item.target_departments : [];
+                const matches = targets.some((d) => typeof d === 'string' && normalizeDepartment(d).toLowerCase() === normalizedDeptFilter);
                 if (!matches) return false;
             }
 
@@ -1984,26 +2025,31 @@ export default function LeanIndex({
         });
     }, [issues, selectedMonthFilter, selectedStatuses, selectedDeptFilter, searchQuery, sortBy]);
 
-    // Counters for status filters and totals
+    // Counters for status filters and totals (aligned with Month + normalized Department filters)
     const counts = useMemo(() => {
-        const total = issues.length;
+        const targetMonthNum = selectedMonthFilter !== 'all' ? parseInt(selectedMonthFilter, 10) : null;
+        const normalizedDeptFilter = selectedDeptFilter !== 'all' ? normalizeDepartment(selectedDeptFilter).toLowerCase() : null;
 
-        // Base items for accurate status breakdown
         const baseItems = issues.filter((item) => {
-            if (selectedDeptFilter !== 'all') {
-                const targets = item.target_departments || [];
-                if (!targets.some((d) => d.toLowerCase() === selectedDeptFilter.toLowerCase())) return false;
+            if (targetMonthNum !== null) {
+                const mNum = getWibMonthNumber(item.created_at);
+                if (mNum === null || mNum !== targetMonthNum) return false;
+            }
+            if (normalizedDeptFilter) {
+                const targets = Array.isArray(item.target_departments) ? item.target_departments : [];
+                if (!targets.some((d) => typeof d === 'string' && normalizeDepartment(d).toLowerCase() === normalizedDeptFilter)) return false;
             }
             return true;
         });
 
+        const total = baseItems.length;
         const open = baseItems.filter((i) => i.status === 'open').length;
         const inProgress = baseItems.filter((i) => i.status === 'in_progress').length;
         const pending = baseItems.filter((i) => i.status === 'pending').length;
         const resolved = baseItems.filter((i) => i.status === 'resolved').length;
 
         return { total, open, inProgress, pending, resolved };
-    }, [issues, selectedDeptFilter]);
+    }, [issues, selectedMonthFilter, selectedDeptFilter]);
 
     const formatMainLocDisplay = (loc) => {
         if (isEn && loc === 'Kantor') return 'Office';
@@ -2012,25 +2058,30 @@ export default function LeanIndex({
 
     const getEtaChipClasses = (badge) => {
         if (!badge) return '';
-        if (badge.state === 'overdue') {
+        if (badge.state === 'owner_escalated') {
             return isDark
                 ? 'bg-rose-950/75 text-rose-300 border-rose-500/50'
                 : 'bg-rose-50 text-rose-700 border-rose-300';
         }
-        if (badge.state === 'due_soon') {
+        if (
+            badge.state === 'group_escalated' ||
+            badge.state === 'warning_soon' ||
+            badge.state === 'resolved_owner_escalated' ||
+            badge.state === 'resolved_group_escalated'
+        ) {
             return isDark
                 ? 'bg-amber-950/75 text-amber-300 border-amber-500/50'
                 : 'bg-amber-50 text-amber-800 border-amber-300';
         }
-        if (badge.state === 'on_time') {
+        if (badge.state === 'resolved_clean') {
             return isDark
                 ? 'bg-emerald-950/75 text-emerald-300 border-emerald-600/40'
                 : 'bg-emerald-50 text-emerald-700 border-emerald-300';
         }
-        if (badge.state === 'late_resolved') {
+        if (badge.state === 'paused') {
             return isDark
-                ? 'bg-amber-950/75 text-amber-300 border-amber-600/40'
-                : 'bg-amber-50 text-amber-800 border-amber-300';
+                ? 'bg-slate-800/80 text-slate-300 border-slate-600/60'
+                : 'bg-slate-100 text-slate-700 border-slate-300';
         }
         return isDark
             ? 'bg-sky-950/70 text-sky-300 border-sky-600/40'
@@ -2841,8 +2892,8 @@ export default function LeanIndex({
                                                                         className={`px-1.5 py-0.2 rounded border text-[8.5px] font-bold truncate max-w-[82px] ${getEtaChipClasses(etaBadge)}`}
                                                                         title={etaBadge.formattedFullTarget}
                                                                     >
-                                                                        {etaBadge.isOverdue
-                                                                            ? (isEn ? 'Overdue' : 'Lewat ETA')
+                                                                        {(etaBadge.state === 'owner_escalated' || etaBadge.state === 'group_escalated')
+                                                                            ? (isEn ? 'Escalated' : 'Eskalasi')
                                                                             : etaBadge.formattedTarget}
                                                                     </span>
                                                                 )}
@@ -3822,24 +3873,42 @@ export default function LeanIndex({
 
                         {/* Form Body */}
                         <form onSubmit={handleReportSubmit} className="p-4 overflow-y-auto space-y-4 flex-1">
-                            {/* IDENTITAS PENCATAT (READONLY BADGE) */}
-                            <div className="p-3 rounded-xl bg-slate-800/80 border border-emerald-500/30 flex items-center justify-between">
-                                <div className="flex items-center gap-2.5">
+                            {/* IDENTITAS PENCATAT (READONLY BADGE ATAU PILIH DEPT UNTUK ADMIN TANPA DEPT) */}
+                            <div className="p-3 rounded-xl bg-slate-800/80 border border-emerald-500/30 flex items-center justify-between gap-3 flex-wrap">
+                                <div className="flex items-center gap-2.5 min-w-0 flex-1">
                                     <div className="w-8 h-8 rounded-lg bg-emerald-500/20 text-emerald-400 flex items-center justify-center shrink-0">
                                         <ShieldCheck className="w-4 h-4" />
                                     </div>
-                                    <div>
+                                    <div className="min-w-0 flex-1">
                                         <div className="text-[10px] uppercase font-bold tracking-wider text-emerald-400">
                                             {isEn ? 'Responsible Department' : 'Departemen Penanggung Jawab'}
                                         </div>
-                                        <div className="text-xs font-bold text-white flex items-center gap-1.5">
-                                            <span>{formatDeptDisplay(myDept)}</span>
-                                            <span className="text-slate-500">&bull;</span>
-                                            <span className="text-slate-300 font-normal">{myName}</span>
-                                        </div>
+                                        {hasOperationalDept ? (
+                                            <div className="text-xs font-bold text-white flex items-center gap-1.5">
+                                                <span>{formatDeptDisplay(myDept)}</span>
+                                                <span className="text-slate-500">&bull;</span>
+                                                <span className="text-slate-300 font-normal truncate">{myName}</span>
+                                            </div>
+                                        ) : (
+                                            <div className="mt-1 flex items-center gap-2 flex-wrap">
+                                                <select
+                                                    value={formAdminTargetDept}
+                                                    onChange={(e) => setFormAdminTargetDept(e.target.value)}
+                                                    className="text-xs font-bold bg-slate-900 border border-emerald-500/40 rounded-lg px-2 py-1 text-white focus:outline-none focus:border-emerald-400 cursor-pointer"
+                                                    aria-label={isEn ? 'Select responsible department' : 'Pilih departemen penanggung jawab'}
+                                                >
+                                                    {(departments || []).map((dept) => (
+                                                        <option key={dept} value={dept}>
+                                                            {formatDeptDisplay(dept)}
+                                                        </option>
+                                                    ))}
+                                                </select>
+                                                <span className="text-xs text-slate-300 truncate">{myName}</span>
+                                            </div>
+                                        )}
                                     </div>
                                 </div>
-                                <span className="text-[10px] px-2 py-0.5 rounded-full bg-emerald-500/10 text-emerald-400 border border-emerald-500/20 font-semibold">
+                                <span className="text-[10px] px-2 py-0.5 rounded-full bg-emerald-500/10 text-emerald-400 border border-emerald-500/20 font-semibold shrink-0">
                                     {isEn ? 'Official Recorder' : 'Pencatat Resmi'}
                                 </span>
                             </div>
@@ -3891,6 +3960,8 @@ export default function LeanIndex({
                                         onChange={(e) => {
                                             setStaffSearchQuery(e.target.value);
                                             setStaffReporterName(e.target.value);
+                                            setStaffReporterDept('');
+                                            setStaffReporterPhone('');
                                             setShowStaffDropdown(true);
                                         }}
                                         onFocus={() => setShowStaffDropdown(true)}
@@ -3910,6 +3981,7 @@ export default function LeanIndex({
                                             onClick={() => {
                                                 setStaffSearchQuery('');
                                                 setStaffReporterName('');
+                                                setStaffReporterDept('');
                                                 setStaffReporterPhone('');
                                                 setShowStaffDropdown(false);
                                             }}
@@ -4915,7 +4987,7 @@ export default function LeanIndex({
                                         <span>{isEn ? 'Show on Map' : 'Tampilkan di Map'}</span>
                                     </button>
                                 ) : (
-                                    canManageIssuePin(activeDetailIssue) && (
+                                    canManageIssuePin(activeDetailIssue) && !resolveIssueResortAndZone(activeDetailIssue).isOffice && (
                                         <button
                                             type="button"
                                             onClick={() => handleStartPinningFromModal(activeDetailIssue)}
@@ -5204,10 +5276,19 @@ export default function LeanIndex({
                                                 <div className="mt-0.5 flex items-center justify-between gap-2 flex-wrap">
                                                     <span className={`text-xs font-bold flex items-center gap-1 ${isDark ? 'text-white' : 'text-slate-900'}`}>
                                                         <CalendarClock className={`w-3.5 h-3.5 shrink-0 ${
-                                                            etaBadge.isOverdue
+                                                            etaBadge.state === 'owner_escalated'
                                                                 ? 'text-rose-500'
-                                                                : etaBadge.isOnTime
+                                                                : (
+                                                                    etaBadge.state === 'group_escalated' ||
+                                                                    etaBadge.state === 'warning_soon' ||
+                                                                    etaBadge.state === 'resolved_owner_escalated' ||
+                                                                    etaBadge.state === 'resolved_group_escalated'
+                                                                )
+                                                                ? 'text-amber-500'
+                                                                : etaBadge.state === 'resolved_clean'
                                                                 ? 'text-emerald-500'
+                                                                : etaBadge.state === 'paused'
+                                                                ? 'text-slate-400'
                                                                 : 'text-sky-500'
                                                         }`} />
                                                         <span>{etaBadge.formattedFullTarget}</span>
