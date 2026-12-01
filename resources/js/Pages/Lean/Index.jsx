@@ -48,6 +48,8 @@ import {
     Award,
     Calendar,
     CalendarClock,
+    Bell,
+    BellRing,
     ZoomIn,
     ZoomOut
 } from 'lucide-react';
@@ -5327,7 +5329,7 @@ export default function LeanIndex({
                                                     ? () => handleStartPinningFromModal(activeDetailIssue)
                                                     : undefined
                                             }
-                                            className={`p-2.5 rounded-xl border transition-all ${
+                                            className={`p-2.5 sm:p-3 rounded-xl border flex items-start gap-3 transition-all ${
                                                 canNavigate
                                                     ? isDark
                                                         ? hasMapPin
@@ -5348,132 +5350,208 @@ export default function LeanIndex({
                                                     : (isEn ? 'Office Location (Island map not available)' : 'Lokasi Kantor / Office (Denah pulau tidak tersedia)')
                                             }
                                         >
-                                            <div className="flex items-center justify-between">
-                                                <span className={`text-[10px] font-medium block ${isDark ? 'text-slate-400' : 'text-slate-500'}`}>{isEn ? 'Issue Location' : 'Lokasi Masalah'}</span>
-                                                {hasMapPin ? (
-                                                    <span className={`text-[9.5px] font-bold px-1.5 py-0.5 rounded border flex items-center gap-1 transition-colors ${
-                                                        isDark
-                                                            ? 'bg-emerald-500/15 text-emerald-400 border-emerald-500/30 group-hover:bg-emerald-500 group-hover:text-slate-950'
-                                                            : 'bg-emerald-100 text-emerald-800 border-emerald-200 group-hover:bg-emerald-600 group-hover:text-white'
-                                                    }`}>
-                                                        <span>{isEn ? `${mapResortName} Map` : `Peta ${mapResortName}`}</span>
-                                                        <ExternalLink className="w-2.5 h-2.5" />
-                                                    </span>
-                                                ) : canPlacePin ? (
-                                                    <span className={`text-[9.5px] font-bold px-1.5 py-0.5 rounded border flex items-center gap-1 transition-colors ${
-                                                        isDark
-                                                            ? 'bg-amber-500/15 text-amber-400 border-amber-500/30 group-hover:bg-amber-500 group-hover:text-slate-950'
-                                                            : 'bg-amber-100 text-amber-800 border-amber-200 group-hover:bg-amber-600 group-hover:text-white'
-                                                    }`}>
-                                                        <span>{isEn ? '+ Place Pin' : '+ Letakkan di Map'}</span>
-                                                        <MapPin className="w-2.5 h-2.5" />
-                                                    </span>
-                                                ) : (
-                                                    <span className={`text-[9.5px] ${isDark ? 'text-slate-500' : 'text-slate-400'}`}>{isEn ? 'Office' : 'Kantor'}</span>
-                                                )}
-                                            </div>
-                                            <span className={`text-xs font-bold flex items-center gap-1 mt-0.5 ${
+                                            <div className={`w-9 h-9 rounded-xl flex items-center justify-center shrink-0 shadow-xs border ${
                                                 hasMapPin
-                                                    ? isDark ? 'text-emerald-300 group-hover:text-emerald-200' : 'text-emerald-700 group-hover:text-emerald-800'
+                                                    ? (isDark ? 'bg-emerald-500/15 border-emerald-500/30 text-emerald-400' : 'bg-emerald-100 border-emerald-200 text-emerald-700')
                                                     : canPlacePin
-                                                    ? isDark ? 'text-amber-300 group-hover:text-amber-200' : 'text-amber-700 group-hover:text-amber-800'
-                                                    : isDark ? 'text-slate-200' : 'text-slate-700'
+                                                    ? (isDark ? 'bg-amber-500/15 border-amber-500/30 text-amber-400' : 'bg-amber-100 border-amber-200 text-amber-700')
+                                                    : (isDark ? 'bg-sky-500/15 border-sky-500/30 text-sky-400' : 'bg-sky-100 border-sky-200 text-sky-700')
                                             }`}>
-                                                <MapPin className={`w-3.5 h-3.5 ${hasMapPin ? (isDark ? 'text-emerald-400 group-hover:scale-110' : 'text-emerald-600 group-hover:scale-110') : canPlacePin ? (isDark ? 'text-amber-400 group-hover:scale-110' : 'text-amber-600 group-hover:scale-110') : 'text-slate-400'} transition-transform`} />
-                                                {activeDetailIssue.location}
-                                            </span>
-                                            {(() => {
-                                                const gmapMatch = activeDetailIssue.location?.match(/https:\/\/maps\.google\.com\S+/);
-                                                if (!gmapMatch) return null;
-                                                return (
-                                                    <a
-                                                        href={gmapMatch[0]}
-                                                        target="_blank"
-                                                        rel="noopener noreferrer"
-                                                        onClick={(e) => e.stopPropagation()}
-                                                        className={`inline-flex items-center gap-1 text-[10px] font-bold mt-1 underline ${
-                                                            isDark ? 'text-sky-400 hover:text-sky-300' : 'text-sky-600 hover:text-sky-700'
-                                                        }`}
-                                                        title={isEn ? 'Open coordinates in Google Maps' : 'Buka titik koordinat di Google Maps'}
-                                                    >
-                                                        <span>{isEn ? 'Open Google Maps Pin' : 'Buka Pin Google Maps'}</span>
-                                                        <ExternalLink className="w-2.5 h-2.5" />
-                                                    </a>
-                                                );
-                                            })()}
+                                                <MapPin className="w-4 h-4 sm:w-[18px] sm:h-[18px] transition-transform group-hover:scale-110" />
+                                            </div>
+
+                                            <div className="min-w-0 flex-1">
+                                                <div className="flex items-center justify-between gap-2">
+                                                    <span className={`text-[10px] font-medium block ${isDark ? 'text-slate-400' : 'text-slate-500'}`}>
+                                                        {isEn ? 'Issue Location' : 'Lokasi Masalah'}
+                                                    </span>
+                                                    {hasMapPin ? (
+                                                        <span className={`text-[9.5px] font-bold px-1.5 py-0.5 rounded border flex items-center gap-1 transition-colors shrink-0 ${
+                                                            isDark
+                                                                ? 'bg-emerald-500/15 text-emerald-400 border-emerald-500/30 group-hover:bg-emerald-500 group-hover:text-slate-950'
+                                                                : 'bg-emerald-100 text-emerald-800 border-emerald-200 group-hover:bg-emerald-600 group-hover:text-white'
+                                                        }`}>
+                                                            <span>{isEn ? `${mapResortName} Map` : `Peta ${mapResortName}`}</span>
+                                                            <ExternalLink className="w-2.5 h-2.5" />
+                                                        </span>
+                                                    ) : canPlacePin ? (
+                                                        <span className={`text-[9.5px] font-bold px-1.5 py-0.5 rounded border flex items-center gap-1 transition-colors shrink-0 ${
+                                                            isDark
+                                                                ? 'bg-amber-500/15 text-amber-400 border-amber-500/30 group-hover:bg-amber-500 group-hover:text-slate-950'
+                                                                : 'bg-amber-100 text-amber-800 border-amber-200 group-hover:bg-amber-600 group-hover:text-white'
+                                                        }`}>
+                                                            <span>{isEn ? '+ Place Pin' : '+ Letakkan di Map'}</span>
+                                                            <MapPin className="w-2.5 h-2.5" />
+                                                        </span>
+                                                    ) : (
+                                                        <span className={`text-[9.5px] px-1.5 py-0.5 rounded border font-semibold shrink-0 ${
+                                                            isDark ? 'bg-slate-900/60 border-slate-700 text-slate-400' : 'bg-white border-slate-200 text-slate-500'
+                                                        }`}>
+                                                            {isEn ? 'Office' : 'Kantor'}
+                                                        </span>
+                                                    )}
+                                                </div>
+                                                <span className={`text-xs font-bold block mt-0.5 break-words ${
+                                                    hasMapPin
+                                                        ? isDark ? 'text-emerald-300 group-hover:text-emerald-200' : 'text-emerald-700 group-hover:text-emerald-800'
+                                                        : canPlacePin
+                                                        ? isDark ? 'text-amber-300 group-hover:text-amber-200' : 'text-amber-700 group-hover:text-amber-800'
+                                                        : isDark ? 'text-slate-100' : 'text-slate-800'
+                                                }`}>
+                                                    {activeDetailIssue.location}
+                                                </span>
+                                                {(() => {
+                                                    const gmapMatch = activeDetailIssue.location?.match(/https:\/\/maps\.google\.com\S+/);
+                                                    if (!gmapMatch) return null;
+                                                    return (
+                                                        <a
+                                                            href={gmapMatch[0]}
+                                                            target="_blank"
+                                                            rel="noopener noreferrer"
+                                                            onClick={(e) => e.stopPropagation()}
+                                                            className={`inline-flex items-center gap-1 text-[10px] font-bold mt-1 underline ${
+                                                                isDark ? 'text-sky-400 hover:text-sky-300' : 'text-sky-600 hover:text-sky-700'
+                                                            }`}
+                                                            title={isEn ? 'Open coordinates in Google Maps' : 'Buka titik koordinat di Google Maps'}
+                                                        >
+                                                            <span>{isEn ? 'Open Google Maps Pin' : 'Buka Pin Google Maps'}</span>
+                                                            <ExternalLink className="w-2.5 h-2.5" />
+                                                        </a>
+                                                    );
+                                                })()}
+                                            </div>
                                         </div>
                                     );
                                 })()}
 
                                 {visibleColumns.time && (
-                                    <div className={`p-2.5 rounded-xl border ${
+                                    <div className={`p-2.5 sm:p-3 rounded-xl border flex items-start gap-3 ${
                                         isDark ? 'bg-slate-800/80 border-slate-700/80' : 'bg-slate-50 border-slate-200'
                                     }`}>
-                                        <span className={`text-[10px] font-medium block ${isDark ? 'text-slate-400' : 'text-slate-500'}`}>{isEn ? 'Reported Time' : 'Waktu Pelaporan'}</span>
-                                        <span className={`text-xs font-semibold flex items-center gap-1 mt-0.5 ${isDark ? 'text-slate-200' : 'text-slate-800'}`}>
-                                            <Clock className="w-3.5 h-3.5 text-slate-400" />
-                                            {formatRelativeTime(activeDetailIssue.created_at, activeDetailIssue.created_at_human) || activeDetailIssue.created_at}
-                                        </span>
+                                        <div className={`w-9 h-9 rounded-xl flex items-center justify-center shrink-0 shadow-xs border ${
+                                            isDark ? 'bg-sky-500/15 border-sky-500/30 text-sky-400' : 'bg-sky-100 border-sky-200 text-sky-700'
+                                        }`}>
+                                            <Clock className="w-4 h-4 sm:w-[18px] sm:h-[18px]" />
+                                        </div>
+                                        <div className="min-w-0 flex-1">
+                                            <span className={`text-[10px] font-medium block ${isDark ? 'text-slate-400' : 'text-slate-500'}`}>
+                                                {isEn ? 'Reported Time' : 'Waktu Pelaporan'}
+                                            </span>
+                                            <span className={`text-xs font-bold block mt-0.5 ${isDark ? 'text-white' : 'text-slate-900'}`}>
+                                                {formatRelativeTime(activeDetailIssue.created_at, activeDetailIssue.created_at_human) || activeDetailIssue.created_at}
+                                            </span>
+                                            {activeDetailIssue.created_at && (
+                                                <span className={`text-[10.5px] block mt-0.5 ${isDark ? 'text-slate-400' : 'text-slate-500'}`}>
+                                                    {formatDateTimeId(activeDetailIssue.created_at, true)} WIB
+                                                </span>
+                                            )}
+                                        </div>
                                     </div>
                                 )}
 
                                 {visibleColumns.reporter && (
-                                    <div className={`p-2.5 rounded-xl border ${
+                                    <div className={`p-2.5 sm:p-3 rounded-xl border flex items-start gap-3 ${
                                         isDark ? 'bg-slate-800/80 border-slate-700/80' : 'bg-slate-50 border-slate-200'
                                     }`}>
-                                        <span className={`text-[10px] font-medium block ${isDark ? 'text-slate-400' : 'text-slate-500'}`}>{isEn ? 'Reporter' : 'Pelapor'}</span>
-                                        <span className={`text-xs font-semibold flex items-center gap-1 mt-0.5 ${isDark ? 'text-white' : 'text-slate-900'}`}>
-                                            <User className={`w-3.5 h-3.5 ${isDark ? 'text-emerald-400' : 'text-emerald-600'}`} />
-                                            {activeDetailIssue.reporter_name}
+                                        <div className={`w-9 h-9 rounded-full flex items-center justify-center shrink-0 shadow-xs border ${
+                                            isDark ? 'bg-emerald-500/15 border-emerald-500/35 text-emerald-400' : 'bg-emerald-100 border-emerald-300 text-emerald-700'
+                                        }`}>
+                                            <User className="w-4 h-4 sm:w-[18px] sm:h-[18px]" />
+                                        </div>
+                                        <div className="min-w-0 flex-1">
+                                            <span className={`text-[10px] font-medium block ${isDark ? 'text-slate-400' : 'text-slate-500'}`}>
+                                                {isEn ? 'Reporter' : 'Pelapor'}
+                                            </span>
+                                            <span className={`text-xs font-bold block mt-0.5 truncate ${isDark ? 'text-white' : 'text-slate-900'}`}>
+                                                {activeDetailIssue.reporter_name}
+                                            </span>
                                             {activeDetailIssue.reporter_dept && (
-                                                <span className={`text-[11px] ${isDark ? 'text-slate-400' : 'text-slate-500'}`}>
-                                                    ({formatDeptDisplay(activeDetailIssue.reporter_dept)})
+                                                <span className={`inline-flex items-center gap-1 mt-1 px-1.5 py-0.5 rounded-md text-[10px] font-semibold border ${
+                                                    isDark ? 'bg-slate-900/70 border-slate-700 text-slate-300' : 'bg-white border-slate-200 text-slate-600'
+                                                }`}>
+                                                    <Building2 className="w-2.5 h-2.5 opacity-80 shrink-0" />
+                                                    <span>{formatDeptDisplay(activeDetailIssue.reporter_dept)}</span>
                                                 </span>
                                             )}
-                                        </span>
+                                        </div>
                                     </div>
                                 )}
 
                                 {visibleColumns.eta && (() => {
                                     const etaBadge = getEtaBadgeInfo(activeDetailIssue, nowMs, isEn);
+                                    const badgeState = etaBadge?.state;
+                                    const isEscalatedOrWarn = badgeState === 'group_escalated'
+                                        || badgeState === 'warning_soon'
+                                        || badgeState === 'resolved_owner_escalated'
+                                        || badgeState === 'resolved_group_escalated';
+
+                                    let iconBoxClass = isDark
+                                        ? 'bg-slate-700/40 border-slate-600/50 text-slate-400'
+                                        : 'bg-slate-100 border-slate-200 text-slate-500';
+                                    let TimerIcon = Bell;
+
+                                    if (etaBadge) {
+                                        if (badgeState === 'owner_escalated') {
+                                            iconBoxClass = isDark
+                                                ? 'bg-rose-500/15 border-rose-500/35 text-rose-400'
+                                                : 'bg-rose-100 border-rose-200 text-rose-600';
+                                            TimerIcon = BellRing;
+                                        } else if (isEscalatedOrWarn) {
+                                            iconBoxClass = isDark
+                                                ? 'bg-amber-500/15 border-amber-500/35 text-amber-400'
+                                                : 'bg-amber-100 border-amber-200 text-amber-700';
+                                            TimerIcon = BellRing;
+                                        } else if (badgeState === 'resolved_clean') {
+                                            iconBoxClass = isDark
+                                                ? 'bg-emerald-500/15 border-emerald-500/35 text-emerald-400'
+                                                : 'bg-emerald-100 border-emerald-200 text-emerald-700';
+                                            TimerIcon = CheckCircle2;
+                                        } else if (badgeState === 'paused') {
+                                            iconBoxClass = isDark
+                                                ? 'bg-orange-500/15 border-orange-500/35 text-orange-400'
+                                                : 'bg-orange-100 border-orange-200 text-orange-700';
+                                            TimerIcon = PauseCircle;
+                                        } else {
+                                            iconBoxClass = isDark
+                                                ? 'bg-sky-500/15 border-sky-500/35 text-sky-400'
+                                                : 'bg-sky-100 border-sky-200 text-sky-700';
+                                            TimerIcon = Bell;
+                                        }
+                                    }
+
+                                    const mainTimerText = etaBadge ? (etaBadge.primaryLabel || etaBadge.formattedFullTarget) : '';
+                                    const showSubBadge = Boolean(
+                                        etaBadge?.statusLabel && etaBadge.statusLabel.trim() !== String(mainTimerText || '').trim()
+                                    );
+
                                     return (
-                                        <div className={`p-2.5 rounded-xl border ${
+                                        <div className={`p-2.5 sm:p-3 rounded-xl border flex items-start gap-3 ${
                                             isDark ? 'bg-slate-800/80 border-slate-700/80' : 'bg-slate-50 border-slate-200'
                                         }`}>
-                                            <span className={`text-[10px] font-medium block ${isDark ? 'text-slate-400' : 'text-slate-500'}`}>
-                                                {isEn ? 'Estimated Completion' : 'Perkiraan Selesai (ETA)'}
-                                            </span>
-                                            {etaBadge ? (
-                                                <div className="mt-0.5 flex items-center justify-between gap-2 flex-wrap">
-                                                    <span className={`text-xs font-bold flex items-center gap-1 ${isDark ? 'text-white' : 'text-slate-900'}`}>
-                                                        <CalendarClock className={`w-3.5 h-3.5 shrink-0 ${
-                                                            etaBadge.state === 'owner_escalated'
-                                                                ? 'text-rose-500'
-                                                                : (
-                                                                    etaBadge.state === 'group_escalated' ||
-                                                                    etaBadge.state === 'warning_soon' ||
-                                                                    etaBadge.state === 'resolved_owner_escalated' ||
-                                                                    etaBadge.state === 'resolved_group_escalated'
-                                                                )
-                                                                ? 'text-amber-500'
-                                                                : etaBadge.state === 'resolved_clean'
-                                                                ? 'text-emerald-500'
-                                                                : etaBadge.state === 'paused'
-                                                                ? 'text-slate-400'
-                                                                : 'text-sky-500'
-                                                        }`} />
-                                                        <span>{etaBadge.formattedFullTarget}</span>
-                                                    </span>
-                                                    <span className={`px-2 py-0.5 rounded-md text-[10px] font-bold border ${getEtaChipClasses(etaBadge)}`}>
-                                                        {etaBadge.statusLabel}
-                                                    </span>
-                                                </div>
-                                            ) : (
-                                                <span className={`text-xs italic flex items-center gap-1 mt-0.5 ${isDark ? 'text-slate-500' : 'text-slate-400'}`}>
-                                                    <CalendarClock className="w-3.5 h-3.5 opacity-60 shrink-0" />
-                                                    <span>{isEn ? 'Not specified' : 'Belum ditentukan'}</span>
+                                            <div className={`w-9 h-9 rounded-xl flex items-center justify-center shrink-0 shadow-xs border ${iconBoxClass}`}>
+                                                <TimerIcon className="w-4 h-4 sm:w-[18px] sm:h-[18px]" />
+                                            </div>
+                                            <div className="min-w-0 flex-1">
+                                                <span className={`text-[10px] font-medium block ${isDark ? 'text-slate-400' : 'text-slate-500'}`}>
+                                                    Notify Timer
                                                 </span>
-                                            )}
+                                                {etaBadge ? (
+                                                    <div className="mt-0.5 space-y-1">
+                                                        <span className={`text-xs font-bold block leading-snug ${isDark ? 'text-white' : 'text-slate-900'}`}>
+                                                            {mainTimerText}
+                                                        </span>
+                                                        {showSubBadge && (
+                                                            <span className={`inline-flex items-center gap-1 px-2 py-0.5 rounded-md text-[10px] font-bold border ${getEtaChipClasses(etaBadge)}`}>
+                                                                {etaBadge.statusLabel}
+                                                            </span>
+                                                        )}
+                                                    </div>
+                                                ) : (
+                                                    <span className={`text-xs italic block mt-0.5 ${isDark ? 'text-slate-500' : 'text-slate-400'}`}>
+                                                        {isEn ? 'Not active' : 'Tidak aktif'}
+                                                    </span>
+                                                )}
+                                            </div>
                                         </div>
                                     );
                                 })()}
