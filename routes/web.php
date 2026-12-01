@@ -13,7 +13,7 @@ use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Route;
 
 Route::get('/', [LeanController::class, 'index'])
-    ->middleware('auth')
+    ->middleware(['auth', 'active'])
     ->name('dashboard');
 
 Route::get('/csrf-token', function () {
@@ -26,9 +26,9 @@ Route::get('/csrf-token', function () {
 Route::get('/dashboard', function (Request $request) {
     $qs = $request->getQueryString();
     return redirect($qs ? '/?' . $qs : '/');
-})->middleware('auth');
+})->middleware(['auth', 'active']);
 
-Route::middleware('auth')->group(function () {
+Route::middleware(['auth', 'active'])->group(function () {
     Route::get('/profile', [ProfileController::class, 'edit'])->name('profile.edit');
     Route::patch('/profile', [ProfileController::class, 'update'])->name('profile.update');
     Route::patch('/profile/whatsapp', [ProfileController::class, 'updateWhatsApp'])->name('profile.whatsapp');
@@ -88,7 +88,7 @@ Route::prefix('api')->group(function () {
     });
 
     // Admin User Management, Audit Logs & Web Push Notifications
-    Route::middleware('auth')->group(function () {
+    Route::middleware(['auth', 'active'])->group(function () {
         Route::get('/users', [UserController::class, 'index']);
         Route::post('/users', [UserController::class, 'store']);
         Route::post('/users/batch-permissions', [UserController::class, 'batchUpdatePermissions']);

@@ -276,16 +276,40 @@ class SecurityHardeningTest extends TestCase
             'is_active' => true,
         ]);
 
-        // If we delete soleAdmin when actingAdmin is active, it passes, but if soleAdmin is the ONLY one:
+        // Deactivated actingAdmin is blocked by EnsureUserIsActive middleware on /api/users/*
         $actingAdmin->is_active = false;
         $actingAdmin->save();
 
-        $response = $this->actingAs($actingAdmin)->deleteJson("/api/users/{$soleAdmin->id}");
-        $response->assertStatus(422)
+        $blockedResponse = $this->actingAs($actingAdmin)->deleteJson("/api/users/{$soleAdmin->id}");
+        $blockedResponse->assertStatus(403)
+            ->assertJson(['success' => false]);
+
+        // Sole active admin cannot deactivate themselves (last active admin check)
+        $deactivateResponse = $this->actingAs($soleAdmin)->putJson("/api/users/{$soleAdmin->id}", [
+            'name'            => $soleAdmin->name,
+            'email'           => $soleAdmin->email,
+            'role'            => 'admin',
+            'department'      => 'IT',
+            'whatsapp_number' => '081234567890',
+            'is_active'       => false,
+        ]);
+        $deactivateResponse->assertStatus(422)
             ->assertJson([
                 'success' => false,
-                'message' => 'Tidak dapat menghapus atau meng-archive akun Administrator aktif terakhir di sistem.',
+                'message' => 'Tidak dapat mengubah peran atau menonaktifkan akun Administrator aktif terakhir di sistem.',
             ]);
+
+        // Sole active admin cannot delete themselves
+        $selfDeleteResponse = $this->actingAs($soleAdmin)->deleteJson("/api/users/{$soleAdmin->id}");
+        $selfDeleteResponse->assertStatus(422)
+            ->assertJson([
+                'success' => false,
+                'message' => 'Anda tidak dapat menghapus atau meng-archive akun Anda sendiri yang sedang aktif.',
+            ]);
+
+        $freshSoleAdmin = $soleAdmin->fresh();
+        $this->assertTrue((bool) $freshSoleAdmin->is_active);
+        $this->assertNull($freshSoleAdmin->deleted_at);
     }
 
     public function test_department_user_with_null_permissions_inherits_default_department_scoping(): void
