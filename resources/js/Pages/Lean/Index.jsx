@@ -50,6 +50,7 @@ import {
     CalendarClock,
     Bell,
     BellRing,
+    FileText,
     ZoomIn,
     ZoomOut
 } from 'lucide-react';
@@ -5557,54 +5558,130 @@ export default function LeanIndex({
                                 })()}
                             </div>
 
-                            {/* Departemen Penangan & Penerima */}
-                            {visibleColumns.dept && (
-                                <div className={`p-3 rounded-xl border space-y-1.5 ${
-                                    isDark ? 'bg-slate-800/60 border-slate-700/80' : 'bg-slate-50 border-slate-200'
-                                }`}>
-                                    <span className={`text-[10px] font-semibold block ${isDark ? 'text-slate-400' : 'text-slate-500'}`}>{isEn ? 'Assigned Department & Handler:' : 'Departemen Penangan & Penerima Isu:'}</span>
-                                    <div className="flex flex-wrap gap-1.5 items-center">
-                                        {(activeDetailIssue.target_departments || []).map((dept) => (
-                                            <span
-                                                key={dept}
-                                                className={`px-2.5 py-1 rounded-lg text-xs font-semibold border flex items-center gap-1.5 ${
-                                                    isDark
-                                                        ? 'bg-slate-800/90 border-slate-700 text-slate-200'
-                                                        : 'bg-white border-slate-300 text-slate-800 shadow-xs'
-                                                }`}
-                                            >
-                                                <span>{formatDeptDisplay(dept)}</span>
-                                                {activeDetailIssue.claimed_by_name && (
-                                                    <span className={`text-[10px] font-normal ${isDark ? 'text-slate-400' : 'text-slate-500'}`}>
-                                                        • {activeDetailIssue.claimed_by_name}
-                                                    </span>
-                                                )}
-                                            </span>
-                                        ))}
-                                        {/* Jika diambil oleh staf dari departemen lain (misal cross-department) */}
-                                        {activeDetailIssue.claimed_by_dept && !(activeDetailIssue.target_departments || []).map(d => d.toLowerCase()).includes(activeDetailIssue.claimed_by_dept.toLowerCase()) && (
-                                            <span className={`px-2 py-1 rounded-lg text-xs font-semibold border flex items-center gap-1.5 ${
-                                                isDark ? 'bg-amber-950/80 border-amber-500 text-amber-200' : 'bg-amber-100 border-amber-400 text-amber-900'
+                            {/* Departemen Penangan & Deskripsi Masalah (Adaptive Logofied Layout) */}
+                            {(visibleColumns.dept || visibleColumns.desc) && (() => {
+                                const descText = String(activeDetailIssue.description || '').trim();
+                                const isShortDesc = !descText || (descText.length < 80 && !descText.includes('\n'));
+                                const useTwoColPair = Boolean(visibleColumns.dept && visibleColumns.desc && isShortDesc);
+                                const activeWorkerList = Array.isArray(activeDetailIssue.active_workers) && activeDetailIssue.active_workers.length > 0
+                                    ? activeDetailIssue.active_workers
+                                    : (activeDetailIssue.claimed_by_name ? [activeDetailIssue.claimed_by_name] : []);
+                                const isResolvedStatus = activeDetailIssue.status === 'resolved';
+                                const deptStatusBadgeClass = isResolvedStatus
+                                    ? (isDark ? 'bg-emerald-500/15 text-emerald-300 border-emerald-500/30' : 'bg-emerald-50 text-emerald-700 border-emerald-200')
+                                    : activeWorkerList.length > 0
+                                    ? (isDark ? 'bg-amber-500/15 text-amber-300 border-amber-500/30' : 'bg-amber-50 text-amber-700 border-amber-200')
+                                    : (isDark ? 'bg-slate-900/70 text-slate-400 border-slate-700' : 'bg-white text-slate-500 border-slate-200');
+                                const deptStatusLabel = isResolvedStatus
+                                    ? (isEn ? 'Resolved' : 'Selesai')
+                                    : activeWorkerList.length > 0
+                                    ? (isEn ? 'Working' : 'Aktif')
+                                    : (isEn ? 'Unassigned' : 'Menunggu');
+
+                                return (
+                                    <div className={useTwoColPair ? 'grid grid-cols-1 sm:grid-cols-2 gap-2.5' : 'space-y-3'}>
+                                        {visibleColumns.dept && (
+                                            <div className={`p-2.5 sm:p-3 rounded-xl border flex items-start gap-3 ${
+                                                isDark ? 'bg-slate-800/80 border-slate-700/80' : 'bg-slate-50 border-slate-200'
                                             }`}>
-                                                <span>{formatDeptDisplay(activeDetailIssue.claimed_by_dept)}</span>
-                                                <span className={`text-[10px] font-bold ${isDark ? 'text-amber-300' : 'text-amber-700'}`}>{isEn ? `🟡 Working (${activeDetailIssue.claimed_by_name})` : `🟡 Dikerjakan (${activeDetailIssue.claimed_by_name})`}</span>
-                                            </span>
+                                                <div className={`w-9 h-9 rounded-xl flex items-center justify-center shrink-0 shadow-xs border ${
+                                                    isDark ? 'bg-indigo-500/15 border-indigo-500/35 text-indigo-400' : 'bg-indigo-100 border-indigo-200 text-indigo-700'
+                                                }`}>
+                                                    <Building2 className="w-4 h-4 sm:w-[18px] sm:h-[18px]" />
+                                                </div>
+                                                <div className="min-w-0 flex-1 space-y-1.5">
+                                                    <div className="flex items-center justify-between gap-2">
+                                                        <span className={`text-[10px] font-medium block truncate ${isDark ? 'text-slate-400' : 'text-slate-500'}`}>
+                                                            {isEn ? 'Assigned Dept & Handler' : 'Dept & Penangan'}
+                                                        </span>
+                                                        <span className={`text-[9.5px] font-bold px-1.5 py-0.5 rounded border shrink-0 ${deptStatusBadgeClass}`}>
+                                                            {deptStatusLabel}
+                                                        </span>
+                                                    </div>
+                                                    <div className="flex flex-wrap gap-1.5 items-center">
+                                                        {(activeDetailIssue.target_departments || []).map((dept) => (
+                                                            <span
+                                                                key={dept}
+                                                                className={`px-2 py-0.5 rounded-lg text-[11px] font-bold border inline-flex items-center gap-1 ${
+                                                                    isDark
+                                                                        ? 'bg-indigo-950/60 border-indigo-500/30 text-indigo-200'
+                                                                        : 'bg-white border-indigo-200 text-indigo-800 shadow-2xs'
+                                                                }`}
+                                                            >
+                                                                {formatDeptDisplay(dept)}
+                                                            </span>
+                                                        ))}
+                                                        {activeWorkerList.length > 0 && (
+                                                            <span className={`px-2 py-0.5 rounded-lg text-[11px] font-semibold border inline-flex items-center gap-1 max-w-full ${
+                                                                isDark
+                                                                    ? 'bg-slate-900/70 border-slate-700 text-slate-200'
+                                                                    : 'bg-white border-slate-200 text-slate-700 shadow-2xs'
+                                                            }`}>
+                                                                <User className="w-3 h-3 shrink-0 opacity-80" />
+                                                                <span className="truncate">{activeWorkerList.join(', ')}</span>
+                                                            </span>
+                                                        )}
+                                                        {/* Jika diambil oleh staf dari departemen lain (misal cross-department) */}
+                                                        {activeDetailIssue.claimed_by_dept && !(activeDetailIssue.target_departments || []).map(d => d.toLowerCase()).includes(activeDetailIssue.claimed_by_dept.toLowerCase()) && (
+                                                            <span className={`px-2 py-0.5 rounded-lg text-[11px] font-semibold border flex items-center gap-1.5 ${
+                                                                isDark ? 'bg-amber-950/80 border-amber-500 text-amber-200' : 'bg-amber-100 border-amber-400 text-amber-900'
+                                                            }`}>
+                                                                <span>{formatDeptDisplay(activeDetailIssue.claimed_by_dept)}</span>
+                                                                <span className={`text-[10px] font-bold ${isDark ? 'text-amber-300' : 'text-amber-700'}`}>
+                                                                    {isEn ? `🟡 Working (${activeDetailIssue.claimed_by_name})` : `🟡 Dikerjakan (${activeDetailIssue.claimed_by_name})`}
+                                                                </span>
+                                                            </span>
+                                                        )}
+                                                    </div>
+                                                </div>
+                                            </div>
+                                        )}
+
+                                        {visibleColumns.desc && (
+                                            <div className={`p-2.5 sm:p-3 rounded-xl border border-l-4 flex items-start gap-3 ${
+                                                isDark
+                                                    ? 'bg-slate-800/80 border-slate-700/80 border-l-sky-500'
+                                                    : 'bg-white border-slate-200 border-l-sky-500 shadow-2xs'
+                                            }`}>
+                                                <div className={`w-9 h-9 rounded-xl flex items-center justify-center shrink-0 shadow-xs border ${
+                                                    isDark ? 'bg-sky-500/15 border-sky-500/30 text-sky-400' : 'bg-sky-50 border-sky-200 text-sky-700'
+                                                }`}>
+                                                    <FileText className="w-4 h-4 sm:w-[18px] sm:h-[18px]" />
+                                                </div>
+                                                <div className="min-w-0 flex-1">
+                                                    <div className="flex items-center justify-between gap-2">
+                                                        <span className={`text-[10px] font-medium block truncate ${isDark ? 'text-slate-400' : 'text-slate-500'}`}>
+                                                            {isEn ? 'Issue Description' : 'Deskripsi Masalah'}
+                                                        </span>
+                                                        <span className={`text-[9.5px] font-semibold px-1.5 py-0.5 rounded border shrink-0 ${
+                                                            isDark ? 'bg-slate-900/60 border-slate-700 text-slate-400' : 'bg-slate-50 border-slate-200 text-slate-500'
+                                                        }`}>
+                                                            {descText
+                                                                ? (isShortDesc ? (isEn ? 'Field Note' : 'Catatan') : (isEn ? 'Detailed' : 'Detail'))
+                                                                : (isEn ? 'Empty' : 'Kosong')}
+                                                        </span>
+                                                    </div>
+                                                    {descText ? (
+                                                        isShortDesc ? (
+                                                            <p className={`text-[13px] font-semibold leading-snug break-words mt-1 ${isDark ? 'text-white' : 'text-slate-900'}`}>
+                                                                {descText}
+                                                            </p>
+                                                        ) : (
+                                                            <p className={`text-xs leading-relaxed whitespace-pre-line break-words mt-1 ${isDark ? 'text-slate-200' : 'text-slate-800'}`}>
+                                                                {activeDetailIssue.description}
+                                                            </p>
+                                                        )
+                                                    ) : (
+                                                        <p className={`text-xs italic mt-1 ${isDark ? 'text-slate-500' : 'text-slate-400'}`}>
+                                                            {isEn ? 'No additional description attached.' : 'Tidak ada deskripsi tambahan yang dilampirkan.'}
+                                                        </p>
+                                                    )}
+                                                </div>
+                                            </div>
                                         )}
                                     </div>
-                                </div>
-                            )}
-
-                            {/* Deskripsi Lengkap */}
-                            {visibleColumns.desc && (
-                                <div className="space-y-1">
-                                    <span className={`text-xs font-bold ${isDark ? 'text-slate-300' : 'text-slate-700'}`}>{isEn ? 'Full Issue Description:' : 'Deskripsi Lengkap Masalah:'}</span>
-                                    <div className={`p-3 rounded-xl border text-xs leading-relaxed whitespace-pre-line ${
-                                        isDark ? 'bg-slate-950/70 border-slate-800 text-slate-200' : 'bg-slate-50 border-slate-200 text-slate-800'
-                                    }`}>
-                                        {activeDetailIssue.description || <span className={`italic ${isDark ? 'text-slate-500' : 'text-slate-400'}`}>{isEn ? 'No additional description attached.' : 'Tidak ada deskripsi tambahan yang dilampirkan.'}</span>}
-                                    </div>
-                                </div>
-                            )}
+                                );
+                            })()}
 
                             {/* Foto Bukti */}
                             {visibleColumns.photo && activeDetailIssue.image_url && (
