@@ -65,7 +65,7 @@ import {
     getAutoTimerBadgeInfo,
 } from '@/Components/CampusFix/EtaPickerField';
 import { resolveIssueResortAndZone } from '@/constants/locations';
-import { DEPARTMENT_STAFF, normalizeDepartment } from '@/constants/staff';
+import { normalizeDepartment } from '@/constants/staff';
 import { useLanguage } from '@/context/LanguageContext';
 import { compressImage } from '@/services/imageCompressor';
 import {
@@ -151,40 +151,23 @@ export default function LeanIndex({
         return dept;
     };
 
-    // --- Unified staff suggestions for fast autocomplete (DB users + fallback static list) ---
+    // --- Unified staff suggestions for fast autocomplete (strictly active, approved DB users) ---
     const staffSuggestions = useMemo(() => {
         const map = new Map();
 
-        // 1. Database users first (has whatsapp_number and accurate dept)
         (staffDirectory || []).forEach(u => {
             if (u.name) {
-                map.set(u.name.toLowerCase().trim(), {
-                    name: u.name,
-                    department: u.department || '',
-                    subdivision: u.subdivision || '',
-                    phone: u.whatsapp_number || '',
-                });
-            }
-        });
-
-        // 2. Fallback static roster from constants/staff.js
-        if (DEPARTMENT_STAFF) {
-            Object.entries(DEPARTMENT_STAFF).forEach(([dept, roster]) => {
-                if (Array.isArray(roster)) {
-                    roster.forEach(name => {
-                        const key = name.toLowerCase().trim();
-                        if (!map.has(key)) {
-                            map.set(key, {
-                                name,
-                                department: dept,
-                                subdivision: '',
-                                phone: '',
-                            });
-                        }
+                const key = u.name.toLowerCase().trim();
+                if (key && !map.has(key)) {
+                    map.set(key, {
+                        name: u.name,
+                        department: u.department || '',
+                        subdivision: u.subdivision || '',
+                        phone: u.whatsapp_number || '',
                     });
                 }
-            });
-        }
+            }
+        });
 
         return Array.from(map.values());
     }, [staffDirectory]);
@@ -771,7 +754,7 @@ export default function LeanIndex({
             addName(uName);
         }
 
-        // 3. Matching staff from live database directory & static roster for issue target_departments
+        // 3. Matching active staff from live database directory for issue target_departments
         const targetDeptsNorm = (issue?.target_departments || []).map((d) =>
             normalizeDepartment(d).toLowerCase()
         );
@@ -786,24 +769,11 @@ export default function LeanIndex({
             }
         });
 
-        if (DEPARTMENT_STAFF) {
-            Object.entries(DEPARTMENT_STAFF).forEach(([deptKey, roster]) => {
-                if (targetDeptsNorm.includes(normalizeDepartment(deptKey).toLowerCase()) && Array.isArray(roster)) {
-                    roster.forEach(addName);
-                }
-            });
-        }
-
-        // 4. For Admin users: also allow selecting ANY worker across all departments (for testing & cross-dept operations)
+        // 4. For Admin users: also allow selecting ANY active DB worker across all departments (for testing & cross-dept operations)
         if (currentUser?.is_admin) {
             (staffDirectory || []).forEach((u) => {
                 if (u.name) addName(u.name);
             });
-            if (DEPARTMENT_STAFF) {
-                Object.values(DEPARTMENT_STAFF).forEach((roster) => {
-                    if (Array.isArray(roster)) roster.forEach(addName);
-                });
-            }
         }
 
         return result;
@@ -957,18 +927,6 @@ export default function LeanIndex({
                 map.set(String(u.name).toLowerCase().trim(), formatDeptDisplay(u.department));
             }
         });
-        if (DEPARTMENT_STAFF) {
-            Object.entries(DEPARTMENT_STAFF).forEach(([deptKey, roster]) => {
-                if (Array.isArray(roster)) {
-                    roster.forEach((name) => {
-                        const k = String(name).toLowerCase().trim();
-                        if (k && !map.has(k)) {
-                            map.set(k, formatDeptDisplay(deptKey));
-                        }
-                    });
-                }
-            });
-        }
         return map;
     }, [staffDirectory, isEn]);
 
@@ -1058,58 +1016,38 @@ export default function LeanIndex({
         );
     };
 
-    // Coworkers in the recording leader's department for assigning (Admin can select ALL workers across all departments)
+    // Coworkers in the recording leader's department for assigning (strictly active, approved DB users; Admin can select ALL active workers)
     const myDeptTeammates = useMemo(() => {
         const set = new Set();
         const list = [];
+        const myDeptNorm = myDept ? normalizeDepartment(myDept).toLowerCase() : '';
 
         // 1. Current user always included first
         if (myName && myName !== 'Supervisor') {
-            set.add(myName.toLowerCase());
+            set.add(myName.toLowerCase().trim());
             list.push(myName);
         }
 
-        // 2. Teammates from staffDirectory (all staff for Admin; same department for non-Admin)
+        // 2. Active teammates from staffDirectory (all active staff for Admin; same department for non-Admin)
         (staffDirectory || []).forEach(u => {
             const name = u.name;
             if (!name) return;
+            const uDeptNorm = u.department ? normalizeDepartment(u.department).toLowerCase() : '';
             const matches = isAllWorkersAdmin
-                || (u.department && myDept && u.department.toLowerCase() === myDept.toLowerCase());
-            if (matches && !set.has(name.toLowerCase())) {
-                set.add(name.toLowerCase());
+                || (uDeptNorm && myDeptNorm && uDeptNorm === myDeptNorm);
+            const key = name.toLowerCase().trim();
+            if (matches && key && !set.has(key)) {
+                set.add(key);
                 list.push(name);
             }
         });
-
-        // 3. Fallback static roster from DEPARTMENT_STAFF
-        if (DEPARTMENT_STAFF) {
-            if (isAllWorkersAdmin) {
-                Object.values(DEPARTMENT_STAFF).forEach((roster) => {
-                    if (Array.isArray(roster)) {
-                        roster.forEach((name) => {
-                            if (name && !set.has(name.toLowerCase())) {
-                                set.add(name.toLowerCase());
-                                list.push(name);
-                            }
-                        });
-                    }
-                });
-            } else if (myDept && DEPARTMENT_STAFF[myDept]) {
-                DEPARTMENT_STAFF[myDept].forEach(name => {
-                    if (!set.has(name.toLowerCase())) {
-                        set.add(name.toLowerCase());
-                        list.push(name);
-                    }
-                });
-            }
-        }
 
         if (list.length === 0 && myName) {
             list.push(myName);
         }
 
         return list;
-    }, [staffDirectory, myDept, myName, currentUser?.is_admin]);
+    }, [staffDirectory, myDept, myName, isAllWorkersAdmin]);
 
     // Toggle multi-select worker (case-insensitive to match chip selection check)
     const toggleAssignedWorker = (name) => {
