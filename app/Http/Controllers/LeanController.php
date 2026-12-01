@@ -8,7 +8,9 @@ use App\Services\GoogleSheetsSyncService;
 use App\Services\TicketNotificationService;
 use Carbon\Carbon;
 use Illuminate\Http\Request;
+use Illuminate\Http\UploadedFile;
 use Inertia\Inertia;
+use Illuminate\Support\Facades\Cache;
 use Illuminate\Support\Facades\Log;
 use Illuminate\Support\Facades\Validator;
 use Illuminate\Support\Str;
@@ -35,6 +37,33 @@ class LeanController extends Controller
         'TBR',
         'Kantor',
     ];
+
+    /**
+     * Save an uploaded image using strictly MIME-verified safe extensions (never client-supplied extension).
+     */
+    private function storeSafeUploadImage(UploadedFile $file, string $prefix, string $fieldName = 'image'): string
+    {
+        $allowedExtensions = ['jpg', 'jpeg', 'png', 'gif', 'webp', 'heic', 'heif'];
+        $detectedExt = strtolower((string) ($file->extension() ?: $file->guessExtension() ?: ''));
+        if ($detectedExt === 'jpeg') {
+            $detectedExt = 'jpg';
+        }
+        if (!in_array($detectedExt, $allowedExtensions, true)) {
+            throw ValidationException::withMessages([
+                $fieldName => ['Format file gambar tidak didukung. Gunakan JPG, PNG, GIF, WEBP, atau HEIC.'],
+            ]);
+        }
+
+        $uploadDir = public_path('uploads');
+        if (!is_dir($uploadDir)) {
+            mkdir($uploadDir, 0755, true);
+        }
+
+        $filename = $prefix . '_' . time() . '_' . Str::random(8) . '.' . $detectedExt;
+        $file->move($uploadDir, $filename);
+
+        return '/uploads/' . $filename;
+    }
 
     /**
      * Normalize department names across UI, database accounts, and tests (e.g. Engineering -> Engineer).
@@ -473,7 +502,7 @@ class LeanController extends Controller
             'reporter_name'      => 'required|string|max:100',
             'reporter_dept'      => 'nullable|string|max:100',
             'reporter_phone'     => 'nullable|string|max:30',
-            'image'              => 'nullable|image|max:10240',
+            'image'              => 'nullable|image|mimes:jpg,jpeg,png,gif,webp,heic,heif|max:10240',
             'reported_at'        => 'nullable|date',
             'start_in_progress'  => 'nullable',
             'map_resort'         => 'nullable|string|in:TPI,TBR',
@@ -522,10 +551,7 @@ class LeanController extends Controller
 
         $imageUrl = null;
         if ($request->hasFile('image')) {
-            $file = $request->file('image');
-            $filename = 'lean_' . time() . '_' . Str::random(8) . '.' . $file->getClientOriginalExtension();
-            $file->move(public_path('uploads'), $filename);
-            $imageUrl = '/uploads/' . $filename;
+            $imageUrl = $this->storeSafeUploadImage($request->file('image'), 'lean', 'image');
         }
 
         $currentUser = auth()->user();
@@ -1021,7 +1047,7 @@ class LeanController extends Controller
 
         $validator = Validator::make($request->all(), [
             'note'            => 'required|string|max:2000',
-            'proof_image'     => 'nullable|image|max:10240',
+            'proof_image'     => 'nullable|image|mimes:jpg,jpeg,png,gif,webp,heic,heif|max:10240',
             'final_workers'   => 'nullable|array',
             'final_workers.*' => 'string|max:100',
             'staff_name'      => 'nullable|string|max:255',
@@ -1043,10 +1069,7 @@ class LeanController extends Controller
 
         $resolutionImageUrl = null;
         if ($request->hasFile('proof_image')) {
-            $file = $request->file('proof_image');
-            $filename = 'lean_solve_' . time() . '_' . Str::random(8) . '.' . $file->getClientOriginalExtension();
-            $file->move(public_path('uploads'), $filename);
-            $resolutionImageUrl = '/uploads/' . $filename;
+            $resolutionImageUrl = $this->storeSafeUploadImage($request->file('proof_image'), 'lean_solve', 'proof_image');
         }
 
         $actorName = $user->staff_name ?: $user->name;
@@ -1379,20 +1402,46 @@ class LeanController extends Controller
     }
 
     /**
-     * Trigger full sync of all issues and locations to Google Sheets.
+     * Trigger full sync of all issues and locations to Google Sheets (Admin only, locked against concurrent runs).
      */
     public function syncGoogleSheets(Request $request, GoogleSheetsSyncService $sheetsService)
     {
-        $result = $sheetsService->syncAll();
+        $user = $request->user();
+        if (!$user || !$user->isAdmin()) {
+            $msg = 'Hanya Admin yang dapat menjalankan sinkronisasi penuh Google Sheets.';
+            if (!$request->header('X-Inertia') && ($request->wantsJson() || $request->ajax())) {
+                return response()->json(['success' => false, 'message' => $msg], 403);
+            }
+            return redirect()->back()->with('error', $msg);
+        }
+
+        $lock = Cache::lock('lean_full_sheets_sync', 120);
+        if (!$lock->get()) {
+            $busyMsg = 'Sinkronisasi Google Sheets sedang berjalan. Mohon tunggu hingga selesai.';
+            if (!$request->header('X-Inertia') && ($request->wantsJson() || $request->ajax())) {
+                return response()->json(['success' => false, 'message' => $busyMsg], 409);
+            }
+            return redirect()->back()->with('error', $busyMsg);
+        }
 
         try {
-            app(\App\Services\LeanSheetDirectService::class)->syncAllIssues();
-        } catch (\Throwable $e) {
-            Log::error('LeanSheetDirectService syncAll failed: ' . $e->getMessage());
+            $result = $sheetsService->syncAll();
+
+            try {
+                app(\App\Services\LeanSheetDirectService::class)->syncAllIssues();
+            } catch (\Throwable $e) {
+                Log::error('LeanSheetDirectService syncAll failed: ' . $e->getMessage());
+                $result = [
+                    'success' => false,
+                    'message' => 'Sinkronisasi Google Sheets gagal: ' . $e->getMessage(),
+                ];
+            }
+        } finally {
+            $lock->release();
         }
 
         if (!$request->header('X-Inertia') && ($request->wantsJson() || $request->ajax())) {
-            return response()->json($result);
+            return response()->json($result, $result['success'] ? 200 : 500);
         }
 
         return redirect()->back()->with(
@@ -1573,7 +1622,7 @@ class LeanController extends Controller
             'reporter_dept'           => 'nullable|string|max:100',
             'reporter_phone'          => 'nullable|string|max:30',
             'source'                  => 'nullable|string|max:50',
-            'image'                   => 'nullable|image|max:10240',
+            'image'                   => 'nullable|image|mimes:jpg,jpeg,png,gif,webp,heic,heif|max:10240',
             'map_resort'              => 'nullable|string|in:TPI,TBR',
             'map_x'                   => 'nullable|numeric|between:0,100',
             'map_y'                   => 'nullable|numeric|between:0,100',
@@ -1608,10 +1657,7 @@ class LeanController extends Controller
 
         $imageUrl = null;
         if ($request->hasFile('image')) {
-            $file = $request->file('image');
-            $filename = 'lean_' . time() . '_' . Str::random(8) . '.' . $file->getClientOriginalExtension();
-            $file->move(public_path('uploads'), $filename);
-            $imageUrl = '/uploads/' . $filename;
+            $imageUrl = $this->storeSafeUploadImage($request->file('image'), 'lean', 'image');
         }
 
         $targetDept = self::normalizeDepartment($validated['department']) ?: trim($validated['department']);

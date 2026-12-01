@@ -265,6 +265,20 @@ const CustomMttrTooltip = ({ active, payload }) => {
     );
 };
 
+// Safely normalize target_departments (never returns empty array or non-string entries)
+const resolveTargetDepts = (rawDepts) => {
+    if (Array.isArray(rawDepts)) {
+        const cleaned = rawDepts
+            .map((d) => (typeof d === 'string' ? d.trim() : ''))
+            .filter(Boolean);
+        return cleaned.length > 0 ? cleaned : ['Umum'];
+    }
+    if (typeof rawDepts === 'string' && rawDepts.trim()) {
+        return [rawDepts.trim()];
+    }
+    return ['Umum'];
+};
+
 // =========================================================================
 // EXPORT PDF REKAP OPERASIONAL TELUNAS (100% Client-side via jsPDF & AutoTable)
 // =========================================================================
@@ -275,6 +289,7 @@ export function exportTelunasPdfReport({
     deptTargetData = [],
     mttrByDept = [],
     lang = 'id',
+    nowMs = Date.now(),
 }) {
     const isEn = lang === 'en';
     const resolvedTimeLabel = timeLabel || (isEn ? 'All Months' : 'Semua Bulan');
@@ -976,12 +991,9 @@ export function LeanAnalyticsView({
 
         filteredIssues.forEach((issue) => {
             // Target departments
-            const depts = Array.isArray(issue.target_departments)
-                ? issue.target_departments
-                : [issue.target_departments || 'Umum'];
+            const depts = resolveTargetDepts(issue.target_departments);
 
-            depts.forEach((d) => {
-                const name = (d || 'Umum').trim() || 'Umum';
+            depts.forEach((name) => {
                 if (!targetMap[name]) {
                     targetMap[name] = { name, total: 0, resolved: 0, active: 0 };
                 }
@@ -1074,9 +1086,7 @@ export function LeanAnalyticsView({
 
         filteredIssues.forEach((issue) => {
             const createdMs = issue.created_at ? new Date(issue.created_at).getTime() : NaN;
-            const targetDepts = Array.isArray(issue.target_departments) && issue.target_departments.length > 0
-                ? issue.target_departments
-                : [issue.target_departments || 'Umum'];
+            const targetDepts = resolveTargetDepts(issue.target_departments);
 
             if (issue.status === 'resolved') {
                 const rawRes = issue.resolved_at || issue.solved_at || issue.updated_at;
@@ -1089,8 +1099,7 @@ export function LeanAnalyticsView({
                 }
 
                 // Aggregate MTTR per target department
-                targetDepts.forEach((d) => {
-                    const deptName = (d || 'Umum').trim() || 'Umum';
+                targetDepts.forEach((deptName) => {
                     if (!deptMttrMap[deptName]) {
                         deptMttrMap[deptName] = {
                             department: deptName,
@@ -1155,8 +1164,7 @@ export function LeanAnalyticsView({
 
                 // Count pending issues per dept for MTTR tooltip context
                 if (issue.status === 'pending') {
-                    targetDepts.forEach((d) => {
-                        const deptName = (d || 'Umum').trim() || 'Umum';
+                    targetDepts.forEach((deptName) => {
                         if (deptMttrMap[deptName]) {
                             deptMttrMap[deptName].pendingCount += 1;
                         }
@@ -2202,9 +2210,7 @@ export function LeanAnalyticsView({
 
                         if (oldest) {
                             const oldestStatus = getStatusLabel(oldest.issue.status);
-                            const oldestDeptRaw = Array.isArray(oldest.issue.target_departments) && oldest.issue.target_departments.length > 0
-                                ? oldest.issue.target_departments[0]
-                                : (oldest.issue.target_departments || 'Umum');
+                            const oldestDeptRaw = resolveTargetDepts(oldest.issue.target_departments)[0];
                             const oldestDept = formatDeptDisplay(oldestDeptRaw);
                             badgeText = `${oldestStatus} · ${oldestDept}`;
                             badgeStyle = oldest.issue.status === 'pending'

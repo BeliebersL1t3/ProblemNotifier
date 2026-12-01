@@ -404,7 +404,7 @@ class LeanSheetDirectService
                     $targetSheetId,
                     "{$monthName}!A2:U{$endRow}",
                     $body,
-                    ['valueInputOption' => 'USER_ENTERED']
+                    ['valueInputOption' => 'RAW']
                 );
                 $totalSynced += count($rows);
             }
@@ -574,7 +574,7 @@ class LeanSheetDirectService
             }
         }
 
-        return [
+        return self::sanitizeSheetRow([
             $code,
             $issue->created_at ? $issue->created_at->setTimezone('Asia/Jakarta')->format('Y-m-d H:i') : '',
             $issue->reporter_name ?: '-',
@@ -596,7 +596,34 @@ class LeanSheetDirectService
             $isActive,
             $deletedBy,
             $deletedAt,
-        ];
+        ]);
+    }
+
+    /**
+     * Neutralize spreadsheet formula-injection prefixes (=, +, -, @, tab, CR) on user-supplied strings.
+     */
+    public static function sanitizeSheetCell(mixed $value): mixed
+    {
+        if (!is_string($value)) {
+            return $value;
+        }
+        $trimmedLeft = ltrim($value, " \t\r\n");
+        if ($trimmedLeft === '' || $trimmedLeft === '-') {
+            return $value;
+        }
+        $firstChar = $trimmedLeft[0];
+        if (in_array($firstChar, ['=', '+', '-', '@'], true) || preg_match('/^[\t\r]/', $value)) {
+            return "'" . $value;
+        }
+        return $value;
+    }
+
+    /**
+     * Sanitize every cell in a spreadsheet row.
+     */
+    public static function sanitizeSheetRow(array $row): array
+    {
+        return array_map([self::class, 'sanitizeSheetCell'], $row);
     }
 
     /**
@@ -764,7 +791,7 @@ class LeanSheetDirectService
                     $targetSpreadsheetId,
                     "{$monthName}!A2:U{$endRow}",
                     $body,
-                    ['valueInputOption' => 'USER_ENTERED']
+                    ['valueInputOption' => 'RAW']
                 );
             }
 
@@ -855,12 +882,12 @@ class LeanSheetDirectService
                     $actorName,                   // Q: Seluruh Kontributor
                     $transferHistoryStr,          // R: Riwayat Pengalihan Dept
                 ];
-                $bodyOld = new ValueRange(['values' => [$oldRowUpdate]]);
+                $bodyOld = new ValueRange(['values' => [self::sanitizeSheetRow($oldRowUpdate)]]);
                 $service->spreadsheets_values->update(
                     $targetSpreadsheetId,
                     "{$monthName}!I{$oldRowIndex}:R{$oldRowIndex}",
                     $bodyOld,
-                    ['valueInputOption' => 'USER_ENTERED']
+                    ['valueInputOption' => 'RAW']
                 );
             }
 
@@ -902,23 +929,24 @@ class LeanSheetDirectService
                 }
             }
 
+            $sanitizedNewRow = self::sanitizeSheetRow($newRow);
             if ($newRowIndex !== null) {
                 // Update existing new row
-                $bodyNew = new ValueRange(['values' => [$newRow]]);
+                $bodyNew = new ValueRange(['values' => [$sanitizedNewRow]]);
                 $service->spreadsheets_values->update(
                     $targetSpreadsheetId,
                     "{$monthName}!A{$newRowIndex}:U{$newRowIndex}",
                     $bodyNew,
-                    ['valueInputOption' => 'USER_ENTERED']
+                    ['valueInputOption' => 'RAW']
                 );
             } else {
                 // Append new row
-                $bodyNew = new ValueRange(['values' => [$newRow]]);
+                $bodyNew = new ValueRange(['values' => [$sanitizedNewRow]]);
                 $service->spreadsheets_values->append(
                     $targetSpreadsheetId,
                     "{$monthName}!A:U",
                     $bodyNew,
-                    ['valueInputOption' => 'USER_ENTERED']
+                    ['valueInputOption' => 'RAW']
                 );
             }
 
@@ -972,7 +1000,7 @@ class LeanSheetDirectService
                     $targetSpreadsheetId,
                     "{$monthName}!A{$foundRowIndex}:U{$foundRowIndex}",
                     $body,
-                    ['valueInputOption' => 'USER_ENTERED']
+                    ['valueInputOption' => 'RAW']
                 );
             } else {
                 // Append new row
@@ -981,7 +1009,7 @@ class LeanSheetDirectService
                     $targetSpreadsheetId,
                     "{$monthName}!A:U",
                     $body,
-                    ['valueInputOption' => 'USER_ENTERED']
+                    ['valueInputOption' => 'RAW']
                 );
             }
 
@@ -1034,12 +1062,12 @@ class LeanSheetDirectService
             if (!empty($matchedRows)) {
                 // Update columns S, T, U (Aktif di Dashboard, Dihapus Oleh, Waktu Dihapus) on all related rows
                 foreach ($matchedRows as $foundRowIndex) {
-                    $body = new ValueRange(['values' => [[0, $deletedBy, $deletedAt]]]);
+                    $body = new ValueRange(['values' => [self::sanitizeSheetRow([0, $deletedBy, $deletedAt])]]);
                     $service->spreadsheets_values->update(
                         $targetSpreadsheetId,
                         "{$monthName}!S{$foundRowIndex}:U{$foundRowIndex}",
                         $body,
-                        ['valueInputOption' => 'USER_ENTERED']
+                        ['valueInputOption' => 'RAW']
                     );
                 }
                 $issue->markSheetsSynced();

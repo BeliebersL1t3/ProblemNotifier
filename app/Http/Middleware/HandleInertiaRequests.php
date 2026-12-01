@@ -37,7 +37,23 @@ class HandleInertiaRequests extends Middleware
                 'approval_tickets' => (bool) config('telunas.approval_tickets_enabled', false),
             ],
             'auth' => [
-                'user' => $request->user(),
+                'user' => ($user = $request->user()) ? [
+                    'id'                      => $user->id,
+                    'name'                    => $user->name,
+                    'email'                   => $user->email,
+                    'email_verified_at'       => $user->email_verified_at,
+                    'role'                    => $user->role,
+                    'is_hod'                  => (bool) $user->is_hod,
+                    'hod_title'               => $user->hod_title,
+                    'department'              => $user->department,
+                    'subdivision'             => $user->subdivision,
+                    'staff_name'              => $user->staff_name,
+                    'whatsapp_number'         => $user->whatsapp_number,
+                    'avatar'                  => $user->avatar,
+                    'avatar_url'              => $user->avatar_url,
+                    'permissions'             => $user->permissions ?? [],
+                    'notify_whatsapp_tickets' => (bool) $user->notify_whatsapp_tickets,
+                ] : null,
             ],
             'active_staff_roster' => function () use ($request) {
                 if (!$request->user()) {
@@ -101,7 +117,7 @@ class HandleInertiaRequests extends Middleware
                         ->all();
                 });
             },
-            'tickets_sheet_url' => (config('telunas.approval_tickets_enabled', false) && config('services.google.tickets_spreadsheet_id'))
+            'tickets_sheet_url' => ($request->user()?->isAdmin() && config('telunas.approval_tickets_enabled', false) && config('services.google.tickets_spreadsheet_id'))
                 ? 'https://docs.google.com/spreadsheets/d/' . config('services.google.tickets_spreadsheet_id') . '/edit?usp=sharing'
                 : null,
         ];

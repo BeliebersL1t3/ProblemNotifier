@@ -1,8 +1,12 @@
-# Disable PHP execution in uploaded media directory
-<FilesMatch "(?i)\.(php|php3|php4|php5|php7|phtml|phar|pl|py|jsp|asp|sh|cgi|exe)$">
+# Disable script and active web content execution in uploaded media directory
+<FilesMatch "(?i)\.(php|php3|php4|php5|php7|php8|phtml|pht|phar|pl|py|jsp|asp|aspx|sh|cgi|exe|html|htm|xhtml|shtml|svg|svgz|xml|js|mjs)$">
     Order Deny,Allow
     Deny from all
 </FilesMatch>
+
+<IfModule mod_headers.c>
+    Header set X-Content-Type-Options "nosniff"
+</IfModule>
 
 <IfModule mod_php.c>
     php_flag engine off
