@@ -1093,12 +1093,18 @@ export default function LeanIndex({
         setShowStaffDropdown(false);
     };
 
+    // Keep a live ref to showOutboxModal so background auto-sync listeners never read a stale closure
+    const showOutboxModalRef = useRef(showOutboxModal);
+    useEffect(() => {
+        showOutboxModalRef.current = showOutboxModal;
+    }, [showOutboxModal]);
+
     // Fetch outbox tickets & status
     const refreshOutbox = async () => {
         try {
             const count = await getOutboxCount();
             setOutboxCount(count);
-            if (showOutboxModal) {
+            if (showOutboxModalRef.current) {
                 const tickets = await getOutboxTickets();
                 setOutboxTickets(tickets);
             }
@@ -1118,12 +1124,17 @@ export default function LeanIndex({
         const handleOutboxUpdate = (e) => {
             if (e.detail?.count !== undefined) {
                 setOutboxCount(e.detail.count);
+                if (showOutboxModalRef.current) {
+                    getOutboxTickets()
+                        .then((tickets) => setOutboxTickets(tickets))
+                        .catch((err) => console.error('[Index] Error refreshing outbox list:', err));
+                }
             } else {
                 refreshOutbox();
             }
         };
 
-        const handleOutboxSynced = (e) => {
+        const handleOutboxSynced = () => {
             refreshOutbox();
             router.reload({ only: ['issues'], preserveScroll: true, preserveState: true });
         };
@@ -1174,7 +1185,7 @@ export default function LeanIndex({
 
         setIsSyncingOutbox(true);
         try {
-            const result = await syncAllOutboxTickets();
+            const result = await syncAllOutboxTickets(null, { includeValidationFailed: true });
             await refreshOutbox();
             const tickets = await getOutboxTickets();
             setOutboxTickets(tickets);
@@ -1240,12 +1251,105 @@ export default function LeanIndex({
     const [transferTargetDept, setTransferTargetDept] = useState('');
     const [transferReason, setTransferReason] = useState('');
 
+    // Safe preview URL helper & unmount cleanup to avoid blob URL memory leaks on mobile
+    const formImagePreviewRef = useRef(null);
+    const resolveImagePreviewRef = useRef(null);
+
+    const revokeBlobUrl = (url) => {
+        if (typeof url === 'string' && url.startsWith('blob:')) {
+            try {
+                URL.revokeObjectURL(url);
+            } catch {
+                // Ignore if already revoked
+            }
+        }
+    };
+
+    const setFormPreviewSafely = (nextUrl) => {
+        if (formImagePreviewRef.current && formImagePreviewRef.current !== nextUrl) {
+            revokeBlobUrl(formImagePreviewRef.current);
+        }
+        formImagePreviewRef.current = nextUrl;
+        setFormImagePreview(nextUrl);
+    };
+
+    const setResolvePreviewSafely = (nextUrl) => {
+        if (resolveImagePreviewRef.current && resolveImagePreviewRef.current !== nextUrl) {
+            revokeBlobUrl(resolveImagePreviewRef.current);
+        }
+        resolveImagePreviewRef.current = nextUrl;
+        setResolveImagePreview(nextUrl);
+    };
+
+    useEffect(() => {
+        return () => {
+            revokeBlobUrl(formImagePreviewRef.current);
+            revokeBlobUrl(resolveImagePreviewRef.current);
+        };
+    }, []);
+
+    // Centralize full reset of report form & map pin state
+    const resetReportForm = () => {
+        setFormDetailLoc('');
+        setFormTitle('');
+        setFormDescription('');
+        setFormMapResort(null);
+        setFormMapX(null);
+        setFormMapY(null);
+        setFormMapLabel('');
+        setFormImage(null);
+        setFormPreviewSafely(null);
+        setStaffReporterName('');
+        setStaffReporterDept('');
+        setStaffReporterPhone('');
+        setStaffSearchQuery('');
+        setAssignedWorkers(myName ? [myName] : []);
+        setCustomWorkerInput('');
+        setFormEta('');
+        setStartInProgress(true);
+        setShowStaffDropdown(false);
+    };
+
+    // Build shared Inertia visit callbacks that always clear busy state on finish/cancel/network errors
+    const makeSafeInertiaHandlers = ({ onSuccess, onError, defaultErrorMsg, busySetter = setIsSubmitting }) => {
+        let handled = false;
+        return {
+            preserveScroll: true,
+            onSuccess: (...args) => {
+                handled = true;
+                busySetter(false);
+                onSuccess?.(...args);
+            },
+            onError: (errors) => {
+                handled = true;
+                busySetter(false);
+                if (onError) {
+                    onError(errors);
+                } else {
+                    showNotice('error', extractErrorMsg(errors, defaultErrorMsg));
+                }
+            },
+            onCancel: () => {
+                handled = true;
+                busySetter(false);
+            },
+            onFinish: () => {
+                busySetter(false);
+                if (!handled) {
+                    showNotice('error', isEn
+                        ? 'Connection lost or server error occurred. Please try again.'
+                        : 'Koneksi terputus atau terjadi gangguan server. Silakan coba lagi.');
+                }
+            },
+        };
+    };
+
     // Handle Report Image selection
     const handleImageChange = (e) => {
         const file = e.target.files?.[0];
         if (file) {
             setFormImage(file);
-            setFormImagePreview(URL.createObjectURL(file));
+            setFormPreviewSafely(URL.createObjectURL(file));
         }
     };
 
@@ -1254,13 +1358,15 @@ export default function LeanIndex({
         const file = e.target.files?.[0];
         if (file) {
             setResolveImage(file);
-            setResolveImagePreview(URL.createObjectURL(file));
+            setResolvePreviewSafely(URL.createObjectURL(file));
         }
     };
 
     // Submit Report (Discussion-Verified Workflow with Client-Side Compression & Offline Support)
     const handleReportSubmit = async (e) => {
         e.preventDefault();
+        if (isSubmitting) return;
+
         if (!formTitle.trim()) {
             alert(isEn ? 'Please enter the issue title / problem found.' : 'Mohon isi judul / masalah yang ditemukan.');
             return;
@@ -1284,6 +1390,10 @@ export default function LeanIndex({
             ? (assignedWorkers.length > 0 ? assignedWorkers.join(', ') : myName)
             : null;
 
+        const clientUuid = (typeof crypto !== 'undefined' && typeof crypto.randomUUID === 'function')
+            ? crypto.randomUUID()
+            : `report-${Date.now()}-${Math.random().toString(36).slice(2, 11)}`;
+
         setIsSubmitting(true);
 
         try {
@@ -1297,52 +1407,42 @@ export default function LeanIndex({
                 }
             }
 
+            const outboxPayload = {
+                client_uuid: clientUuid,
+                title: formTitle.trim(),
+                description: formDescription,
+                location: fullLocation,
+                target_departments: targetDepts,
+                reporter_name: actualReporter,
+                reporter_dept: actualReporterDept,
+                reporter_phone: staffReporterPhone.trim(),
+                start_in_progress: startInProgress,
+                assigned_workers: workersStr,
+                map_resort: formMapResort || null,
+                map_x: formMapX ?? null,
+                map_y: formMapY ?? null,
+                map_label: formMapLabel || null,
+                imageBlob: compressed?.blob || formImage || null,
+                imageName: compressed?.file?.name || formImage?.name || 'offline_photo.jpg',
+                imagePreview: compressed?.thumbnailDataUrl || null,
+            };
+
             // Offline mode: store directly in IndexedDB outbox
             if (!navigator.onLine) {
-                await addToOutbox({
-                    title: formTitle.trim(),
-                    description: formDescription,
-                    location: fullLocation,
-                    target_departments: targetDepts,
-                    reporter_name: actualReporter,
-                    reporter_dept: actualReporterDept,
-                    reporter_phone: staffReporterPhone.trim(),
-                    start_in_progress: startInProgress,
-                    assigned_workers: workersStr,
-                    imageBlob: compressed?.blob || formImage || null,
-                    imageName: compressed?.file?.name || formImage?.name || 'offline_photo.jpg',
-                    imagePreview: compressed?.dataUrl || formImagePreview,
-                });
+                await addToOutbox(outboxPayload);
 
                 alert(isEn
                     ? '📱 Offline Mode: Report & photo safely saved on your device! It will automatically upload once Wi-Fi / Starlink reconnects.'
                     : '📱 Mode Offline: Laporan & foto telah tersimpan aman di HP Anda! Laporan akan otomatis terkirim begitu HP Anda kembali terhubung ke sinyal Wi-Fi / Starlink.');
                 setShowReportModal(false);
-                setFormDetailLoc('');
-                setFormTitle('');
-                setFormDescription('');
-                setFormMapResort(null);
-                setFormMapX(null);
-                setFormMapY(null);
-                setFormMapLabel('');
-                setFormImage(null);
-                setFormImagePreview(null);
-                setStaffReporterName('');
-                setStaffReporterDept('');
-                setStaffReporterPhone('');
-                setStaffSearchQuery('');
-                setAssignedWorkers(myName ? [myName] : []);
-                setCustomWorkerInput('');
-                setFormEta('');
-                setStartInProgress(true);
-                setShowStaffDropdown(false);
-                setIsSubmitting(false);
+                resetReportForm();
                 await refreshOutbox();
                 return;
             }
 
-            // Online mode: submit to backend
+            // Online mode: submit via Axios so network drops & HTTP status codes trigger exact fallbacks
             const data = new FormData();
+            data.append('client_uuid', clientUuid);
             data.append('location', fullLocation);
             data.append('title', formTitle.trim());
             data.append('description', formDescription);
@@ -1367,74 +1467,87 @@ export default function LeanIndex({
                 data.append('map_resort', formMapResort);
             }
             if (formMapX !== null && formMapX !== undefined) {
-                data.append('map_x', formMapX);
+                data.append('map_x', String(formMapX));
             }
             if (formMapY !== null && formMapY !== undefined) {
-                data.append('map_y', formMapY);
+                data.append('map_y', String(formMapY));
             }
             if (formMapLabel) {
                 data.append('map_label', formMapLabel);
             }
 
-            router.post('/lapangan/issues', data, {
-                onSuccess: () => {
-                    setShowReportModal(false);
-                    setFormDetailLoc('');
-                    setFormTitle('');
-                    setFormDescription('');
-                    setFormMapResort(null);
-                    setFormMapX(null);
-                    setFormMapY(null);
-                    setFormMapLabel('');
-                    setFormImage(null);
-                    setFormImagePreview(null);
-                    setStaffReporterName('');
-                    setStaffReporterDept('');
-                    setStaffReporterPhone('');
-                    setStaffSearchQuery('');
-                    setAssignedWorkers(myName ? [myName] : []);
-                    setCustomWorkerInput('');
-                    setFormEta('');
-                    setStartInProgress(true);
-                    setShowStaffDropdown(false);
-                    setIsSubmitting(false);
+            const tokenMeta = typeof document !== 'undefined' ? document.querySelector('meta[name="csrf-token"]') : null;
+            const csrfToken = tokenMeta ? tokenMeta.getAttribute('content') : null;
+
+            await axios.post('/lapangan/issues', data, {
+                headers: {
+                    Accept: 'application/json',
+                    'X-Requested-With': 'XMLHttpRequest',
+                    ...(csrfToken ? { 'X-CSRF-TOKEN': csrfToken } : {}),
                 },
-                onError: async (err) => {
-                    console.error('[ReportSubmit] Online submission error:', err);
-                    if (!navigator.onLine) {
+                timeout: 45000,
+            });
+
+            setShowReportModal(false);
+            resetReportForm();
+            showNotice('success', isEn ? 'Report submitted successfully.' : 'Laporan berhasil dicatat.');
+            router.reload({ only: ['issues'], preserveScroll: true, preserveState: true });
+        } catch (submitErr) {
+            console.error('[ReportSubmit] Submission error:', submitErr);
+            const httpStatus = submitErr?.response?.status;
+
+            // True network/timeout drop: safely queue in IndexedDB outbox with the exact same client_uuid
+            if (!submitErr?.response || (typeof navigator !== 'undefined' && !navigator.onLine)) {
+                try {
+                    let fallbackCompressed = null;
+                    if (formImage) {
                         try {
-                            await addToOutbox({
-                                title: formTitle.trim(),
-                                description: formDescription,
-                                location: fullLocation,
-                                target_departments: targetDepts,
-                                reporter_name: actualReporter,
-                                reporter_dept: actualReporterDept,
-                                reporter_phone: staffReporterPhone.trim(),
-                                start_in_progress: startInProgress,
-                                assigned_workers: workersStr,
-                                imageBlob: compressed?.blob || formImage || null,
-                                imageName: compressed?.file?.name || formImage?.name || 'offline_photo.jpg',
-                                imagePreview: compressed?.dataUrl || formImagePreview,
-                            });
-                            alert(isEn
-                                ? '⚠️ Connection dropped while sending. Your report has been safely queued offline on your device.'
-                                : '⚠️ Koneksi terputus saat pengiriman. Laporan telah diamankan di antrean offline HP Anda.');
-                            setFormEta('');
-                            setShowReportModal(false);
-                            await refreshOutbox();
-                        } catch (saveErr) {
-                            console.error('[ReportSubmit] Failed fallback to outbox:', saveErr);
+                            fallbackCompressed = await compressImage(formImage);
+                        } catch {
+                            // Keep raw file fallback
                         }
                     }
-                    setIsSubmitting(false);
-                },
-            });
-        } catch (submitErr) {
-            console.error('[ReportSubmit] Unexpected error:', submitErr);
-            alert(isEn
-                ? `Failed to process report: ${submitErr.message || 'System error'}`
-                : `Gagal memproses laporan: ${submitErr.message || 'Kesalahan sistem'}`);
+                    await addToOutbox({
+                        client_uuid: clientUuid,
+                        title: formTitle.trim(),
+                        description: formDescription,
+                        location: fullLocation,
+                        target_departments: targetDepts,
+                        reporter_name: actualReporter,
+                        reporter_dept: actualReporterDept,
+                        reporter_phone: staffReporterPhone.trim(),
+                        start_in_progress: startInProgress,
+                        assigned_workers: workersStr,
+                        map_resort: formMapResort || null,
+                        map_x: formMapX ?? null,
+                        map_y: formMapY ?? null,
+                        map_label: formMapLabel || null,
+                        imageBlob: fallbackCompressed?.blob || formImage || null,
+                        imageName: fallbackCompressed?.file?.name || formImage?.name || 'offline_photo.jpg',
+                        imagePreview: fallbackCompressed?.thumbnailDataUrl || null,
+                    });
+                    alert(isEn
+                        ? '⚠️ Connection dropped while sending. Your report has been safely queued offline on your device.'
+                        : '⚠️ Koneksi terputus saat pengiriman. Laporan telah diamankan di antrean offline HP Anda.');
+                    setShowReportModal(false);
+                    resetReportForm();
+                    await refreshOutbox();
+                } catch (saveErr) {
+                    console.error('[ReportSubmit] Failed fallback to outbox:', saveErr);
+                    showNotice('error', saveErr.message || (isEn ? 'Failed to queue report offline.' : 'Gagal menyimpan ke antrean offline.'));
+                }
+            } else if (httpStatus === 422) {
+                const errs = submitErr.response?.data?.errors;
+                const firstErr = errs ? Object.values(errs).flat()[0] : null;
+                showNotice('error', firstErr || submitErr.response?.data?.message || (isEn ? 'Please check the form inputs.' : 'Periksa kembali data yang diinput.'));
+            } else if (httpStatus === 413) {
+                showNotice('error', isEn ? 'Photo file is too large (max 10 MB).' : 'Ukuran foto terlalu besar (maksimal 10 MB).');
+            } else if (httpStatus === 419) {
+                showNotice('error', isEn ? 'Session expired. Please refresh the page and try again.' : 'Sesi berakhir. Silakan muat ulang halaman lalu coba lagi.');
+            } else {
+                showNotice('error', submitErr.response?.data?.message || submitErr.message || (isEn ? 'Failed to submit report.' : 'Gagal mengirim laporan.'));
+            }
+        } finally {
             setIsSubmitting(false);
         }
     };
@@ -1490,7 +1603,7 @@ export default function LeanIndex({
 
     const handleClaimSubmit = (e) => {
         e.preventDefault();
-        if (!showClaimModal) return;
+        if (!showClaimModal || isSubmitting) return;
         if (claimWorkers.length === 0) {
             alert(isEn ? 'Select at least 1 assigned worker.' : 'Pilih minimal 1 pekerja yang ditugaskan.');
             return;
@@ -1503,8 +1616,10 @@ export default function LeanIndex({
             note: claimNote.trim(),
             dept: (myDept && myDept !== 'Supervisor') ? myDept : (showClaimModal.target_departments?.[0] || ''),
             notify_reporter: isResuming ? notifyOnResume : true,
-        }, {
-            preserveScroll: true,
+        }, makeSafeInertiaHandlers({
+            defaultErrorMsg: isResuming
+                ? (isEn ? 'Failed to resume issue to In Progress. Please verify department permissions.' : 'Gagal melanjutkan isu ke tahap Progress. Pastikan hak akses departemen sesuai.')
+                : (isEn ? 'Failed to claim issue. Please verify department permissions.' : 'Gagal mengambil pekerjaan. Pastikan hak akses departemen sesuai.'),
             onSuccess: () => {
                 setShowClaimModal(null);
                 setClaimWorkers([]);
@@ -1512,7 +1627,6 @@ export default function LeanIndex({
                 setClaimNote('');
                 setClaimEta('');
                 setClaimNotifyReporter(true);
-                setIsSubmitting(false);
                 showNotice(
                     'success',
                     isResuming
@@ -1522,16 +1636,7 @@ export default function LeanIndex({
                         : (isEn ? 'Issue marked as In Progress.' : 'Isu mulai dikerjakan (In Progress).')
                 );
             },
-            onError: (errors) => {
-                setIsSubmitting(false);
-                showNotice('error', extractErrorMsg(
-                    errors,
-                    isResuming
-                        ? (isEn ? 'Failed to resume issue to In Progress. Please verify department permissions.' : 'Gagal melanjutkan isu ke tahap Progress. Pastikan hak akses departemen sesuai.')
-                        : (isEn ? 'Failed to claim issue. Please verify department permissions.' : 'Gagal mengambil pekerjaan. Pastikan hak akses departemen sesuai.')
-                ));
-            },
-        });
+        }));
     };
 
     // Open & Submit Progress Comment + Team Update Modal
@@ -1552,7 +1657,7 @@ export default function LeanIndex({
 
     const handleProgressSubmit = (e) => {
         e.preventDefault();
-        if (!showProgressModal) return;
+        if (!showProgressModal || isSubmitting) return;
         if (progressWorkers.length === 0) {
             alert(isEn
                 ? 'At least 1 active worker is required while status is In Progress.'
@@ -1564,25 +1669,20 @@ export default function LeanIndex({
             comment: progressComment.trim(),
             workers: progressWorkers,
             notify_reporter: progressNotifyReporter,
-        }, {
-            preserveScroll: true,
+        }, makeSafeInertiaHandlers({
+            defaultErrorMsg: isEn ? 'Failed to save progress update.' : 'Gagal menyimpan update progress.',
             onSuccess: () => {
                 setShowProgressModal(null);
                 setProgressComment('');
                 setProgressWorkers([]);
                 setProgressCustomWorker('');
                 setProgressEta('');
-                setIsSubmitting(false);
                 showNotice('success', progressNotifyReporter
                     ? (isEn ? 'Progress & team saved, WA update sent to reporter.' : 'Progress & tim disimpan, info WA dikirim ke pelapor.')
                     : (isEn ? 'Progress & team updated successfully.' : 'Progress & tim berhasil diperbarui.')
                 );
             },
-            onError: (errors) => {
-                setIsSubmitting(false);
-                showNotice('error', extractErrorMsg(errors, isEn ? 'Failed to save progress update.' : 'Gagal menyimpan update progress.'));
-            },
-        });
+        }));
     };
 
     // Open & Submit Pending Modal
@@ -1595,7 +1695,7 @@ export default function LeanIndex({
 
     const handlePendingSubmit = (e) => {
         e.preventDefault();
-        if (!showPendingModal) return;
+        if (!showPendingModal || isSubmitting) return;
         if (!pendingReason.trim()) {
             alert(isEn ? 'Pending reason is required.' : 'Alasan pending wajib diisi.');
             return;
@@ -1603,22 +1703,17 @@ export default function LeanIndex({
         setIsSubmitting(true);
         router.post(`/lapangan/issues/${showPendingModal.id}/pending`, {
             reason: pendingReason.trim(),
-        }, {
-            preserveScroll: true,
+        }, makeSafeInertiaHandlers({
+            defaultErrorMsg: isEn ? 'Failed to update status to Pending.' : 'Gagal mengubah status ke Pending.',
             onSuccess: () => {
                 setShowPendingModal(null);
                 setPendingReason('');
                 setPendingEta('');
-                setIsSubmitting(false);
                 showNotice('success', isEn
                     ? 'Issue status updated to Pending & reporter notified.'
                     : 'Status isu diperbarui menjadi Pending & pelapor dikabari.');
             },
-            onError: (errors) => {
-                setIsSubmitting(false);
-                showNotice('error', extractErrorMsg(errors, isEn ? 'Failed to update status to Pending.' : 'Gagal mengubah status ke Pending.'));
-            },
-        });
+        }));
     };
 
     // Open & Submit Resolve Modal (Mandatory note, Optional photo, Cumulative final_workers)
@@ -1638,13 +1733,13 @@ export default function LeanIndex({
         setResolveCustomWorker('');
         setResolveNote('');
         setResolveImage(null);
-        setResolveImagePreview(null);
+        setResolvePreviewSafely(null);
         setShowResolveModal(issue);
     };
 
     const handleResolveSubmit = async (e) => {
         e.preventDefault();
-        if (!showResolveModal) return;
+        if (!showResolveModal || isSubmitting) return;
         if (!resolveNote.trim()) {
             alert(isEn ? 'Resolution description / note is required.' : 'Deskripsi / catatan penyelesaian wajib diisi.');
             return;
@@ -1676,25 +1771,20 @@ export default function LeanIndex({
                 data.append('proof_image', resolveImage);
             }
 
-            router.post(`/lapangan/issues/${showResolveModal.id}/resolve`, data, {
-                preserveScroll: true,
+            router.post(`/lapangan/issues/${showResolveModal.id}/resolve`, data, makeSafeInertiaHandlers({
+                defaultErrorMsg: isEn ? 'Failed to mark issue as resolved.' : 'Gagal menandai isu selesai.',
                 onSuccess: () => {
                     setShowResolveModal(null);
                     setResolveNote('');
                     setResolveImage(null);
-                    setResolveImagePreview(null);
+                    setResolvePreviewSafely(null);
                     setResolveWorkers([]);
                     setResolveCustomWorker('');
-                    setIsSubmitting(false);
                     showNotice('success', isEn
                         ? 'Issue marked as Resolved & contributor list recorded!'
                         : 'Isu berhasil ditandai Selesai & daftar kontributor tercatat!');
                 },
-                onError: (errors) => {
-                    setIsSubmitting(false);
-                    showNotice('error', extractErrorMsg(errors, isEn ? 'Failed to mark issue as resolved.' : 'Gagal menandai isu selesai.'));
-                },
-            });
+            }));
         } catch (err) {
             console.error('[ResolveSubmit] Unexpected error:', err);
             setIsSubmitting(false);
@@ -1718,7 +1808,7 @@ export default function LeanIndex({
 
     const handleTransferSubmit = (e) => {
         e.preventDefault();
-        if (!showTransferModal) return;
+        if (!showTransferModal || isSubmitting) return;
         if (!transferTargetDept) {
             alert(isEn ? 'Select a new target department.' : 'Pilih departemen tujuan baru.');
             return;
@@ -1731,47 +1821,39 @@ export default function LeanIndex({
         router.post(`/lapangan/issues/${showTransferModal.id}/transfer`, {
             to_department: transferTargetDept,
             reason: transferReason.trim(),
-        }, {
-            preserveScroll: true,
+        }, makeSafeInertiaHandlers({
+            defaultErrorMsg: isEn ? 'Failed to transfer department.' : 'Gagal mengalihkan departemen.',
             onSuccess: () => {
                 setShowTransferModal(null);
                 setTransferTargetDept('');
                 setTransferReason('');
-                setIsSubmitting(false);
                 showNotice('success', isEn
                     ? `Issue successfully transferred to ${transferTargetDept}.`
                     : `Isu berhasil dialihkan ke departemen ${transferTargetDept}.`);
             },
-            onError: (errors) => {
-                setIsSubmitting(false);
-                showNotice('error', extractErrorMsg(errors, isEn ? 'Failed to transfer department.' : 'Gagal mengalihkan departemen.'));
-            },
-        });
+        }));
     };
 
     // Trigger Soft Delete Issue
     const handleDeleteConfirm = () => {
-        if (!issueToDelete) return;
+        if (!issueToDelete || isDeleting) return;
         setIsDeleting(true);
-        router.delete(`/lapangan/issues/${issueToDelete.id}`, {
-            preserveScroll: true,
+        router.delete(`/lapangan/issues/${issueToDelete.id}`, makeSafeInertiaHandlers({
+            busySetter: setIsDeleting,
+            defaultErrorMsg: isEn
+                ? 'Failed to delete ticket. Please verify department permissions.'
+                : 'Gagal menghapus tiket. Pastikan Anda memiliki izin departemen yang sesuai.',
             onSuccess: () => {
+                const deletedId = issueToDelete.id;
                 setIssueToDelete(null);
-                setIsDeleting(false);
-                if (selectedDetailIssue?.id === issueToDelete.id) {
+                if (selectedDetailIssue?.id === deletedId) {
                     setSelectedDetailIssue(null);
                 }
                 showNotice('success', isEn
                     ? 'Ticket removed from dashboard.'
                     : 'Tiket berhasil dihapus dari dashboard.');
             },
-            onError: (errors) => {
-                setIsDeleting(false);
-                showNotice('error', extractErrorMsg(errors, isEn
-                    ? 'Failed to delete ticket. Please verify department permissions.'
-                    : 'Gagal menghapus tiket. Pastikan Anda memiliki izin departemen yang sesuai.'));
-            },
-        });
+        }));
     };
 
     // --- Filter & Sort Issues based on Status Checklist, Department, Live Search & Sort Mode ---
@@ -3730,7 +3812,7 @@ export default function LeanIndex({
                             <button
                                 onClick={() => {
                                     setShowReportModal(false);
-                                    setShowStaffDropdown(false);
+                                    resetReportForm();
                                 }}
                                 className="w-8 h-8 rounded-lg bg-slate-800 hover:bg-slate-700 text-slate-400 hover:text-white flex items-center justify-center transition-colors"
                             >
@@ -3962,7 +4044,7 @@ export default function LeanIndex({
                                             type="button"
                                             onClick={() => {
                                                 setFormImage(null);
-                                                setFormImagePreview(null);
+                                                setFormPreviewSafely(null);
                                             }}
                                             className="absolute top-2 right-2 p-1.5 rounded-full bg-black/70 hover:bg-black text-white"
                                         >
@@ -3981,7 +4063,6 @@ export default function LeanIndex({
                                         <input
                                             type="file"
                                             accept="image/*"
-                                            capture="environment"
                                             onChange={handleImageChange}
                                             className="hidden"
                                         />
@@ -4193,7 +4274,7 @@ export default function LeanIndex({
                                                 type="button"
                                                 onClick={() => {
                                                     setResolveImage(null);
-                                                    setResolveImagePreview(null);
+                                                    setResolvePreviewSafely(null);
                                                 }}
                                                 className="absolute top-2 right-2 p-1 rounded-full bg-black/70 text-white"
                                             >
@@ -4207,7 +4288,6 @@ export default function LeanIndex({
                                             <input
                                                 type="file"
                                                 accept="image/*"
-                                                capture="environment"
                                                 onChange={handleResolveImageChange}
                                                 className="hidden"
                                             />

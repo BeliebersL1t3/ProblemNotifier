@@ -7,6 +7,7 @@ use App\Models\User;
 use App\Services\GoogleSheetsSyncService;
 use App\Services\TicketNotificationService;
 use Carbon\Carbon;
+use Illuminate\Database\UniqueConstraintViolationException;
 use Illuminate\Http\Request;
 use Illuminate\Http\UploadedFile;
 use Inertia\Inertia;
@@ -63,6 +64,75 @@ class LeanController extends Controller
         $file->move($uploadDir, $filename);
 
         return '/uploads/' . $filename;
+    }
+
+    /**
+     * Safely unlink a local file inside public/uploads/ when a DB save fails or deduplicates.
+     */
+    private function deleteLocalUpload(?string $imageUrl): void
+    {
+        if (empty($imageUrl) || !str_starts_with($imageUrl, '/uploads/')) {
+            return;
+        }
+
+        $uploadDir = realpath(public_path('uploads'));
+        if ($uploadDir === false) {
+            return;
+        }
+
+        $filename = basename($imageUrl);
+        if ($filename === '' || $filename === '.' || $filename === '..') {
+            return;
+        }
+
+        $fullPath = $uploadDir . DIRECTORY_SEPARATOR . $filename;
+        if (is_file($fullPath)) {
+            if (!@unlink($fullPath)) {
+                Log::warning("Failed deleting orphaned upload file: {$fullPath}");
+            }
+        }
+    }
+
+    /**
+     * Format a standardized idempotent JSON / Inertia response for deduplicated store() calls.
+     */
+    private function deduplicatedStoreResponse(Request $request, LeanIssue $existing)
+    {
+        if (!$request->header('X-Inertia') && ($request->wantsJson() || $request->ajax())) {
+            return response()->json([
+                'success'      => true,
+                'message'      => __('telunas.lean_store_success'),
+                'issue'        => $existing,
+                'deduplicated' => true,
+            ]);
+        }
+
+        return redirect()->back()->with('success', __('telunas.lean_store_success'));
+    }
+
+    /**
+     * Format a standardized idempotent JSON response for deduplicated apiStore() calls.
+     */
+    private function deduplicatedApiStoreResponse(LeanIssue $existing)
+    {
+        $code = self::formatIssueCode($existing);
+        return response()->json([
+            'success'      => true,
+            'deduplicated' => true,
+            'message'      => __('telunas.lean_api_store_success'),
+            'data'         => [
+                'id'               => $code,
+                'raw_id'           => $existing->id,
+                'title'            => $existing->title,
+                'location'         => $existing->location,
+                'department'       => $existing->target_departments[0] ?? '',
+                'reporter'         => $existing->reporter_name,
+                'reporter_phone'   => $existing->reporter_phone,
+                'status'           => $existing->status,
+                'last_progress_at' => $existing->last_progress_at ? $existing->last_progress_at->toIso8601String() : null,
+                'imageUrl'         => $existing->image_url,
+            ],
+        ]);
     }
 
     /**
@@ -499,9 +569,19 @@ class LeanController extends Controller
             'description'        => 'nullable|string|max:5000',
             'target_departments' => 'nullable|array',
             'target_departments.*' => 'string|max:50',
-            'reporter_name'      => 'required|string|max:100',
+            'reporter_name'      => 'required|string|max:255',
             'reporter_dept'      => 'nullable|string|max:100',
             'reporter_phone'     => 'nullable|string|max:30',
+            'assigned_workers'   => ['nullable', function ($attribute, $value, $fail) {
+                if (!is_string($value) && !is_array($value)) {
+                    $fail('Format daftar pekerja tidak valid.');
+                    return;
+                }
+                if (is_string($value) && mb_strlen($value) > 2000) {
+                    $fail('Daftar pekerja terlalu panjang.');
+                }
+            }],
+            'assigned_workers.*' => 'string|max:100',
             'image'              => 'nullable|image|mimes:jpg,jpeg,png,gif,webp,heic,heif|max:10240',
             'reported_at'        => 'nullable|date',
             'start_in_progress'  => 'nullable',
@@ -513,40 +593,32 @@ class LeanController extends Controller
 
         $clientUuid = $request->input('client_uuid');
         if (!empty($clientUuid)) {
-            $existing = LeanIssue::where('client_uuid', $clientUuid)->first();
+            $existing = LeanIssue::withTrashed()->where('client_uuid', $clientUuid)->first();
             if ($existing) {
                 Log::info("Idempotent store: LeanIssue #{$existing->id} already exists for client_uuid {$clientUuid}");
-                if (!$request->header('X-Inertia') && ($request->wantsJson() || $request->ajax())) {
-                    return response()->json([
-                        'success'      => true,
-                        'message'      => __('telunas.lean_store_success'),
-                        'issue'        => $existing,
-                        'deduplicated' => true,
-                    ]);
-                }
-                return redirect()->back()->with('success', __('telunas.lean_store_success'));
+                return $this->deduplicatedStoreResponse($request, $existing);
             }
-        }
+        } else {
+            // Failsafe deduplication (no client_uuid): catch rapid accidental double-clicks with same title, location, reporter & description
+            $descVal = $validated['description'] ?? null;
+            $recentDuplicate = LeanIssue::where('title', $validated['title'])
+                ->where('location', $validated['location'])
+                ->where('reporter_name', $validated['reporter_name'])
+                ->where(function ($q) use ($descVal) {
+                    if ($descVal === null || $descVal === '') {
+                        $q->whereNull('description')->orWhere('description', '');
+                    } else {
+                        $q->where('description', $descVal);
+                    }
+                })
+                ->where('created_at', '>=', Carbon::now()->subMinutes(3))
+                ->latest('id')
+                ->first();
 
-        // Failsafe deduplication: if exact same title, location, reporter_name was submitted within 3 minutes
-        $recentDuplicate = LeanIssue::where('title', $validated['title'])
-            ->where('location', $validated['location'])
-            ->where('reporter_name', $validated['reporter_name'])
-            ->where('created_at', '>=', Carbon::now()->subMinutes(3))
-            ->latest('id')
-            ->first();
-
-        if ($recentDuplicate) {
-            Log::info("Failsafe deduplication: LeanIssue #{$recentDuplicate->id} matched within 3-minute window.");
-            if (!$request->header('X-Inertia') && ($request->wantsJson() || $request->ajax())) {
-                return response()->json([
-                    'success'      => true,
-                    'message'      => __('telunas.lean_store_success'),
-                    'issue'        => $recentDuplicate,
-                    'deduplicated' => true,
-                ]);
+            if ($recentDuplicate) {
+                Log::info("Failsafe deduplication: LeanIssue #{$recentDuplicate->id} matched within 3-minute window.");
+                return $this->deduplicatedStoreResponse($request, $recentDuplicate);
             }
-            return redirect()->back()->with('success', __('telunas.lean_store_success'));
         }
 
         $imageUrl = null;
@@ -656,7 +728,22 @@ class LeanController extends Controller
             $issue->created_at = $timerAnchor;
         }
 
-        $issue->save();
+        try {
+            $issue->save();
+        } catch (UniqueConstraintViolationException $e) {
+            $this->deleteLocalUpload($imageUrl);
+            if (!empty($clientUuid)) {
+                $existing = LeanIssue::withTrashed()->where('client_uuid', $clientUuid)->first();
+                if ($existing) {
+                    Log::info("Concurrent idempotent store: LeanIssue #{$existing->id} resolved via unique constraint for client_uuid {$clientUuid}");
+                    return $this->deduplicatedStoreResponse($request, $existing);
+                }
+            }
+            throw $e;
+        } catch (\Throwable $e) {
+            $this->deleteLocalUpload($imageUrl);
+            throw $e;
+        }
 
         // Dispatch automated WhatsApp notifications and Google Sheets sync in background after HTTP response is returned
         dispatch(function () use ($issue, $receiverName, $receiverDept, $workerNames) {
@@ -1134,7 +1221,12 @@ class LeanController extends Controller
 
         $issue->addProgressLog('resolved', $actorName, $dept, $fullNote, $resolvedMeta);
 
-        $issue->save();
+        try {
+            $issue->save();
+        } catch (\Throwable $e) {
+            $this->deleteLocalUpload($resolutionImageUrl);
+            throw $e;
+        }
 
         // Dispatch automated WhatsApp completion notifications (reporter DM + target groups)
         $this->notifyReporterResolved($issue, $finalWorkersStr, $dept, $note);
@@ -1631,27 +1723,10 @@ class LeanController extends Controller
 
         $clientUuid = $request->input('client_uuid');
         if (!empty($clientUuid)) {
-            $existing = LeanIssue::where('client_uuid', $clientUuid)->first();
+            $existing = LeanIssue::withTrashed()->where('client_uuid', $clientUuid)->first();
             if ($existing) {
                 Log::info("Idempotent apiStore: LeanIssue #{$existing->id} already exists for client_uuid {$clientUuid}");
-                $code = self::formatIssueCode($existing);
-                return response()->json([
-                    'success'      => true,
-                    'deduplicated' => true,
-                    'message'      => __('telunas.lean_api_store_success'),
-                    'data'         => [
-                        'id'               => $code,
-                        'raw_id'           => $existing->id,
-                        'title'            => $existing->title,
-                        'location'         => $existing->location,
-                        'department'       => $existing->target_departments[0] ?? '',
-                        'reporter'         => $existing->reporter_name,
-                        'reporter_phone'   => $existing->reporter_phone,
-                        'status'           => $existing->status,
-                        'last_progress_at' => $existing->last_progress_at ? $existing->last_progress_at->toIso8601String() : null,
-                        'imageUrl'         => $existing->image_url,
-                    ],
-                ]);
+                return $this->deduplicatedApiStoreResponse($existing);
             }
         }
 
@@ -1668,31 +1743,46 @@ class LeanController extends Controller
             $reporterDept
         );
 
-        $issue = LeanIssue::create([
-            'client_uuid'             => !empty($clientUuid) ? $clientUuid : null,
-            'location'                => $validated['location'],
-            'title'                   => $validated['title'],
-            'description'             => $validated['description'] ?? null,
-            'target_departments'      => [$targetDept],
-            'reporter_name'           => $validated['reporter'],
-            'reporter_dept'           => $reporterDept,
-            'reporter_phone'          => $resolvedReporterPhone,
-            'image_url'               => $imageUrl,
-            'status'                  => 'open',
-            'map_resort'              => $request->input('map_resort'),
-            'map_x'                   => $request->filled('map_x') ? (float) $request->input('map_x') : null,
-            'map_y'                   => $request->filled('map_y') ? (float) $request->input('map_y') : null,
-            'map_label'               => $request->input('map_label'),
-            'last_progress_at'        => Carbon::now(config('app.timezone')),
-            'estimated_completion_at' => null,
-            'department_accs'         => [
-                $targetDept => [
-                    'is_acc' => true,
-                    'acc_by' => $validated['reporter'],
-                    'acc_at' => Carbon::now('Asia/Jakarta')->toIso8601String(),
-                ]
-            ],
-        ]);
+        try {
+            $issue = LeanIssue::create([
+                'client_uuid'             => !empty($clientUuid) ? $clientUuid : null,
+                'location'                => $validated['location'],
+                'title'                   => $validated['title'],
+                'description'             => $validated['description'] ?? null,
+                'target_departments'      => [$targetDept],
+                'reporter_name'           => $validated['reporter'],
+                'reporter_dept'           => $reporterDept,
+                'reporter_phone'          => $resolvedReporterPhone,
+                'image_url'               => $imageUrl,
+                'status'                  => 'open',
+                'map_resort'              => $request->input('map_resort'),
+                'map_x'                   => $request->filled('map_x') ? (float) $request->input('map_x') : null,
+                'map_y'                   => $request->filled('map_y') ? (float) $request->input('map_y') : null,
+                'map_label'               => $request->input('map_label'),
+                'last_progress_at'        => Carbon::now(config('app.timezone')),
+                'estimated_completion_at' => null,
+                'department_accs'         => [
+                    $targetDept => [
+                        'is_acc' => true,
+                        'acc_by' => $validated['reporter'],
+                        'acc_at' => Carbon::now('Asia/Jakarta')->toIso8601String(),
+                    ]
+                ],
+            ]);
+        } catch (UniqueConstraintViolationException $e) {
+            $this->deleteLocalUpload($imageUrl);
+            if (!empty($clientUuid)) {
+                $existing = LeanIssue::withTrashed()->where('client_uuid', $clientUuid)->first();
+                if ($existing) {
+                    Log::info("Concurrent idempotent apiStore: LeanIssue #{$existing->id} resolved via unique constraint for client_uuid {$clientUuid}");
+                    return $this->deduplicatedApiStoreResponse($existing);
+                }
+            }
+            throw $e;
+        } catch (\Throwable $e) {
+            $this->deleteLocalUpload($imageUrl);
+            throw $e;
+        }
 
         $source = $validated['source'] ?? '';
         dispatch(function () use ($issue, $targetDept, $source) {

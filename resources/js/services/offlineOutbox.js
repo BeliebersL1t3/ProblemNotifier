@@ -9,13 +9,27 @@ const DB_NAME = 'telunas_offline_db';
 const DB_VERSION = 1;
 const STORE_NAME = 'outbox_tickets';
 
+let dbPromise = null;
+
+function formatTxError(error, fallbackMsg) {
+    if (error?.name === 'QuotaExceededError') {
+        return 'Memori penyimpanan offline HP penuh. Hapus sebagian draf atau foto terlebih dahulu.';
+    }
+    return error?.message || fallbackMsg;
+}
+
 /**
- * Open or upgrade IndexedDB database
+ * Open or reuse the IndexedDB database connection
  * @returns {Promise<IDBDatabase>}
  */
 export function openOutboxDB() {
-    return new Promise((resolve, reject) => {
+    if (dbPromise) {
+        return dbPromise;
+    }
+
+    dbPromise = new Promise((resolve, reject) => {
         if (typeof window === 'undefined' || !window.indexedDB) {
+            dbPromise = null;
             reject(new Error('IndexedDB tidak didukung pada peramban ini.'));
             return;
         }
@@ -32,14 +46,30 @@ export function openOutboxDB() {
         };
 
         request.onsuccess = (event) => {
-            resolve(event.target.result);
+            const db = event.target.result;
+            db.onclose = () => {
+                dbPromise = null;
+            };
+            db.onversionchange = () => {
+                db.close();
+                dbPromise = null;
+            };
+            resolve(db);
+        };
+
+        request.onblocked = () => {
+            dbPromise = null;
+            reject(new Error('IndexedDB sedang terkunci oleh tab lain.'));
         };
 
         request.onerror = (event) => {
+            dbPromise = null;
             console.error('[OfflineOutbox] Database open error:', event.target.error);
             reject(new Error(`Gagal membuka IndexedDB: ${event.target.error?.message || 'Akses ditolak'}`));
         };
     });
+
+    return dbPromise;
 }
 
 /**
@@ -76,6 +106,11 @@ export async function addToOutbox(ticket) {
                 : 'offline-' + Date.now() + '-' + Math.random().toString(36).substring(2, 11)
         );
 
+        // Never store ephemeral blob: URLs in IndexedDB; only persist data:image/ thumbnails
+        const safePreview = typeof ticket.imagePreview === 'string' && ticket.imagePreview.startsWith('data:image/')
+            ? ticket.imagePreview
+            : null;
+
         const outboxRecord = {
             client_uuid: clientUuid,
             title: ticket.title || '',
@@ -89,26 +124,42 @@ export async function addToOutbox(ticket) {
             reporter_phone: ticket.reporter_phone || '',
             start_in_progress: ticket.start_in_progress !== undefined ? Boolean(ticket.start_in_progress) : true,
             assigned_workers: ticket.assigned_workers || null,
+            map_resort: ticket.map_resort || null,
+            map_x: ticket.map_x ?? null,
+            map_y: ticket.map_y ?? null,
+            map_label: ticket.map_label || null,
             imageBlob: ticket.imageBlob || null,
             imageName: ticket.imageName || (ticket.imageBlob ? 'photo.jpg' : null),
-            imagePreview: ticket.imagePreview || null,
+            imagePreview: safePreview,
             status: 'pending',
             errorMessage: null,
             retryCount: 0,
             createdAt: new Date().toISOString(),
         };
 
+        let insertedId = null;
         const request = store.add(outboxRecord);
 
         request.onsuccess = (event) => {
-            const id = event.target.result;
-            notifyOutboxChanged();
-            resolve(id);
+            insertedId = event.target.result;
         };
 
-        request.onerror = (event) => {
-            console.error('[OfflineOutbox] Failed to add item to outbox:', event.target.error);
-            reject(new Error(`Gagal menyimpan laporan ke antrean lokal: ${event.target.error?.message || 'Kesalahan sistem'}`));
+        transaction.oncomplete = () => {
+            notifyOutboxChanged();
+            resolve(insertedId);
+        };
+
+        transaction.onabort = () => {
+            const msg = formatTxError(transaction.error, 'Transaksi penyimpanan offline dibatalkan.');
+            console.error('[OfflineOutbox] Add transaction aborted:', transaction.error);
+            reject(new Error(`Gagal menyimpan laporan ke antrean lokal: ${msg}`));
+        };
+
+        transaction.onerror = (event) => {
+            const err = event.target?.error || transaction.error;
+            const msg = formatTxError(err, 'Kesalahan sistem');
+            console.error('[OfflineOutbox] Failed to add item to outbox:', err);
+            reject(new Error(`Gagal menyimpan laporan ke antrean lokal: ${msg}`));
         };
     });
 }
@@ -173,16 +224,23 @@ export async function removeOutboxTicket(id) {
     return new Promise((resolve, reject) => {
         const transaction = db.transaction([STORE_NAME], 'readwrite');
         const store = transaction.objectStore(STORE_NAME);
-        const request = store.delete(id);
+        store.delete(id);
 
-        request.onsuccess = () => {
+        transaction.oncomplete = () => {
             notifyOutboxChanged();
             resolve();
         };
 
-        request.onerror = (event) => {
-            console.error(`[OfflineOutbox] Failed to remove item #${id}:`, event.target.error);
-            reject(new Error(`Gagal menghapus tiket #${id} dari antrean: ${event.target.error?.message}`));
+        transaction.onabort = () => {
+            const msg = formatTxError(transaction.error, 'Penghapusan dibatalkan.');
+            console.error(`[OfflineOutbox] Delete transaction aborted for #${id}:`, transaction.error);
+            reject(new Error(`Gagal menghapus tiket #${id} dari antrean: ${msg}`));
+        };
+
+        transaction.onerror = (event) => {
+            const err = event.target?.error || transaction.error;
+            console.error(`[OfflineOutbox] Failed to remove item #${id}:`, err);
+            reject(new Error(`Gagal menghapus tiket #${id} dari antrean: ${formatTxError(err, 'Kesalahan sistem')}`));
         };
     });
 }
@@ -203,17 +261,54 @@ export async function updateOutboxTicket(id, updates) {
         getReq.onsuccess = (event) => {
             const data = event.target.result;
             if (!data) {
-                resolve();
                 return;
             }
 
             Object.assign(data, updates);
-            const putReq = store.put(data);
-            putReq.onsuccess = () => resolve();
-            putReq.onerror = (e) => reject(e.target.error);
+            store.put(data);
         };
 
-        getReq.onerror = (event) => reject(event.target.error);
+        transaction.oncomplete = () => resolve();
+        transaction.onabort = () => reject(transaction.error || new Error('Update transaction aborted'));
+        transaction.onerror = (event) => reject(event.target?.error || transaction.error);
+    });
+}
+
+/**
+ * Atomically check and claim an outbox ticket inside a single readwrite IDB transaction
+ * so multiple browser tabs cannot upload the same ticket concurrently.
+ */
+async function claimTicketForSync(id, { includeValidationFailed = false } = {}) {
+    const db = await openOutboxDB();
+
+    return new Promise((resolve, reject) => {
+        const transaction = db.transaction([STORE_NAME], 'readwrite');
+        const store = transaction.objectStore(STORE_NAME);
+        const getReq = store.get(id);
+        let claimedRecord = null;
+
+        getReq.onsuccess = (event) => {
+            const data = event.target.result;
+            if (!data) {
+                return;
+            }
+            if (data.status === 'syncing' && data.syncStartedAt && (Date.now() - data.syncStartedAt < 60000)) {
+                return;
+            }
+            if (!includeValidationFailed && data.status === 'validation_failed') {
+                return;
+            }
+
+            data.status = 'syncing';
+            data.syncStartedAt = Date.now();
+            data.errorMessage = null;
+            claimedRecord = { ...data };
+            store.put(data);
+        };
+
+        transaction.oncomplete = () => resolve(claimedRecord);
+        transaction.onabort = () => reject(transaction.error || new Error('Claim transaction aborted'));
+        transaction.onerror = (event) => reject(event.target?.error || transaction.error);
     });
 }
 
@@ -249,6 +344,19 @@ export async function syncSingleTicket(ticket) {
         });
     }
 
+    if (ticket.map_resort) {
+        formData.append('map_resort', ticket.map_resort);
+    }
+    if (ticket.map_x !== null && ticket.map_x !== undefined) {
+        formData.append('map_x', String(ticket.map_x));
+    }
+    if (ticket.map_y !== null && ticket.map_y !== undefined) {
+        formData.append('map_y', String(ticket.map_y));
+    }
+    if (ticket.map_label) {
+        formData.append('map_label', ticket.map_label);
+    }
+
     if (ticket.imageBlob) {
         const fileName = ticket.imageName || 'offline_photo.jpg';
         formData.append('image', ticket.imageBlob, fileName);
@@ -260,7 +368,6 @@ export async function syncSingleTicket(ticket) {
 
     const response = await axios.post('/lapangan/issues', formData, {
         headers: {
-            'Content-Type': 'multipart/form-data',
             'Accept': 'application/json',
             'X-Requested-With': 'XMLHttpRequest',
             ...(csrfToken ? { 'X-CSRF-TOKEN': csrfToken } : {})
@@ -274,11 +381,12 @@ export async function syncSingleTicket(ticket) {
 let isSyncInProgress = false;
 
 /**
- * Synchronize all pending tickets in outbox
+ * Synchronize all pending tickets in outbox (cross-tab locked + atomic IDB claim)
  * @param {Function} [onProgress] Callback (current, total, item)
+ * @param {Object} [options] Optional settings ({ includeValidationFailed: boolean })
  * @returns {Promise<{ synced: number, failed: number, errors: Array }>}
  */
-export async function syncAllOutboxTickets(onProgress = null) {
+export async function syncAllOutboxTickets(onProgress = null, options = {}) {
     if (isSyncInProgress) {
         console.warn('[OfflineOutbox] Sync is already running, skipping duplicate trigger.');
         return { synced: 0, failed: 0, errors: [] };
@@ -289,66 +397,84 @@ export async function syncAllOutboxTickets(onProgress = null) {
         return { synced: 0, failed: 0, errors: ['Device offline'] };
     }
 
-    isSyncInProgress = true;
-    const errors = [];
-    let synced = 0;
-    let failed = 0;
+    const executeSync = async () => {
+        isSyncInProgress = true;
+        const errors = [];
+        let synced = 0;
+        let failed = 0;
 
-    try {
-        const tickets = await getOutboxTickets();
-        if (tickets.length === 0) {
+        try {
+            const tickets = await getOutboxTickets();
+            if (tickets.length === 0) {
+                return { synced: 0, failed: 0, errors: [] };
+            }
+
+            console.log(`[OfflineOutbox] Starting sync for ${tickets.length} tickets...`);
+
+            for (let i = 0; i < tickets.length; i++) {
+                const ticket = tickets[i];
+
+                // Atomic per-ticket claim across tabs inside a single IDB transaction
+                const claimed = await claimTicketForSync(ticket.id, options);
+                if (!claimed) {
+                    continue;
+                }
+
+                if (onProgress) {
+                    onProgress(i + 1, tickets.length, claimed);
+                }
+
+                try {
+                    await syncSingleTicket(claimed);
+                    await removeOutboxTicket(claimed.id);
+                    synced++;
+                    console.log(`[OfflineOutbox] Successfully synced ticket #${claimed.id}: "${claimed.title}"`);
+                } catch (err) {
+                    failed++;
+                    const httpStatus = err.response?.status;
+                    const firstValidationError = httpStatus === 422 && err.response?.data?.errors
+                        ? Object.values(err.response.data.errors).flat()[0]
+                        : null;
+                    const errMsg = firstValidationError || err.response?.data?.message || err.message || 'Gagal mengirim tiket ke server';
+                    console.error(`[OfflineOutbox] Failed to sync ticket #${claimed.id}:`, errMsg);
+                    errors.push({ id: claimed.id, title: claimed.title, error: errMsg, status: httpStatus });
+
+                    await updateOutboxTicket(claimed.id, {
+                        status: httpStatus === 422 ? 'validation_failed' : 'failed',
+                        syncStartedAt: null,
+                        errorMessage: errMsg,
+                        retryCount: (claimed.retryCount || 0) + 1
+                    });
+
+                    // Stop batch immediately if offline or session/auth expired
+                    if (!err.response || (typeof navigator !== 'undefined' && !navigator.onLine) || httpStatus === 401 || httpStatus === 419) {
+                        console.warn('[OfflineOutbox] Stopping sync batch early due to network/auth interruption.');
+                        break;
+                    }
+                }
+            }
+        } catch (globalErr) {
+            console.error('[OfflineOutbox] Fatal error during sync loop:', globalErr);
+            errors.push({ error: globalErr.message });
+        } finally {
             isSyncInProgress = false;
-            return { synced: 0, failed: 0, errors: [] };
+            notifyOutboxChanged();
         }
 
-        console.log(`[OfflineOutbox] Starting sync for ${tickets.length} tickets...`);
+        return { synced, failed, errors };
+    };
 
-        for (let i = 0; i < tickets.length; i++) {
-            const ticket = tickets[i];
-
-            // Mutex guard: Skip if another process/tab is already actively syncing this ticket (within last 60s)
-            if (ticket.status === 'syncing' && ticket.syncStartedAt && (Date.now() - ticket.syncStartedAt < 60000)) {
-                console.warn(`[OfflineOutbox] Skipping ticket #${ticket.id} because it is already actively syncing.`);
-                continue;
+    if (typeof navigator !== 'undefined' && navigator.locks && typeof navigator.locks.request === 'function') {
+        return navigator.locks.request('telunas_outbox_sync', { ifAvailable: true }, (lock) => {
+            if (!lock) {
+                console.warn('[OfflineOutbox] Another browser tab holds the outbox sync lock, skipping.');
+                return { synced: 0, failed: 0, errors: [] };
             }
-
-            if (onProgress) {
-                onProgress(i + 1, tickets.length, ticket);
-            }
-
-            try {
-                await updateOutboxTicket(ticket.id, {
-                    status: 'syncing',
-                    syncStartedAt: Date.now(),
-                    errorMessage: null
-                });
-                await syncSingleTicket(ticket);
-                await removeOutboxTicket(ticket.id);
-                synced++;
-                console.log(`[OfflineOutbox] Successfully synced ticket #${ticket.id}: "${ticket.title}"`);
-            } catch (err) {
-                failed++;
-                const errMsg = err.response?.data?.message || err.message || 'Gagal mengirim tiket ke server';
-                console.error(`[OfflineOutbox] Failed to sync ticket #${ticket.id}:`, errMsg);
-                errors.push({ id: ticket.id, title: ticket.title, error: errMsg });
-
-                await updateOutboxTicket(ticket.id, {
-                    status: 'failed',
-                    syncStartedAt: null,
-                    errorMessage: errMsg,
-                    retryCount: (ticket.retryCount || 0) + 1
-                });
-            }
-        }
-    } catch (globalErr) {
-        console.error('[OfflineOutbox] Fatal error during sync loop:', globalErr);
-        errors.push({ error: globalErr.message });
-    } finally {
-        isSyncInProgress = false;
-        notifyOutboxChanged();
+            return executeSync();
+        });
     }
 
-    return { synced, failed, errors };
+    return executeSync();
 }
 
 /**
