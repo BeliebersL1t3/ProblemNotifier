@@ -625,6 +625,87 @@ export function LeanAnalyticsView({
     const [trendPeriodMode, setTrendPeriodMode] = useState('6m');
     // 2.1.1. Trend Chart Display Type: 'grouped' (side-by-side) | 'stacked' (vertical stack)
     const [trendDisplayType, setTrendDisplayType] = useState('grouped');
+    // 2.1.2. Individual Chart vs Detailed Table View Modes (persisted in localStorage)
+    const CHART_VIEW_STORAGE_KEY = 'telunas_analytics_chart_views_v1';
+    const [chartViewModes, setChartViewModes] = useState(() => {
+        const defaults = { trend: 'chart', sla: 'chart', dept: 'chart', perf: 'chart' };
+        try {
+            if (typeof window === 'undefined' || !window.localStorage) return defaults;
+            const raw = window.localStorage.getItem(CHART_VIEW_STORAGE_KEY);
+            if (!raw) return defaults;
+            const parsed = JSON.parse(raw);
+            if (!parsed || typeof parsed !== 'object') return defaults;
+            return {
+                trend: parsed.trend === 'detail' ? 'detail' : 'chart',
+                sla: parsed.sla === 'detail' ? 'detail' : 'chart',
+                dept: parsed.dept === 'detail' ? 'detail' : 'chart',
+                perf: parsed.perf === 'detail' ? 'detail' : 'chart',
+            };
+        } catch (err) {
+            console.warn('[LeanAnalyticsView] Failed reading chartViewModes from localStorage:', err);
+            return defaults;
+        }
+    });
+    useEffect(() => {
+        try {
+            if (typeof window !== 'undefined' && window.localStorage) {
+                window.localStorage.setItem(CHART_VIEW_STORAGE_KEY, JSON.stringify(chartViewModes));
+            }
+        } catch (err) {
+            console.warn('[LeanAnalyticsView] Failed saving chartViewModes to localStorage:', err);
+        }
+    }, [chartViewModes]);
+    const setChartViewMode = useCallback((key, mode) => {
+        setChartViewModes((prev) => ({ ...prev, [key]: mode === 'detail' ? 'detail' : 'chart' }));
+    }, []);
+    const setAllChartViews = useCallback((mode) => {
+        const target = mode === 'detail' ? 'detail' : 'chart';
+        setChartViewModes({ trend: target, sla: target, dept: target, perf: target });
+    }, []);
+    const allChartsAreGraph = Object.values(chartViewModes).every((v) => v === 'chart');
+    const allChartsAreDetail = Object.values(chartViewModes).every((v) => v === 'detail');
+
+    const renderChartViewToggle = (chartKey) => {
+        const currentMode = chartViewModes[chartKey] || 'chart';
+        return (
+            <div
+                role="group"
+                aria-label={isEn ? 'Switch between Graph and Detail view' : 'Ubah tampilan Grafik atau Detail'}
+                className={`inline-flex items-center p-0.5 rounded-lg border text-[10px] font-bold shrink-0 ${
+                    isDark ? 'bg-slate-800/80 border-slate-700' : 'bg-slate-100 border-slate-200'
+                }`}
+            >
+                <button
+                    type="button"
+                    onClick={() => setChartViewMode(chartKey, 'chart')}
+                    aria-pressed={currentMode === 'chart'}
+                    className={`px-2 py-0.5 rounded-md transition-all cursor-pointer inline-flex items-center gap-1 ${
+                        currentMode === 'chart'
+                            ? (isDark ? 'bg-sky-600 text-white shadow-xs keep-white' : 'bg-white text-sky-700 font-bold shadow-xs')
+                            : (isDark ? 'text-slate-400 hover:text-white' : 'text-slate-600 hover:text-slate-900')
+                    }`}
+                    title={isEn ? 'Graph view' : 'Tampilan grafik'}
+                >
+                    <BarChart2 className="w-3 h-3 shrink-0" />
+                    <span>{isEn ? 'Graph' : 'Grafik'}</span>
+                </button>
+                <button
+                    type="button"
+                    onClick={() => setChartViewMode(chartKey, 'detail')}
+                    aria-pressed={currentMode === 'detail'}
+                    className={`px-2 py-0.5 rounded-md transition-all cursor-pointer inline-flex items-center gap-1 ${
+                        currentMode === 'detail'
+                            ? (isDark ? 'bg-sky-600 text-white shadow-xs keep-white' : 'bg-white text-sky-700 font-bold shadow-xs')
+                            : (isDark ? 'text-slate-400 hover:text-white' : 'text-slate-600 hover:text-slate-900')
+                    }`}
+                    title={isEn ? 'Detailed breakdown view' : 'Tampilan rincian tabel'}
+                >
+                    <Table className="w-3 h-3 shrink-0" />
+                    <span>{isEn ? 'Detail' : 'Detail'}</span>
+                </button>
+            </div>
+        );
+    };
     // 2.2. Chart 3 (Workload per Department) Controls: Top N / All + Multi-Department Picker
     const [deptChartLimit, setDeptChartLimit] = useState('6');
     const [deptChartSelectedDepts, setDeptChartSelectedDepts] = useState(null); // null = automatic Top N, string[] = custom multi-select
@@ -1011,7 +1092,7 @@ export function LeanAnalyticsView({
         (departments || []).forEach((d) => {
             const name = (d || '').trim();
             if (name) {
-                targetMap[name] = { name, total: 0, resolved: 0, active: 0 };
+                targetMap[name] = { name, total: 0, resolved: 0, active: 0, open: 0, inProgress: 0, pending: 0, issues: [] };
                 reporterMap[name] = { name, total: 0 };
             }
         });
@@ -1022,13 +1103,21 @@ export function LeanAnalyticsView({
 
             depts.forEach((name) => {
                 if (!targetMap[name]) {
-                    targetMap[name] = { name, total: 0, resolved: 0, active: 0 };
+                    targetMap[name] = { name, total: 0, resolved: 0, active: 0, open: 0, inProgress: 0, pending: 0, issues: [] };
                 }
                 targetMap[name].total += 1;
+                targetMap[name].issues.push(issue);
                 if (issue.status === 'resolved') {
                     targetMap[name].resolved += 1;
                 } else {
                     targetMap[name].active += 1;
+                    if (issue.status === 'pending') {
+                        targetMap[name].pending += 1;
+                    } else if (issue.status === 'in_progress') {
+                        targetMap[name].inProgress += 1;
+                    } else {
+                        targetMap[name].open += 1;
+                    }
                 }
             });
 
@@ -1534,7 +1623,11 @@ export function LeanAnalyticsView({
             name: formatDeptDisplay(d.name),
             resolved: d.resolved,
             active: d.active,
+            open: d.open || 0,
+            inProgress: d.inProgress || 0,
+            pending: d.pending || 0,
             total: d.total,
+            issues: d.issues || [],
         }));
     }, [deptWorkloadFilteredItems, isEn]);
 
@@ -1709,6 +1802,79 @@ export function LeanAnalyticsView({
             }),
         });
     };
+
+    const handleOpenDeptWorkloadModal = (row) => {
+        if (!row || !row.issues || row.issues.length === 0) return;
+        setSelectedPerfModal({
+            title: `${isEn ? 'Department Tickets' : 'Tiket Departemen'}: ${row.name}`,
+            subtitle: `${row.total} ${isEn ? 'tickets' : 'tiket'} • ${row.resolved} ${isEn ? 'resolved' : 'selesai'}, ${row.active} ${isEn ? 'active' : 'aktif'}`,
+            accent: row.active > 0 ? 'amber' : 'emerald',
+            items: row.issues.map((iss) => {
+                const timerBadge = getEtaBadgeInfo(iss, nowMs, isEn);
+                const durationLabel = iss.status === 'resolved'
+                    ? (iss.resolved_at && iss.created_at ? formatDurationCompact(Math.max(0, new Date(iss.resolved_at).getTime() - new Date(iss.created_at).getTime()) / 60000, isEn) : null)
+                    : (timerBadge?.statusLabel || timerBadge?.primaryLabel || null);
+                return { issue: iss, durationLabel };
+            }),
+        });
+    };
+
+    const handleOpenMttrDeptModal = (entry) => {
+        if (!entry || !entry.issues || entry.issues.length === 0) return;
+        setSelectedPerfModal({
+            title: `${isEn ? 'Resolved Tickets:' : 'Tiket Selesai:'} ${entry.department}`,
+            subtitle: `${isEn ? 'Avg. MTTR' : 'Rata-rata MTTR'}: ${formatDurationCompact(entry.avgMinutes, isEn)} (${entry.solvedCount} ${isEn ? 'tickets' : 'tiket'})`,
+            accent: 'sky',
+            items: entry.issues.map((iss) => {
+                const cMs = iss.created_at ? new Date(iss.created_at).getTime() : NaN;
+                const rawR = iss.resolved_at || iss.solved_at || iss.updated_at;
+                const rMs = rawR ? new Date(rawR).getTime() : NaN;
+                const mins = !Number.isNaN(cMs) && !Number.isNaN(rMs) && rMs >= cMs ? (rMs - cMs) / 60000 : null;
+                return {
+                    issue: iss,
+                    durationLabel: mins !== null ? formatDurationCompact(mins, isEn) : null,
+                };
+            }),
+        });
+    };
+
+    const handleOpenTopWorkerModal = (entry) => {
+        if (!entry || !entry.issues || entry.issues.length === 0) return;
+        setSelectedPerfModal({
+            title: isEn ? `Resolved by ${entry.name}` : `Tiket Diselesaikan: ${entry.name}`,
+            subtitle: `${entry.resolvedCount} ${isEn ? 'tickets resolved' : 'tiket selesai'}${entry.avgMinutes !== null ? ` • Avg ${formatDurationCompact(entry.avgMinutes, isEn)}` : ''}`,
+            accent: 'emerald',
+            items: entry.issues.map((iss) => {
+                const cMs = iss.created_at ? new Date(iss.created_at).getTime() : NaN;
+                const rawR = iss.resolved_at || iss.solved_at || iss.updated_at;
+                const rMs = rawR ? new Date(rawR).getTime() : NaN;
+                const mins = !Number.isNaN(cMs) && !Number.isNaN(rMs) && rMs >= cMs ? (rMs - cMs) / 60000 : null;
+                return {
+                    issue: iss,
+                    durationLabel: mins !== null ? formatDurationCompact(mins, isEn) : null,
+                };
+            }),
+        });
+    };
+
+    const getTopDeptForItems = useCallback((items) => {
+        if (!items || items.length === 0) return null;
+        const counts = {};
+        items.forEach((iss) => {
+            resolveTargetDepts(iss.target_departments).forEach((d) => {
+                counts[d] = (counts[d] || 0) + 1;
+            });
+        });
+        let bestName = null;
+        let bestCount = 0;
+        Object.entries(counts).forEach(([name, count]) => {
+            if (count > bestCount) {
+                bestName = name;
+                bestCount = count;
+            }
+        });
+        return bestName ? { name: formatDeptDisplay(bestName), count: bestCount } : null;
+    }, [isEn]);
 
     return (
         <div className="space-y-6 animate-in fade-in pb-16">
@@ -2338,7 +2504,7 @@ export function LeanAnalyticsView({
             {/* 4.5. EXECUTIVE OPERATIONS VISUAL CHARTS (THE BIG 4)        */}
             {/* ========================================================= */}
             <div className="space-y-3 sm:space-y-4">
-                <div className={`px-3 py-2 sm:px-4 sm:py-3 rounded-xl sm:rounded-2xl border shadow-2xs transition-all liquid-glass-card flex items-center justify-between gap-3 ${
+                <div className={`px-3 py-2 sm:px-4 sm:py-3 rounded-xl sm:rounded-2xl border shadow-2xs transition-all liquid-glass-card flex items-center justify-between gap-3 flex-wrap ${
                     isDark
                         ? 'border-slate-700/60 bg-slate-900/40'
                         : 'border-slate-200/80 bg-white/75'
@@ -2354,6 +2520,43 @@ export function LeanAnalyticsView({
                                 {isEn ? ' • Department workloads & resolution speed' : ' • Beban kerja departemen & kecepatan MTTR'}
                             </span>
                         </p>
+                    </div>
+
+                    <div
+                        role="group"
+                        aria-label={isEn ? 'Switch all analytics cards view' : 'Ubah tampilan semua kartu analisis'}
+                        className={`inline-flex items-center p-0.5 rounded-lg border text-[10.5px] font-bold shrink-0 ${
+                            isDark ? 'bg-slate-800/90 border-slate-700' : 'bg-slate-100 border-slate-200'
+                        }`}
+                    >
+                        <button
+                            type="button"
+                            onClick={() => setAllChartViews('chart')}
+                            aria-pressed={allChartsAreGraph}
+                            className={`px-2.5 py-1 rounded-md transition-all cursor-pointer inline-flex items-center gap-1.5 ${
+                                allChartsAreGraph
+                                    ? (isDark ? 'bg-sky-600 text-white shadow-xs keep-white' : 'bg-white text-sky-700 font-bold shadow-xs')
+                                    : (isDark ? 'text-slate-400 hover:text-white' : 'text-slate-600 hover:text-slate-900')
+                            }`}
+                            title={isEn ? 'Switch all 4 cards to Graph view' : 'Tampilkan semua dalam bentuk Grafik'}
+                        >
+                            <BarChart2 className="w-3.5 h-3.5 shrink-0" />
+                            <span>{isEn ? 'All Graphs' : 'Semua Grafik'}</span>
+                        </button>
+                        <button
+                            type="button"
+                            onClick={() => setAllChartViews('detail')}
+                            aria-pressed={allChartsAreDetail}
+                            className={`px-2.5 py-1 rounded-md transition-all cursor-pointer inline-flex items-center gap-1.5 ${
+                                allChartsAreDetail
+                                    ? (isDark ? 'bg-sky-600 text-white shadow-xs keep-white' : 'bg-white text-sky-700 font-bold shadow-xs')
+                                    : (isDark ? 'text-slate-400 hover:text-white' : 'text-slate-600 hover:text-slate-900')
+                            }`}
+                            title={isEn ? 'Switch all 4 cards to Detailed table view' : 'Tampilkan semua dalam bentuk Detail Tabel'}
+                        >
+                            <Table className="w-3.5 h-3.5 shrink-0" />
+                            <span>{isEn ? 'All Details' : 'Semua Detail'}</span>
+                        </button>
                     </div>
                 </div>
 
@@ -2376,38 +2579,42 @@ export function LeanAnalyticsView({
                                 </h4>
                             </div>
 
-                            {/* Interactive Controls: Mode Toggle (Grouped vs Stacked) + Period Switcher */}
+                            {/* Interactive Controls: View Toggle + Mode Toggle (Grouped vs Stacked) + Period Switcher */}
                             <div className="flex items-center gap-2 flex-wrap">
-                                <div className={`inline-flex items-center p-0.5 rounded-lg border text-[10.5px] font-semibold ${
-                                    isDark ? 'bg-slate-800/80 border-slate-700' : 'bg-slate-100 border-slate-200'
-                                }`}>
-                                    <button
-                                        type="button"
-                                        onClick={() => setTrendDisplayType('grouped')}
-                                        className={`px-2 py-0.5 rounded-md transition-all cursor-pointer flex items-center gap-1 ${
-                                            trendDisplayType === 'grouped'
-                                                ? (isDark ? 'bg-sky-600 text-white shadow-xs' : 'bg-white text-sky-700 font-bold shadow-xs')
-                                                : (isDark ? 'text-slate-400 hover:text-white' : 'text-slate-600 hover:text-slate-900')
-                                        }`}
-                                        title={isEn ? 'Side-by-side comparison of resolved vs unresolved' : 'Tampilan batang berdampingan'}
-                                    >
-                                        <span>📶</span>
-                                        <span>{isEn ? 'Side-by-Side' : 'Berdampingan'}</span>
-                                    </button>
-                                    <button
-                                        type="button"
-                                        onClick={() => setTrendDisplayType('stacked')}
-                                        className={`px-2 py-0.5 rounded-md transition-all cursor-pointer flex items-center gap-1 ${
-                                            trendDisplayType === 'stacked'
-                                                ? (isDark ? 'bg-sky-600 text-white shadow-xs' : 'bg-white text-sky-700 font-bold shadow-xs')
-                                                : (isDark ? 'text-slate-400 hover:text-white' : 'text-slate-600 hover:text-slate-900')
-                                        }`}
-                                        title={isEn ? 'Stacked total issue volume' : 'Tampilan bertumpuk'}
-                                    >
-                                        <span>📊</span>
-                                        <span>{isEn ? 'Stacked' : 'Tumpuk'}</span>
-                                    </button>
-                                </div>
+                                {renderChartViewToggle('trend')}
+
+                                {chartViewModes.trend === 'chart' && (
+                                    <div className={`inline-flex items-center p-0.5 rounded-lg border text-[10.5px] font-semibold ${
+                                        isDark ? 'bg-slate-800/80 border-slate-700' : 'bg-slate-100 border-slate-200'
+                                    }`}>
+                                        <button
+                                            type="button"
+                                            onClick={() => setTrendDisplayType('grouped')}
+                                            className={`px-2 py-0.5 rounded-md transition-all cursor-pointer flex items-center gap-1 ${
+                                                trendDisplayType === 'grouped'
+                                                    ? (isDark ? 'bg-sky-600 text-white shadow-xs' : 'bg-white text-sky-700 font-bold shadow-xs')
+                                                    : (isDark ? 'text-slate-400 hover:text-white' : 'text-slate-600 hover:text-slate-900')
+                                            }`}
+                                            title={isEn ? 'Side-by-side comparison of resolved vs unresolved' : 'Tampilan batang berdampingan'}
+                                        >
+                                            <span>📶</span>
+                                            <span>{isEn ? 'Side-by-Side' : 'Berdampingan'}</span>
+                                        </button>
+                                        <button
+                                            type="button"
+                                            onClick={() => setTrendDisplayType('stacked')}
+                                            className={`px-2 py-0.5 rounded-md transition-all cursor-pointer flex items-center gap-1 ${
+                                                trendDisplayType === 'stacked'
+                                                    ? (isDark ? 'bg-sky-600 text-white shadow-xs' : 'bg-white text-sky-700 font-bold shadow-xs')
+                                                    : (isDark ? 'text-slate-400 hover:text-white' : 'text-slate-600 hover:text-slate-900')
+                                            }`}
+                                            title={isEn ? 'Stacked total issue volume' : 'Tampilan bertumpuk'}
+                                        >
+                                            <span>📊</span>
+                                            <span>{isEn ? 'Stacked' : 'Tumpuk'}</span>
+                                        </button>
+                                    </div>
+                                )}
 
                                 <select
                                     value={trendPeriodMode}
@@ -2426,154 +2633,314 @@ export function LeanAnalyticsView({
                                 </select>
                             </div>
                         </div>
-                        {/* Clear Top Legend & Explanation */}
-                        <div className="flex flex-wrap items-center justify-between gap-2 mb-2.5 text-[11px]">
-                            <div className="flex flex-wrap items-center gap-3">
-                                <span className={`inline-flex items-center gap-1.5 font-semibold ${isDark ? 'text-emerald-300' : 'text-emerald-700'}`}>
-                                    <span className="w-2.5 h-2.5 rounded-xs bg-emerald-500 inline-block shrink-0" />
-                                    <span>{isEn ? 'Resolved' : 'Sudah Selesai'}</span>
-                                </span>
-                                <span className={`inline-flex items-center gap-1.5 font-semibold ${isDark ? 'text-amber-300' : 'text-amber-700'}`}>
-                                    <span className="w-2.5 h-2.5 rounded-xs bg-amber-500 inline-block shrink-0" />
-                                    <span>{isEn ? 'Unresolved' : 'Belum Selesai'}</span>
-                                </span>
-                            </div>
-                            <span className={`text-[10.5px] font-medium flex items-center gap-1.5 ${isDark ? 'text-slate-400' : 'text-slate-500'}`}>
-                                <span>💡 {isEn ? 'Click bar to view tickets' : 'Klik batang untuk rincian'}</span>
-                                <span className="opacity-40">•</span>
-                                <span>
-                                    {trendDisplayType === 'grouped'
-                                        ? (isEn ? 'Side-by-side values' : 'Nilai per kategori')
-                                        : (isEn ? 'Total on top' : 'Total di atas batang')}
-                                </span>
-                            </span>
-                        </div>
-                        <div className="w-full h-[235px]">
-                            <ResponsiveContainer width="100%" height="100%">
-                                <ComposedChart data={trendChartData} margin={{ top: 22, right: 14, left: -20, bottom: 0 }}>
-                                    <CartesianGrid strokeDasharray="3 3" stroke={isDark ? '#334155' : '#e2e8f0'} opacity={0.6} />
-                                    <XAxis
-                                        dataKey="name"
-                                        tick={{ fill: isDark ? '#94a3b8' : '#64748b', fontSize: 11 }}
-                                        axisLine={{ stroke: isDark ? '#334155' : '#cbd5e1' }}
-                                        tickLine={false}
-                                    />
-                                    <YAxis
-                                        allowDecimals={false}
-                                        domain={[0, (dataMax) => Math.max(8, Math.ceil(dataMax * 1.2))]}
-                                        tick={{ fill: isDark ? '#94a3b8' : '#64748b', fontSize: 11 }}
-                                        axisLine={{ stroke: isDark ? '#334155' : '#cbd5e1' }}
-                                        tickLine={false}
-                                    />
-                                    <RechartsTooltip
-                                        cursor={{ fill: isDark ? 'rgba(148, 163, 184, 0.12)' : 'rgba(15, 23, 42, 0.06)' }}
-                                        content={({ active, payload, label }) => {
-                                            if (!active || !payload || !payload.length) return null;
-                                            const row = payload[0]?.payload || {};
+                        {chartViewModes.trend === 'chart' ? (
+                            <>
+                                {/* Clear Top Legend & Explanation */}
+                                <div className="flex flex-wrap items-center justify-between gap-2 mb-2.5 text-[11px]">
+                                    <div className="flex flex-wrap items-center gap-3">
+                                        <span className={`inline-flex items-center gap-1.5 font-semibold ${isDark ? 'text-emerald-300' : 'text-emerald-700'}`}>
+                                            <span className="w-2.5 h-2.5 rounded-xs bg-emerald-500 inline-block shrink-0" />
+                                            <span>{isEn ? 'Resolved' : 'Sudah Selesai'}</span>
+                                        </span>
+                                        <span className={`inline-flex items-center gap-1.5 font-semibold ${isDark ? 'text-amber-300' : 'text-amber-700'}`}>
+                                            <span className="w-2.5 h-2.5 rounded-xs bg-amber-500 inline-block shrink-0" />
+                                            <span>{isEn ? 'Unresolved' : 'Belum Selesai'}</span>
+                                        </span>
+                                    </div>
+                                    <span className={`text-[10.5px] font-medium flex items-center gap-1.5 ${isDark ? 'text-slate-400' : 'text-slate-500'}`}>
+                                        <span>💡 {isEn ? 'Click bar to view tickets' : 'Klik batang untuk rincian'}</span>
+                                        <span className="opacity-40">•</span>
+                                        <span>
+                                            {trendDisplayType === 'grouped'
+                                                ? (isEn ? 'Side-by-side values' : 'Nilai per kategori')
+                                                : (isEn ? 'Total on top' : 'Total di atas batang')}
+                                        </span>
+                                    </span>
+                                </div>
+                                <div className="w-full h-[235px]">
+                                    <ResponsiveContainer width="100%" height="100%">
+                                        <ComposedChart data={trendChartData} margin={{ top: 22, right: 14, left: -20, bottom: 0 }}>
+                                            <CartesianGrid strokeDasharray="3 3" stroke={isDark ? '#334155' : '#e2e8f0'} opacity={0.6} />
+                                            <XAxis
+                                                dataKey="name"
+                                                tick={{ fill: isDark ? '#94a3b8' : '#64748b', fontSize: 11 }}
+                                                axisLine={{ stroke: isDark ? '#334155' : '#cbd5e1' }}
+                                                tickLine={false}
+                                            />
+                                            <YAxis
+                                                allowDecimals={false}
+                                                domain={[0, (dataMax) => Math.max(8, Math.ceil(dataMax * 1.2))]}
+                                                tick={{ fill: isDark ? '#94a3b8' : '#64748b', fontSize: 11 }}
+                                                axisLine={{ stroke: isDark ? '#334155' : '#cbd5e1' }}
+                                                tickLine={false}
+                                            />
+                                            <RechartsTooltip
+                                                cursor={{ fill: isDark ? 'rgba(148, 163, 184, 0.12)' : 'rgba(15, 23, 42, 0.06)' }}
+                                                content={({ active, payload, label }) => {
+                                                    if (!active || !payload || !payload.length) return null;
+                                                    const row = payload[0]?.payload || {};
+                                                    return (
+                                                        <div className={`px-3 py-2 rounded-xl border shadow-xl text-[11px] space-y-1 ${
+                                                            isDark ? 'bg-slate-900 border-slate-700 text-slate-100' : 'bg-white border-slate-200 text-slate-800'
+                                                        }`}>
+                                                            <div className="font-bold flex items-center justify-between gap-2">
+                                                                <span>{row.fullName || label}</span>
+                                                                <span className="text-[10px] text-sky-400 font-normal">({isEn ? 'Click to open' : 'Klik untuk rincian'})</span>
+                                                            </div>
+                                                            <div className={`font-semibold ${isDark ? 'text-sky-300' : 'text-sky-700'}`}>
+                                                                {isEn ? 'Total Incoming' : 'Total Isu Masuk'}: {row.total ?? 0}
+                                                            </div>
+                                                            <div className="flex items-center gap-1.5">
+                                                                <span className="w-2 h-2 rounded-xs bg-emerald-500 inline-block" />
+                                                                <span>{isEn ? 'Resolved' : 'Sudah Selesai'}: <strong>{row.resolved ?? 0}</strong></span>
+                                                            </div>
+                                                            <div className="flex items-center gap-1.5">
+                                                                <span className="w-2 h-2 rounded-xs bg-amber-500 inline-block" />
+                                                                <span>{isEn ? 'Unresolved' : 'Belum Selesai'}: <strong>{row.unresolved ?? 0}</strong></span>
+                                                            </div>
+                                                        </div>
+                                                    );
+                                                }}
+                                            />
+                                            <Bar
+                                                dataKey="resolved"
+                                                name={isEn ? 'Resolved' : 'Sudah Selesai'}
+                                                stackId={trendDisplayType === 'stacked' ? 'vol' : undefined}
+                                                fill="#10b981"
+                                                radius={trendDisplayType === 'grouped' ? [4, 4, 0, 0] : undefined}
+                                                barSize={
+                                                    trendDisplayType === 'grouped'
+                                                        ? (trendPeriodMode === '1y' ? 8 : (trendPeriodMode === 'yearly' || trendPeriodMode === 'semester' ? 20 : 12))
+                                                        : (trendPeriodMode === '1y' ? 14 : (trendPeriodMode === 'yearly' || trendPeriodMode === 'semester' ? 36 : 22))
+                                                }
+                                                onClick={(data) => {
+                                                    const entry = data?.payload || data;
+                                                    handleOpenMonthModal(entry);
+                                                }}
+                                                className="cursor-pointer transition-opacity hover:opacity-85"
+                                            >
+                                                {trendDisplayType === 'grouped' && (
+                                                    <LabelList
+                                                        dataKey="resolved"
+                                                        position="top"
+                                                        formatter={(val) => (Number(val) > 0 ? String(val) : '')}
+                                                        fill={isDark ? '#a7f3d0' : '#065f46'}
+                                                        fontSize={trendPeriodMode === '1y' ? 9 : 10}
+                                                        fontWeight={700}
+                                                    />
+                                                )}
+                                            </Bar>
+                                            <Bar
+                                                dataKey="unresolved"
+                                                name={isEn ? 'Unresolved' : 'Belum Selesai'}
+                                                stackId={trendDisplayType === 'stacked' ? 'vol' : undefined}
+                                                fill="#f59e0b"
+                                                radius={[4, 4, 0, 0]}
+                                                barSize={
+                                                    trendDisplayType === 'grouped'
+                                                        ? (trendPeriodMode === '1y' ? 8 : (trendPeriodMode === 'yearly' || trendPeriodMode === 'semester' ? 20 : 12))
+                                                        : (trendPeriodMode === '1y' ? 14 : (trendPeriodMode === 'yearly' || trendPeriodMode === 'semester' ? 36 : 22))
+                                                }
+                                                onClick={(data) => {
+                                                    const entry = data?.payload || data;
+                                                    handleOpenMonthModal(entry);
+                                                }}
+                                                className="cursor-pointer transition-opacity hover:opacity-85"
+                                            >
+                                                {trendDisplayType === 'grouped' && (
+                                                    <LabelList
+                                                        dataKey="unresolved"
+                                                        position="top"
+                                                        formatter={(val) => (Number(val) > 0 ? String(val) : '')}
+                                                        fill={isDark ? '#fde68a' : '#92400e'}
+                                                        fontSize={trendPeriodMode === '1y' ? 9 : 10}
+                                                        fontWeight={700}
+                                                    />
+                                                )}
+                                            </Bar>
+
+                                            {/* In Stacked mode: robust total label on top of stack */}
+                                            {trendDisplayType === 'stacked' && (
+                                                <Line
+                                                    type="monotone"
+                                                    dataKey="total"
+                                                    stroke="transparent"
+                                                    dot={false}
+                                                    activeDot={false}
+                                                    legendType="none"
+                                                    isAnimationActive={false}
+                                                >
+                                                    <LabelList
+                                                        dataKey="total"
+                                                        position="top"
+                                                        formatter={(val) => (Number(val) > 0 ? String(val) : '')}
+                                                        fill={isDark ? '#e2e8f0' : '#1e293b'}
+                                                        fontSize={trendPeriodMode === '1y' ? 9 : 10}
+                                                        fontWeight={700}
+                                                    />
+                                                </Line>
+                                            )}
+                                        </ComposedChart>
+                                    </ResponsiveContainer>
+                                </div>
+                            </>
+                        ) : (() => {
+                            const sumTotal = trendChartData.reduce((s, r) => s + Number(r.total || 0), 0);
+                            const sumResolved = trendChartData.reduce((s, r) => s + Number(r.resolved || 0), 0);
+                            const sumUnresolved = trendChartData.reduce((s, r) => s + Number(r.unresolved || 0), 0);
+                            const overallPct = sumTotal > 0 ? Math.round((sumResolved / sumTotal) * 100) : 0;
+
+                            if (trendChartData.length === 0) {
+                                return (
+                                    <div className="w-full h-[250px] flex flex-col items-center justify-center text-center px-4">
+                                        <TrendingUp className={`w-8 h-8 mb-2 ${isDark ? 'text-slate-600' : 'text-slate-300'}`} />
+                                        <p className={`text-xs font-semibold ${isDark ? 'text-slate-400' : 'text-slate-500'}`}>
+                                            {isEn ? 'No trend data for this period.' : 'Belum ada data tren untuk periode ini.'}
+                                        </p>
+                                    </div>
+                                );
+                            }
+
+                            return (
+                                <div className="space-y-2.5">
+                                    <div className={`text-[10.5px] font-medium flex items-center justify-between gap-2 ${isDark ? 'text-slate-400' : 'text-slate-500'}`}>
+                                        <span>💡 {isEn ? 'Click any period row to view tickets' : 'Klik baris periode untuk lihat tiket'}</span>
+                                        <span className="font-semibold">{trendChartData.length} {isEn ? 'periods' : 'periode'}</span>
+                                    </div>
+
+                                    {/* Desktop Table */}
+                                    <div className={`hidden sm:block max-h-[245px] overflow-y-auto rounded-xl border ${
+                                        isDark ? 'border-slate-800 bg-slate-950/40' : 'border-slate-200 bg-white/80'
+                                    }`}>
+                                        <table className="w-full text-left border-collapse text-xs">
+                                            <thead className={`sticky top-0 z-10 text-[10.5px] uppercase tracking-wider ${
+                                                isDark ? 'bg-slate-900 text-slate-400 border-b border-slate-800' : 'bg-slate-50 text-slate-600 border-b border-slate-200'
+                                            }`}>
+                                                <tr>
+                                                    <th className="py-2 px-3 font-bold">{isEn ? 'Period' : 'Periode'}</th>
+                                                    <th className="py-2 px-2.5 font-bold text-right">{isEn ? 'Total' : 'Total'}</th>
+                                                    <th className="py-2 px-2.5 font-bold text-right">{isEn ? 'Resolved' : 'Selesai'}</th>
+                                                    <th className="py-2 px-2.5 font-bold text-right">{isEn ? 'Unresolved' : 'Belum'}</th>
+                                                    <th className="py-2 px-3 font-bold text-right">{isEn ? 'Completion %' : 'Tuntas %'}</th>
+                                                    <th className="py-2 pr-2 w-5" />
+                                                </tr>
+                                            </thead>
+                                            <tbody className={`divide-y ${isDark ? 'divide-slate-800/80' : 'divide-slate-100'}`}>
+                                                {trendChartData.map((row, idx) => {
+                                                    const rowTotal = Number(row.total || 0);
+                                                    const rowRes = Number(row.resolved || 0);
+                                                    const rowUnres = Number(row.unresolved || 0);
+                                                    const pct = rowTotal > 0 ? Math.round((rowRes / rowTotal) * 100) : 0;
+                                                    const canClick = rowTotal > 0;
+                                                    return (
+                                                        <tr
+                                                            key={row.key || row.name || idx}
+                                                            onClick={() => canClick && handleOpenMonthModal(row)}
+                                                            className={`transition-colors ${
+                                                                canClick
+                                                                    ? (isDark ? 'cursor-pointer hover:bg-slate-800/60' : 'cursor-pointer hover:bg-sky-50/70')
+                                                                    : 'opacity-60'
+                                                            }`}
+                                                        >
+                                                            <td className={`py-2 px-3 font-semibold ${isDark ? 'text-slate-100' : 'text-slate-800'}`}>
+                                                                {row.fullName || row.name}
+                                                            </td>
+                                                            <td className={`py-2 px-2.5 text-right font-bold ${isDark ? 'text-white' : 'text-slate-900'}`}>
+                                                                {rowTotal}
+                                                            </td>
+                                                            <td className={`py-2 px-2.5 text-right font-semibold ${isDark ? 'text-emerald-400' : 'text-emerald-700'}`}>
+                                                                {rowRes}
+                                                            </td>
+                                                            <td className={`py-2 px-2.5 text-right font-semibold ${rowUnres > 0 ? (isDark ? 'text-amber-400' : 'text-amber-700') : (isDark ? 'text-slate-500' : 'text-slate-400')}`}>
+                                                                {rowUnres}
+                                                            </td>
+                                                            <td className="py-2 px-3 text-right">
+                                                                <div className="inline-flex items-center justify-end gap-2">
+                                                                    <div className={`w-14 h-1.5 rounded-full overflow-hidden ${isDark ? 'bg-slate-800' : 'bg-slate-200'}`}>
+                                                                        <div className="h-full bg-emerald-500 rounded-full" style={{ width: `${pct}%` }} />
+                                                                    </div>
+                                                                    <span className={`font-bold tabular-nums w-8 text-right ${isDark ? 'text-slate-200' : 'text-slate-700'}`}>
+                                                                        {pct}%
+                                                                    </span>
+                                                                </div>
+                                                            </td>
+                                                            <td className="py-2 pr-2 text-right">
+                                                                {canClick && <ChevronRight className="w-3.5 h-3.5 text-slate-400 inline-block" />}
+                                                            </td>
+                                                        </tr>
+                                                    );
+                                                })}
+                                            </tbody>
+                                            <tfoot className={`sticky bottom-0 text-[11px] font-bold border-t ${
+                                                isDark ? 'bg-slate-900 text-slate-200 border-slate-700' : 'bg-slate-50 text-slate-800 border-slate-200'
+                                            }`}>
+                                                <tr>
+                                                    <td className="py-2 px-3">{isEn ? 'Total' : 'Total'}</td>
+                                                    <td className="py-2 px-2.5 text-right">{sumTotal}</td>
+                                                    <td className={`py-2 px-2.5 text-right ${isDark ? 'text-emerald-400' : 'text-emerald-700'}`}>{sumResolved}</td>
+                                                    <td className={`py-2 px-2.5 text-right ${sumUnresolved > 0 ? (isDark ? 'text-amber-400' : 'text-amber-700') : ''}`}>{sumUnresolved}</td>
+                                                    <td className="py-2 px-3 text-right">{overallPct}%</td>
+                                                    <td />
+                                                </tr>
+                                            </tfoot>
+                                        </table>
+                                    </div>
+
+                                    {/* Mobile Compact Cards */}
+                                    <div className="sm:hidden space-y-2 max-h-[260px] overflow-y-auto pr-0.5">
+                                        {trendChartData.map((row, idx) => {
+                                            const rowTotal = Number(row.total || 0);
+                                            const rowRes = Number(row.resolved || 0);
+                                            const rowUnres = Number(row.unresolved || 0);
+                                            const pct = rowTotal > 0 ? Math.round((rowRes / rowTotal) * 100) : 0;
+                                            const canClick = rowTotal > 0;
                                             return (
-                                                <div className={`px-3 py-2 rounded-xl border shadow-xl text-[11px] space-y-1 ${
-                                                    isDark ? 'bg-slate-900 border-slate-700 text-slate-100' : 'bg-white border-slate-200 text-slate-800'
-                                                }`}>
-                                                    <div className="font-bold flex items-center justify-between gap-2">
-                                                        <span>{row.fullName || label}</span>
-                                                        <span className="text-[10px] text-sky-400 font-normal">({isEn ? 'Click to open' : 'Klik untuk rincian'})</span>
+                                                <div
+                                                    key={`m-trend-${row.key || row.name || idx}`}
+                                                    role={canClick ? 'button' : undefined}
+                                                    tabIndex={canClick ? 0 : undefined}
+                                                    onClick={() => canClick && handleOpenMonthModal(row)}
+                                                    onKeyDown={(e) => {
+                                                        if (canClick && (e.key === 'Enter' || e.key === ' ')) {
+                                                            e.preventDefault();
+                                                            handleOpenMonthModal(row);
+                                                        }
+                                                    }}
+                                                    className={`p-2.5 rounded-xl border space-y-1.5 transition-all ${
+                                                        canClick ? 'cursor-pointer active:scale-[0.99]' : 'opacity-65'
+                                                    } ${isDark ? 'bg-slate-900/70 border-slate-800' : 'bg-slate-50/90 border-slate-200/80'}`}
+                                                >
+                                                    <div className="flex items-center justify-between gap-2 text-xs">
+                                                        <span className={`font-bold ${isDark ? 'text-white' : 'text-slate-900'}`}>
+                                                            {row.fullName || row.name}
+                                                        </span>
+                                                        <span className={`px-2 py-0.5 rounded-full text-[10.5px] font-bold ${
+                                                            isDark ? 'bg-slate-800 text-slate-200' : 'bg-white border border-slate-200 text-slate-800'
+                                                        }`}>
+                                                            {rowTotal} {isEn ? 'total' : 'total'}
+                                                        </span>
                                                     </div>
-                                                    <div className={`font-semibold ${isDark ? 'text-sky-300' : 'text-sky-700'}`}>
-                                                        {isEn ? 'Total Incoming' : 'Total Isu Masuk'}: {row.total ?? 0}
+                                                    <div className="flex items-center justify-between gap-2 text-[11px]">
+                                                        <div className="flex items-center gap-3">
+                                                            <span className={`font-semibold ${isDark ? 'text-emerald-400' : 'text-emerald-700'}`}>
+                                                                ✓ {rowRes} {isEn ? 'resolved' : 'selesai'}
+                                                            </span>
+                                                            <span className={`font-semibold ${rowUnres > 0 ? (isDark ? 'text-amber-400' : 'text-amber-700') : (isDark ? 'text-slate-500' : 'text-slate-400')}`}>
+                                                                • {rowUnres} {isEn ? 'open' : 'belum'}
+                                                            </span>
+                                                        </div>
+                                                        <span className={`font-bold ${isDark ? 'text-slate-300' : 'text-slate-700'}`}>{pct}%</span>
                                                     </div>
-                                                    <div className="flex items-center gap-1.5">
-                                                        <span className="w-2 h-2 rounded-xs bg-emerald-500 inline-block" />
-                                                        <span>{isEn ? 'Resolved' : 'Sudah Selesai'}: <strong>{row.resolved ?? 0}</strong></span>
-                                                    </div>
-                                                    <div className="flex items-center gap-1.5">
-                                                        <span className="w-2 h-2 rounded-xs bg-amber-500 inline-block" />
-                                                        <span>{isEn ? 'Unresolved' : 'Belum Selesai'}: <strong>{row.unresolved ?? 0}</strong></span>
+                                                    <div className={`w-full h-1.5 rounded-full overflow-hidden ${isDark ? 'bg-slate-800' : 'bg-slate-200'}`}>
+                                                        <div className="h-full bg-emerald-500 rounded-full" style={{ width: `${pct}%` }} />
                                                     </div>
                                                 </div>
                                             );
-                                        }}
-                                    />
-                                    <Bar
-                                        dataKey="resolved"
-                                        name={isEn ? 'Resolved' : 'Sudah Selesai'}
-                                        stackId={trendDisplayType === 'stacked' ? 'vol' : undefined}
-                                        fill="#10b981"
-                                        radius={trendDisplayType === 'grouped' ? [4, 4, 0, 0] : undefined}
-                                        barSize={
-                                            trendDisplayType === 'grouped'
-                                                ? (trendPeriodMode === '1y' ? 8 : (trendPeriodMode === 'yearly' || trendPeriodMode === 'semester' ? 20 : 12))
-                                                : (trendPeriodMode === '1y' ? 14 : (trendPeriodMode === 'yearly' || trendPeriodMode === 'semester' ? 36 : 22))
-                                        }
-                                        onClick={(data) => {
-                                            const entry = data?.payload || data;
-                                            handleOpenMonthModal(entry);
-                                        }}
-                                        className="cursor-pointer transition-opacity hover:opacity-85"
-                                    >
-                                        {trendDisplayType === 'grouped' && (
-                                            <LabelList
-                                                dataKey="resolved"
-                                                position="top"
-                                                formatter={(val) => (Number(val) > 0 ? String(val) : '')}
-                                                fill={isDark ? '#a7f3d0' : '#065f46'}
-                                                fontSize={trendPeriodMode === '1y' ? 9 : 10}
-                                                fontWeight={700}
-                                            />
-                                        )}
-                                    </Bar>
-                                    <Bar
-                                        dataKey="unresolved"
-                                        name={isEn ? 'Unresolved' : 'Belum Selesai'}
-                                        stackId={trendDisplayType === 'stacked' ? 'vol' : undefined}
-                                        fill="#f59e0b"
-                                        radius={[4, 4, 0, 0]}
-                                        barSize={
-                                            trendDisplayType === 'grouped'
-                                                ? (trendPeriodMode === '1y' ? 8 : (trendPeriodMode === 'yearly' || trendPeriodMode === 'semester' ? 20 : 12))
-                                                : (trendPeriodMode === '1y' ? 14 : (trendPeriodMode === 'yearly' || trendPeriodMode === 'semester' ? 36 : 22))
-                                        }
-                                        onClick={(data) => {
-                                            const entry = data?.payload || data;
-                                            handleOpenMonthModal(entry);
-                                        }}
-                                        className="cursor-pointer transition-opacity hover:opacity-85"
-                                    >
-                                        {trendDisplayType === 'grouped' && (
-                                            <LabelList
-                                                dataKey="unresolved"
-                                                position="top"
-                                                formatter={(val) => (Number(val) > 0 ? String(val) : '')}
-                                                fill={isDark ? '#fde68a' : '#92400e'}
-                                                fontSize={trendPeriodMode === '1y' ? 9 : 10}
-                                                fontWeight={700}
-                                            />
-                                        )}
-                                    </Bar>
-
-                                    {/* In Stacked mode: robust total label on top of stack */}
-                                    {trendDisplayType === 'stacked' && (
-                                        <Line
-                                            type="monotone"
-                                            dataKey="total"
-                                            stroke="transparent"
-                                            dot={false}
-                                            activeDot={false}
-                                            legendType="none"
-                                            isAnimationActive={false}
-                                        >
-                                            <LabelList
-                                                dataKey="total"
-                                                position="top"
-                                                formatter={(val) => (Number(val) > 0 ? String(val) : '')}
-                                                fill={isDark ? '#e2e8f0' : '#1e293b'}
-                                                fontSize={trendPeriodMode === '1y' ? 9 : 10}
-                                                fontWeight={700}
-                                            />
-                                        </Line>
-                                    )}
-                                </ComposedChart>
-                            </ResponsiveContainer>
-                        </div>
+                                        })}
+                                    </div>
+                                </div>
+                            );
+                        })()}
                     </div>
 
                     {/* CHART 2: SLA Target Compliance (Split Layout: Donut + Clear Count Breakdown Panel) */}
@@ -2587,125 +2954,263 @@ export function LeanAnalyticsView({
                                     {isEn ? 'Progress Timer & Escalation Status' : 'Status Timer Progres & Eskalasi'}
                                 </h4>
                             </div>
-                            <span className={`text-[10px] px-2 py-0.5 rounded-full font-semibold ${
-                                isDark ? 'bg-slate-800 text-slate-300 border border-slate-700' : 'bg-slate-100 text-slate-700 border border-slate-200'
-                            }`}>
-                                {slaStatusSummary.totalTracked} {isEn ? 'Tracked Tickets' : 'Tiket Terpantau'}
-                            </span>
+                            <div className="flex items-center gap-2 flex-wrap">
+                                {renderChartViewToggle('sla')}
+                                <span className={`text-[10px] px-2 py-0.5 rounded-full font-semibold ${
+                                    isDark ? 'bg-slate-800 text-slate-300 border border-slate-700' : 'bg-slate-100 text-slate-700 border border-slate-200'
+                                }`}>
+                                    {slaStatusSummary.totalTracked} {isEn ? 'Tracked Tickets' : 'Tiket Terpantau'}
+                                </span>
+                            </div>
                         </div>
 
-                        <div className="flex flex-col sm:flex-row items-center gap-4 min-h-[235px]">
-                            {/* Left: Donut with consistent Total center readout */}
-                            <div className="relative w-[176px] h-[176px] shrink-0 flex items-center justify-center">
-                                <ResponsiveContainer width="100%" height="100%">
-                                    <PieChart>
-                                        <Pie
-                                            data={slaDonutData}
-                                            dataKey="value"
-                                            nameKey="name"
-                                            cx="50%"
-                                            cy="50%"
-                                            innerRadius={52}
-                                            outerRadius={76}
-                                            paddingAngle={3}
-                                            cursor="pointer"
-                                            onClick={(entry) => {
-                                                const row = entry?.payload || entry;
-                                                if (row && row.key && row.key !== 'empty') {
-                                                    handleOpenSlaModal(row);
-                                                }
-                                            }}
-                                        >
-                                            {slaDonutData.map((entry, idx) => (
-                                                <Cell
-                                                    key={`sla-cell-${idx}`}
-                                                    fill={entry.color}
-                                                    className="cursor-pointer transition-opacity hover:opacity-80"
-                                                />
-                                            ))}
-                                        </Pie>
-                                        <RechartsTooltip
-                                            contentStyle={{
-                                                backgroundColor: isDark ? '#0f172a' : '#ffffff',
-                                                borderColor: isDark ? '#334155' : '#e2e8f0',
-                                                borderRadius: '0.75rem',
-                                                fontSize: '11px',
-                                                color: isDark ? '#f8fafc' : '#0f172a',
-                                            }}
-                                            itemStyle={{ color: isDark ? '#f8fafc' : '#0f172a' }}
-                                        />
-                                    </PieChart>
-                                </ResponsiveContainer>
-                                <div className="absolute inset-0 flex flex-col items-center justify-center pointer-events-none">
-                                    <span className={`text-2xl font-black leading-none ${isDark ? 'text-white' : 'text-slate-900'}`}>
-                                        {slaStatusSummary.totalTracked}
-                                    </span>
-                                    <span className={`text-[10px] font-semibold mt-1 ${isDark ? 'text-slate-400' : 'text-slate-500'}`}>
-                                        {isEn ? 'Total Tickets' : 'Total Tiket'}
-                                    </span>
+                        {chartViewModes.sla === 'chart' ? (
+                            <div className="flex flex-col sm:flex-row items-center gap-4 min-h-[235px]">
+                                {/* Left: Donut with consistent Total center readout */}
+                                <div className="relative w-[176px] h-[176px] shrink-0 flex items-center justify-center">
+                                    <ResponsiveContainer width="100%" height="100%">
+                                        <PieChart>
+                                            <Pie
+                                                data={slaDonutData}
+                                                dataKey="value"
+                                                nameKey="name"
+                                                cx="50%"
+                                                cy="50%"
+                                                innerRadius={52}
+                                                outerRadius={76}
+                                                paddingAngle={3}
+                                                cursor="pointer"
+                                                onClick={(entry) => {
+                                                    const row = entry?.payload || entry;
+                                                    if (row && row.key && row.key !== 'empty') {
+                                                        handleOpenSlaModal(row);
+                                                    }
+                                                }}
+                                            >
+                                                {slaDonutData.map((entry, idx) => (
+                                                    <Cell
+                                                        key={`sla-cell-${idx}`}
+                                                        fill={entry.color}
+                                                        className="cursor-pointer transition-opacity hover:opacity-80"
+                                                    />
+                                                ))}
+                                            </Pie>
+                                            <RechartsTooltip
+                                                contentStyle={{
+                                                    backgroundColor: isDark ? '#0f172a' : '#ffffff',
+                                                    borderColor: isDark ? '#334155' : '#e2e8f0',
+                                                    borderRadius: '0.75rem',
+                                                    fontSize: '11px',
+                                                    color: isDark ? '#f8fafc' : '#0f172a',
+                                                }}
+                                                itemStyle={{ color: isDark ? '#f8fafc' : '#0f172a' }}
+                                            />
+                                        </PieChart>
+                                    </ResponsiveContainer>
+                                    <div className="absolute inset-0 flex flex-col items-center justify-center pointer-events-none">
+                                        <span className={`text-2xl font-black leading-none ${isDark ? 'text-white' : 'text-slate-900'}`}>
+                                            {slaStatusSummary.totalTracked}
+                                        </span>
+                                        <span className={`text-[10px] font-semibold mt-1 ${isDark ? 'text-slate-400' : 'text-slate-500'}`}>
+                                            {isEn ? 'Total Tickets' : 'Total Tiket'}
+                                        </span>
+                                    </div>
+                                </div>
+
+                                {/* Right: Always-visible breakdown cards (count + % + mini bar, clickable drill-down) */}
+                                <div className="flex-1 w-full space-y-2.5">
+                                    {slaStatusSummary.rows.map((row) => {
+                                        const hasTickets = (row.items || []).length > 0;
+                                        return (
+                                            <div
+                                                key={row.key}
+                                                role={hasTickets ? 'button' : undefined}
+                                                tabIndex={hasTickets ? 0 : undefined}
+                                                onClick={() => hasTickets && handleOpenSlaModal(row)}
+                                                onKeyDown={(e) => {
+                                                    if (hasTickets && (e.key === 'Enter' || e.key === ' ')) {
+                                                        e.preventDefault();
+                                                        handleOpenSlaModal(row);
+                                                    }
+                                                }}
+                                                className={`p-2.5 rounded-xl border space-y-1.5 transition-all group ${
+                                                    hasTickets
+                                                        ? 'cursor-pointer hover:border-slate-400 dark:hover:border-slate-500 hover:shadow-xs active:scale-[0.99]'
+                                                        : 'opacity-70 cursor-default'
+                                                } ${
+                                                    isDark ? 'bg-slate-900/70 border-slate-800' : 'bg-slate-50/90 border-slate-200/80'
+                                                }`}
+                                                title={hasTickets ? (isEn ? 'Click to view ticket details' : 'Klik untuk melihat rincian tiket') : undefined}
+                                            >
+                                                <div className="flex items-center justify-between gap-2 text-xs">
+                                                    <div className="flex items-center gap-2 min-w-0">
+                                                        <span className={`w-2.5 h-2.5 rounded-full shrink-0 ${row.dotClass}`} />
+                                                        <div className="min-w-0">
+                                                            <div className={`font-bold truncate ${isDark ? 'text-slate-100' : 'text-slate-800'}`}>
+                                                                {row.name}
+                                                            </div>
+                                                            <div className={`text-[10px] truncate ${isDark ? 'text-slate-400' : 'text-slate-500'}`}>
+                                                                {row.sublabel}
+                                                            </div>
+                                                        </div>
+                                                    </div>
+                                                    <div className="flex items-center gap-1.5 shrink-0">
+                                                        <div className="text-right">
+                                                            <span className={`text-sm font-black ${row.textClass}`}>{row.value}</span>
+                                                            <span className={`text-[10px] font-semibold ml-1 ${isDark ? 'text-slate-400' : 'text-slate-500'}`}>
+                                                                ({row.pct}%)
+                                                            </span>
+                                                        </div>
+                                                        {hasTickets && (
+                                                            <ChevronRight className="w-3.5 h-3.5 text-slate-400 opacity-60 group-hover:opacity-100 group-hover:translate-x-0.5 transition-all shrink-0" />
+                                                        )}
+                                                    </div>
+                                                </div>
+                                                <div className={`w-full h-1.5 rounded-full overflow-hidden ${isDark ? 'bg-slate-800' : 'bg-slate-200'}`}>
+                                                    <div
+                                                        className={`h-full rounded-full transition-all duration-300 ${row.barClass}`}
+                                                        style={{ width: `${row.pct}%` }}
+                                                    />
+                                                </div>
+                                            </div>
+                                        );
+                                    })}
                                 </div>
                             </div>
+                        ) : (
+                            <div className="space-y-2.5">
+                                <div className={`text-[10.5px] font-medium flex items-center justify-between gap-2 ${isDark ? 'text-slate-400' : 'text-slate-500'}`}>
+                                    <span>💡 {isEn ? 'Click any category row to inspect tickets' : 'Klik baris status untuk melihat rincian tiket'}</span>
+                                    <span className="font-semibold">4 {isEn ? 'categories' : 'kategori'}</span>
+                                </div>
 
-                            {/* Right: Always-visible breakdown cards (count + % + mini bar, clickable drill-down) */}
-                            <div className="flex-1 w-full space-y-2.5">
-                                {slaStatusSummary.rows.map((row) => {
-                                    const hasTickets = (row.items || []).length > 0;
-                                    return (
-                                        <div
-                                            key={row.key}
-                                            role={hasTickets ? 'button' : undefined}
-                                            tabIndex={hasTickets ? 0 : undefined}
-                                            onClick={() => hasTickets && handleOpenSlaModal(row)}
-                                            onKeyDown={(e) => {
-                                                if (hasTickets && (e.key === 'Enter' || e.key === ' ')) {
-                                                    e.preventDefault();
-                                                    handleOpenSlaModal(row);
-                                                }
-                                            }}
-                                            className={`p-2.5 rounded-xl border space-y-1.5 transition-all group ${
-                                                hasTickets
-                                                    ? 'cursor-pointer hover:border-slate-400 dark:hover:border-slate-500 hover:shadow-xs active:scale-[0.99]'
-                                                    : 'opacity-70 cursor-default'
-                                            } ${
-                                                isDark ? 'bg-slate-900/70 border-slate-800' : 'bg-slate-50/90 border-slate-200/80'
-                                            }`}
-                                            title={hasTickets ? (isEn ? 'Click to view ticket details' : 'Klik untuk melihat rincian tiket') : undefined}
-                                        >
-                                            <div className="flex items-center justify-between gap-2 text-xs">
-                                                <div className="flex items-center gap-2 min-w-0">
-                                                    <span className={`w-2.5 h-2.5 rounded-full shrink-0 ${row.dotClass}`} />
-                                                    <div className="min-w-0">
-                                                        <div className={`font-bold truncate ${isDark ? 'text-slate-100' : 'text-slate-800'}`}>
-                                                            {row.name}
-                                                        </div>
-                                                        <div className={`text-[10px] truncate ${isDark ? 'text-slate-400' : 'text-slate-500'}`}>
-                                                            {row.sublabel}
+                                {/* Desktop Table */}
+                                <div className={`hidden sm:block overflow-x-auto rounded-xl border ${
+                                    isDark ? 'border-slate-800 bg-slate-950/40' : 'border-slate-200 bg-white/80'
+                                }`}>
+                                    <table className="w-full text-left border-collapse text-xs">
+                                        <thead className={`text-[10.5px] uppercase tracking-wider ${
+                                            isDark ? 'bg-slate-900 text-slate-400 border-b border-slate-800' : 'bg-slate-50 text-slate-600 border-b border-slate-200'
+                                        }`}>
+                                            <tr>
+                                                <th className="py-2 px-3 font-bold">{isEn ? 'Status Category' : 'Kategori Status'}</th>
+                                                <th className="py-2 px-2.5 font-bold text-right">{isEn ? 'Tickets' : 'Tiket'}</th>
+                                                <th className="py-2 px-2.5 font-bold text-right">{isEn ? 'Share %' : 'Porsi %'}</th>
+                                                <th className="py-2 px-3 font-bold">{isEn ? 'Top Affected Dept' : 'Dept Terbanyak'}</th>
+                                                <th className="py-2 pr-2 w-5" />
+                                            </tr>
+                                        </thead>
+                                        <tbody className={`divide-y ${isDark ? 'divide-slate-800/80' : 'divide-slate-100'}`}>
+                                            {slaStatusSummary.rows.map((row) => {
+                                                const hasTickets = (row.items || []).length > 0;
+                                                const topDept = getTopDeptForItems(row.items);
+                                                return (
+                                                    <tr
+                                                        key={`d-sla-${row.key}`}
+                                                        onClick={() => hasTickets && handleOpenSlaModal(row)}
+                                                        className={`transition-colors ${
+                                                            hasTickets
+                                                                ? (isDark ? 'cursor-pointer hover:bg-slate-800/60' : 'cursor-pointer hover:bg-sky-50/70')
+                                                                : 'opacity-65'
+                                                        }`}
+                                                    >
+                                                        <td className="py-2.5 px-3">
+                                                            <div className="flex items-start gap-2">
+                                                                <span className={`w-2.5 h-2.5 rounded-full shrink-0 mt-1 ${row.dotClass}`} />
+                                                                <div>
+                                                                    <div className={`font-bold ${isDark ? 'text-slate-100' : 'text-slate-800'}`}>
+                                                                        {row.name}
+                                                                    </div>
+                                                                    <div className={`text-[10.5px] ${isDark ? 'text-slate-400' : 'text-slate-500'}`}>
+                                                                        {row.sublabel}
+                                                                    </div>
+                                                                </div>
+                                                            </div>
+                                                        </td>
+                                                        <td className={`py-2.5 px-2.5 text-right font-black text-sm ${row.textClass}`}>
+                                                            {row.value}
+                                                        </td>
+                                                        <td className="py-2.5 px-2.5 text-right">
+                                                            <div className="inline-flex items-center justify-end gap-2">
+                                                                <div className={`w-12 h-1.5 rounded-full overflow-hidden ${isDark ? 'bg-slate-800' : 'bg-slate-200'}`}>
+                                                                    <div className={`h-full rounded-full ${row.barClass}`} style={{ width: `${row.pct}%` }} />
+                                                                </div>
+                                                                <span className={`font-bold tabular-nums w-8 text-right ${isDark ? 'text-slate-200' : 'text-slate-700'}`}>
+                                                                    {row.pct}%
+                                                                </span>
+                                                            </div>
+                                                        </td>
+                                                        <td className={`py-2.5 px-3 text-[11px] font-semibold ${isDark ? 'text-slate-300' : 'text-slate-700'}`}>
+                                                            {topDept ? `${topDept.name} (${topDept.count})` : '—'}
+                                                        </td>
+                                                        <td className="py-2.5 pr-2 text-right">
+                                                            {hasTickets && <ChevronRight className="w-3.5 h-3.5 text-slate-400 inline-block" />}
+                                                        </td>
+                                                    </tr>
+                                                );
+                                            })}
+                                        </tbody>
+                                        <tfoot className={`text-[11px] font-bold border-t ${
+                                            isDark ? 'bg-slate-900 text-slate-200 border-slate-700' : 'bg-slate-50 text-slate-800 border-slate-200'
+                                        }`}>
+                                            <tr>
+                                                <td className="py-2 px-3">{isEn ? 'Total Tracked' : 'Total Terpantau'}</td>
+                                                <td className="py-2 px-2.5 text-right">{slaStatusSummary.totalTracked}</td>
+                                                <td className="py-2 px-2.5 text-right">{slaStatusSummary.totalTracked > 0 ? '100%' : '0%'}</td>
+                                                <td className="py-2 px-3" colSpan={2} />
+                                            </tr>
+                                        </tfoot>
+                                    </table>
+                                </div>
+
+                                {/* Mobile Compact Cards */}
+                                <div className="sm:hidden space-y-2">
+                                    {slaStatusSummary.rows.map((row) => {
+                                        const hasTickets = (row.items || []).length > 0;
+                                        const topDept = getTopDeptForItems(row.items);
+                                        return (
+                                            <div
+                                                key={`m-sla-${row.key}`}
+                                                role={hasTickets ? 'button' : undefined}
+                                                tabIndex={hasTickets ? 0 : undefined}
+                                                onClick={() => hasTickets && handleOpenSlaModal(row)}
+                                                onKeyDown={(e) => {
+                                                    if (hasTickets && (e.key === 'Enter' || e.key === ' ')) {
+                                                        e.preventDefault();
+                                                        handleOpenSlaModal(row);
+                                                    }
+                                                }}
+                                                className={`p-2.5 rounded-xl border space-y-1.5 transition-all ${
+                                                    hasTickets ? 'cursor-pointer active:scale-[0.99]' : 'opacity-70'
+                                                } ${isDark ? 'bg-slate-900/70 border-slate-800' : 'bg-slate-50/90 border-slate-200/80'}`}
+                                            >
+                                                <div className="flex items-start justify-between gap-2 text-xs">
+                                                    <div className="flex items-start gap-2 min-w-0">
+                                                        <span className={`w-2.5 h-2.5 rounded-full shrink-0 mt-1 ${row.dotClass}`} />
+                                                        <div className="min-w-0">
+                                                            <div className={`font-bold truncate ${isDark ? 'text-white' : 'text-slate-900'}`}>{row.name}</div>
+                                                            <div className={`text-[10px] truncate ${isDark ? 'text-slate-400' : 'text-slate-500'}`}>{row.sublabel}</div>
                                                         </div>
                                                     </div>
-                                                </div>
-                                                <div className="flex items-center gap-1.5 shrink-0">
-                                                    <div className="text-right">
+                                                    <div className="shrink-0 text-right">
                                                         <span className={`text-sm font-black ${row.textClass}`}>{row.value}</span>
-                                                        <span className={`text-[10px] font-semibold ml-1 ${isDark ? 'text-slate-400' : 'text-slate-500'}`}>
-                                                            ({row.pct}%)
-                                                        </span>
+                                                        <span className={`text-[10px] font-semibold ml-1 ${isDark ? 'text-slate-400' : 'text-slate-500'}`}>({row.pct}%)</span>
                                                     </div>
-                                                    {hasTickets && (
-                                                        <ChevronRight className="w-3.5 h-3.5 text-slate-400 opacity-60 group-hover:opacity-100 group-hover:translate-x-0.5 transition-all shrink-0" />
-                                                    )}
                                                 </div>
+                                                <div className={`w-full h-1.5 rounded-full overflow-hidden ${isDark ? 'bg-slate-800' : 'bg-slate-200'}`}>
+                                                    <div className={`h-full rounded-full ${row.barClass}`} style={{ width: `${row.pct}%` }} />
+                                                </div>
+                                                {topDept && (
+                                                    <div className={`text-[10.5px] font-semibold ${isDark ? 'text-slate-300' : 'text-slate-600'}`}>
+                                                        {isEn ? 'Top Dept:' : 'Dept Terbanyak:'} <span className="font-bold">{topDept.name} ({topDept.count})</span>
+                                                    </div>
+                                                )}
                                             </div>
-                                            <div className={`w-full h-1.5 rounded-full overflow-hidden ${isDark ? 'bg-slate-800' : 'bg-slate-200'}`}>
-                                                <div
-                                                    className={`h-full rounded-full transition-all duration-300 ${row.barClass}`}
-                                                    style={{ width: `${row.pct}%` }}
-                                                />
-                                            </div>
-                                        </div>
-                                    );
-                                })}
+                                        );
+                                    })}
+                                </div>
                             </div>
-                        </div>
+                        )}
                     </div>
 
                     {/* CHART 3: Department Workload (Horizontal Stacked Bar) */}
@@ -2722,8 +3227,9 @@ export function LeanAnalyticsView({
                                 </h4>
                             </div>
 
-                            {/* Interactive Controls: Top N / All Dropdown + Multi-Department Checklist Popover */}
+                            {/* Interactive Controls: View Toggle + Top N / All Dropdown + Multi-Department Checklist Popover */}
                             <div className="flex items-center gap-1.5 flex-wrap">
+                                {renderChartViewToggle('dept')}
                                 <select
                                     aria-label={isEn ? 'Department display limit' : 'Batas jumlah departemen'}
                                     value={Array.isArray(deptChartSelectedDepts) ? 'custom' : deptChartLimit}
@@ -2924,7 +3430,7 @@ export function LeanAnalyticsView({
                                     </button>
                                 )}
                             </div>
-                        ) : (
+                        ) : chartViewModes.dept === 'chart' ? (
                             <div className="w-full max-h-[440px] overflow-y-auto pr-1">
                                 <div style={{ height: `${deptWorkloadChartHeight}px`, width: '100%' }}>
                                     <ResponsiveContainer width="100%" height="100%">
@@ -3026,7 +3532,162 @@ export function LeanAnalyticsView({
                                     </ResponsiveContainer>
                                 </div>
                             </div>
-                        )}
+                        ) : (() => {
+                            const sumTotal = deptWorkloadChartData.reduce((s, r) => s + Number(r.total || 0), 0);
+                            const sumRes = deptWorkloadChartData.reduce((s, r) => s + Number(r.resolved || 0), 0);
+                            const sumOpen = deptWorkloadChartData.reduce((s, r) => s + Number(r.open || 0), 0);
+                            const sumProg = deptWorkloadChartData.reduce((s, r) => s + Number(r.inProgress || 0), 0);
+                            const sumPend = deptWorkloadChartData.reduce((s, r) => s + Number(r.pending || 0), 0);
+                            const sumDonePct = sumTotal > 0 ? Math.round((sumRes / sumTotal) * 100) : 0;
+
+                            return (
+                                <div className="space-y-2.5">
+                                    <div className={`text-[10.5px] font-medium flex items-center justify-between gap-2 ${isDark ? 'text-slate-400' : 'text-slate-500'}`}>
+                                        <span>💡 {isEn ? 'Click any department to view tickets' : 'Klik departemen untuk lihat tiketnya'}</span>
+                                        <span className="font-semibold">{deptWorkloadChartData.length} {isEn ? 'depts' : 'dept'}</span>
+                                    </div>
+
+                                    {/* Desktop Table */}
+                                    <div className={`hidden sm:block max-h-[380px] overflow-y-auto rounded-xl border ${
+                                        isDark ? 'border-slate-800 bg-slate-950/40' : 'border-slate-200 bg-white/80'
+                                    }`}>
+                                        <table className="w-full text-left border-collapse text-xs">
+                                            <thead className={`sticky top-0 z-10 text-[10.5px] uppercase tracking-wider ${
+                                                isDark ? 'bg-slate-900 text-slate-400 border-b border-slate-800' : 'bg-slate-50 text-slate-600 border-b border-slate-200'
+                                            }`}>
+                                                <tr>
+                                                    <th className="py-2 px-3 font-bold">{isEn ? 'Department' : 'Departemen'}</th>
+                                                    <th className="py-2 px-2 font-bold text-right">{isEn ? 'Total' : 'Total'}</th>
+                                                    <th className="py-2 px-2 font-bold text-right">{isEn ? 'Resolved' : 'Selesai'}</th>
+                                                    <th className="py-2 px-2 font-bold text-right">{isEn ? 'Open' : 'Baru'}</th>
+                                                    <th className="py-2 px-2 font-bold text-right">{isEn ? 'Progress' : 'Proses'}</th>
+                                                    <th className="py-2 px-2 font-bold text-right">{isEn ? 'Pending' : 'Pending'}</th>
+                                                    <th className="py-2 px-3 font-bold text-right">{isEn ? 'Done %' : 'Tuntas %'}</th>
+                                                    <th className="py-2 pr-2 w-5" />
+                                                </tr>
+                                            </thead>
+                                            <tbody className={`divide-y ${isDark ? 'divide-slate-800/80' : 'divide-slate-100'}`}>
+                                                {deptWorkloadChartData.map((row) => {
+                                                    const donePct = row.total > 0 ? Math.round((row.resolved / row.total) * 100) : 0;
+                                                    const canClick = row.total > 0;
+                                                    return (
+                                                        <tr
+                                                            key={`d-dept-${row.rawName}`}
+                                                            onClick={() => canClick && handleOpenDeptWorkloadModal(row)}
+                                                            className={`transition-colors ${
+                                                                canClick
+                                                                    ? (isDark ? 'cursor-pointer hover:bg-slate-800/60' : 'cursor-pointer hover:bg-sky-50/70')
+                                                                    : 'opacity-60'
+                                                            }`}
+                                                        >
+                                                            <td className={`py-2 px-3 font-semibold ${isDark ? 'text-slate-100' : 'text-slate-800'}`}>
+                                                                {row.name}
+                                                            </td>
+                                                            <td className={`py-2 px-2 text-right font-bold ${isDark ? 'text-white' : 'text-slate-900'}`}>
+                                                                {row.total}
+                                                            </td>
+                                                            <td className={`py-2 px-2 text-right font-semibold ${isDark ? 'text-emerald-400' : 'text-emerald-700'}`}>
+                                                                {row.resolved}
+                                                            </td>
+                                                            <td className={`py-2 px-2 text-right font-semibold ${row.open > 0 ? (isDark ? 'text-rose-400' : 'text-rose-600') : (isDark ? 'text-slate-500' : 'text-slate-400')}`}>
+                                                                {row.open}
+                                                            </td>
+                                                            <td className={`py-2 px-2 text-right font-semibold ${row.inProgress > 0 ? (isDark ? 'text-sky-400' : 'text-sky-700') : (isDark ? 'text-slate-500' : 'text-slate-400')}`}>
+                                                                {row.inProgress}
+                                                            </td>
+                                                            <td className={`py-2 px-2 text-right font-semibold ${row.pending > 0 ? (isDark ? 'text-amber-400' : 'text-amber-700') : (isDark ? 'text-slate-500' : 'text-slate-400')}`}>
+                                                                {row.pending}
+                                                            </td>
+                                                            <td className="py-2 px-3 text-right">
+                                                                <div className="inline-flex items-center justify-end gap-1.5">
+                                                                    <div className={`w-12 h-1.5 rounded-full overflow-hidden ${isDark ? 'bg-slate-800' : 'bg-slate-200'}`}>
+                                                                        <div className="h-full bg-emerald-500 rounded-full" style={{ width: `${donePct}%` }} />
+                                                                    </div>
+                                                                    <span className={`font-bold tabular-nums w-8 text-right ${isDark ? 'text-slate-200' : 'text-slate-700'}`}>
+                                                                        {donePct}%
+                                                                    </span>
+                                                                </div>
+                                                            </td>
+                                                            <td className="py-2 pr-2 text-right">
+                                                                {canClick && <ChevronRight className="w-3.5 h-3.5 text-slate-400 inline-block" />}
+                                                            </td>
+                                                        </tr>
+                                                    );
+                                                })}
+                                            </tbody>
+                                            <tfoot className={`sticky bottom-0 text-[11px] font-bold border-t ${
+                                                isDark ? 'bg-slate-900 text-slate-200 border-slate-700' : 'bg-slate-50 text-slate-800 border-slate-200'
+                                            }`}>
+                                                <tr>
+                                                    <td className="py-2 px-3">{isEn ? 'Total' : 'Total'}</td>
+                                                    <td className="py-2 px-2 text-right">{sumTotal}</td>
+                                                    <td className={`py-2 px-2 text-right ${isDark ? 'text-emerald-400' : 'text-emerald-700'}`}>{sumRes}</td>
+                                                    <td className="py-2 px-2 text-right">{sumOpen}</td>
+                                                    <td className="py-2 px-2 text-right">{sumProg}</td>
+                                                    <td className="py-2 px-2 text-right">{sumPend}</td>
+                                                    <td className="py-2 px-3 text-right">{sumDonePct}%</td>
+                                                    <td />
+                                                </tr>
+                                            </tfoot>
+                                        </table>
+                                    </div>
+
+                                    {/* Mobile Compact Cards */}
+                                    <div className="sm:hidden max-h-[380px] overflow-y-auto space-y-2 pr-0.5">
+                                        {deptWorkloadChartData.map((row) => {
+                                            const donePct = row.total > 0 ? Math.round((row.resolved / row.total) * 100) : 0;
+                                            const canClick = row.total > 0;
+                                            return (
+                                                <div
+                                                    key={`m-dept-${row.rawName}`}
+                                                    role={canClick ? 'button' : undefined}
+                                                    tabIndex={canClick ? 0 : undefined}
+                                                    onClick={() => canClick && handleOpenDeptWorkloadModal(row)}
+                                                    onKeyDown={(e) => {
+                                                        if (canClick && (e.key === 'Enter' || e.key === ' ')) {
+                                                            e.preventDefault();
+                                                            handleOpenDeptWorkloadModal(row);
+                                                        }
+                                                    }}
+                                                    className={`p-2.5 rounded-xl border space-y-1.5 transition-all ${
+                                                        canClick ? 'cursor-pointer active:scale-[0.99]' : 'opacity-65'
+                                                    } ${isDark ? 'bg-slate-900/70 border-slate-800' : 'bg-slate-50/90 border-slate-200/80'}`}
+                                                >
+                                                    <div className="flex items-center justify-between gap-2 text-xs">
+                                                        <span className={`font-bold truncate ${isDark ? 'text-white' : 'text-slate-900'}`}>{row.name}</span>
+                                                        <span className={`px-2 py-0.5 rounded-full text-[10.5px] font-bold shrink-0 ${
+                                                            isDark ? 'bg-slate-800 text-slate-200' : 'bg-white border border-slate-200 text-slate-800'
+                                                        }`}>
+                                                            {row.total} {isEn ? 'total' : 'total'}
+                                                        </span>
+                                                    </div>
+                                                    <div className="grid grid-cols-4 gap-1.5 text-[10.5px] font-semibold">
+                                                        <span className={isDark ? 'text-emerald-400' : 'text-emerald-700'}>
+                                                            {isEn ? 'Done' : 'Selesai'}: {row.resolved}
+                                                        </span>
+                                                        <span className={row.open > 0 ? (isDark ? 'text-rose-400' : 'text-rose-600') : (isDark ? 'text-slate-500' : 'text-slate-400')}>
+                                                            {isEn ? 'Open' : 'Baru'}: {row.open}
+                                                        </span>
+                                                        <span className={row.inProgress > 0 ? (isDark ? 'text-sky-400' : 'text-sky-700') : (isDark ? 'text-slate-500' : 'text-slate-400')}>
+                                                            {isEn ? 'Prog' : 'Proses'}: {row.inProgress}
+                                                        </span>
+                                                        <span className={row.pending > 0 ? (isDark ? 'text-amber-400' : 'text-amber-700') : (isDark ? 'text-slate-500' : 'text-slate-400')}>
+                                                            Pend: {row.pending}
+                                                        </span>
+                                                    </div>
+                                                    <div className="flex items-center gap-2">
+                                                        <div className={`flex-1 h-1.5 rounded-full overflow-hidden ${isDark ? 'bg-slate-800' : 'bg-slate-200'}`}>
+                                                            <div className="h-full bg-emerald-500 rounded-full" style={{ width: `${donePct}%` }} />
+                                                        </div>
+                                                        <span className={`text-[10.5px] font-bold ${isDark ? 'text-slate-300' : 'text-slate-700'}`}>{donePct}%</span>
+                                                    </div>
+                                                </div>
+                                            );
+                                        })}
+                                    </div>
+                                </div>
+                            );
+                        })()}
                     </div>
 
                     {/* CHART 4: Resolution Speed (MTTR per Dept) / Top Active Technicians */}
@@ -3043,34 +3704,39 @@ export function LeanAnalyticsView({
                                 <h4 className={`text-xs sm:text-sm font-bold ${isDark ? 'text-white' : 'text-slate-900'}`}>
                                     {chart4Mode === 'mttr_dept'
                                         ? (isEn ? 'Avg. Resolution Speed (MTTR) by Dept' : 'Kecepatan Penyelesaian (MTTR) per Dept')
-                                        : (isEn ? 'Top Active Technicians / Staff' : 'Top 6 Teknisi / Staf Teraktif')}
+                                        : (chartViewModes.perf === 'detail'
+                                            ? (isEn ? 'All Technicians / Staff Ranking' : 'Peringkat Semua Teknisi / Staf')
+                                            : (isEn ? 'Top Active Technicians / Staff' : 'Top 6 Teknisi / Staf Teraktif'))}
                                 </h4>
                             </div>
-                            <div className={`inline-flex items-center p-0.5 rounded-lg border text-[10px] font-bold ${
-                                isDark ? 'bg-slate-900/80 border-slate-700' : 'bg-slate-100 border-slate-200'
-                            }`}>
-                                <button
-                                    type="button"
-                                    onClick={() => setChart4Mode('mttr_dept')}
-                                    className={`px-2 py-1 rounded-md transition-all cursor-pointer ${
-                                        chart4Mode === 'mttr_dept'
-                                            ? 'bg-sky-600 text-white shadow-xs keep-white'
-                                            : isDark ? 'text-slate-400 hover:text-white' : 'text-slate-600 hover:text-slate-900'
-                                    }`}
-                                >
-                                    {isEn ? 'MTTR Dept' : 'MTTR Dept'}
-                                </button>
-                                <button
-                                    type="button"
-                                    onClick={() => setChart4Mode('top_workers')}
-                                    className={`px-2 py-1 rounded-md transition-all cursor-pointer ${
-                                        chart4Mode === 'top_workers'
-                                            ? 'bg-emerald-600 text-white shadow-xs keep-white'
-                                            : isDark ? 'text-slate-400 hover:text-white' : 'text-slate-600 hover:text-slate-900'
-                                    }`}
-                                >
-                                    {isEn ? 'Top Staff' : 'Top Teknisi'}
-                                </button>
+                            <div className="flex items-center gap-1.5 flex-wrap">
+                                {renderChartViewToggle('perf')}
+                                <div className={`inline-flex items-center p-0.5 rounded-lg border text-[10px] font-bold ${
+                                    isDark ? 'bg-slate-900/80 border-slate-700' : 'bg-slate-100 border-slate-200'
+                                }`}>
+                                    <button
+                                        type="button"
+                                        onClick={() => setChart4Mode('mttr_dept')}
+                                        className={`px-2 py-1 rounded-md transition-all cursor-pointer ${
+                                            chart4Mode === 'mttr_dept'
+                                                ? 'bg-sky-600 text-white shadow-xs keep-white'
+                                                : isDark ? 'text-slate-400 hover:text-white' : 'text-slate-600 hover:text-slate-900'
+                                        }`}
+                                    >
+                                        {isEn ? 'MTTR Dept' : 'MTTR Dept'}
+                                    </button>
+                                    <button
+                                        type="button"
+                                        onClick={() => setChart4Mode('top_workers')}
+                                        className={`px-2 py-1 rounded-md transition-all cursor-pointer ${
+                                            chart4Mode === 'top_workers'
+                                                ? 'bg-emerald-600 text-white shadow-xs keep-white'
+                                                : isDark ? 'text-slate-400 hover:text-white' : 'text-slate-600 hover:text-slate-900'
+                                        }`}
+                                    >
+                                        {isEn ? 'Top Staff' : 'Top Teknisi'}
+                                    </button>
+                                </div>
                             </div>
                         </div>
 
@@ -3098,203 +3764,425 @@ export function LeanAnalyticsView({
                             </div>
                         )}
 
-                        <div className="w-full h-[230px]">
-                            {chart4Mode === 'mttr_dept' ? (
-                                mttrChartData.length > 0 ? (
-                                    <ResponsiveContainer width="100%" height="100%">
-                                        <BarChart
-                                            layout="vertical"
-                                            data={mttrChartData}
-                                            margin={{ top: 18, right: 82, left: 10, bottom: 5 }}
-                                        >
-                                            <CartesianGrid strokeDasharray="3 3" stroke={isDark ? '#334155' : '#e2e8f0'} opacity={0.6} horizontal={false} />
-                                            <XAxis
-                                                type="number"
-                                                unit={isEn ? 'h' : 'j'}
-                                                tick={{ fill: isDark ? '#94a3b8' : '#64748b', fontSize: 11 }}
-                                                axisLine={{ stroke: isDark ? '#334155' : '#cbd5e1' }}
-                                                tickLine={false}
-                                            />
-                                            <YAxis
-                                                type="category"
-                                                dataKey="shortName"
-                                                width={110}
-                                                tick={{ fill: isDark ? '#e2e8f0' : '#334155', fontSize: 10 }}
-                                                axisLine={{ stroke: isDark ? '#334155' : '#cbd5e1' }}
-                                                tickLine={false}
-                                            />
-                                            <RechartsTooltip
-                                                cursor={{ fill: isDark ? 'rgba(148, 163, 184, 0.12)' : 'rgba(15, 23, 42, 0.06)' }}
-                                                content={<CustomMttrTooltip />}
-                                            />
-                                            {performanceMetrics.avgMttrMinutes !== null && performanceMetrics.avgMttrMinutes > 0 && (
-                                                <ReferenceLine
-                                                    x={Number((performanceMetrics.avgMttrMinutes / 60).toFixed(1))}
-                                                    stroke={isDark ? '#38bdf8' : '#0284c7'}
-                                                    strokeDasharray="4 4"
-                                                    strokeWidth={1.5}
-                                                    label={{
-                                                        value: `${isEn ? 'Avg' : 'Rata²'} ${Number((performanceMetrics.avgMttrMinutes / 60).toFixed(1))}${isEn ? 'h' : 'j'}`,
-                                                        position: 'top',
-                                                        fill: isDark ? '#7dd3fc' : '#0369a1',
-                                                        fontSize: 10,
-                                                        fontWeight: 700,
-                                                    }}
-                                                />
-                                            )}
-                                            <Bar
-                                                dataKey="avgHours"
-                                                name={isEn ? 'Avg. Hours' : 'Rata-rata Jam'}
-                                                radius={[0, 4, 4, 0]}
-                                                barSize={16}
-                                                className="cursor-pointer"
-                                                onClick={(entry) => {
-                                                    if (!entry || !entry.issues) return;
-                                                    setSelectedPerfModal({
-                                                        title: `${isEn ? 'Resolved Tickets:' : 'Tiket Selesai:'} ${entry.department}`,
-                                                        subtitle: `${isEn ? 'Avg. MTTR' : 'Rata-rata MTTR'}: ${formatDurationCompact(entry.avgMinutes, isEn)} (${entry.solvedCount} ${isEn ? 'tickets' : 'tiket'})`,
-                                                        accent: 'sky',
-                                                        items: entry.issues.map((iss) => {
-                                                            const cMs = iss.created_at ? new Date(iss.created_at).getTime() : NaN;
-                                                            const rawR = iss.resolved_at || iss.solved_at || iss.updated_at;
-                                                            const rMs = rawR ? new Date(rawR).getTime() : NaN;
-                                                            const mins = !Number.isNaN(cMs) && !Number.isNaN(rMs) && rMs >= cMs ? (rMs - cMs) / 60000 : null;
-                                                            return {
-                                                                issue: iss,
-                                                                durationLabel: mins !== null ? formatDurationCompact(mins, isEn) : null,
-                                                            };
-                                                        }),
-                                                    });
-                                                }}
+                        {chartViewModes.perf === 'chart' ? (
+                            <div className="w-full h-[230px]">
+                                {chart4Mode === 'mttr_dept' ? (
+                                    mttrChartData.length > 0 ? (
+                                        <ResponsiveContainer width="100%" height="100%">
+                                            <BarChart
+                                                layout="vertical"
+                                                data={mttrChartData}
+                                                margin={{ top: 18, right: 82, left: 10, bottom: 5 }}
                                             >
-                                                {mttrChartData.map((entry, idx) => (
-                                                    <Cell
-                                                        key={`mttr-cell-${idx}`}
-                                                        fill={
-                                                            entry.avgHours <= 3
-                                                                ? '#10b981'
-                                                                : entry.avgHours <= 6
-                                                                ? '#f59e0b'
-                                                                : '#f43f5e'
-                                                        }
+                                                <CartesianGrid strokeDasharray="3 3" stroke={isDark ? '#334155' : '#e2e8f0'} opacity={0.6} horizontal={false} />
+                                                <XAxis
+                                                    type="number"
+                                                    unit={isEn ? 'h' : 'j'}
+                                                    tick={{ fill: isDark ? '#94a3b8' : '#64748b', fontSize: 11 }}
+                                                    axisLine={{ stroke: isDark ? '#334155' : '#cbd5e1' }}
+                                                    tickLine={false}
+                                                />
+                                                <YAxis
+                                                    type="category"
+                                                    dataKey="shortName"
+                                                    width={110}
+                                                    tick={{ fill: isDark ? '#e2e8f0' : '#334155', fontSize: 10 }}
+                                                    axisLine={{ stroke: isDark ? '#334155' : '#cbd5e1' }}
+                                                    tickLine={false}
+                                                />
+                                                <RechartsTooltip
+                                                    cursor={{ fill: isDark ? 'rgba(148, 163, 184, 0.12)' : 'rgba(15, 23, 42, 0.06)' }}
+                                                    content={<CustomMttrTooltip />}
+                                                />
+                                                {performanceMetrics.avgMttrMinutes !== null && performanceMetrics.avgMttrMinutes > 0 && (
+                                                    <ReferenceLine
+                                                        x={Number((performanceMetrics.avgMttrMinutes / 60).toFixed(1))}
+                                                        stroke={isDark ? '#38bdf8' : '#0284c7'}
+                                                        strokeDasharray="4 4"
+                                                        strokeWidth={1.5}
+                                                        label={{
+                                                            value: `${isEn ? 'Avg' : 'Rata²'} ${Number((performanceMetrics.avgMttrMinutes / 60).toFixed(1))}${isEn ? 'h' : 'j'}`,
+                                                            position: 'top',
+                                                            fill: isDark ? '#7dd3fc' : '#0369a1',
+                                                            fontSize: 10,
+                                                            fontWeight: 700,
+                                                        }}
                                                     />
-                                                ))}
-                                                <LabelList
+                                                )}
+                                                <Bar
                                                     dataKey="avgHours"
-                                                    content={(props) => {
-                                                        const { x, y, width, height, payload } = props;
-                                                        const row = payload || (typeof props.index === 'number' ? mttrChartData[props.index] : null);
-                                                        if (!row) return null;
-                                                        const label = `${row.avgHours}${isEn ? 'h' : 'j'} (${row.solvedCount} ${isEn ? 'tkt' : 'tkt'})`;
-                                                        return (
-                                                            <text
-                                                                x={Number(x) + Number(width) + 6}
-                                                                y={Number(y) + Number(height) / 2 + 3.5}
-                                                                textAnchor="start"
-                                                                fill={isDark ? '#e2e8f0' : '#334155'}
-                                                                fontSize={10}
-                                                                fontWeight={700}
-                                                            >
-                                                                {label}
-                                                            </text>
-                                                        );
-                                                    }}
-                                                />
-                                            </Bar>
-                                        </BarChart>
-                                    </ResponsiveContainer>
+                                                    name={isEn ? 'Avg. Hours' : 'Rata-rata Jam'}
+                                                    radius={[0, 4, 4, 0]}
+                                                    barSize={16}
+                                                    className="cursor-pointer"
+                                                    onClick={(entry) => handleOpenMttrDeptModal(entry)}
+                                                >
+                                                    {mttrChartData.map((entry, idx) => (
+                                                        <Cell
+                                                            key={`mttr-cell-${idx}`}
+                                                            fill={
+                                                                entry.avgHours <= 3
+                                                                    ? '#10b981'
+                                                                    : entry.avgHours <= 6
+                                                                    ? '#f59e0b'
+                                                                    : '#f43f5e'
+                                                            }
+                                                        />
+                                                    ))}
+                                                    <LabelList
+                                                        dataKey="avgHours"
+                                                        content={(props) => {
+                                                            const { x, y, width, height, payload } = props;
+                                                            const row = payload || (typeof props.index === 'number' ? mttrChartData[props.index] : null);
+                                                            if (!row) return null;
+                                                            const label = `${row.avgHours}${isEn ? 'h' : 'j'} (${row.solvedCount} ${isEn ? 'tkt' : 'tkt'})`;
+                                                            return (
+                                                                <text
+                                                                    x={Number(x) + Number(width) + 6}
+                                                                    y={Number(y) + Number(height) / 2 + 3.5}
+                                                                    textAnchor="start"
+                                                                    fill={isDark ? '#e2e8f0' : '#334155'}
+                                                                    fontSize={10}
+                                                                    fontWeight={700}
+                                                                >
+                                                                    {label}
+                                                                </text>
+                                                            );
+                                                        }}
+                                                    />
+                                                </Bar>
+                                            </BarChart>
+                                        </ResponsiveContainer>
+                                    ) : (
+                                        <div className="h-full flex flex-col items-center justify-center text-center px-4">
+                                            <Clock className={`w-8 h-8 mb-2 ${isDark ? 'text-slate-600' : 'text-slate-300'}`} />
+                                            <p className={`text-xs font-semibold ${isDark ? 'text-slate-400' : 'text-slate-500'}`}>
+                                                {isEn ? 'No resolved ticket timing data for this period' : 'Belum ada data durasi tiket selesai pada periode ini'}
+                                            </p>
+                                        </div>
+                                    )
                                 ) : (
-                                    <div className="h-full flex flex-col items-center justify-center text-center px-4">
-                                        <Clock className={`w-8 h-8 mb-2 ${isDark ? 'text-slate-600' : 'text-slate-300'}`} />
-                                        <p className={`text-xs font-semibold ${isDark ? 'text-slate-400' : 'text-slate-500'}`}>
-                                            {isEn ? 'No resolved ticket timing data for this period' : 'Belum ada data durasi tiket selesai pada periode ini'}
-                                        </p>
-                                    </div>
-                                )
-                            ) : (
-                                topWorkersChartData.length > 0 ? (
-                                    <ResponsiveContainer width="100%" height="100%">
-                                        <BarChart
-                                            layout="vertical"
-                                            data={topWorkersChartData}
-                                            margin={{ top: 5, right: 36, left: 10, bottom: 5 }}
-                                        >
-                                            <CartesianGrid strokeDasharray="3 3" stroke={isDark ? '#334155' : '#e2e8f0'} opacity={0.6} horizontal={false} />
-                                            <XAxis
-                                                type="number"
-                                                allowDecimals={false}
-                                                tick={{ fill: isDark ? '#94a3b8' : '#64748b', fontSize: 11 }}
-                                                axisLine={{ stroke: isDark ? '#334155' : '#cbd5e1' }}
-                                                tickLine={false}
-                                            />
-                                            <YAxis
-                                                type="category"
-                                                dataKey="shortName"
-                                                width={110}
-                                                tick={{ fill: isDark ? '#e2e8f0' : '#334155', fontSize: 10 }}
-                                                axisLine={{ stroke: isDark ? '#334155' : '#cbd5e1' }}
-                                                tickLine={false}
-                                            />
-                                            <RechartsTooltip
-                                                cursor={{ fill: isDark ? 'rgba(148, 163, 184, 0.12)' : 'rgba(15, 23, 42, 0.06)' }}
-                                                formatter={(value, _name, item) => {
-                                                    const avgStr = item?.payload?.avgMinutes !== null && item?.payload?.avgMinutes !== undefined
-                                                        ? ` • Avg ${formatDurationCompact(item.payload.avgMinutes, isEn)}`
-                                                        : '';
-                                                    return [
-                                                        `${value} ${isEn ? 'resolved' : 'selesai'}${avgStr}`,
-                                                        item?.payload?.name || (isEn ? 'Technician' : 'Teknisi'),
-                                                    ];
-                                                }}
-                                                contentStyle={{
-                                                    backgroundColor: isDark ? '#0f172a' : '#ffffff',
-                                                    borderColor: isDark ? '#334155' : '#e2e8f0',
-                                                    borderRadius: '0.75rem',
-                                                    fontSize: '11px',
-                                                    color: isDark ? '#f8fafc' : '#0f172a',
-                                                }}
-                                                itemStyle={{ color: isDark ? '#f8fafc' : '#0f172a' }}
-                                            />
-                                            <Bar
-                                                dataKey="resolvedCount"
-                                                name={isEn ? 'Tickets Resolved' : 'Tiket Selesai'}
-                                                fill="#10b981"
-                                                radius={[0, 4, 4, 0]}
-                                                barSize={16}
-                                                className="cursor-pointer"
-                                                onClick={(entry) => {
-                                                    if (!entry || !entry.issues) return;
-                                                    setSelectedPerfModal({
-                                                        title: isEn ? `Resolved by ${entry.name}` : `Tiket Diselesaikan: ${entry.name}`,
-                                                        subtitle: `${entry.resolvedCount} ${isEn ? 'tickets resolved' : 'tiket selesai'}${entry.avgMinutes !== null ? ` • Avg ${formatDurationCompact(entry.avgMinutes, isEn)}` : ''}`,
-                                                        accent: 'emerald',
-                                                        items: entry.issues.map((iss) => {
-                                                            const cMs = iss.created_at ? new Date(iss.created_at).getTime() : NaN;
-                                                            const rawR = iss.resolved_at || iss.solved_at || iss.updated_at;
-                                                            const rMs = rawR ? new Date(rawR).getTime() : NaN;
-                                                            const mins = !Number.isNaN(cMs) && !Number.isNaN(rMs) && rMs >= cMs ? (rMs - cMs) / 60000 : null;
-                                                            return {
-                                                                issue: iss,
-                                                                durationLabel: mins !== null ? formatDurationCompact(mins, isEn) : null,
-                                                            };
-                                                        }),
-                                                    });
-                                                }}
+                                    topWorkersChartData.length > 0 ? (
+                                        <ResponsiveContainer width="100%" height="100%">
+                                            <BarChart
+                                                layout="vertical"
+                                                data={topWorkersChartData}
+                                                margin={{ top: 5, right: 36, left: 10, bottom: 5 }}
                                             >
-                                                <LabelList dataKey="resolvedCount" position="right" fill={isDark ? '#e2e8f0' : '#334155'} fontSize={10} fontWeight={600} />
-                                            </Bar>
-                                        </BarChart>
-                                    </ResponsiveContainer>
-                                ) : (
-                                    <div className="h-full flex flex-col items-center justify-center text-center px-4">
-                                        <Wrench className={`w-8 h-8 mb-2 ${isDark ? 'text-slate-600' : 'text-slate-300'}`} />
-                                        <p className={`text-xs font-semibold ${isDark ? 'text-slate-400' : 'text-slate-500'}`}>
-                                            {isEn ? 'No technician resolution records in this period' : 'Belum ada catatan penyelesaian teknisi pada periode ini'}
-                                        </p>
+                                                <CartesianGrid strokeDasharray="3 3" stroke={isDark ? '#334155' : '#e2e8f0'} opacity={0.6} horizontal={false} />
+                                                <XAxis
+                                                    type="number"
+                                                    allowDecimals={false}
+                                                    tick={{ fill: isDark ? '#94a3b8' : '#64748b', fontSize: 11 }}
+                                                    axisLine={{ stroke: isDark ? '#334155' : '#cbd5e1' }}
+                                                    tickLine={false}
+                                                />
+                                                <YAxis
+                                                    type="category"
+                                                    dataKey="shortName"
+                                                    width={110}
+                                                    tick={{ fill: isDark ? '#e2e8f0' : '#334155', fontSize: 10 }}
+                                                    axisLine={{ stroke: isDark ? '#334155' : '#cbd5e1' }}
+                                                    tickLine={false}
+                                                />
+                                                <RechartsTooltip
+                                                    cursor={{ fill: isDark ? 'rgba(148, 163, 184, 0.12)' : 'rgba(15, 23, 42, 0.06)' }}
+                                                    formatter={(value, _name, item) => {
+                                                        const avgStr = item?.payload?.avgMinutes !== null && item?.payload?.avgMinutes !== undefined
+                                                            ? ` • Avg ${formatDurationCompact(item.payload.avgMinutes, isEn)}`
+                                                            : '';
+                                                        return [
+                                                            `${value} ${isEn ? 'resolved' : 'selesai'}${avgStr}`,
+                                                            item?.payload?.name || (isEn ? 'Technician' : 'Teknisi'),
+                                                        ];
+                                                    }}
+                                                    contentStyle={{
+                                                        backgroundColor: isDark ? '#0f172a' : '#ffffff',
+                                                        borderColor: isDark ? '#334155' : '#e2e8f0',
+                                                        borderRadius: '0.75rem',
+                                                        fontSize: '11px',
+                                                        color: isDark ? '#f8fafc' : '#0f172a',
+                                                    }}
+                                                    itemStyle={{ color: isDark ? '#f8fafc' : '#0f172a' }}
+                                                />
+                                                <Bar
+                                                    dataKey="resolvedCount"
+                                                    name={isEn ? 'Tickets Resolved' : 'Tiket Selesai'}
+                                                    fill="#10b981"
+                                                    radius={[0, 4, 4, 0]}
+                                                    barSize={16}
+                                                    className="cursor-pointer"
+                                                    onClick={(entry) => handleOpenTopWorkerModal(entry)}
+                                                >
+                                                    <LabelList dataKey="resolvedCount" position="right" fill={isDark ? '#e2e8f0' : '#334155'} fontSize={10} fontWeight={600} />
+                                                </Bar>
+                                            </BarChart>
+                                        </ResponsiveContainer>
+                                    ) : (
+                                        <div className="h-full flex flex-col items-center justify-center text-center px-4">
+                                            <Wrench className={`w-8 h-8 mb-2 ${isDark ? 'text-slate-600' : 'text-slate-300'}`} />
+                                            <p className={`text-xs font-semibold ${isDark ? 'text-slate-400' : 'text-slate-500'}`}>
+                                                {isEn ? 'No technician resolution records in this period' : 'Belum ada catatan penyelesaian teknisi pada periode ini'}
+                                            </p>
+                                        </div>
+                                    )
+                                )}
+                            </div>
+                        ) : chart4Mode === 'mttr_dept' ? (
+                            (() => {
+                                const allMttrDepts = performanceMetrics.mttrByDept || [];
+                                if (allMttrDepts.length === 0) {
+                                    return (
+                                        <div className="w-full h-[230px] flex flex-col items-center justify-center text-center px-4">
+                                            <Clock className={`w-8 h-8 mb-2 ${isDark ? 'text-slate-600' : 'text-slate-300'}`} />
+                                            <p className={`text-xs font-semibold ${isDark ? 'text-slate-400' : 'text-slate-500'}`}>
+                                                {isEn ? 'No resolved ticket timing data for this period' : 'Belum ada data durasi tiket selesai pada periode ini'}
+                                            </p>
+                                        </div>
+                                    );
+                                }
+                                const getSpeedBadgeClass = (statusType) => {
+                                    if (statusType === 'fast') {
+                                        return isDark ? 'bg-emerald-950/70 text-emerald-300 border-emerald-700/60' : 'bg-emerald-50 text-emerald-700 border-emerald-200';
+                                    }
+                                    if (statusType === 'medium') {
+                                        return isDark ? 'bg-amber-950/70 text-amber-300 border-amber-700/60' : 'bg-amber-50 text-amber-700 border-amber-200';
+                                    }
+                                    return isDark ? 'bg-rose-950/70 text-rose-300 border-rose-700/60' : 'bg-rose-50 text-rose-700 border-rose-200';
+                                };
+
+                                return (
+                                    <div className="space-y-2">
+                                        <div className={`text-[10.5px] font-medium flex items-center justify-between gap-2 ${isDark ? 'text-slate-400' : 'text-slate-500'}`}>
+                                            <span>💡 {isEn ? 'Click any department to view resolved tickets' : 'Klik departemen untuk lihat tiket selesai'}</span>
+                                            <span className="font-semibold">{allMttrDepts.length} {isEn ? 'depts' : 'dept'}</span>
+                                        </div>
+
+                                        {/* Desktop Table */}
+                                        <div className={`hidden sm:block max-h-[250px] overflow-y-auto rounded-xl border ${
+                                            isDark ? 'border-slate-800 bg-slate-950/40' : 'border-slate-200 bg-white/80'
+                                        }`}>
+                                            <table className="w-full text-left border-collapse text-xs">
+                                                <thead className={`sticky top-0 z-10 text-[10.5px] uppercase tracking-wider ${
+                                                    isDark ? 'bg-slate-900 text-slate-400 border-b border-slate-800' : 'bg-slate-50 text-slate-600 border-b border-slate-200'
+                                                }`}>
+                                                    <tr>
+                                                        <th className="py-2 px-3 font-bold">{isEn ? 'Department' : 'Departemen'}</th>
+                                                        <th className="py-2 px-2 font-bold text-right">{isEn ? 'Avg Time' : 'Rata-rata'}</th>
+                                                        <th className="py-2 px-2 font-bold text-right">{isEn ? 'Min / Max' : 'Min / Maks'}</th>
+                                                        <th className="py-2 px-2 font-bold text-right">{isEn ? 'Solved' : 'Selesai'}</th>
+                                                        <th className="py-2 px-2 font-bold text-right">{isEn ? 'Pend.' : 'Pend.'}</th>
+                                                        <th className="py-2 px-2.5 font-bold">{isEn ? 'Rating' : 'Status'}</th>
+                                                        <th className="py-2 pr-2 w-5" />
+                                                    </tr>
+                                                </thead>
+                                                <tbody className={`divide-y ${isDark ? 'divide-slate-800/80' : 'divide-slate-100'}`}>
+                                                    {allMttrDepts.map((entry) => (
+                                                        <tr
+                                                            key={`d-mttr-${entry.rawDepartment || entry.department}`}
+                                                            onClick={() => handleOpenMttrDeptModal(entry)}
+                                                            className={`transition-colors cursor-pointer ${
+                                                                isDark ? 'hover:bg-slate-800/60' : 'hover:bg-sky-50/70'
+                                                            }`}
+                                                        >
+                                                            <td className={`py-2 px-3 font-semibold ${isDark ? 'text-slate-100' : 'text-slate-800'}`}>
+                                                                {entry.department}
+                                                            </td>
+                                                            <td className={`py-2 px-2 text-right font-bold tabular-nums ${isDark ? 'text-white' : 'text-slate-900'}`}>
+                                                                {formatDurationCompact(entry.avgMinutes, isEn)}
+                                                            </td>
+                                                            <td className={`py-2 px-2 text-right text-[10.5px] tabular-nums ${isDark ? 'text-slate-400' : 'text-slate-500'}`}>
+                                                                {entry.minMinutes !== null ? formatDurationCompact(entry.minMinutes, isEn) : '—'} / {entry.maxMinutes !== null && entry.maxMinutes !== undefined ? formatDurationCompact(entry.maxMinutes, isEn) : '—'}
+                                                            </td>
+                                                            <td className={`py-2 px-2 text-right font-semibold ${isDark ? 'text-emerald-400' : 'text-emerald-700'}`}>
+                                                                {entry.solvedCount}
+                                                            </td>
+                                                            <td className={`py-2 px-2 text-right font-semibold ${entry.pendingCount > 0 ? (isDark ? 'text-amber-400' : 'text-amber-700') : (isDark ? 'text-slate-500' : 'text-slate-400')}`}>
+                                                                {entry.pendingCount}
+                                                            </td>
+                                                            <td className="py-2 px-2.5">
+                                                                <span className={`inline-block px-1.5 py-0.5 rounded-md border text-[10px] font-bold whitespace-nowrap ${getSpeedBadgeClass(entry.statusType)}`}>
+                                                                    {entry.speedStatus}
+                                                                </span>
+                                                            </td>
+                                                            <td className="py-2 pr-2 text-right">
+                                                                <ChevronRight className="w-3.5 h-3.5 text-slate-400 inline-block" />
+                                                            </td>
+                                                        </tr>
+                                                    ))}
+                                                </tbody>
+                                            </table>
+                                        </div>
+
+                                        {/* Mobile Compact Cards */}
+                                        <div className="sm:hidden max-h-[250px] overflow-y-auto space-y-2 pr-0.5">
+                                            {allMttrDepts.map((entry) => (
+                                                <div
+                                                    key={`m-mttr-${entry.rawDepartment || entry.department}`}
+                                                    role="button"
+                                                    tabIndex={0}
+                                                    onClick={() => handleOpenMttrDeptModal(entry)}
+                                                    onKeyDown={(e) => {
+                                                        if (e.key === 'Enter' || e.key === ' ') {
+                                                            e.preventDefault();
+                                                            handleOpenMttrDeptModal(entry);
+                                                        }
+                                                    }}
+                                                    className={`p-2.5 rounded-xl border space-y-1.5 cursor-pointer active:scale-[0.99] transition-all ${
+                                                        isDark ? 'bg-slate-900/70 border-slate-800' : 'bg-slate-50/90 border-slate-200/80'
+                                                    }`}
+                                                >
+                                                    <div className="flex items-center justify-between gap-2 text-xs">
+                                                        <span className={`font-bold truncate ${isDark ? 'text-white' : 'text-slate-900'}`}>{entry.department}</span>
+                                                        <span className={`px-1.5 py-0.5 rounded-md border text-[10px] font-bold shrink-0 ${getSpeedBadgeClass(entry.statusType)}`}>
+                                                            {entry.speedStatus}
+                                                        </span>
+                                                    </div>
+                                                    <div className="flex flex-wrap items-center justify-between gap-2 text-[11px]">
+                                                        <span className={`font-bold ${isDark ? 'text-sky-300' : 'text-sky-700'}`}>
+                                                            {isEn ? 'Avg:' : 'Rata²:'} {formatDurationCompact(entry.avgMinutes, isEn)}
+                                                        </span>
+                                                        <span className={isDark ? 'text-slate-400' : 'text-slate-500'}>
+                                                            {entry.minMinutes !== null ? formatDurationCompact(entry.minMinutes, isEn) : '—'} – {entry.maxMinutes !== null && entry.maxMinutes !== undefined ? formatDurationCompact(entry.maxMinutes, isEn) : '—'}
+                                                        </span>
+                                                    </div>
+                                                    <div className="flex items-center gap-3 text-[10.5px] font-semibold">
+                                                        <span className={isDark ? 'text-emerald-400' : 'text-emerald-700'}>
+                                                            ✓ {entry.solvedCount} {isEn ? 'solved' : 'selesai'}
+                                                        </span>
+                                                        {entry.pendingCount > 0 && (
+                                                            <span className={isDark ? 'text-amber-400' : 'text-amber-700'}>
+                                                                • {entry.pendingCount} {isEn ? 'pending' : 'pending'}
+                                                            </span>
+                                                        )}
+                                                    </div>
+                                                </div>
+                                            ))}
+                                        </div>
                                     </div>
-                                )
-                            )}
-                        </div>
+                                );
+                            })()
+                        ) : (
+                            (() => {
+                                const allWorkers = performanceMetrics.resolverList || [];
+                                if (allWorkers.length === 0) {
+                                    return (
+                                        <div className="w-full h-[230px] flex flex-col items-center justify-center text-center px-4">
+                                            <Wrench className={`w-8 h-8 mb-2 ${isDark ? 'text-slate-600' : 'text-slate-300'}`} />
+                                            <p className={`text-xs font-semibold ${isDark ? 'text-slate-400' : 'text-slate-500'}`}>
+                                                {isEn ? 'No technician resolution records in this period' : 'Belum ada catatan penyelesaian teknisi pada periode ini'}
+                                            </p>
+                                        </div>
+                                    );
+                                }
+
+                                return (
+                                    <div className="space-y-2">
+                                        <div className={`text-[10.5px] font-medium flex items-center justify-between gap-2 ${isDark ? 'text-slate-400' : 'text-slate-500'}`}>
+                                            <span>💡 {isEn ? 'Click any staff row to view solved tickets' : 'Klik nama staf untuk melihat tiket selesai'}</span>
+                                            <span className="font-semibold">{allWorkers.length} {isEn ? 'staff' : 'staf'}</span>
+                                        </div>
+
+                                        {/* Desktop Table */}
+                                        <div className={`hidden sm:block max-h-[250px] overflow-y-auto rounded-xl border ${
+                                            isDark ? 'border-slate-800 bg-slate-950/40' : 'border-slate-200 bg-white/80'
+                                        }`}>
+                                            <table className="w-full text-left border-collapse text-xs">
+                                                <thead className={`sticky top-0 z-10 text-[10.5px] uppercase tracking-wider ${
+                                                    isDark ? 'bg-slate-900 text-slate-400 border-b border-slate-800' : 'bg-slate-50 text-slate-600 border-b border-slate-200'
+                                                }`}>
+                                                    <tr>
+                                                        <th className="py-2 px-2.5 font-bold w-9 text-center">#</th>
+                                                        <th className="py-2 px-3 font-bold">{isEn ? 'Staff / Technician' : 'Nama Staf / Teknisi'}</th>
+                                                        <th className="py-2 px-2.5 font-bold text-right">{isEn ? 'Resolved' : 'Selesai'}</th>
+                                                        <th className="py-2 px-2.5 font-bold text-right">{isEn ? 'Active' : 'Aktif'}</th>
+                                                        <th className="py-2 px-3 font-bold text-right">{isEn ? 'Avg Speed' : 'Rata-rata'}</th>
+                                                        <th className="py-2 pr-2 w-5" />
+                                                    </tr>
+                                                </thead>
+                                                <tbody className={`divide-y ${isDark ? 'divide-slate-800/80' : 'divide-slate-100'}`}>
+                                                    {allWorkers.map((entry, idx) => (
+                                                        <tr
+                                                            key={`d-worker-${entry.name}-${idx}`}
+                                                            onClick={() => handleOpenTopWorkerModal(entry)}
+                                                            className={`transition-colors cursor-pointer ${
+                                                                isDark ? 'hover:bg-slate-800/60' : 'hover:bg-sky-50/70'
+                                                            }`}
+                                                        >
+                                                            <td className={`py-2 px-2.5 text-center font-bold tabular-nums ${
+                                                                idx < 3 ? (isDark ? 'text-amber-300' : 'text-amber-600') : (isDark ? 'text-slate-400' : 'text-slate-500')
+                                                            }`}>
+                                                                {idx + 1}
+                                                            </td>
+                                                            <td className={`py-2 px-3 font-semibold ${isDark ? 'text-slate-100' : 'text-slate-800'}`}>
+                                                                {entry.name}
+                                                            </td>
+                                                            <td className={`py-2 px-2.5 text-right font-black ${isDark ? 'text-emerald-400' : 'text-emerald-700'}`}>
+                                                                {entry.resolvedCount}
+                                                            </td>
+                                                            <td className={`py-2 px-2.5 text-right font-semibold ${entry.activeCount > 0 ? (isDark ? 'text-amber-400' : 'text-amber-700') : (isDark ? 'text-slate-500' : 'text-slate-400')}`}>
+                                                                {entry.activeCount}
+                                                            </td>
+                                                            <td className={`py-2 px-3 text-right font-semibold tabular-nums ${isDark ? 'text-slate-300' : 'text-slate-700'}`}>
+                                                                {entry.avgMinutes !== null ? formatDurationCompact(entry.avgMinutes, isEn) : '—'}
+                                                            </td>
+                                                            <td className="py-2 pr-2 text-right">
+                                                                <ChevronRight className="w-3.5 h-3.5 text-slate-400 inline-block" />
+                                                            </td>
+                                                        </tr>
+                                                    ))}
+                                                </tbody>
+                                            </table>
+                                        </div>
+
+                                        {/* Mobile Compact Cards */}
+                                        <div className="sm:hidden max-h-[250px] overflow-y-auto space-y-2 pr-0.5">
+                                            {allWorkers.map((entry, idx) => (
+                                                <div
+                                                    key={`m-worker-${entry.name}-${idx}`}
+                                                    role="button"
+                                                    tabIndex={0}
+                                                    onClick={() => handleOpenTopWorkerModal(entry)}
+                                                    onKeyDown={(e) => {
+                                                        if (e.key === 'Enter' || e.key === ' ') {
+                                                            e.preventDefault();
+                                                            handleOpenTopWorkerModal(entry);
+                                                        }
+                                                    }}
+                                                    className={`p-2.5 rounded-xl border space-y-1.5 cursor-pointer active:scale-[0.99] transition-all ${
+                                                        isDark ? 'bg-slate-900/70 border-slate-800' : 'bg-slate-50/90 border-slate-200/80'
+                                                    }`}
+                                                >
+                                                    <div className="flex items-center justify-between gap-2 text-xs">
+                                                        <div className="flex items-center gap-2 min-w-0">
+                                                            <span className={`px-1.5 py-0.5 rounded-md text-[10px] font-black shrink-0 ${
+                                                                idx < 3
+                                                                    ? (isDark ? 'bg-amber-950/80 text-amber-300' : 'bg-amber-100 text-amber-800')
+                                                                    : (isDark ? 'bg-slate-800 text-slate-400' : 'bg-slate-200 text-slate-600')
+                                                            }`}>
+                                                                #{idx + 1}
+                                                            </span>
+                                                            <span className={`font-bold truncate ${isDark ? 'text-white' : 'text-slate-900'}`}>{entry.name}</span>
+                                                        </div>
+                                                        <span className={`font-black shrink-0 ${isDark ? 'text-emerald-400' : 'text-emerald-700'}`}>
+                                                            {entry.resolvedCount} {isEn ? 'solved' : 'selesai'}
+                                                        </span>
+                                                    </div>
+                                                    <div className="flex items-center justify-between gap-2 text-[10.5px]">
+                                                        <span className={entry.activeCount > 0 ? (isDark ? 'text-amber-400 font-semibold' : 'text-amber-700 font-semibold') : (isDark ? 'text-slate-500' : 'text-slate-400')}>
+                                                            {isEn ? 'Active:' : 'Aktif:'} {entry.activeCount}
+                                                        </span>
+                                                        <span className={`font-semibold ${isDark ? 'text-slate-300' : 'text-slate-700'}`}>
+                                                            {isEn ? 'Avg Speed:' : 'Rata²:'} {entry.avgMinutes !== null ? formatDurationCompact(entry.avgMinutes, isEn) : '—'}
+                                                        </span>
+                                                    </div>
+                                                </div>
+                                            ))}
+                                        </div>
+                                    </div>
+                                );
+                            })()
+                        )}
                     </div>
                 </div>
             </div>
