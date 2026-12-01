@@ -12,6 +12,7 @@ use Illuminate\Http\Request;
 use Illuminate\Http\UploadedFile;
 use Inertia\Inertia;
 use Illuminate\Support\Facades\Cache;
+use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Log;
 use Illuminate\Support\Facades\Validator;
 use Illuminate\Support\Str;
@@ -195,12 +196,16 @@ class LeanController extends Controller
      */
     public static function canUserManageIssue(?User $user, LeanIssue $issue): bool
     {
-        if (!$user) {
+        if (!$user || $user->is_active === false) {
             return false;
         }
 
         if ($user->isAdmin()) {
             return true;
+        }
+
+        if (!$user->hasPermission('can_manage_issues')) {
+            return false;
         }
 
         $userDept = self::normalizeDepartment($user->department);
@@ -497,8 +502,8 @@ class LeanController extends Controller
             'avatar_url'  => $authUser->avatar_url,
         ] : null;
 
-        $isAdmin = $authUser ? ($authUser->role === 'admin' || !empty($authUser->is_admin)) : false;
-        $spreadsheetId = config('services.google.lean_spreadsheet_id') ?: env('GOOGLE_LEAN_SPREADSHEET_ID', '1hF2X6DrcWvOv4h77T_B4pmcNklO2-Zq2CzAiAR-UYIg');
+        $isAdmin = $authUser ? $authUser->isAdmin() : false;
+        $spreadsheetId = config('services.google.lean_spreadsheet_id') ?: '1hF2X6DrcWvOv4h77T_B4pmcNklO2-Zq2CzAiAR-UYIg';
         $spreadsheetUrl = $isAdmin ? "https://docs.google.com/spreadsheets/d/{$spreadsheetId}/edit?usp=sharing" : null;
         $monthGids = $isAdmin ? app(\App\Services\LeanSheetDirectService::class)->getMonthGids() : [];
 
@@ -627,6 +632,10 @@ class LeanController extends Controller
         }
 
         $currentUser = auth()->user();
+        if ($currentUser && $currentUser->is_active === false) {
+            abort(403, 'Akun Anda telah dinonaktifkan. Silakan hubungi Administrator.');
+        }
+
         $receiverName = $currentUser ? ($currentUser->staff_name ?: $currentUser->name) : 'Leader Lapangan';
         $receiverDept = $currentUser && !empty($currentUser->department)
             ? $currentUser->department
@@ -636,15 +645,30 @@ class LeanController extends Controller
             ? $validated['target_departments']
             : [$receiverDept];
 
-        // Dashboard uploads default to In Progress (supervisor/department immediately handles it),
-        // while keeping Open status available if start_in_progress is explicitly set to false.
+        // Determine if creator belongs to target department(s) or is Admin
+        $canAutoClaimTarget = !$currentUser || $currentUser->isAdmin();
+        if (!$canAutoClaimTarget && $currentUser && !empty($currentUser->department)) {
+            $userNormDept = self::normalizeDepartment($currentUser->department);
+            foreach ($targetDepts as $tDept) {
+                if ($userNormDept !== '' && strcasecmp(self::normalizeDepartment((string) $tDept), $userNormDept) === 0) {
+                    $canAutoClaimTarget = true;
+                    break;
+                }
+            }
+        }
+
+        // Dashboard uploads default to In Progress (when creator belongs to target dept or is Admin),
+        // while preventing non-admin cross-department claim/ACC spoofing.
         $startInProgress = $request->has('start_in_progress')
             ? filter_var($request->input('start_in_progress'), FILTER_VALIDATE_BOOLEAN)
             : true;
+        if (!$canAutoClaimTarget) {
+            $startInProgress = false;
+        }
 
         // Assigned workers resolution (multi-select array or comma-separated string)
         $rawWorkers = $request->input('assigned_workers');
-        $workersList = LeanIssue::normalizeWorkerList($rawWorkers);
+        $workersList = $canAutoClaimTarget ? LeanIssue::normalizeWorkerList($rawWorkers) : [];
         if ($startInProgress && empty($workersList)) {
             $workersList = [$receiverName];
         }
@@ -652,11 +676,17 @@ class LeanController extends Controller
 
         $accs = [];
         foreach ($targetDepts as $dept) {
-            $accs[$dept] = [
-                'is_acc' => true,
-                'acc_by' => $receiverName,
-                'acc_at' => Carbon::now('Asia/Jakarta')->toIso8601String(),
-            ];
+            $accs[$dept] = $canAutoClaimTarget
+                ? [
+                    'is_acc' => true,
+                    'acc_by' => $receiverName,
+                    'acc_at' => Carbon::now('Asia/Jakarta')->toIso8601String(),
+                ]
+                : [
+                    'is_acc' => false,
+                    'acc_by' => null,
+                    'acc_at' => null,
+                ];
         }
 
         $resolvedReporterPhone = $this->resolveReporterPhoneFallback(
@@ -670,7 +700,14 @@ class LeanController extends Controller
         $timerAnchor = $now->copy();
         if (!empty($validated['reported_at'])) {
             try {
-                $timerAnchor = Carbon::parse($validated['reported_at'])->setTimezone($tz);
+                $parsedAnchor = Carbon::parse($validated['reported_at'])->setTimezone($tz);
+                $minAllowed = $now->copy()->subDays(30);
+                $maxAllowed = $now->copy()->addMinutes(5);
+                if ($parsedAnchor->between($minAllowed, $maxAllowed)) {
+                    $timerAnchor = $parsedAnchor;
+                } else {
+                    Log::warning("Clamped out-of-range reported_at ({$validated['reported_at']}) to server now for user " . ($currentUser?->id ?? 'guest'));
+                }
             } catch (\Throwable $t) {
                 Log::warning('Failed parsing reported_at for LeanIssue: ' . $t->getMessage());
             }
@@ -778,33 +815,57 @@ class LeanController extends Controller
      */
     public function acc(Request $request, LeanIssue $issue)
     {
-        $this->authorizeDepartmentAction($issue);
+        $user = $this->authorizeDepartmentAction($issue);
 
         $validator = Validator::make($request->all(), [
             'dept'       => 'required|string|max:50',
-            'staff_name' => 'required|string|max:100',
+            'staff_name' => 'nullable|string|max:100',
         ]);
         if ($validator->fails()) {
             return $this->actionErrorResponse($request, $validator->errors()->first(), 422, $validator->errors()->toArray());
         }
 
-        $accs = $issue->department_accs ?? [];
-        $dept = $request->input('dept');
-        $staffName = $request->input('staff_name');
+        $requestedDept = self::normalizeDepartment($request->input('dept')) ?: trim((string) $request->input('dept'));
+        if (!$user->isAdmin()) {
+            $userDept = self::normalizeDepartment($user->department);
+            if ($userDept === '' || strcasecmp($requestedDept, $userDept) !== 0) {
+                abort(403, __('telunas.lean_dept_denied', ['targets' => $requestedDept]));
+            }
+        }
 
-        $accs[$dept] = [
-            'is_acc' => true,
-            'acc_by' => $staffName,
-            'acc_at' => Carbon::now('Asia/Jakarta')->toIso8601String(),
-        ];
+        $actorName = $user->staff_name ?: $user->name;
+        $accBy = $user->isAdmin() ? (trim((string) $request->input('staff_name', '')) ?: $actorName) : $actorName;
 
-        $issue->department_accs = $accs;
-        $issue->resetProgressTimer();
-        $issue->save();
+        $errorResp = null;
+        $issue = DB::transaction(function () use ($issue, $requestedDept, $accBy, $request, &$errorResp) {
+            $locked = LeanIssue::whereKey($issue->id)->lockForUpdate()->firstOrFail();
+
+            if ($locked->status === 'resolved') {
+                $errorResp = $this->actionErrorResponse($request, 'Isu sudah berstatus Selesai (Resolved).', 422);
+                return $locked;
+            }
+
+            $accs = $locked->department_accs ?? [];
+            $accs[$requestedDept] = [
+                'is_acc' => true,
+                'acc_by' => $accBy,
+                'acc_at' => Carbon::now('Asia/Jakarta')->toIso8601String(),
+            ];
+
+            $locked->department_accs = $accs;
+            $locked->resetProgressTimer();
+            $locked->save();
+
+            return $locked;
+        });
+
+        if ($errorResp) {
+            return $errorResp;
+        }
 
         $this->syncIssueToSheets($issue, 'acc');
 
-        return $this->actionSuccessResponse($request, $issue, __('telunas.lean_acc_success', ['dept' => $dept]));
+        return $this->actionSuccessResponse($request, $issue, __('telunas.lean_acc_success', ['dept' => $requestedDept]));
     }
 
     /**
@@ -833,105 +894,126 @@ class LeanController extends Controller
         }
 
         $actorName = $user->staff_name ?: $user->name;
-        $rawDept = $user->isAdmin() && $request->filled('dept')
-            ? $request->input('dept')
-            : ($user->department ?: ($request->input('dept') ?: ($issue->target_departments[0] ?? 'Umum')));
-        $dept = self::normalizeDepartment($rawDept) ?: ($issue->target_departments[0] ?? 'Umum');
-
-        $rawWorkers = $request->input('workers');
-        if (empty($rawWorkers) && $request->filled('staff_name')) {
-            $rawWorkers = $request->input('staff_name');
-        }
-        $workersList = LeanIssue::normalizeWorkerList($rawWorkers);
-        if (empty($workersList)) {
-            if (!empty($issue->active_workers)) {
-                $workersList = $issue->active_workers;
-            } elseif (!empty($issue->initial_workers)) {
-                $workersList = $issue->initial_workers;
-            } else {
-                $workersList = [$actorName];
-            }
-        }
-        $workersStr = implode(', ', $workersList);
-
-        $wasPending = $issue->status === 'pending';
         $note = trim((string) $request->input('note', ''));
         $notifyReporter = $request->has('notify_reporter')
             ? filter_var($request->input('notify_reporter'), FILTER_VALIDATE_BOOLEAN)
             : true;
 
-        $prevWorkers = !empty($issue->active_workers)
-            ? $issue->active_workers
-            : (!empty($issue->initial_workers) ? $issue->initial_workers : []);
-        $prevLower = array_map('mb_strtolower', $prevWorkers);
-        $newLower = array_map('mb_strtolower', $workersList);
-        $addedWorkers = array_values(array_filter($workersList, fn ($w) => !in_array(mb_strtolower($w), $prevLower, true)));
-        $removedWorkers = array_values(array_filter($prevWorkers, fn ($w) => !in_array(mb_strtolower($w), $newLower, true)));
+        $errorResp = null;
+        $wasPending = false;
+        $workersStr = '';
+        $dept = '';
 
-        $tsStr = Carbon::now('Asia/Jakarta')->format('d/m/Y H:i');
-        $diffParts = [];
-        if (!empty($addedWorkers)) {
-            $diffParts[] = '+Bergabung: ' . implode(', ', $addedWorkers) . " ({$tsStr})";
-        }
-        if (!empty($removedWorkers)) {
-            $diffParts[] = '-Dilepas: ' . implode(', ', $removedWorkers) . " ({$tsStr})";
-        }
-        $diffText = implode(' | ', $diffParts);
+        $issue = DB::transaction(function () use ($request, $issue, $user, $actorName, $note, &$errorResp, &$wasPending, &$workersStr, &$dept) {
+            $locked = LeanIssue::whereKey($issue->id)->lockForUpdate()->firstOrFail();
 
-        // Record initial workers only on first claim so evaluation retains who took the issue initially
-        if (empty($issue->initial_workers)) {
-            $issue->initial_workers = $workersList;
-        }
-        $issue->active_workers = $workersList;
-        $issue->progress_workers = LeanIssue::mergeUniqueNames($issue->progress_workers, $workersList);
-        $issue->contributors = LeanIssue::mergeUniqueNames($issue->contributors, array_merge($prevWorkers, $workersList));
-
-        // Automatically set ACC for this department
-        $accs = $issue->department_accs ?? [];
-        $matchedKey = null;
-        foreach ($accs as $d => $val) {
-            if (strcasecmp(self::normalizeDepartment((string) $d), $dept) === 0) {
-                $matchedKey = $d;
-                break;
+            if ($locked->status === 'resolved') {
+                $errorResp = $this->actionErrorResponse($request, __('telunas.lean_claim_resolved_err'), 422);
+                return $locked;
             }
+
+            $rawDept = $user->isAdmin() && $request->filled('dept')
+                ? $request->input('dept')
+                : ($user->department ?: ($request->input('dept') ?: ($locked->target_departments[0] ?? 'Umum')));
+            $dept = self::normalizeDepartment($rawDept) ?: ($locked->target_departments[0] ?? 'Umum');
+
+            $rawWorkers = $request->input('workers');
+            if (empty($rawWorkers) && $request->filled('staff_name')) {
+                $rawWorkers = $request->input('staff_name');
+            }
+            $workersList = LeanIssue::normalizeWorkerList($rawWorkers);
+            if (empty($workersList)) {
+                if (!empty($locked->active_workers)) {
+                    $workersList = $locked->active_workers;
+                } elseif (!empty($locked->initial_workers)) {
+                    $workersList = $locked->initial_workers;
+                } else {
+                    $workersList = [$actorName];
+                }
+            }
+            $workersStr = implode(', ', $workersList);
+
+            $wasPending = $locked->status === 'pending';
+
+            $prevWorkers = !empty($locked->active_workers)
+                ? $locked->active_workers
+                : (!empty($locked->initial_workers) ? $locked->initial_workers : []);
+            $prevLower = array_map('mb_strtolower', $prevWorkers);
+            $newLower = array_map('mb_strtolower', $workersList);
+            $addedWorkers = array_values(array_filter($workersList, fn ($w) => !in_array(mb_strtolower($w), $prevLower, true)));
+            $removedWorkers = array_values(array_filter($prevWorkers, fn ($w) => !in_array(mb_strtolower($w), $newLower, true)));
+
+            $tsStr = Carbon::now('Asia/Jakarta')->format('d/m/Y H:i');
+            $diffParts = [];
+            if (!empty($addedWorkers)) {
+                $diffParts[] = '+Bergabung: ' . implode(', ', $addedWorkers) . " ({$tsStr})";
+            }
+            if (!empty($removedWorkers)) {
+                $diffParts[] = '-Dilepas: ' . implode(', ', $removedWorkers) . " ({$tsStr})";
+            }
+            $diffText = implode(' | ', $diffParts);
+
+            if (empty($locked->initial_workers)) {
+                $locked->initial_workers = $workersList;
+            }
+            $locked->active_workers = $workersList;
+            $locked->progress_workers = LeanIssue::mergeUniqueNames($locked->progress_workers, $workersList);
+            $locked->contributors = LeanIssue::mergeUniqueNames($locked->contributors, array_merge($prevWorkers, $workersList));
+
+            $accs = $locked->department_accs ?? [];
+            $matchedKey = null;
+            foreach ($accs as $d => $val) {
+                if (strcasecmp(self::normalizeDepartment((string) $d), $dept) === 0) {
+                    $matchedKey = $d;
+                    break;
+                }
+            }
+            $accKey = $matchedKey ?: $dept;
+            $accs[$accKey] = [
+                'is_acc' => true,
+                'acc_by' => $workersStr,
+                'acc_at' => Carbon::now('Asia/Jakarta')->toIso8601String(),
+            ];
+            $locked->department_accs = $accs;
+
+            $locked->status = 'in_progress';
+            $locked->claimed_by_name = $workersStr;
+            $locked->claimed_by_dept = $dept;
+            if (!$locked->claimed_at) {
+                $locked->claimed_at = Carbon::now(config('app.timezone'));
+            }
+            $locked->pending_reason = null;
+            $locked->pending_since = null;
+            if (is_string($locked->resolution_note) && str_starts_with($locked->resolution_note, 'Pending:')) {
+                $locked->resolution_note = null;
+            }
+            $locked->estimated_completion_at = null;
+            $locked->resetProgressTimer();
+
+            $logType = $wasPending ? 'progress' : 'claim';
+            $baseMsg = $note !== ''
+                ? $note
+                : ($wasPending ? 'Melanjutkan kembali ke tahap Progress.' : 'Mulai dikerjakan.');
+            $logMsg = (!$wasPending || $note !== '') && $diffText !== '' ? "{$baseMsg} ({$diffText})" : $baseMsg;
+
+            $logMeta = [
+                'workers'         => $workersList,
+                'active_workers'  => $workersList,
+                'added_workers'   => $addedWorkers,
+                'removed_workers' => $removedWorkers,
+                'timestamp'       => $tsStr,
+                'notified_wa'     => false,
+            ];
+
+            $locked->addProgressLog($logType, $actorName, $dept, $logMsg, $logMeta);
+            $locked->save();
+
+            return $locked;
+        });
+
+        if ($errorResp) {
+            return $errorResp;
         }
-        $accKey = $matchedKey ?: $dept;
-        $accs[$accKey] = [
-            'is_acc' => true,
-            'acc_by' => $workersStr,
-            'acc_at' => Carbon::now('Asia/Jakarta')->toIso8601String(),
-        ];
-        $issue->department_accs = $accs;
-
-        $issue->status = 'in_progress';
-        $issue->claimed_by_name = $workersStr;
-        $issue->claimed_by_dept = $dept;
-        if (!$issue->claimed_at) {
-            $issue->claimed_at = Carbon::now(config('app.timezone'));
-        }
-        $issue->pending_reason = null;
-        $issue->pending_since = null;
-        $issue->estimated_completion_at = null;
-        $issue->resetProgressTimer();
-
-        $logType = $wasPending ? 'progress' : 'claim';
-        $baseMsg = $note !== ''
-            ? $note
-            : ($wasPending ? 'Melanjutkan kembali ke tahap Progress.' : 'Mulai dikerjakan.');
-        $logMsg = (!$wasPending || $note !== '') && $diffText !== '' ? "{$baseMsg} ({$diffText})" : $baseMsg;
-
-        $logMeta = [
-            'workers'         => $workersList,
-            'active_workers'  => $workersList,
-            'added_workers'   => $addedWorkers,
-            'removed_workers' => $removedWorkers,
-            'timestamp'       => $tsStr,
-            'notified_wa'     => false,
-        ];
-
-        $issue->addProgressLog($logType, $actorName, $dept, $logMsg, $logMeta);
-
-        $issue->save();
 
         $waSent = false;
         if (!$wasPending || $notifyReporter) {
@@ -939,12 +1021,18 @@ class LeanController extends Controller
         }
 
         if ($wasPending && $waSent) {
-            $logs = $issue->progress_logs ?? [];
-            if (!empty($logs)) {
-                $logs[count($logs) - 1]['notified_wa'] = true;
-                $issue->progress_logs = $logs;
-                $issue->save();
-            }
+            DB::transaction(function () use ($issue) {
+                $locked = LeanIssue::whereKey($issue->id)->lockForUpdate()->first();
+                if ($locked) {
+                    $logs = $locked->progress_logs ?? [];
+                    if (!empty($logs)) {
+                        $logs[count($logs) - 1]['notified_wa'] = true;
+                        $locked->progress_logs = $logs;
+                        $locked->save();
+                    }
+                }
+            });
+            $issue->refresh();
         }
 
         $this->notifyGroupsClaimed($issue, $workersStr, $dept, $wasPending, $note);
@@ -983,73 +1071,93 @@ class LeanController extends Controller
             ? filter_var($request->input('notify_reporter'), FILTER_VALIDATE_BOOLEAN)
             : true;
 
-        $previousWorkers = !empty($issue->active_workers)
-            ? $issue->active_workers
-            : LeanIssue::normalizeWorkerList($issue->claimed_by_name);
-
-        if ($request->has('workers')) {
-            $newWorkers = LeanIssue::normalizeWorkerList($request->input('workers', []));
-            if (empty($newWorkers)) {
-                return $this->actionErrorResponse($request, __('telunas.lean_progress_min_worker_msg'), 422, [
-                    'workers' => __('telunas.lean_progress_min_worker_err'),
-                ]);
-            }
-        } else {
-            $newWorkers = $previousWorkers;
-        }
-
-        $prevLower = array_map('mb_strtolower', $previousWorkers);
-        $newLower = array_map('mb_strtolower', $newWorkers);
-
-        $addedWorkers = array_values(array_filter($newWorkers, fn ($w) => !in_array(mb_strtolower($w), $prevLower, true)));
-        $removedWorkers = array_values(array_filter($previousWorkers, fn ($w) => !in_array(mb_strtolower($w), $newLower, true)));
-
-        if ($comment === '' && empty($addedWorkers) && empty($removedWorkers)) {
-            return $this->actionErrorResponse($request, __('telunas.lean_progress_empty_msg'), 422, [
-                'comment' => __('telunas.lean_progress_empty_err'),
-            ]);
-        }
-
         $actorName = $user->staff_name ?: $user->name;
-        $actorDept = self::normalizeDepartment($user->department) ?: ($issue->target_departments[0] ?? 'Umum');
+        $errorResp = null;
+        $actorDept = '';
+        $newWorkers = [];
+        $addedWorkers = [];
+        $removedWorkers = [];
 
-        $issue->active_workers = $newWorkers;
-        if (!empty($newWorkers)) {
-            $issue->claimed_by_name = implode(', ', $newWorkers);
+        $issue = DB::transaction(function () use ($request, $issue, $user, $comment, $notifyReporter, $actorName, &$errorResp, &$actorDept, &$newWorkers, &$addedWorkers, &$removedWorkers) {
+            $locked = LeanIssue::whereKey($issue->id)->lockForUpdate()->firstOrFail();
+
+            if ($locked->status !== 'in_progress') {
+                $errorResp = $this->actionErrorResponse($request, __('telunas.lean_progress_status_err'), 422);
+                return $locked;
+            }
+
+            $previousWorkers = !empty($locked->active_workers)
+                ? $locked->active_workers
+                : LeanIssue::normalizeWorkerList($locked->claimed_by_name);
+
+            if ($request->has('workers')) {
+                $newWorkers = LeanIssue::normalizeWorkerList($request->input('workers', []));
+                if (empty($newWorkers)) {
+                    $errorResp = $this->actionErrorResponse($request, __('telunas.lean_progress_min_worker_msg'), 422, [
+                        'workers' => __('telunas.lean_progress_min_worker_err'),
+                    ]);
+                    return $locked;
+                }
+            } else {
+                $newWorkers = $previousWorkers;
+            }
+
+            $prevLower = array_map('mb_strtolower', $previousWorkers);
+            $newLower = array_map('mb_strtolower', $newWorkers);
+
+            $addedWorkers = array_values(array_filter($newWorkers, fn ($w) => !in_array(mb_strtolower($w), $prevLower, true)));
+            $removedWorkers = array_values(array_filter($previousWorkers, fn ($w) => !in_array(mb_strtolower($w), $newLower, true)));
+
+            if ($comment === '' && empty($addedWorkers) && empty($removedWorkers)) {
+                $errorResp = $this->actionErrorResponse($request, __('telunas.lean_progress_empty_msg'), 422, [
+                    'comment' => __('telunas.lean_progress_empty_err'),
+                ]);
+                return $locked;
+            }
+
+            $actorDept = self::normalizeDepartment($user->department) ?: ($locked->target_departments[0] ?? 'Umum');
+
+            $locked->active_workers = $newWorkers;
+            if (!empty($newWorkers)) {
+                $locked->claimed_by_name = implode(', ', $newWorkers);
+            }
+            $locked->progress_workers = LeanIssue::mergeUniqueNames($locked->progress_workers, $newWorkers);
+            $locked->contributors = LeanIssue::mergeUniqueNames($locked->contributors, array_merge($previousWorkers, $newWorkers));
+            $locked->estimated_completion_at = null;
+            $locked->resetProgressTimer();
+
+            $tsStr = Carbon::now('Asia/Jakarta')->format('d/m/Y H:i');
+            $diffParts = [];
+            if (!empty($addedWorkers)) {
+                $diffParts[] = '+Ditambah: ' . implode(', ', $addedWorkers) . " ({$tsStr})";
+            }
+            if (!empty($removedWorkers)) {
+                $diffParts[] = '-Dikurangi: ' . implode(', ', $removedWorkers) . " ({$tsStr})";
+            }
+            $diffText = implode(' | ', $diffParts);
+            if ($comment !== '') {
+                $fullMessage = $diffText !== '' ? "{$comment} ({$diffText})" : $comment;
+            } else {
+                $fullMessage = "Perubahan tim pelaksana ({$diffText})";
+            }
+
+            $progressMeta = [
+                'workers'         => $newWorkers,
+                'added_workers'   => $addedWorkers,
+                'removed_workers' => $removedWorkers,
+                'timestamp'       => $tsStr,
+                'notified_wa'     => $notifyReporter,
+            ];
+
+            $locked->addProgressLog('progress', $actorName, $actorDept, $fullMessage, $progressMeta);
+            $locked->save();
+
+            return $locked;
+        });
+
+        if ($errorResp) {
+            return $errorResp;
         }
-        // Accumulate into historical progress & contributor rosters (do not remove past workers)
-        $issue->progress_workers = LeanIssue::mergeUniqueNames($issue->progress_workers, $newWorkers);
-        $issue->contributors = LeanIssue::mergeUniqueNames($issue->contributors, array_merge($previousWorkers, $newWorkers));
-        $issue->estimated_completion_at = null;
-        // Every progress update resets the 1h Group / 3h Owner automatic reminder timer back to 0
-        $issue->resetProgressTimer();
-
-        $tsStr = Carbon::now('Asia/Jakarta')->format('d/m/Y H:i');
-        $diffParts = [];
-        if (!empty($addedWorkers)) {
-            $diffParts[] = '+Ditambah: ' . implode(', ', $addedWorkers) . " ({$tsStr})";
-        }
-        if (!empty($removedWorkers)) {
-            $diffParts[] = '-Dikurangi: ' . implode(', ', $removedWorkers) . " ({$tsStr})";
-        }
-        $diffText = implode(' | ', $diffParts);
-        if ($comment !== '') {
-            $fullMessage = $diffText !== '' ? "{$comment} ({$diffText})" : $comment;
-        } else {
-            $fullMessage = "Perubahan tim pelaksana ({$diffText})";
-        }
-
-        $progressMeta = [
-            'workers'         => $newWorkers,
-            'added_workers'   => $addedWorkers,
-            'removed_workers' => $removedWorkers,
-            'timestamp'       => $tsStr,
-            'notified_wa'     => $notifyReporter,
-        ];
-
-        $issue->addProgressLog('progress', $actorName, $actorDept, $fullMessage, $progressMeta);
-
-        $issue->save();
 
         if ($notifyReporter) {
             $this->notifyReporterProgress($issue, $actorName, $actorDept, $comment, $newWorkers, $addedWorkers, $removedWorkers);
@@ -1090,29 +1198,46 @@ class LeanController extends Controller
         }
 
         $actorName = $user->staff_name ?: $user->name;
-        $actorDept = self::normalizeDepartment($user->department) ?: ($issue->target_departments[0] ?? 'Umum');
-        $isUpdatePending = $issue->status === 'pending';
+        $errorResp = null;
+        $actorDept = '';
+        $isUpdatePending = false;
 
-        // Marking Pending pauses the 1h/3h automatic reminder timer until resumed
-        $issue->status = 'pending';
-        $issue->pending_reason = $reason;
-        $issue->resolution_note = "Pending: {$reason}";
-        $issue->estimated_completion_at = null;
-        if (!$issue->pending_since) {
-            $issue->pending_since = Carbon::now(config('app.timezone'));
+        $issue = DB::transaction(function () use ($issue, $user, $reason, $actorName, $request, &$errorResp, &$actorDept, &$isUpdatePending) {
+            $locked = LeanIssue::whereKey($issue->id)->lockForUpdate()->firstOrFail();
+
+            if ($locked->status === 'resolved') {
+                $errorResp = $this->actionErrorResponse($request, __('telunas.lean_pending_resolved_err'), 422);
+                return $locked;
+            }
+
+            $actorDept = self::normalizeDepartment($user->department) ?: ($locked->target_departments[0] ?? 'Umum');
+            $isUpdatePending = $locked->status === 'pending';
+
+            $locked->status = 'pending';
+            $locked->pending_reason = $reason;
+            $locked->resolution_note = "Pending: {$reason}";
+            $locked->estimated_completion_at = null;
+            if (!$locked->pending_since) {
+                $locked->pending_since = Carbon::now(config('app.timezone'));
+            }
+
+            $pendingMeta = ['pending_reason' => $reason];
+
+            $locked->addProgressLog(
+                'pending',
+                $actorName,
+                $actorDept,
+                ($isUpdatePending ? 'Update alasan pending: ' : 'Ditunda (Pending): ') . $reason,
+                $pendingMeta
+            );
+
+            $locked->save();
+            return $locked;
+        });
+
+        if ($errorResp) {
+            return $errorResp;
         }
-
-        $pendingMeta = ['pending_reason' => $reason];
-
-        $issue->addProgressLog(
-            'pending',
-            $actorName,
-            $actorDept,
-            ($isUpdatePending ? 'Update alasan pending: ' : 'Ditunda (Pending): ') . $reason,
-            $pendingMeta
-        );
-
-        $issue->save();
 
         $this->notifyReporterPending($issue, $actorName, $actorDept, $reason, $isUpdatePending);
         $this->notifyGroupsPending($issue, $actorName, $actorDept, $reason, $isUpdatePending);
@@ -1160,75 +1285,93 @@ class LeanController extends Controller
         }
 
         $actorName = $user->staff_name ?: $user->name;
-        $rawDept = $user->isAdmin() && $request->filled('dept')
-            ? $request->input('dept')
-            : ($user->department ?: ($request->input('dept') ?: ($issue->target_departments[0] ?? 'Umum')));
-        $dept = self::normalizeDepartment($rawDept) ?: 'Umum';
-
-        $finalWorkers = LeanIssue::normalizeWorkerList($request->input('final_workers'));
-        if (empty($finalWorkers) && $request->filled('staff_name')) {
-            $finalWorkers = LeanIssue::normalizeWorkerList($request->input('staff_name'));
-        }
-        if (empty($finalWorkers)) {
-            $finalWorkers = !empty($issue->active_workers)
-                ? $issue->active_workers
-                : (!empty($issue->progress_workers)
-                    ? $issue->progress_workers
-                    : (!empty($issue->initial_workers)
-                        ? $issue->initial_workers
-                        : [$actorName]));
-        }
-        $finalWorkersStr = implode(', ', $finalWorkers);
-
-        $previousWorkers = !empty($issue->active_workers) ? $issue->active_workers : [];
-        $prevLower = array_map('mb_strtolower', $previousWorkers);
-        $finalLower = array_map('mb_strtolower', $finalWorkers);
-        $removedWorkers = array_values(array_filter($previousWorkers, fn ($w) => !in_array(mb_strtolower($w), $finalLower, true)));
-        $addedWorkers = array_values(array_filter($finalWorkers, fn ($w) => !in_array(mb_strtolower($w), $prevLower, true)));
-        $tsStr = Carbon::now('Asia/Jakarta')->format('d/m/Y H:i');
-
-        $issue->status = 'resolved';
-        $issue->resolved_by_name = $finalWorkersStr;
-        $issue->resolved_by_dept = $dept;
-        $issue->resolved_at = Carbon::now(config('app.timezone'));
-        $issue->resolution_note = $note;
-        if ($resolutionImageUrl) {
-            $issue->resolution_image_url = $resolutionImageUrl;
-        }
-        $issue->pending_reason = null;
-        $issue->pending_since = null;
-        $issue->active_workers = [];
-        $issue->contributors = LeanIssue::mergeUniqueNames($issue->contributors, array_merge($previousWorkers, $finalWorkers));
-
-        $diffParts = [];
-        if (!empty($addedWorkers)) {
-            $diffParts[] = '+Ditambah saat selesai: ' . implode(', ', $addedWorkers) . " ({$tsStr})";
-        }
-        if (!empty($removedWorkers)) {
-            $diffParts[] = '-Dilepas saat penyelesaian: ' . implode(', ', $removedWorkers) . " ({$tsStr})";
-        }
-        $diffText = implode(' | ', $diffParts);
-        $fullNote = $diffText !== '' ? "{$note} ({$diffText})" : $note;
-
-        $resolvedMeta = [
-            'workers'               => $finalWorkers,
-            'contributors'          => $issue->contributors,
-            'added_at_completion'   => $addedWorkers,
-            'removed_at_completion' => $removedWorkers,
-            'timestamp'             => $tsStr,
-            'has_photo'             => (bool) $resolutionImageUrl,
-        ];
-
-        $issue->addProgressLog('resolved', $actorName, $dept, $fullNote, $resolvedMeta);
+        $errorResp = null;
+        $finalWorkersStr = '';
+        $dept = '';
 
         try {
-            $issue->save();
+            $issue = DB::transaction(function () use ($request, $issue, $user, $note, $resolutionImageUrl, $actorName, &$errorResp, &$finalWorkersStr, &$dept) {
+                $locked = LeanIssue::whereKey($issue->id)->lockForUpdate()->firstOrFail();
+
+                if ($locked->status === 'resolved') {
+                    $errorResp = $this->actionErrorResponse($request, __('telunas.lean_resolve_already_err'), 422);
+                    return $locked;
+                }
+
+                $rawDept = $user->isAdmin() && $request->filled('dept')
+                    ? $request->input('dept')
+                    : ($user->department ?: ($request->input('dept') ?: ($locked->target_departments[0] ?? 'Umum')));
+                $dept = self::normalizeDepartment($rawDept) ?: 'Umum';
+
+                $finalWorkers = LeanIssue::normalizeWorkerList($request->input('final_workers'));
+                if (empty($finalWorkers) && $request->filled('staff_name')) {
+                    $finalWorkers = LeanIssue::normalizeWorkerList($request->input('staff_name'));
+                }
+                if (empty($finalWorkers)) {
+                    $finalWorkers = !empty($locked->active_workers)
+                        ? $locked->active_workers
+                        : (!empty($locked->progress_workers)
+                            ? $locked->progress_workers
+                            : (!empty($locked->initial_workers)
+                                ? $locked->initial_workers
+                                : [$actorName]));
+                }
+                $finalWorkersStr = implode(', ', $finalWorkers);
+
+                $previousWorkers = !empty($locked->active_workers) ? $locked->active_workers : [];
+                $prevLower = array_map('mb_strtolower', $previousWorkers);
+                $finalLower = array_map('mb_strtolower', $finalWorkers);
+                $removedWorkers = array_values(array_filter($previousWorkers, fn ($w) => !in_array(mb_strtolower($w), $finalLower, true)));
+                $addedWorkers = array_values(array_filter($finalWorkers, fn ($w) => !in_array(mb_strtolower($w), $prevLower, true)));
+                $tsStr = Carbon::now('Asia/Jakarta')->format('d/m/Y H:i');
+
+                $locked->status = 'resolved';
+                $locked->resolved_by_name = $finalWorkersStr;
+                $locked->resolved_by_dept = $dept;
+                $locked->resolved_at = Carbon::now(config('app.timezone'));
+                $locked->resolution_note = $note;
+                if ($resolutionImageUrl) {
+                    $locked->resolution_image_url = $resolutionImageUrl;
+                }
+                $locked->pending_reason = null;
+                $locked->pending_since = null;
+                $locked->active_workers = [];
+                $locked->contributors = LeanIssue::mergeUniqueNames($locked->contributors, array_merge($previousWorkers, $finalWorkers));
+
+                $diffParts = [];
+                if (!empty($addedWorkers)) {
+                    $diffParts[] = '+Ditambah saat selesai: ' . implode(', ', $addedWorkers) . " ({$tsStr})";
+                }
+                if (!empty($removedWorkers)) {
+                    $diffParts[] = '-Dilepas saat penyelesaian: ' . implode(', ', $removedWorkers) . " ({$tsStr})";
+                }
+                $diffText = implode(' | ', $diffParts);
+                $fullNote = $diffText !== '' ? "{$note} ({$diffText})" : $note;
+
+                $resolvedMeta = [
+                    'workers'               => $finalWorkers,
+                    'contributors'          => $locked->contributors,
+                    'added_at_completion'   => $addedWorkers,
+                    'removed_at_completion' => $removedWorkers,
+                    'timestamp'             => $tsStr,
+                    'has_photo'             => (bool) $resolutionImageUrl,
+                ];
+
+                $locked->addProgressLog('resolved', $actorName, $dept, $fullNote, $resolvedMeta);
+                $locked->save();
+
+                return $locked;
+            });
         } catch (\Throwable $e) {
             $this->deleteLocalUpload($resolutionImageUrl);
             throw $e;
         }
 
-        // Dispatch automated WhatsApp completion notifications (reporter DM + target groups)
+        if ($errorResp) {
+            $this->deleteLocalUpload($resolutionImageUrl);
+            return $errorResp;
+        }
+
         $this->notifyReporterResolved($issue, $finalWorkersStr, $dept, $note);
         $this->notifyGroupsResolved($issue, $finalWorkersStr, $dept, $note);
         $this->syncIssueToSheets($issue, 'resolve');
@@ -1261,63 +1404,82 @@ class LeanController extends Controller
 
         $toDept = self::normalizeDepartment($validated['to_department']) ?: trim($validated['to_department']);
         $reason = trim($validated['reason']);
-        $oldDepts = is_array($issue->target_departments) ? $issue->target_departments : [];
-        $oldDept = $oldDepts[0] ?? 'Umum';
-
-        if (count($oldDepts) === 1 && strcasecmp(self::normalizeDepartment((string) $oldDept), $toDept) === 0) {
-            return $this->actionErrorResponse($request, __('telunas.lean_transfer_same_dept_msg', ['dept' => $toDept]), 422, [
-                'to_department' => __('telunas.lean_transfer_same_dept_err'),
-            ]);
-        }
-
         $actorName = $user->staff_name ?: $user->name;
-        $actorDept = self::normalizeDepartment($user->department) ?: $oldDept;
+        $errorResp = null;
+        $oldDepts = [];
+        $oldDept = 'Umum';
 
-        $history = $issue->transfer_history ?? [];
-        $history[] = [
-            'from_department'      => implode(', ', $oldDepts) ?: $oldDept,
-            'to_department'        => $toDept,
-            'reason'               => $reason,
-            'transferred_by'       => $actorName,
-            'transferred_by_dept'  => $actorDept,
-            'transferred_by_phone' => $user->whatsapp_number ?? '',
-            'transferred_at'       => Carbon::now('Asia/Jakarta')->toIso8601String(),
-        ];
+        $issue = DB::transaction(function () use ($issue, $user, $toDept, $reason, $actorName, $request, &$errorResp, &$oldDepts, &$oldDept) {
+            $locked = LeanIssue::whereKey($issue->id)->lockForUpdate()->firstOrFail();
 
-        $issue->target_departments = [$toDept];
-        $issue->status = 'open';
-        $issue->active_workers = [];
-        $issue->claimed_by_name = null;
-        $issue->claimed_by_dept = null;
-        $issue->claimed_at = null;
-        $issue->pending_reason = null;
-        $issue->pending_since = null;
-        $issue->estimated_completion_at = null;
-        $issue->resetProgressTimer();
-        $issue->department_accs = [
-            $toDept => [
-                'is_acc' => true,
-                'acc_by' => $actorName,
-                'acc_at' => Carbon::now('Asia/Jakarta')->toIso8601String(),
-            ],
-        ];
-        $issue->transfer_history = $history;
+            if ($locked->status === 'resolved') {
+                $errorResp = $this->actionErrorResponse($request, __('telunas.lean_transfer_resolved_err'), 422);
+                return $locked;
+            }
 
-        $transferMeta = [
-            'from_department' => $oldDept,
-            'to_department'   => $toDept,
-            'reason'          => $reason,
-        ];
+            $oldDepts = is_array($locked->target_departments) ? $locked->target_departments : [];
+            $oldDept = $oldDepts[0] ?? 'Umum';
 
-        $issue->addProgressLog(
-            'transfer',
-            $actorName,
-            $actorDept,
-            "Dialihkan dari {$oldDept} ke {$toDept}: {$reason}",
-            $transferMeta
-        );
+            if (count($oldDepts) === 1 && strcasecmp(self::normalizeDepartment((string) $oldDept), $toDept) === 0) {
+                $errorResp = $this->actionErrorResponse($request, __('telunas.lean_transfer_same_dept_msg', ['dept' => $toDept]), 422, [
+                    'to_department' => __('telunas.lean_transfer_same_dept_err'),
+                ]);
+                return $locked;
+            }
 
-        $issue->save();
+            $actorDept = self::normalizeDepartment($user->department) ?: $oldDept;
+
+            $history = $locked->transfer_history ?? [];
+            $history[] = [
+                'from_department'      => implode(', ', $oldDepts) ?: $oldDept,
+                'to_department'        => $toDept,
+                'reason'               => $reason,
+                'transferred_by'       => $actorName,
+                'transferred_by_dept'  => $actorDept,
+                'transferred_by_phone' => $user->whatsapp_number ?? '',
+                'transferred_at'       => Carbon::now('Asia/Jakarta')->toIso8601String(),
+            ];
+
+            $locked->target_departments = [$toDept];
+            $locked->status = 'open';
+            $locked->active_workers = [];
+            $locked->claimed_by_name = null;
+            $locked->claimed_by_dept = null;
+            $locked->claimed_at = null;
+            $locked->pending_reason = null;
+            $locked->pending_since = null;
+            $locked->estimated_completion_at = null;
+            $locked->resetProgressTimer();
+            $locked->department_accs = [
+                $toDept => [
+                    'is_acc' => true,
+                    'acc_by' => $actorName,
+                    'acc_at' => Carbon::now('Asia/Jakarta')->toIso8601String(),
+                ],
+            ];
+            $locked->transfer_history = $history;
+
+            $transferMeta = [
+                'from_department' => $oldDept,
+                'to_department'   => $toDept,
+                'reason'          => $reason,
+            ];
+
+            $locked->addProgressLog(
+                'transfer',
+                $actorName,
+                $actorDept,
+                "Dialihkan dari {$oldDept} ke {$toDept}: {$reason}",
+                $transferMeta
+            );
+
+            $locked->save();
+            return $locked;
+        });
+
+        if ($errorResp) {
+            return $errorResp;
+        }
 
         $this->notifyReporterTransferred($issue, $oldDept, $toDept, $actorName, $reason);
         $this->notifyGroupsTransferred($issue, $oldDepts, $oldDept, $toDept, $actorName, $reason);
@@ -1379,21 +1541,35 @@ class LeanController extends Controller
     {
         $validated = $request->validate([
             'clear'      => 'nullable|boolean',
-            'map_resort' => 'required_without:clear|nullable|string|in:TPI,TBR',
-            'map_x'      => 'required_without:clear|nullable|numeric|between:0,100',
-            'map_y'      => 'required_without:clear|nullable|numeric|between:0,100',
+            'map_resort' => 'required_unless:clear,true,1|nullable|string|in:TPI,TBR',
+            'map_x'      => 'required_unless:clear,true,1|nullable|numeric|between:0,100',
+            'map_y'      => 'required_unless:clear,true,1|nullable|numeric|between:0,100',
             'map_label'  => 'nullable|string|max:100',
         ]);
 
         $currentUser = auth()->user();
-        $isAdmin = $currentUser && ($currentUser->is_admin || strtolower($currentUser->role ?? '') === 'admin');
-        $userDept = $currentUser ? $currentUser->department : null;
-        $actorName = $currentUser ? ($currentUser->staff_name ?: $currentUser->name) : 'Staff';
+        if (!$currentUser || $currentUser->is_active === false) {
+            return response()->json([
+                'success' => false,
+                'message' => 'Akun Anda tidak aktif atau tidak terautentikasi.',
+            ], 403);
+        }
+
+        $isAdmin = $currentUser->isAdmin();
+        $userDept = $currentUser->department;
+        $userNormDept = self::normalizeDepartment($userDept);
+        $actorName = $currentUser->staff_name ?: $currentUser->name;
 
         $isAuthorized = $isAdmin;
-        if (!$isAuthorized && $userDept) {
+        if (!$isAuthorized && $userNormDept !== '' && $currentUser->hasPermission('can_manage_issues')) {
             $targets = is_array($issue->target_departments) ? $issue->target_departments : [];
-            if (in_array($userDept, $targets, true) || $issue->reporter_dept === $userDept) {
+            foreach ($targets as $target) {
+                if (strcasecmp(self::normalizeDepartment((string) $target), $userNormDept) === 0) {
+                    $isAuthorized = true;
+                    break;
+                }
+            }
+            if (!$isAuthorized && strcasecmp(self::normalizeDepartment((string) $issue->reporter_dept), $userNormDept) === 0) {
                 $isAuthorized = true;
             }
         }
@@ -1470,6 +1646,15 @@ class LeanController extends Controller
     public function destroy(Request $request, LeanIssue $issue, GoogleSheetsSyncService $sheetsService)
     {
         $user = $this->authorizeDepartmentAction($issue);
+
+        if (!$user->isAdmin() && $issue->status === 'resolved') {
+            $msg = 'Hanya Admin yang dapat menghapus isu yang sudah selesai (Resolved).';
+            if (!$request->header('X-Inertia') && ($request->wantsJson() || $request->ajax())) {
+                return response()->json(['success' => false, 'message' => $msg], 403);
+            }
+            return redirect()->back()->with('error', $msg);
+        }
+
         $deletedBy = $user->staff_name ?: $user->name;
         
         $issue->deleted_by_name = $deletedBy;
@@ -1557,7 +1742,7 @@ class LeanController extends Controller
     public function getSpreadsheetsConfig(Request $request)
     {
         $authUser = $request->user();
-        if (!$authUser || ($authUser->role !== 'admin' && empty($authUser->is_admin))) {
+        if (!$authUser || !$authUser->isAdmin()) {
             abort(403, 'Akses ditolak. Konfigurasi Google Spreadsheet hanya dapat diakses oleh Administrator.');
         }
 
@@ -1578,7 +1763,7 @@ class LeanController extends Controller
     public function connectSpreadsheet(Request $request)
     {
         $authUser = $request->user();
-        if (!$authUser || ($authUser->role !== 'admin' && empty($authUser->is_admin))) {
+        if (!$authUser || !$authUser->isAdmin()) {
             abort(403, 'Akses ditolak. Menghubungkan Google Spreadsheet hanya dapat dilakukan oleh Administrator.');
         }
 
@@ -1613,7 +1798,9 @@ class LeanController extends Controller
         if ($deptCode === 'HOU') {
             $deptCode = 'HK';
         }
-        $dateStr = $issue->created_at ? $issue->created_at->format('dmy') : date('dmy');
+        $dateStr = $issue->created_at
+            ? $issue->created_at->copy()->setTimezone('Asia/Jakarta')->format('dmy')
+            : Carbon::now('Asia/Jakarta')->format('dmy');
         return "{$deptCode}-{$dateStr}-{$issue->id}";
     }
 
@@ -1630,14 +1817,17 @@ class LeanController extends Controller
      */
     public static function findIssueByIdOrCode($idOrCode)
     {
-        $clean = trim(str_replace('#', '', (string)$idOrCode));
-        if (is_numeric($clean)) {
-            return LeanIssue::find((int)$clean);
+        $clean = trim(str_replace('#', '', (string) $idOrCode));
+        if ($clean === '') {
+            return null;
         }
-        if (preg_match('/-(\d+)$/', $clean, $m)) {
-            return LeanIssue::find((int)$m[1]);
+        if (preg_match('/^\d+$/', $clean)) {
+            return LeanIssue::find((int) $clean);
         }
-        return LeanIssue::where('id', $clean)->first();
+        if (preg_match('/^(?:[A-Z0-9]{2,6}-\d{6}|LEAN)-(\d+)$/i', $clean, $m)) {
+            return LeanIssue::find((int) $m[1]);
+        }
+        return null;
     }
 
     /**
@@ -1834,54 +2024,85 @@ class LeanController extends Controller
             return response()->json(['success' => false, 'message' => __('telunas.lean_issue_not_found')], 404);
         }
 
-        $taker = $request->input('taker', 'Staf WhatsApp');
-        $rawDept = $request->input('department', is_array($issue->target_departments) ? ($issue->target_departments[0] ?? '') : '');
-        $dept = self::normalizeDepartment((string) $rawDept) ?: trim((string) $rawDept);
-        $wasPending = $issue->status === 'pending';
+        if ($issue->status === 'resolved') {
+            return response()->json(['success' => false, 'message' => __('telunas.lean_claim_resolved_err')], 422);
+        }
 
-        // Automatically set ACC / readiness response for this department
-        $accs = $issue->department_accs ?? [];
-        $found = false;
-        foreach ($accs as $d => $val) {
-            if (strcasecmp(self::normalizeDepartment((string) $d), $dept) === 0 || empty($dept)) {
-                $accs[$d] = [
+        $validated = $request->validate([
+            'taker'      => 'nullable|string|max:255',
+            'department' => 'nullable|string|max:100',
+        ]);
+
+        $taker = trim((string) ($validated['taker'] ?? 'Staf WhatsApp')) ?: 'Staf WhatsApp';
+        $wasPending = false;
+        $dept = '';
+
+        $errorResp = null;
+        $issue = DB::transaction(function () use ($issue, $validated, $taker, &$wasPending, &$dept, &$errorResp) {
+            $locked = LeanIssue::whereKey($issue->id)->lockForUpdate()->firstOrFail();
+
+            if ($locked->status === 'resolved') {
+                $errorResp = response()->json(['success' => false, 'message' => __('telunas.lean_claim_resolved_err')], 422);
+                return $locked;
+            }
+
+            $rawDept = $validated['department'] ?? (is_array($locked->target_departments) ? ($locked->target_departments[0] ?? '') : '');
+            $dept = self::normalizeDepartment((string) $rawDept) ?: trim((string) $rawDept);
+            $wasPending = $locked->status === 'pending';
+
+            // Automatically set ACC / readiness response for this department
+            $accs = $locked->department_accs ?? [];
+            $found = false;
+            foreach ($accs as $d => $val) {
+                if (strcasecmp(self::normalizeDepartment((string) $d), $dept) === 0 || empty($dept)) {
+                    $accs[$d] = [
+                        'is_acc' => true,
+                        'acc_by' => $taker,
+                        'acc_at' => Carbon::now('Asia/Jakarta')->toIso8601String(),
+                    ];
+                    $found = true;
+                }
+            }
+            if (!$found && !empty($dept)) {
+                $accs[$dept] = [
                     'is_acc' => true,
                     'acc_by' => $taker,
                     'acc_at' => Carbon::now('Asia/Jakarta')->toIso8601String(),
                 ];
-                $found = true;
             }
-        }
-        if (!$found && !empty($dept)) {
-            $accs[$dept] = [
-                'is_acc' => true,
-                'acc_by' => $taker,
-                'acc_at' => Carbon::now('Asia/Jakarta')->toIso8601String(),
-            ];
-        }
 
-        $workersList = LeanIssue::normalizeWorkerList($taker) ?: [$taker];
-        if (empty($issue->initial_workers)) {
-            $issue->initial_workers = $workersList;
-        }
-        $issue->active_workers = $workersList;
-        $issue->progress_workers = LeanIssue::mergeUniqueNames($issue->progress_workers, $workersList);
-        $issue->contributors = LeanIssue::mergeUniqueNames($issue->contributors, $workersList);
+            $workersList = LeanIssue::normalizeWorkerList($taker) ?: [$taker];
+            if (empty($locked->initial_workers)) {
+                $locked->initial_workers = $workersList;
+            }
+            $locked->active_workers = $workersList;
+            $locked->progress_workers = LeanIssue::mergeUniqueNames($locked->progress_workers, $workersList);
+            $locked->contributors = LeanIssue::mergeUniqueNames($locked->contributors, $workersList);
 
-        $issue->status = 'in_progress';
-        $issue->claimed_by_name = $taker;
-        $issue->claimed_by_dept = $dept;
-        $issue->claimed_at = $issue->claimed_at ?: Carbon::now(config('app.timezone'));
-        $issue->pending_reason = null;
-        $issue->pending_since = null;
-        $issue->estimated_completion_at = null;
-        $issue->resetProgressTimer();
-        $issue->department_accs = $accs;
-        $logType = $wasPending ? 'progress' : 'claim';
-        $logMsg = $wasPending ? 'Melanjutkan kembali ke tahap Progress via WhatsApp.' : 'Mulai dikerjakan via WhatsApp.';
-        $apiClaimMeta = ['workers' => $workersList];
-        $issue->addProgressLog($logType, $taker, $dept, $logMsg, $apiClaimMeta);
-        $issue->save();
+            $locked->status = 'in_progress';
+            $locked->claimed_by_name = $taker;
+            $locked->claimed_by_dept = $dept;
+            $locked->claimed_at = $locked->claimed_at ?: Carbon::now(config('app.timezone'));
+            $locked->pending_reason = null;
+            $locked->pending_since = null;
+            if (is_string($locked->resolution_note) && str_starts_with($locked->resolution_note, 'Pending:')) {
+                $locked->resolution_note = null;
+            }
+            $locked->estimated_completion_at = null;
+            $locked->resetProgressTimer();
+            $locked->department_accs = $accs;
+            $logType = $wasPending ? 'progress' : 'claim';
+            $logMsg = $wasPending ? 'Melanjutkan kembali ke tahap Progress via WhatsApp.' : 'Mulai dikerjakan via WhatsApp.';
+            $apiClaimMeta = ['workers' => $workersList];
+            $locked->addProgressLog($logType, $taker, $dept, $logMsg, $apiClaimMeta);
+            $locked->save();
+
+            return $locked;
+        });
+
+        if ($errorResp) {
+            return $errorResp;
+        }
 
         // Notify reporting staff DM centrally (bot replies directly in originating group)
         $targetDeptDisplay = !empty($issue->target_departments) ? $issue->target_departments[0] : ($dept ?: 'Resort');
@@ -1916,23 +2137,50 @@ class LeanController extends Controller
             return response()->json(['success' => false, 'message' => __('telunas.lean_issue_not_found')], 404);
         }
 
-        $solver = $request->input('solver', 'Staf WhatsApp');
-        $fixDesc = $request->input('fixDescription', 'Diselesaikan via WhatsApp Bot V2');
-        $targetDept = !empty($issue->target_departments) ? $issue->target_departments[0] : 'Resort';
-        $finalWorkers = LeanIssue::normalizeWorkerList($solver) ?: [$solver];
+        if ($issue->status === 'resolved') {
+            return response()->json(['success' => false, 'message' => __('telunas.lean_resolve_already_err')], 422);
+        }
 
-        $issue->status = 'resolved';
-        $issue->resolved_by_name = $solver;
-        $issue->resolved_by_dept = $targetDept;
-        $issue->resolved_at = Carbon::now(config('app.timezone'));
-        $issue->resolution_note = $fixDesc;
-        $issue->pending_reason = null;
-        $issue->pending_since = null;
-        $issue->active_workers = [];
-        $issue->contributors = LeanIssue::mergeUniqueNames($issue->contributors, $finalWorkers);
-        $apiResolveMeta = ['workers' => $finalWorkers];
-        $issue->addProgressLog('resolved', $solver, $targetDept, $fixDesc, $apiResolveMeta);
-        $issue->save();
+        $validated = $request->validate([
+            'solver'         => 'nullable|string|max:255',
+            'fixDescription' => 'nullable|string|max:2000',
+        ]);
+
+        $solver = trim((string) ($validated['solver'] ?? 'Staf WhatsApp')) ?: 'Staf WhatsApp';
+        $fixDesc = trim((string) ($validated['fixDescription'] ?? 'Diselesaikan via WhatsApp Bot V2')) ?: 'Diselesaikan via WhatsApp Bot V2';
+        $targetDept = 'Resort';
+        $errorResp = null;
+
+        $issue = DB::transaction(function () use ($issue, $solver, $fixDesc, &$targetDept, &$errorResp) {
+            $locked = LeanIssue::whereKey($issue->id)->lockForUpdate()->firstOrFail();
+
+            if ($locked->status === 'resolved') {
+                $errorResp = response()->json(['success' => false, 'message' => __('telunas.lean_resolve_already_err')], 422);
+                return $locked;
+            }
+
+            $targetDept = !empty($locked->target_departments) ? $locked->target_departments[0] : 'Resort';
+            $finalWorkers = LeanIssue::normalizeWorkerList($solver) ?: [$solver];
+
+            $locked->status = 'resolved';
+            $locked->resolved_by_name = $solver;
+            $locked->resolved_by_dept = $targetDept;
+            $locked->resolved_at = Carbon::now(config('app.timezone'));
+            $locked->resolution_note = $fixDesc;
+            $locked->pending_reason = null;
+            $locked->pending_since = null;
+            $locked->active_workers = [];
+            $locked->contributors = LeanIssue::mergeUniqueNames($locked->contributors, $finalWorkers);
+            $apiResolveMeta = ['workers' => $finalWorkers];
+            $locked->addProgressLog('resolved', $solver, $targetDept, $fixDesc, $apiResolveMeta);
+            $locked->save();
+
+            return $locked;
+        });
+
+        if ($errorResp) {
+            return $errorResp;
+        }
 
         // Dispatch automated WhatsApp completion notification to the reporting staff
         $this->notifyReporterResolved($issue, $solver, $targetDept, $fixDesc);
@@ -1965,70 +2213,92 @@ class LeanController extends Controller
             return response()->json(['success' => false, 'message' => __('telunas.lean_issue_not_found')], 404);
         }
 
+        if ($issue->status === 'resolved') {
+            return response()->json(['success' => false, 'message' => __('telunas.lean_transfer_resolved_err')], 422);
+        }
+
         $request->validate([
             'to_department'  => 'required|string|max:100',
             'reason'         => 'required|string|max:1000',
             'transferred_by' => 'required|string|max:255',
         ]);
 
-        $oldDepts = is_array($issue->target_departments) ? $issue->target_departments : [];
-        $oldDept = $oldDepts[0] ?? 'General';
         $newDept = self::normalizeDepartment($request->input('to_department')) ?: trim((string) $request->input('to_department'));
         $reason = trim($request->input('reason'));
         $transferredBy = trim($request->input('transferred_by'));
         $transferredByPhone = trim($request->input('transferred_by_phone', ''));
+        $oldDept = 'General';
+        $history = [];
+        $errorResp = null;
 
-        if (count($oldDepts) === 1 && strcasecmp(self::normalizeDepartment((string) $oldDept), $newDept) === 0) {
-            return response()->json([
-                'success' => false,
-                'message' => __('telunas.lean_transfer_same_dept_msg', ['dept' => $newDept]),
-            ], 422);
+        $issue = DB::transaction(function () use ($issue, $newDept, $reason, $transferredBy, $transferredByPhone, &$oldDept, &$history, &$errorResp) {
+            $locked = LeanIssue::whereKey($issue->id)->lockForUpdate()->firstOrFail();
+
+            if ($locked->status === 'resolved') {
+                $errorResp = response()->json(['success' => false, 'message' => __('telunas.lean_transfer_resolved_err')], 422);
+                return $locked;
+            }
+
+            $oldDepts = is_array($locked->target_departments) ? $locked->target_departments : [];
+            $oldDept = $oldDepts[0] ?? 'General';
+
+            if (count($oldDepts) === 1 && strcasecmp(self::normalizeDepartment((string) $oldDept), $newDept) === 0) {
+                $errorResp = response()->json([
+                    'success' => false,
+                    'message' => __('telunas.lean_transfer_same_dept_msg', ['dept' => $newDept]),
+                ], 422);
+                return $locked;
+            }
+
+            $history = $locked->transfer_history ?? [];
+            $history[] = [
+                'from_department'      => implode(', ', $oldDepts) ?: $oldDept,
+                'to_department'        => $newDept,
+                'reason'               => $reason,
+                'transferred_by'       => $transferredBy,
+                'transferred_by_phone' => $transferredByPhone,
+                'transferred_at'       => Carbon::now('Asia/Jakarta')->toIso8601String(),
+            ];
+
+            $locked->target_departments = [$newDept];
+            $locked->status = 'open';
+            $locked->active_workers = [];
+            $locked->claimed_by_name = null;
+            $locked->claimed_by_dept = null;
+            $locked->claimed_at = null;
+            $locked->pending_reason = null;
+            $locked->pending_since = null;
+            $locked->estimated_completion_at = null;
+            $locked->resetProgressTimer();
+            $locked->department_accs = [
+                $newDept => [
+                    'is_acc' => false,
+                    'acc_by' => null,
+                    'acc_at' => null,
+                ],
+            ];
+            $locked->transfer_history = $history;
+            $locked->addProgressLog(
+                'transfer',
+                $transferredBy,
+                $oldDept,
+                "Dialihkan dari {$oldDept} ke {$newDept}: {$reason}"
+            );
+            $locked->save();
+
+            return $locked;
+        });
+
+        if ($errorResp) {
+            return $errorResp;
         }
-
-        // Record transfer history (unlimited audit trail)
-        $history = $issue->transfer_history ?? [];
-        $history[] = [
-            'from_department'      => implode(', ', $oldDepts) ?: $oldDept,
-            'to_department'        => $newDept,
-            'reason'               => $reason,
-            'transferred_by'       => $transferredBy,
-            'transferred_by_phone' => $transferredByPhone,
-            'transferred_at'       => Carbon::now('Asia/Jakarta')->toIso8601String(),
-        ];
-
-        // Update LeanIssue & reset ACC readiness + progress timer for new department
-        $issue->target_departments = [$newDept];
-        $issue->status = 'open';
-        $issue->active_workers = [];
-        $issue->claimed_by_name = null;
-        $issue->claimed_by_dept = null;
-        $issue->claimed_at = null;
-        $issue->pending_reason = null;
-        $issue->pending_since = null;
-        $issue->estimated_completion_at = null;
-        $issue->resetProgressTimer();
-        $issue->department_accs = [
-            $newDept => [
-                'is_acc' => false,
-                'acc_by' => null,
-                'acc_at' => null,
-            ],
-        ];
-        $issue->transfer_history = $history;
-        $issue->addProgressLog(
-            'transfer',
-            $transferredBy,
-            $oldDept,
-            "Dialihkan dari {$oldDept} ke {$newDept}: {$reason}"
-        );
-        $issue->save();
 
         // Dispatch centralized reporter DM notification (bot handles group replies directly)
         $this->notifyReporterTransferred($issue, $oldDept, $newDept, $transferredBy, $reason);
 
         try {
+            app(\App\Services\LeanSheetDirectService::class)->syncIssueTransfer($issue, $oldDept, $newDept, $transferredBy, $reason);
             app(GoogleSheetsSyncService::class)->syncIssue($issue);
-            app(\App\Services\LeanSheetDirectService::class)->syncSingleIssue($issue);
         } catch (\Throwable $e) {
             Log::error('Sheets sync error on apiTransfer: ' . $e->getMessage());
         }
@@ -2064,20 +2334,49 @@ class LeanController extends Controller
             return response()->json(['success' => false, 'message' => __('telunas.lean_issue_not_found')], 404);
         }
 
-        $reason = trim((string) $request->input('reason', 'Tertunda')) ?: 'Tertunda';
-        $actor = trim((string) ($request->input('actor') ?: $request->input('pending_by', 'Staf WhatsApp'))) ?: 'Staf WhatsApp';
-        $dept = !empty($issue->target_departments) ? $issue->target_departments[0] : 'Umum';
-        $wasPending = $issue->status === 'pending';
+        if ($issue->status === 'resolved') {
+            return response()->json(['success' => false, 'message' => __('telunas.lean_pending_resolved_err')], 422);
+        }
 
-        // Marking Pending pauses the automatic 1h/3h progress reminder timer
-        $issue->status = 'pending';
-        $issue->pending_reason = $reason;
-        $issue->pending_since = $issue->pending_since ?: Carbon::now(config('app.timezone'));
-        $issue->resolution_note = "Pending: {$reason}";
-        $issue->estimated_completion_at = null;
-        $apiPendingMeta = ['pending_reason' => $reason];
-        $issue->addProgressLog('pending', $actor, $dept, "Ditunda (Pending): {$reason}", $apiPendingMeta);
-        $issue->save();
+        $validated = $request->validate([
+            'reason'     => 'nullable|string|max:1000',
+            'actor'      => 'nullable|string|max:255',
+            'pending_by' => 'nullable|string|max:255',
+        ]);
+
+        $reason = trim((string) ($validated['reason'] ?? 'Tertunda')) ?: 'Tertunda';
+        $actor = trim((string) ($validated['actor'] ?? ($validated['pending_by'] ?? 'Staf WhatsApp'))) ?: 'Staf WhatsApp';
+        $dept = 'Umum';
+        $wasPending = false;
+        $errorResp = null;
+
+        $issue = DB::transaction(function () use ($issue, $reason, $actor, &$dept, &$wasPending, &$errorResp) {
+            $locked = LeanIssue::whereKey($issue->id)->lockForUpdate()->firstOrFail();
+
+            if ($locked->status === 'resolved') {
+                $errorResp = response()->json(['success' => false, 'message' => __('telunas.lean_pending_resolved_err')], 422);
+                return $locked;
+            }
+
+            $dept = !empty($locked->target_departments) ? $locked->target_departments[0] : 'Umum';
+            $wasPending = $locked->status === 'pending';
+
+            // Marking Pending pauses the automatic 1h/3h progress reminder timer
+            $locked->status = 'pending';
+            $locked->pending_reason = $reason;
+            $locked->pending_since = $locked->pending_since ?: Carbon::now(config('app.timezone'));
+            $locked->resolution_note = "Pending: {$reason}";
+            $locked->estimated_completion_at = null;
+            $apiPendingMeta = ['pending_reason' => $reason];
+            $locked->addProgressLog('pending', $actor, $dept, "Ditunda (Pending): {$reason}", $apiPendingMeta);
+            $locked->save();
+
+            return $locked;
+        });
+
+        if ($errorResp) {
+            return $errorResp;
+        }
 
         // Dispatch centralized reporter DM notification (bot handles group replies directly)
         $this->notifyReporterPending($issue, $actor, $dept, $reason, $wasPending);

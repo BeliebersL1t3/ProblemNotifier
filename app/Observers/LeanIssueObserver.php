@@ -14,6 +14,12 @@ class LeanIssueObserver
     public static bool $disabled = false;
 
     /**
+     * Per-request coalesced terminating sync queue keyed by issue ID.
+     */
+    protected static array $pendingSyncs = [];
+    protected static bool $terminatingRegistered = false;
+
+    /**
      * Handle the LeanIssue "saved" event (created or updated).
      */
     public function saved(LeanIssue $issue): void
@@ -60,18 +66,37 @@ class LeanIssueObserver
     }
 
     /**
-     * Run sync non-blocking during application termination (avoids closure serialization overhead/errors).
+     * Coalesce sync requests per issue ID within a request and flush once during termination,
+     * preventing duplicate webhook calls and racing saved/deleted events.
      */
     protected function dispatchSync(int $issueId, bool $isDeleted, ?string $deletedBy): void
     {
-        app()->terminating(static function () use ($issueId, $isDeleted, $deletedBy) {
-            try {
-                $target = LeanIssue::withTrashed()->find($issueId);
-                if ($target) {
-                    app(GoogleSheetsSyncService::class)->syncIssue($target, $isDeleted, $deletedBy);
+        static::$pendingSyncs[$issueId] = [
+            'isDeleted' => $isDeleted,
+            'deletedBy' => $deletedBy,
+        ];
+
+        if (static::$terminatingRegistered) {
+            return;
+        }
+
+        static::$terminatingRegistered = true;
+
+        app()->terminating(static function () {
+            $batch = static::$pendingSyncs;
+            static::$pendingSyncs = [];
+            static::$terminatingRegistered = false;
+
+            $syncService = app(GoogleSheetsSyncService::class);
+            foreach ($batch as $id => $meta) {
+                try {
+                    $target = LeanIssue::withTrashed()->find($id);
+                    if ($target) {
+                        $syncService->syncIssue($target, $meta['isDeleted'], $meta['deletedBy']);
+                    }
+                } catch (\Throwable $e) {
+                    Log::warning("LeanIssueObserver: Auto-sync to Google Sheets failed for issue #{$id}: " . $e->getMessage());
                 }
-            } catch (\Throwable $e) {
-                Log::warning("LeanIssueObserver: Auto-sync to Google Sheets failed for issue #{$issueId}: " . $e->getMessage());
             }
         });
     }

@@ -40,6 +40,7 @@ return Application::configure(basePath: dirname(__DIR__))
         ]);
 
         $middleware->alias([
+            'active'      => \App\Http\Middleware\EnsureUserIsActive::class,
             'bot.key'     => \App\Http\Middleware\VerifyBotApiKey::class,
             'bot.or.auth' => \App\Http\Middleware\VerifyBotOrAuth::class,
         ]);

@@ -123,8 +123,8 @@ Route::prefix('api')->group(function () {
 Route::get('/telunas-wifi-required', [TelunasWifiBypassController::class, 'show'])->name('telunas.wifi.required');
 Route::post('/telunas-wifi-bypass', [TelunasWifiBypassController::class, 'verify'])->middleware('throttle:5,1')->name('telunas.wifi.bypass');
 
-// Official Issue Tracker Routes — Mandatory Authentication
-Route::middleware('auth')->group(function () {
+// Official Issue Tracker Routes — Mandatory Authentication & Active Account
+Route::middleware(['auth', 'active'])->group(function () {
     Route::get('/lapangan', [LeanController::class, 'index'])->name('lean.index');
     Route::get('/lapangan/peta', [LeanController::class, 'map'])->name('lean.map');
     Route::get('/lapangan/analisis', [LeanController::class, 'analytics'])->name('lean.analytics');

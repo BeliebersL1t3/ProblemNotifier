@@ -19,6 +19,22 @@ class GoogleSheetsSyncService
     }
 
     /**
+     * Build configured HTTP client with SSL verification enabled by default (opt-out via services.google.verify_ssl).
+     */
+    protected function httpClient(int $timeout = 15)
+    {
+        $client = Http::asJson()
+            ->withOptions(['allow_redirects' => true])
+            ->timeout($timeout);
+
+        if (!config('services.google.verify_ssl', true)) {
+            $client = $client->withoutVerifying();
+        }
+
+        return $client;
+    }
+
+    /**
      * Get webhook URL for Locations sheet.
      */
     protected function getLocationsWebhookUrl(): ?string
@@ -199,10 +215,7 @@ class GoogleSheetsSyncService
         $payload = $this->formatIssuePayload($issue, $isDeleted, $deletedByName);
 
         try {
-            $response = Http::asJson()
-                ->withoutVerifying()
-                ->withOptions(['allow_redirects' => true])
-                ->timeout(15)
+            $response = $this->httpClient(15)
                 ->post($webhookUrl, [
                     'action' => 'upsert_issue',
                     'issues' => [$payload],
@@ -274,7 +287,7 @@ class GoogleSheetsSyncService
                 $locMap[$loc]['insiden_aktif'] += 1;
             }
 
-            $urg = $issue->urgency ?: 'Sedang';
+            $urg = $issue->ai_urgency ?: 'Sedang';
             if (isset($locMap[$loc][strtolower($urg)])) {
                 $locMap[$loc][strtolower($urg)] += 1;
             } else {
@@ -342,10 +355,7 @@ class GoogleSheetsSyncService
         }
 
         try {
-            $response = Http::asJson()
-                ->withoutVerifying()
-                ->withOptions(['allow_redirects' => true])
-                ->timeout(20)
+            $response = $this->httpClient(20)
                 ->post($webhookUrl, [
                     'action'    => 'sync_locations',
                     'locations' => $locationsPayload,
@@ -386,10 +396,7 @@ class GoogleSheetsSyncService
             ->toArray();
 
         try {
-            $response = Http::asJson()
-                ->withoutVerifying()
-                ->withOptions(['allow_redirects' => true])
-                ->timeout(20)
+            $response = $this->httpClient(20)
                 ->post($webhookUrl, [
                     'action' => 'sync_staff_directory',
                     'sheet'  => 'Data Karyawan',
@@ -431,10 +438,7 @@ class GoogleSheetsSyncService
 
         $issuesSuccess = false;
         try {
-            $response = Http::asJson()
-                ->withoutVerifying()
-                ->withOptions(['allow_redirects' => true])
-                ->timeout(30)
+            $response = $this->httpClient(30)
                 ->post($issuesWebhookUrl, [
                     'action' => 'batch_upsert_issues',
                     'issues' => $items,

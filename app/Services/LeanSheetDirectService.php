@@ -367,8 +367,8 @@ class LeanSheetDirectService
             $gids[$p->getTitle()] = (int) $p->getSheetId();
         }
 
-        $issues = LeanIssue::whereYear('created_at', $year)
-            ->whereNull('deleted_at')
+        $issues = LeanIssue::withTrashed()
+            ->whereYear('created_at', $year)
             ->orderBy('id', 'asc')
             ->get();
 
@@ -416,6 +416,14 @@ class LeanSheetDirectService
             $configs[(string) $year]['updated_at'] = Carbon::now('Asia/Jakarta')->toDateTimeString();
             file_put_contents($this->getYearlySpreadsheetsConfigPath(), json_encode($configs, JSON_PRETTY_PRINT | JSON_UNESCAPED_SLASHES));
         }
+
+        LeanIssue::withTrashed()
+            ->whereYear('created_at', $year)
+            ->update([
+                'needs_sheets_sync' => false,
+                'sheets_synced_at'  => now(),
+                'sheets_sync_error' => null,
+            ]);
 
         return [
             'success' => true,
@@ -739,9 +747,9 @@ class LeanSheetDirectService
     /**
      * Synchronize all issues from database into their respective month tabs.
      */
-    public function syncAllIssues(?int $year = 2026): array
+    public function syncAllIssues(?int $year = null): array
     {
-        $year = $year ?: (int) date('Y');
+        $year = $year ?: (int) Carbon::now('Asia/Jakarta')->format('Y');
         $targetSpreadsheetId = $this->getSpreadsheetIdForYear($year);
         $service = $this->getSheetsService();
         $gids = $this->getMonthGids($targetSpreadsheetId);
@@ -829,10 +837,7 @@ class LeanSheetDirectService
             $year = $issue->created_at ? (int) $issue->created_at->format('Y') : (int) date('Y');
             $targetSpreadsheetId = $this->getSpreadsheetIdForYear($year);
             if (!$targetSpreadsheetId) {
-                $issue->update([
-                    'needs_sheets_sync' => true,
-                    'sheets_sync_error' => "Spreadsheet untuk tahun {$year} belum terhubung di sistem.",
-                ]);
+                $issue->markSheetsSyncFailed("Spreadsheet untuk tahun {$year} belum terhubung di sistem.");
                 Log::info("Issue #{$issue->id} holding sync: Spreadsheet for year {$year} is not connected yet.");
                 return false;
             }
@@ -970,10 +975,7 @@ class LeanSheetDirectService
             $year = $issue->created_at ? (int) $issue->created_at->format('Y') : (int) date('Y');
             $targetSpreadsheetId = $this->getSpreadsheetIdForYear($year);
             if (!$targetSpreadsheetId) {
-                $issue->update([
-                    'needs_sheets_sync' => true,
-                    'sheets_sync_error' => "Spreadsheet untuk tahun {$year} belum terhubung di sistem.",
-                ]);
+                $issue->markSheetsSyncFailed("Spreadsheet untuk tahun {$year} belum terhubung di sistem.");
                 Log::info("Issue #{$issue->id} holding sync: Spreadsheet for year {$year} is not connected yet.");
                 return false;
             }
@@ -1033,10 +1035,7 @@ class LeanSheetDirectService
             $year = $issue->created_at ? (int) $issue->created_at->format('Y') : (int) date('Y');
             $targetSpreadsheetId = $this->getSpreadsheetIdForYear($year);
             if (!$targetSpreadsheetId) {
-                $issue->update([
-                    'needs_sheets_sync' => true,
-                    'sheets_sync_error' => "Spreadsheet untuk tahun {$year} belum terhubung di sistem.",
-                ]);
+                $issue->markSheetsSyncFailed("Spreadsheet untuk tahun {$year} belum terhubung di sistem.");
                 Log::info("Issue #{$issue->id} holding sync: Spreadsheet for year {$year} is not connected yet.");
                 return false;
             }
@@ -1090,7 +1089,7 @@ class LeanSheetDirectService
     {
         try {
             $service = $this->getSheetsService();
-            $gids = $this->getMonthGids(true);
+            $gids = $this->getMonthGids(null, true);
 
             if (empty($gids)) {
                 throw new \RuntimeException('Gagal mengambil metadata tab Google Sheets saat membersihkan data.');
@@ -1169,7 +1168,10 @@ class LeanSheetDirectService
             $failed = 0;
 
             foreach ($pendingIssues as $issue) {
-                if ($this->syncSingleIssue($issue)) {
+                $ok = ($issue->trashed() && !empty($issue->transfer_history))
+                    ? $this->deleteSingleIssue($issue, $issue->deleted_by_name ?: 'Supervisor')
+                    : $this->syncSingleIssue($issue);
+                if ($ok) {
                     $synced++;
                 } else {
                     $failed++;
