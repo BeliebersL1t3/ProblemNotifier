@@ -5133,63 +5133,137 @@ export default function LeanIndex({
                                                 {currentUser?.is_admin ? (isEn ? 'Admin Access' : 'Akses Admin') : `Dept: ${formatDeptDisplay(myDept)}`}
                                             </span>
                                         </div>
-                                        <div className="flex flex-wrap gap-2">
-                                            {(activeDetailIssue.status === 'open' || activeDetailIssue.status === 'pending') && (
-                                                <button
-                                                    type="button"
-                                                    onClick={() => openClaimModal(activeDetailIssue)}
-                                                    className={`px-3 py-1.5 rounded-lg text-white text-xs font-bold flex items-center gap-1.5 shadow-sm transition cursor-pointer ${
-                                                        activeDetailIssue.status === 'pending'
-                                                            ? 'bg-sky-600 hover:bg-sky-500'
-                                                            : 'bg-amber-600 hover:bg-amber-500'
-                                                    }`}
-                                                >
-                                                    <Play className="w-3.5 h-3.5" />
-                                                    <span>{activeDetailIssue.status === 'pending' ? (isEn ? 'Resume Progress' : 'Lanjutkan Progress') : (isEn ? 'Start Working' : 'Mulai Kerjakan')}</span>
-                                                </button>
-                                            )}
+                                        <div className="grid grid-cols-4 gap-2">
+                                            {(activeDetailIssue.status === 'open' || activeDetailIssue.status === 'pending') && (() => {
+                                                const isPend = activeDetailIssue.status === 'pending';
+                                                const fullTitle = isPend
+                                                    ? (isEn ? 'Resume Progress' : 'Lanjutkan Progress')
+                                                    : (isEn ? 'Start Working' : 'Mulai Kerjakan');
+                                                return (
+                                                    <button
+                                                        type="button"
+                                                        onClick={() => openClaimModal(activeDetailIssue)}
+                                                        title={fullTitle}
+                                                        aria-label={fullTitle}
+                                                        className={`flex flex-col items-center justify-center gap-1 py-2 px-1.5 rounded-xl border transition-all cursor-pointer active:scale-[0.97] group ${
+                                                            isPend
+                                                                ? (isDark
+                                                                    ? 'bg-sky-600/15 hover:bg-sky-600/25 border-sky-500/40 text-sky-300'
+                                                                    : 'bg-sky-50 hover:bg-sky-100 border-sky-200 text-sky-700')
+                                                                : (isDark
+                                                                    ? 'bg-amber-600/15 hover:bg-amber-600/25 border-amber-500/40 text-amber-300'
+                                                                    : 'bg-amber-50 hover:bg-amber-100 border-amber-200 text-amber-700')
+                                                        }`}
+                                                    >
+                                                        <span className={`w-8 h-8 rounded-lg flex items-center justify-center shadow-xs transition-transform group-hover:scale-105 ${
+                                                            isPend ? 'bg-sky-600 text-white' : 'bg-amber-600 text-white'
+                                                        }`}>
+                                                            <Play className="w-4 h-4 sm:w-[18px] sm:h-[18px]" />
+                                                        </span>
+                                                        <span className="text-[10px] sm:text-[11px] font-bold leading-none truncate max-w-full">
+                                                            {isPend ? (isEn ? 'Resume' : 'Lanjut') : (isEn ? 'Start' : 'Kerjakan')}
+                                                        </span>
+                                                    </button>
+                                                );
+                                            })()}
 
-                                            {activeDetailIssue.status === 'in_progress' && (
-                                                <button
-                                                    type="button"
-                                                    onClick={() => openProgressModal(activeDetailIssue)}
-                                                    className="px-3 py-1.5 rounded-lg bg-sky-600 hover:bg-sky-500 text-white text-xs font-bold flex items-center gap-1.5 shadow-sm transition cursor-pointer"
-                                                >
-                                                    <MessageSquare className="w-3.5 h-3.5" />
-                                                    <span>{isEn ? 'Update Progress & Team' : 'Update Progress & Tim'}</span>
-                                                </button>
-                                            )}
+                                            {activeDetailIssue.status === 'in_progress' && (() => {
+                                                const fullTitle = isEn ? 'Update Progress & Team' : 'Update Progress & Tim';
+                                                return (
+                                                    <button
+                                                        type="button"
+                                                        onClick={() => openProgressModal(activeDetailIssue)}
+                                                        title={fullTitle}
+                                                        aria-label={fullTitle}
+                                                        className={`flex flex-col items-center justify-center gap-1 py-2 px-1.5 rounded-xl border transition-all cursor-pointer active:scale-[0.97] group ${
+                                                            isDark
+                                                                ? 'bg-sky-600/15 hover:bg-sky-600/25 border-sky-500/40 text-sky-300'
+                                                                : 'bg-sky-50 hover:bg-sky-100 border-sky-200 text-sky-700'
+                                                        }`}
+                                                    >
+                                                        <span className="w-8 h-8 rounded-lg bg-sky-600 text-white flex items-center justify-center shadow-xs transition-transform group-hover:scale-105">
+                                                            <MessageSquare className="w-4 h-4 sm:w-[18px] sm:h-[18px]" />
+                                                        </span>
+                                                        <span className="text-[10px] sm:text-[11px] font-bold leading-none truncate max-w-full">
+                                                            Progress
+                                                        </span>
+                                                    </button>
+                                                );
+                                            })()}
 
-                                            <button
-                                                type="button"
-                                                onClick={() => openPendingModal(activeDetailIssue)}
-                                                className="px-3 py-1.5 rounded-lg bg-orange-600 hover:bg-orange-500 text-white text-xs font-bold flex items-center gap-1.5 shadow-sm transition cursor-pointer"
-                                            >
-                                                <PauseCircle className="w-3.5 h-3.5" />
-                                                <span>{activeDetailIssue.status === 'pending' ? (isEn ? 'Update Pending Reason' : 'Update Alasan Pending') : (isEn ? 'Put on Hold / Pending' : 'Tunda / Pending')}</span>
-                                            </button>
+                                            {(() => {
+                                                const pendingTitle = activeDetailIssue.status === 'pending'
+                                                    ? (isEn ? 'Update Pending Reason' : 'Update Alasan Pending')
+                                                    : (isEn ? 'Put on Hold / Pending' : 'Tunda / Pending');
+                                                return (
+                                                    <button
+                                                        type="button"
+                                                        onClick={() => openPendingModal(activeDetailIssue)}
+                                                        title={pendingTitle}
+                                                        aria-label={pendingTitle}
+                                                        className={`flex flex-col items-center justify-center gap-1 py-2 px-1.5 rounded-xl border transition-all cursor-pointer active:scale-[0.97] group ${
+                                                            isDark
+                                                                ? 'bg-orange-600/15 hover:bg-orange-600/25 border-orange-500/40 text-orange-300'
+                                                                : 'bg-orange-50 hover:bg-orange-100 border-orange-200 text-orange-700'
+                                                        }`}
+                                                    >
+                                                        <span className="w-8 h-8 rounded-lg bg-orange-600 text-white flex items-center justify-center shadow-xs transition-transform group-hover:scale-105">
+                                                            <PauseCircle className="w-4 h-4 sm:w-[18px] sm:h-[18px]" />
+                                                        </span>
+                                                        <span className="text-[10px] sm:text-[11px] font-bold leading-none truncate max-w-full">
+                                                            Pending
+                                                        </span>
+                                                    </button>
+                                                );
+                                            })()}
 
-                                            <button
-                                                type="button"
-                                                onClick={() => openResolveModal(activeDetailIssue)}
-                                                className="px-3 py-1.5 rounded-lg bg-emerald-600 hover:bg-emerald-500 text-white text-xs font-bold flex items-center gap-1.5 shadow-sm transition cursor-pointer"
-                                            >
-                                                <CheckCircle2 className="w-3.5 h-3.5" />
-                                                <span>{isEn ? 'Mark Resolved' : 'Tandai Selesai'}</span>
-                                            </button>
+                                            {(() => {
+                                                const resolveTitle = isEn ? 'Mark Resolved' : 'Tandai Selesai';
+                                                return (
+                                                    <button
+                                                        type="button"
+                                                        onClick={() => openResolveModal(activeDetailIssue)}
+                                                        title={resolveTitle}
+                                                        aria-label={resolveTitle}
+                                                        className={`flex flex-col items-center justify-center gap-1 py-2 px-1.5 rounded-xl border transition-all cursor-pointer active:scale-[0.97] group ${
+                                                            isDark
+                                                                ? 'bg-emerald-600/15 hover:bg-emerald-600/25 border-emerald-500/40 text-emerald-300'
+                                                                : 'bg-emerald-50 hover:bg-emerald-100 border-emerald-200 text-emerald-700'
+                                                        }`}
+                                                    >
+                                                        <span className="w-8 h-8 rounded-lg bg-emerald-600 text-white flex items-center justify-center shadow-xs transition-transform group-hover:scale-105">
+                                                            <CheckCircle2 className="w-4 h-4 sm:w-[18px] sm:h-[18px]" />
+                                                        </span>
+                                                        <span className="text-[10px] sm:text-[11px] font-bold leading-none truncate max-w-full">
+                                                            {isEn ? 'Resolve' : 'Selesai'}
+                                                        </span>
+                                                    </button>
+                                                );
+                                            })()}
 
-                                            <button
-                                                type="button"
-                                                onClick={() => openTransferModal(activeDetailIssue)}
-                                                className={`px-3 py-1.5 rounded-lg text-xs font-bold flex items-center gap-1.5 border transition cursor-pointer ${
-                                                    isDark
-                                                        ? 'bg-indigo-950/60 hover:bg-indigo-900/80 border-indigo-500/40 text-indigo-300'
-                                                        : 'bg-indigo-50 hover:bg-indigo-100 border-indigo-300 text-indigo-700'
-                                                }`}
-                                            >
-                                                <ArrowRightLeft className="w-3.5 h-3.5" />
-                                                <span>{isEn ? 'Transfer to Another Dept' : 'Alihkan ke Dept Lain'}</span>
-                                            </button>
+                                            {(() => {
+                                                const transferTitle = isEn ? 'Transfer to Another Dept' : 'Alihkan ke Dept Lain';
+                                                return (
+                                                    <button
+                                                        type="button"
+                                                        onClick={() => openTransferModal(activeDetailIssue)}
+                                                        title={transferTitle}
+                                                        aria-label={transferTitle}
+                                                        className={`flex flex-col items-center justify-center gap-1 py-2 px-1.5 rounded-xl border transition-all cursor-pointer active:scale-[0.97] group ${
+                                                            isDark
+                                                                ? 'bg-indigo-600/15 hover:bg-indigo-600/25 border-indigo-500/40 text-indigo-300'
+                                                                : 'bg-indigo-50 hover:bg-indigo-100 border-indigo-200 text-indigo-700'
+                                                        }`}
+                                                    >
+                                                        <span className="w-8 h-8 rounded-lg bg-indigo-600 text-white flex items-center justify-center shadow-xs transition-transform group-hover:scale-105">
+                                                            <ArrowRightLeft className="w-4 h-4 sm:w-[18px] sm:h-[18px]" />
+                                                        </span>
+                                                        <span className="text-[10px] sm:text-[11px] font-bold leading-none truncate max-w-full">
+                                                            {isEn ? 'Transfer' : 'Alihkan'}
+                                                        </span>
+                                                    </button>
+                                                );
+                                            })()}
                                         </div>
                                     </div>
                                 ) : (
