@@ -958,7 +958,7 @@ export default function LeanIndex({
         }
     }, [showReportModal, startInProgress, myName]);
 
-    // Lookup map: lowercase worker name -> formatted department label (shown on chips when Admin views all depts)
+    // Lookup maps: lowercase worker name -> formatted department label & normalized raw dept key
     const workerDeptByName = useMemo(() => {
         const map = new Map();
         (staffDirectory || []).forEach((u) => {
@@ -968,6 +968,16 @@ export default function LeanIndex({
         });
         return map;
     }, [staffDirectory, isEn]);
+
+    const workerRawDeptByName = useMemo(() => {
+        const map = new Map();
+        (staffDirectory || []).forEach((u) => {
+            if (u.name && u.department) {
+                map.set(String(u.name).toLowerCase().trim(), normalizeDepartment(u.department).toLowerCase());
+            }
+        });
+        return map;
+    }, [staffDirectory]);
 
     const filterWorkerListByQuery = (chips, query) => {
         const q = String(query || '').trim().toLowerCase();
@@ -985,6 +995,7 @@ export default function LeanIndex({
         chips,
         selectedList,
         onToggle,
+        primaryDepts = null,
         activeClass,
         inactiveClass = 'bg-slate-900 text-slate-400 border-slate-700 hover:text-slate-200',
         focusBorderClass = 'focus:border-amber-500',
@@ -992,6 +1003,12 @@ export default function LeanIndex({
     }) => {
         const showSearch = chips.length > 8;
         const displayedChips = showSearch ? filterWorkerListByQuery(chips, workerPickerQuery) : chips;
+        const basePrimary = Array.isArray(primaryDepts)
+            ? primaryDepts
+            : (hasOperationalDept ? [myDept] : []);
+        const primaryDeptsSet = new Set(
+            basePrimary.map((d) => normalizeDepartment(String(d || '')).toLowerCase()).filter(Boolean)
+        );
 
         return (
             <div className="space-y-2">
@@ -1023,7 +1040,9 @@ export default function LeanIndex({
                         displayedChips.map((workerName) => {
                             const keyLower = String(workerName).toLowerCase().trim();
                             const selected = selectedList.some((w) => String(w).toLowerCase().trim() === keyLower);
-                            const deptTag = isAllWorkersAdmin ? workerDeptByName.get(keyLower) : null;
+                            const rawWorkerDept = workerRawDeptByName.get(keyLower);
+                            const isCrossDept = Boolean(rawWorkerDept && primaryDeptsSet.size > 0 && !primaryDeptsSet.has(rawWorkerDept));
+                            const deptTag = (isAllWorkersAdmin || isCrossDept) ? workerDeptByName.get(keyLower) : null;
                             return (
                                 <button
                                     type="button"
@@ -1051,6 +1070,125 @@ export default function LeanIndex({
                         </p>
                     )}
                 </div>
+            </div>
+        );
+    };
+
+    const renderAddCollaboratorInput = ({
+        value,
+        setValue,
+        selectedList,
+        onAddName,
+        focusBorderClass = 'focus:border-amber-500',
+        placeholder,
+    }) => {
+        const trimmed = String(value || '').trim();
+        const q = trimmed.toLowerCase();
+        const selectedSet = new Set((selectedList || []).map((w) => String(w).toLowerCase().trim()));
+
+        const matches = [];
+        if (q.length > 0) {
+            const seenNames = new Set();
+            for (const u of (staffDirectory || [])) {
+                if (!u.name) continue;
+                const nameLower = String(u.name).toLowerCase().trim();
+                if (!nameLower || selectedSet.has(nameLower) || seenNames.has(nameLower)) continue;
+                const deptStr = String(u.department || '').toLowerCase();
+                const deptDispStr = String(u.department ? formatDeptDisplay(u.department) : '').toLowerCase();
+                const subdivStr = String(u.subdivision || '').toLowerCase();
+                if (nameLower.includes(q) || deptStr.includes(q) || deptDispStr.includes(q) || subdivStr.includes(q)) {
+                    seenNames.add(nameLower);
+                    matches.push(u);
+                    if (matches.length >= 8) break;
+                }
+            }
+        }
+
+        const commitAdd = (rawName) => {
+            const clean = String(rawName || '').trim();
+            if (!clean) return;
+            const cleanLower = clean.toLowerCase();
+            const dirMatch = (staffDirectory || []).find((u) => u.name && String(u.name).toLowerCase().trim() === cleanLower);
+            const canonicalName = dirMatch ? String(dirMatch.name).trim() : clean;
+            onAddName(canonicalName);
+            setValue('');
+        };
+
+        return (
+            <div className="relative pt-1 space-y-1.5">
+                <div className="flex items-center gap-2">
+                    <div className="relative flex-1">
+                        <Search className="w-3.5 h-3.5 text-slate-400 absolute left-2.5 top-1/2 -translate-y-1/2 pointer-events-none" />
+                        <input
+                            type="text"
+                            value={value}
+                            onChange={(e) => setValue(e.target.value)}
+                            onKeyDown={(e) => {
+                                if (e.key === 'Enter') {
+                                    e.preventDefault();
+                                    const exactMatch = matches.find((u) => String(u.name).toLowerCase().trim() === q);
+                                    commitAdd(exactMatch ? exactMatch.name : value);
+                                } else if (e.key === 'Escape' && value) {
+                                    e.preventDefault();
+                                    setValue('');
+                                }
+                            }}
+                            placeholder={placeholder || (isEn ? 'Search other staff / dept or type name...' : 'Cari staf / dept lain atau ketik nama...')}
+                            className={`w-full text-xs bg-slate-900 border border-slate-700 rounded-lg pl-8 pr-7 py-1.5 text-white placeholder-slate-500 focus:outline-none ${focusBorderClass}`}
+                        />
+                        {value && (
+                            <button
+                                type="button"
+                                onClick={() => setValue('')}
+                                aria-label={isEn ? 'Clear search' : 'Hapus pencarian'}
+                                className="absolute right-2 top-1/2 -translate-y-1/2 text-slate-400 hover:text-white cursor-pointer"
+                            >
+                                <X className="w-3.5 h-3.5" />
+                            </button>
+                        )}
+                    </div>
+                    <button
+                        type="button"
+                        onClick={() => commitAdd(value)}
+                        className="px-2.5 py-1.5 rounded-lg bg-slate-700 hover:bg-slate-600 text-xs font-semibold text-slate-200 transition-colors cursor-pointer shrink-0"
+                    >
+                        {isEn ? '+ Add' : '+ Tambah'}
+                    </button>
+                </div>
+
+                {q.length > 0 && matches.length > 0 && (
+                    <div className="rounded-xl border border-slate-700 bg-slate-900/95 shadow-xl max-h-44 overflow-y-auto divide-y divide-slate-800/80">
+                        {matches.map((u) => (
+                            <button
+                                type="button"
+                                key={`collab-${u.id || u.name}`}
+                                onClick={() => commitAdd(u.name)}
+                                className="w-full px-3 py-1.5 text-left flex items-center justify-between gap-2 hover:bg-slate-800/90 transition-colors cursor-pointer"
+                            >
+                                <div className="flex items-center gap-2 min-w-0">
+                                    <span className="text-xs font-semibold text-white truncate">{u.name}</span>
+                                    {u.department && (
+                                        <span className="text-[10px] px-1.5 py-0.5 rounded bg-slate-800 border border-slate-700 text-slate-300 shrink-0">
+                                            {formatDeptDisplay(u.department)}
+                                            {u.subdivision ? ` · ${u.subdivision}` : ''}
+                                        </span>
+                                    )}
+                                </div>
+                                <span className="text-[10.5px] font-bold text-amber-400 shrink-0">
+                                    {isEn ? '+ Add' : '+ Pilih'}
+                                </span>
+                            </button>
+                        ))}
+                    </div>
+                )}
+
+                {q.length > 0 && matches.length === 0 && (
+                    <p className="text-[10px] text-slate-400 px-0.5">
+                        {isEn
+                            ? 'Not in staff directory — click "+ Add" to add as custom collaborator.'
+                            : 'Tidak ada di direktori staf — klik "+ Tambah" untuk tambah manual.'}
+                    </p>
+                )}
             </div>
         );
     };
@@ -4170,8 +4308,13 @@ export default function LeanIndex({
                                 </label>
 
                                 {startInProgress && (() => {
+                                    const resolvedReportDept = hasOperationalDept ? myDept : (formAdminTargetDept || defaultAdminTargetDept);
+                                    const resolvedReportDeptNorm = normalizeDepartment(resolvedReportDept || '').toLowerCase();
+                                    const reportTargetTeammates = (staffDirectory || [])
+                                        .filter((u) => u.name && resolvedReportDeptNorm && normalizeDepartment(u.department || '').toLowerCase() === resolvedReportDeptNorm)
+                                        .map((u) => u.name);
                                     const reportChipMap = new Map();
-                                    [...myDeptTeammates, ...assignedWorkers].forEach((n) => {
+                                    [...myDeptTeammates, ...reportTargetTeammates, ...assignedWorkers].forEach((n) => {
                                         const key = String(n).toLowerCase().trim();
                                         if (key && !reportChipMap.has(key)) reportChipMap.set(key, String(n).trim());
                                     });
@@ -4186,35 +4329,28 @@ export default function LeanIndex({
                                             chips: reportWorkerChips,
                                             selectedList: assignedWorkers,
                                             onToggle: toggleAssignedWorker,
+                                            primaryDepts: resolvedReportDept ? [resolvedReportDept] : [],
                                             activeClass: 'bg-amber-600 text-white border-amber-500 shadow-sm',
                                             inactiveClass: 'bg-slate-900/80 text-slate-400 border-slate-700 hover:text-slate-200',
                                             focusBorderClass: 'focus:border-amber-500',
                                             chipSizeClass: 'px-2.5 py-1.5 rounded-lg text-xs',
                                         })}
 
-                                        {/* Input nama teknisi tambahan jika belum ada di list */}
-                                        <div className="flex items-center gap-2 pt-1">
-                                            <input
-                                                type="text"
-                                                value={customWorkerInput}
-                                                onChange={(e) => setCustomWorkerInput(e.target.value)}
-                                                onKeyDown={(e) => {
-                                                    if (e.key === 'Enter') {
-                                                        e.preventDefault();
-                                                        handleAddCustomWorker();
-                                                    }
-                                                }}
-                                                placeholder={isEn ? 'Add another technician name...' : 'Tambah nama teknisi lain...'}
-                                                className="flex-1 text-xs bg-slate-900 border border-slate-700 rounded-lg px-2.5 py-1.5 text-white placeholder-slate-500 focus:outline-none focus:border-amber-500"
-                                            />
-                                            <button
-                                                type="button"
-                                                onClick={handleAddCustomWorker}
-                                                className="px-2.5 py-1.5 rounded-lg bg-slate-700 hover:bg-slate-600 text-xs font-semibold text-slate-200 transition-colors cursor-pointer"
-                                            >
-                                                {isEn ? '+ Add' : '+ Tambah'}
-                                            </button>
-                                        </div>
+                                        {/* Cari & tambah rekan staf dari dept lain atau ketik nama eksternal */}
+                                        {renderAddCollaboratorInput({
+                                            value: customWorkerInput,
+                                            setValue: setCustomWorkerInput,
+                                            selectedList: assignedWorkers,
+                                            onAddName: (canonicalName) => {
+                                                const keyLower = canonicalName.toLowerCase();
+                                                setAssignedWorkers((prev) => {
+                                                    if (prev.some((n) => String(n).toLowerCase().trim() === keyLower)) return prev;
+                                                    return [...prev, canonicalName];
+                                                });
+                                            },
+                                            focusBorderClass: 'focus:border-amber-500',
+                                            placeholder: isEn ? 'Search other staff / dept or type name...' : 'Cari staf / dept lain atau ketik nama...',
+                                        })}
 
                                         {assignedWorkers.length > 0 && (
                                             <p className="text-[10px] text-amber-300/90 font-medium">
@@ -4384,31 +4520,18 @@ export default function LeanIndex({
                                         chips: workerChips,
                                         selectedList: resolveWorkers,
                                         onToggle: (workerName) => toggleListWorker(setResolveWorkers, workerName),
+                                        primaryDepts: showResolveModal?.target_departments || [],
                                         activeClass: 'bg-emerald-600 text-white border-emerald-500 shadow-xs',
                                         focusBorderClass: 'focus:border-emerald-500',
                                     })}
-                                    <div className="flex items-center gap-2 pt-1">
-                                        <input
-                                            type="text"
-                                            value={resolveCustomWorker}
-                                            onChange={(e) => setResolveCustomWorker(e.target.value)}
-                                            onKeyDown={(e) => {
-                                                if (e.key === 'Enter') {
-                                                    e.preventDefault();
-                                                    addCustomListWorker(resolveCustomWorker, setResolveCustomWorker, resolveWorkers, setResolveWorkers);
-                                                }
-                                            }}
-                                            placeholder={isEn ? 'Add another worker name...' : 'Tambah nama pekerja lain...'}
-                                            className="flex-1 text-xs bg-slate-900 border border-slate-700 rounded-lg px-2.5 py-1.5 text-white placeholder-slate-500 focus:outline-none focus:border-emerald-500"
-                                        />
-                                        <button
-                                            type="button"
-                                            onClick={() => addCustomListWorker(resolveCustomWorker, setResolveCustomWorker, resolveWorkers, setResolveWorkers)}
-                                            className="px-2.5 py-1.5 rounded-lg bg-slate-700 hover:bg-slate-600 text-xs font-semibold text-slate-200 cursor-pointer"
-                                        >
-                                            {isEn ? '+ Add' : '+ Tambah'}
-                                        </button>
-                                    </div>
+                                    {renderAddCollaboratorInput({
+                                        value: resolveCustomWorker,
+                                        setValue: setResolveCustomWorker,
+                                        selectedList: resolveWorkers,
+                                        onAddName: (canonicalName) => addCustomListWorker(canonicalName, setResolveCustomWorker, resolveWorkers, setResolveWorkers),
+                                        focusBorderClass: 'focus:border-emerald-500',
+                                        placeholder: isEn ? 'Search other staff / dept or type name...' : 'Cari staf / dept lain atau ketik nama...',
+                                    })}
                                 </div>
 
                                 <div className="pt-2 flex items-center gap-2">
@@ -4482,33 +4605,20 @@ export default function LeanIndex({
                                         chips: workerChips,
                                         selectedList: claimWorkers,
                                         onToggle: (workerName) => toggleListWorker(setClaimWorkers, workerName),
+                                        primaryDepts: showClaimModal?.target_departments || [],
                                         activeClass: isResuming
                                             ? 'bg-sky-600 text-white border-sky-500 shadow-xs'
                                             : 'bg-amber-600 text-white border-amber-500 shadow-xs',
                                         focusBorderClass: isResuming ? 'focus:border-sky-500' : 'focus:border-amber-500',
                                     })}
-                                    <div className="flex items-center gap-2 pt-1">
-                                        <input
-                                            type="text"
-                                            value={claimCustomWorker}
-                                            onChange={(e) => setClaimCustomWorker(e.target.value)}
-                                            onKeyDown={(e) => {
-                                                if (e.key === 'Enter') {
-                                                    e.preventDefault();
-                                                    addCustomListWorker(claimCustomWorker, setClaimCustomWorker, claimWorkers, setClaimWorkers);
-                                                }
-                                            }}
-                                            placeholder={isEn ? 'Add another worker name...' : 'Tambah nama pekerja lain...'}
-                                            className={`flex-1 text-xs bg-slate-900 border border-slate-700 rounded-lg px-2.5 py-1.5 text-white placeholder-slate-500 focus:outline-none ${isResuming ? 'focus:border-sky-500' : 'focus:border-amber-500'}`}
-                                        />
-                                        <button
-                                            type="button"
-                                            onClick={() => addCustomListWorker(claimCustomWorker, setClaimCustomWorker, claimWorkers, setClaimWorkers)}
-                                            className="px-2.5 py-1.5 rounded-lg bg-slate-700 hover:bg-slate-600 text-xs font-semibold text-slate-200 cursor-pointer"
-                                        >
-                                            {isEn ? '+ Add' : '+ Tambah'}
-                                        </button>
-                                    </div>
+                                    {renderAddCollaboratorInput({
+                                        value: claimCustomWorker,
+                                        setValue: setClaimCustomWorker,
+                                        selectedList: claimWorkers,
+                                        onAddName: (canonicalName) => addCustomListWorker(canonicalName, setClaimCustomWorker, claimWorkers, setClaimWorkers),
+                                        focusBorderClass: isResuming ? 'focus:border-sky-500' : 'focus:border-amber-500',
+                                        placeholder: isEn ? 'Search other staff / dept or type name...' : 'Cari staf / dept lain atau ketik nama...',
+                                    })}
                                     {claimWorkers.length > 0 && (
                                         <p className={`text-[11px] ${isResuming ? 'text-sky-300' : 'text-amber-300'}`}>
                                             {isEn ? 'Selected' : 'Terpilih'} ({claimWorkers.length}): <strong className="text-white">{claimWorkers.join(', ')}</strong>
@@ -4657,31 +4767,18 @@ export default function LeanIndex({
                                         chips: workerChips,
                                         selectedList: progressWorkers,
                                         onToggle: (workerName) => toggleListWorker(setProgressWorkers, workerName),
+                                        primaryDepts: showProgressModal?.target_departments || [],
                                         activeClass: 'bg-sky-600 text-white border-sky-500 shadow-xs',
                                         focusBorderClass: 'focus:border-sky-500',
                                     })}
-                                    <div className="flex items-center gap-2 pt-1">
-                                        <input
-                                            type="text"
-                                            value={progressCustomWorker}
-                                            onChange={(e) => setProgressCustomWorker(e.target.value)}
-                                            onKeyDown={(e) => {
-                                                if (e.key === 'Enter') {
-                                                    e.preventDefault();
-                                                    addCustomListWorker(progressCustomWorker, setProgressCustomWorker, progressWorkers, setProgressWorkers);
-                                                }
-                                            }}
-                                            placeholder={isEn ? 'Add new worker name...' : 'Tambah nama pekerja baru...'}
-                                            className="flex-1 text-xs bg-slate-900 border border-slate-700 rounded-lg px-2.5 py-1.5 text-white placeholder-slate-500 focus:outline-none focus:border-sky-500"
-                                        />
-                                        <button
-                                            type="button"
-                                            onClick={() => addCustomListWorker(progressCustomWorker, setProgressCustomWorker, progressWorkers, setProgressWorkers)}
-                                            className="px-2.5 py-1.5 rounded-lg bg-slate-700 hover:bg-slate-600 text-xs font-semibold text-slate-200 cursor-pointer"
-                                        >
-                                            {isEn ? '+ Add' : '+ Tambah'}
-                                        </button>
-                                    </div>
+                                    {renderAddCollaboratorInput({
+                                        value: progressCustomWorker,
+                                        setValue: setProgressCustomWorker,
+                                        selectedList: progressWorkers,
+                                        onAddName: (canonicalName) => addCustomListWorker(canonicalName, setProgressCustomWorker, progressWorkers, setProgressWorkers),
+                                        focusBorderClass: 'focus:border-sky-500',
+                                        placeholder: isEn ? 'Search other staff / dept or type name...' : 'Cari staf / dept lain atau ketik nama...',
+                                    })}
                                 </div>
 
                                 {/* WA Notify Toggle (Checked by default) */}

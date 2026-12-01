@@ -133,6 +133,25 @@ class GoogleSheetsSyncService
             }
         }
 
+        $initialWorkersList = !empty($issue->initial_workers)
+            ? $issue->initial_workers
+            : LeanIssue::normalizeWorkerList($issue->claimed_by_name);
+        $progressWorkersList = !empty($issue->progress_workers)
+            ? $issue->progress_workers
+            : (!empty($issue->active_workers) ? $issue->active_workers : $initialWorkersList);
+        $activeWorkersList = !empty($issue->active_workers) ? $issue->active_workers : [];
+        $contributorsList = !empty($issue->contributors)
+            ? $issue->contributors
+            : LeanIssue::mergeUniqueNames(
+                $initialWorkersList,
+                array_merge($progressWorkersList, LeanIssue::normalizeWorkerList($issue->resolved_by_name))
+            );
+
+        $initialWorkersStr = implode(', ', $initialWorkersList);
+        $progressWorkersStr = implode(', ', $progressWorkersList);
+        $activeWorkersStr = implode(', ', $activeWorkersList);
+        $contributorsStr = implode(', ', $contributorsList);
+
         return [
             // Standard English Keys (Matches Apps Script Code.gs)
             'issue_code'           => $code,
@@ -156,6 +175,10 @@ class GoogleSheetsSyncService
             'image_url'            => '', // Foto ditiadakan di spreadsheet sesuai permintaan
             'claimed_by'              => $issue->claimed_by_name ?: '',
             'claimed_at'              => $claimedWib,
+            'initial_workers'         => $initialWorkersStr,
+            'progress_workers'        => $progressWorkersStr,
+            'active_workers'          => $activeWorkersStr,
+            'contributors'            => $contributorsStr,
             'resolved_by'             => $issue->resolved_by_name ?: '',
             'resolved_at'             => $resolvedWib,
             'resolution_note'         => $issue->resolution_note ?: '',
@@ -188,6 +211,10 @@ class GoogleSheetsSyncService
             'foto_masalah_url'     => '',
             'diambil_oleh'         => $issue->claimed_by_name ?: '',
             'waktu_ambil'          => $claimedWib,
+            'pekerja_awal'         => $initialWorkersStr,
+            'pekerja_progress'     => $progressWorkersStr,
+            'pekerja_aktif'        => $activeWorkersStr,
+            'seluruh_kontributor'  => $contributorsStr,
             'diselesaikan_oleh'    => $issue->resolved_by_name ?: '',
             'waktu_selesai'        => $resolvedWib,
             'catatan_penyelesaian' => $issue->resolution_note ?: '',

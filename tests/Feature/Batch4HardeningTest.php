@@ -207,4 +207,97 @@ class Batch4HardeningTest extends TestCase
 
         $this->assertSame('open', $issue->fresh()->status);
     }
+
+    public function test_cross_department_collaborator_persists_across_lifecycle_and_formats_for_spreadsheets(): void
+    {
+        $itUser = User::factory()->create([
+            'role'       => 'department',
+            'department' => 'IT',
+            'staff_name' => 'Rian IT',
+            'is_active'  => true,
+        ]);
+
+        // IT creates a project under IT while assigning an Engineering collaborator
+        $storeRes = $this->actingAs($itUser)->post('/lapangan/issues', [
+            'location'           => 'Server Room',
+            'title'              => 'Instalasi Kabel CCTV Collab',
+            'target_departments' => ['IT'],
+            'reporter_name'      => 'Rian IT',
+            'start_in_progress'  => '1',
+            'assigned_workers'   => 'Rian IT, Wawan Engineer',
+        ]);
+        $storeRes->assertSessionHasNoErrors();
+
+        $issue = LeanIssue::where('title', 'Instalasi Kabel CCTV Collab')->firstOrFail();
+        $this->assertSame(['IT'], $issue->target_departments);
+        $this->assertSame(['Rian IT', 'Wawan Engineer'], $issue->initial_workers);
+        $this->assertSame(['Rian IT', 'Wawan Engineer'], $issue->contributors);
+
+        // Add another Engineering collaborator during Progress update
+        $progressRes = $this->actingAs($itUser)->postJson("/lapangan/issues/{$issue->id}/progress", [
+            'workers'         => ['Rian IT', 'Wawan Engineer', 'Budi Engineer'],
+            'comment'         => 'Penarikan kabel oleh IT dan Engineer',
+            'notify_reporter' => false,
+        ]);
+        $progressRes->assertStatus(200);
+
+        // Resolve with final team (Wawan finished earlier, Rian & Budi complete it)
+        $resolveRes = $this->actingAs($itUser)->postJson("/lapangan/issues/{$issue->id}/resolve", [
+            'final_workers' => ['Rian IT', 'Budi Engineer'],
+            'note'          => 'Selesai bareng IT dan Engineer',
+        ]);
+        $resolveRes->assertStatus(200);
+
+        $fresh = $issue->fresh();
+        $this->assertSame(['IT'], $fresh->target_departments);
+        $this->assertSame(['Rian IT', 'Wawan Engineer'], $fresh->initial_workers);
+        $this->assertSame(['Rian IT', 'Wawan Engineer', 'Budi Engineer'], $fresh->progress_workers);
+        $this->assertSame('Rian IT, Budi Engineer', $fresh->resolved_by_name);
+        $this->assertSame(['Rian IT', 'Wawan Engineer', 'Budi Engineer'], $fresh->contributors);
+
+        // Direct Sheet 21-column row formatting
+        $realDirectSheet = new LeanSheetDirectService();
+        $row = $realDirectSheet->formatIssueRow($fresh);
+        $this->assertSame('IT', $row[7]);
+        $this->assertSame('Rian IT, Wawan Engineer', $row[10]);
+        $this->assertSame('Rian IT, Wawan Engineer, Budi Engineer', $row[12]);
+        $this->assertSame('Rian IT, Budi Engineer', $row[13]);
+        $this->assertSame('Rian IT, Wawan Engineer, Budi Engineer', $row[16]);
+
+        // Webhook payload formatting
+        $realWebhookService = new GoogleSheetsSyncService();
+        $payload = $realWebhookService->formatIssuePayload($fresh);
+        $this->assertSame('IT', $payload['target_departments']);
+        $this->assertSame('Rian IT, Wawan Engineer', $payload['initial_workers']);
+        $this->assertSame('Rian IT, Wawan Engineer, Budi Engineer', $payload['progress_workers']);
+        $this->assertSame('Rian IT, Budi Engineer', $payload['resolved_by']);
+        $this->assertSame('Rian IT, Wawan Engineer, Budi Engineer', $payload['contributors']);
+    }
+
+    public function test_multi_department_store_only_auto_accs_creators_own_department(): void
+    {
+        $itUser = User::factory()->create([
+            'role'       => 'department',
+            'department' => 'IT',
+            'staff_name' => 'Rian IT',
+            'is_active'  => true,
+        ]);
+
+        $response = $this->actingAs($itUser)->post('/lapangan/issues', [
+            'location'           => 'TPI Lobby',
+            'title'              => 'Setup Switch & Power',
+            'target_departments' => ['IT', 'Engineer'],
+            'reporter_name'      => 'Rian IT',
+            'start_in_progress'  => '1',
+            'assigned_workers'   => 'Rian IT, Wawan Engineer',
+        ]);
+        $response->assertSessionHasNoErrors();
+
+        $issue = LeanIssue::where('title', 'Setup Switch & Power')->firstOrFail();
+        $this->assertTrue($issue->department_accs['IT']['is_acc'] ?? false);
+        $this->assertSame('Rian IT', $issue->department_accs['IT']['acc_by'] ?? null);
+        $this->assertArrayHasKey('Engineer', $issue->department_accs);
+        $this->assertFalse($issue->department_accs['Engineer']['is_acc'] ?? true);
+        $this->assertNull($issue->department_accs['Engineer']['acc_by']);
+    }
 }

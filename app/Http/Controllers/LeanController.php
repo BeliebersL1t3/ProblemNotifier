@@ -674,9 +674,17 @@ class LeanController extends Controller
         }
         $workerNames = !empty($workersList) ? implode(', ', $workersList) : null;
 
+        $isCreatorAdminOrGuest = !$currentUser || $currentUser->isAdmin();
+        $userNormDept = ($currentUser && !empty($currentUser->department))
+            ? self::normalizeDepartment($currentUser->department)
+            : '';
+
         $accs = [];
         foreach ($targetDepts as $dept) {
-            $accs[$dept] = $canAutoClaimTarget
+            $deptMatchesUser = $userNormDept !== '' && strcasecmp(self::normalizeDepartment((string) $dept), $userNormDept) === 0;
+            $shouldAccDept = $canAutoClaimTarget && ($isCreatorAdminOrGuest || $deptMatchesUser);
+
+            $accs[$dept] = $shouldAccDept
                 ? [
                     'is_acc' => true,
                     'acc_by' => $receiverName,
