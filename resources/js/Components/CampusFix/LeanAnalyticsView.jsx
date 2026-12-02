@@ -68,6 +68,7 @@ import {
     Loader2,
     PlusCircle,
     ChevronRight,
+    ArrowRightLeft,
 } from 'lucide-react';
 import axios from 'axios';
 import { getEtaBadgeInfo, formatEtaDisplayWib } from '@/Components/CampusFix/EtaPickerField';
@@ -1167,7 +1168,57 @@ export function LeanAnalyticsView({
         };
     }, [filteredIssues, departments, stats.total]);
 
-    // Performa & Kecepatan Operasional (100% Akurat: MTTR, Top Teknisi/Staf, Isu Aktif Terlama)
+    const getResolvedDurationBreakdown = useCallback((issue) => {
+        if (!issue || issue.status !== 'resolved') {
+            return { deptMinutes: null, endToEndMinutes: null, wasTransferred: false };
+        }
+        const createdMs = issue.created_at ? new Date(issue.created_at).getTime() : NaN;
+        const rawRes = issue.resolved_at || issue.solved_at || issue.updated_at;
+        const resolvedMs = rawRes ? new Date(rawRes).getTime() : NaN;
+
+        if (Number.isNaN(resolvedMs)) {
+            return { deptMinutes: null, endToEndMinutes: null, wasTransferred: false };
+        }
+
+        const endToEndMinutes = !Number.isNaN(createdMs) && resolvedMs >= createdMs
+            ? (resolvedMs - createdMs) / 60000
+            : null;
+
+        let lastTransferMs = NaN;
+        if (Array.isArray(issue.transfer_history) && issue.transfer_history.length > 0) {
+            for (let i = issue.transfer_history.length - 1; i >= 0; i -= 1) {
+                const rawTr = issue.transfer_history[i]?.transferred_at;
+                if (!rawTr) continue;
+                const parsed = new Date(rawTr).getTime();
+                if (!Number.isNaN(parsed)) {
+                    lastTransferMs = parsed;
+                    break;
+                }
+            }
+        }
+
+        const wasTransferred = !Number.isNaN(lastTransferMs)
+            && lastTransferMs <= resolvedMs
+            && (Number.isNaN(createdMs) || lastTransferMs >= createdMs);
+
+        const deptMinutes = wasTransferred
+            ? (resolvedMs - lastTransferMs) / 60000
+            : endToEndMinutes;
+
+        return { deptMinutes, endToEndMinutes, wasTransferred };
+    }, []);
+
+    const formatResolvedDurationLabel = useCallback((issue, prefix = '') => {
+        const { deptMinutes, endToEndMinutes, wasTransferred } = getResolvedDurationBreakdown(issue);
+        if (deptMinutes === null) return null;
+        if (wasTransferred && endToEndMinutes !== null) {
+            return `${isEn ? 'Dept:' : 'Dept:'} ${formatDurationCompact(deptMinutes, isEn)} • Total: ${formatDurationCompact(endToEndMinutes, isEn)}`;
+        }
+        const formatted = formatDurationCompact(deptMinutes, isEn);
+        return prefix ? `${prefix} ${formatted}` : formatted;
+    }, [getResolvedDurationBreakdown, isEn]);
+
+    // Performa & Kecepatan Operasional (100% Akurat: MTTR adil pasca-transfer, Top Teknisi/Staf, Isu Aktif Terlama)
     const performanceMetrics = useMemo(() => {
         const resolvedWithDuration = [];
         const deptMttrMap = {};
@@ -1211,13 +1262,11 @@ export function LeanAnalyticsView({
                 return;
             }
 
-            const rawRes = issue.resolved_at || issue.solved_at || issue.updated_at;
-            const resolvedMs = rawRes ? new Date(rawRes).getTime() : NaN;
-            const validDuration = !Number.isNaN(createdMs) && !Number.isNaN(resolvedMs) && resolvedMs >= createdMs;
-            const durationMinutes = validDuration ? (resolvedMs - createdMs) / 60000 : null;
+            const { deptMinutes, endToEndMinutes, wasTransferred } = getResolvedDurationBreakdown(issue);
+            const durationMinutes = deptMinutes;
 
             if (durationMinutes !== null) {
-                resolvedWithDuration.push({ issue, durationMinutes });
+                resolvedWithDuration.push({ issue, durationMinutes, endToEndMinutes, wasTransferred });
             }
 
             // Aggregate MTTR per target department
@@ -1383,7 +1432,94 @@ export function LeanAnalyticsView({
             activeOver7dCount,
             activeOverdueEtaCount,
         };
-    }, [filteredIssues, nowMs, isEn]);
+    }, [filteredIssues, nowMs, isEn, getResolvedDurationBreakdown]);
+
+    // Transfer & Handoff Insights (Total transfers, avg hold duration before handoff, top From -> To routes)
+    const transferMetrics = useMemo(() => {
+        const transferredIssues = [];
+        let totalHandoffs = 0;
+        let totalHeldMins = 0;
+        let heldSampleCount = 0;
+        const routeMap = {};
+
+        filteredIssues.forEach((issue) => {
+            const history = Array.isArray(issue.transfer_history) ? issue.transfer_history : [];
+            if (history.length === 0) return;
+
+            transferredIssues.push(issue);
+            let prevAnchorMs = issue.created_at ? new Date(issue.created_at).getTime() : NaN;
+
+            history.forEach((entry) => {
+                if (!entry || typeof entry !== 'object') return;
+                totalHandoffs += 1;
+
+                let entryHeldMins = null;
+                if (entry.held_minutes !== null && entry.held_minutes !== undefined && !Number.isNaN(Number(entry.held_minutes))) {
+                    entryHeldMins = Math.max(0, Number(entry.held_minutes));
+                } else if (entry.transferred_at) {
+                    const trMs = new Date(entry.transferred_at).getTime();
+                    if (!Number.isNaN(trMs) && !Number.isNaN(prevAnchorMs) && trMs >= prevAnchorMs) {
+                        entryHeldMins = (trMs - prevAnchorMs) / 60000;
+                    }
+                    if (!Number.isNaN(trMs)) {
+                        prevAnchorMs = trMs;
+                    }
+                }
+
+                if (entryHeldMins !== null) {
+                    totalHeldMins += entryHeldMins;
+                    heldSampleCount += 1;
+                }
+
+                const fromRaw = String(entry.from_department || 'Umum').trim() || 'Umum';
+                const toRaw = String(entry.to_department || 'Umum').trim() || 'Umum';
+                const fromDisplay = formatDeptDisplay(fromRaw);
+                const toDisplay = formatDeptDisplay(toRaw);
+                const routeKey = `${fromDisplay} -> ${toDisplay}`;
+
+                if (!routeMap[routeKey]) {
+                    routeMap[routeKey] = {
+                        routeKey,
+                        fromDisplay,
+                        toDisplay,
+                        count: 0,
+                        heldTotal: 0,
+                        heldCount: 0,
+                        issueMap: new Map(),
+                    };
+                }
+                routeMap[routeKey].count += 1;
+                if (entryHeldMins !== null) {
+                    routeMap[routeKey].heldTotal += entryHeldMins;
+                    routeMap[routeKey].heldCount += 1;
+                }
+                if (!routeMap[routeKey].issueMap.has(issue.id)) {
+                    routeMap[routeKey].issueMap.set(issue.id, issue);
+                }
+            });
+        });
+
+        const topRoutes = Object.values(routeMap)
+            .map((r) => ({
+                routeKey: r.routeKey,
+                fromDisplay: r.fromDisplay,
+                toDisplay: r.toDisplay,
+                count: r.count,
+                avgHeldMinutes: r.heldCount > 0 ? r.heldTotal / r.heldCount : null,
+                issues: Array.from(r.issueMap.values()),
+            }))
+            .sort((a, b) => b.count - a.count)
+            .slice(0, 6);
+
+        return {
+            transferredIssues,
+            transferredCount: transferredIssues.length,
+            transferRatePct: filteredIssues.length > 0 ? Number(((transferredIssues.length / filteredIssues.length) * 100).toFixed(1)) : 0,
+            totalHandoffs,
+            avgHeldMinutes: heldSampleCount > 0 ? totalHeldMins / heldSampleCount : null,
+            topRoutes,
+        };
+    }, [filteredIssues]);
 
     // -------------------------------------------------------------
     // Executive Visual Charts Data
@@ -1823,18 +1959,12 @@ export function LeanAnalyticsView({
         if (!entry || !entry.issues || entry.issues.length === 0) return;
         setSelectedPerfModal({
             title: `${isEn ? 'Resolved Tickets:' : 'Tiket Selesai:'} ${entry.department}`,
-            subtitle: `${isEn ? 'Avg. MTTR' : 'Rata-rata MTTR'}: ${formatDurationCompact(entry.avgMinutes, isEn)} (${entry.solvedCount} ${isEn ? 'tickets' : 'tiket'})`,
+            subtitle: `${isEn ? 'Avg. Dept MTTR' : 'Rata-rata MTTR Dept'}: ${formatDurationCompact(entry.avgMinutes, isEn)} (${entry.solvedCount} ${isEn ? 'tickets' : 'tiket'})`,
             accent: 'sky',
-            items: entry.issues.map((iss) => {
-                const cMs = iss.created_at ? new Date(iss.created_at).getTime() : NaN;
-                const rawR = iss.resolved_at || iss.solved_at || iss.updated_at;
-                const rMs = rawR ? new Date(rawR).getTime() : NaN;
-                const mins = !Number.isNaN(cMs) && !Number.isNaN(rMs) && rMs >= cMs ? (rMs - cMs) / 60000 : null;
-                return {
-                    issue: iss,
-                    durationLabel: mins !== null ? formatDurationCompact(mins, isEn) : null,
-                };
-            }),
+            items: entry.issues.map((iss) => ({
+                issue: iss,
+                durationLabel: formatResolvedDurationLabel(iss),
+            })),
         });
     };
 
@@ -1844,14 +1974,30 @@ export function LeanAnalyticsView({
             title: isEn ? `Resolved by ${entry.name}` : `Tiket Diselesaikan: ${entry.name}`,
             subtitle: `${entry.resolvedCount} ${isEn ? 'tickets resolved' : 'tiket selesai'}${entry.avgMinutes !== null ? ` • Avg ${formatDurationCompact(entry.avgMinutes, isEn)}` : ''}`,
             accent: 'emerald',
-            items: entry.issues.map((iss) => {
-                const cMs = iss.created_at ? new Date(iss.created_at).getTime() : NaN;
-                const rawR = iss.resolved_at || iss.solved_at || iss.updated_at;
-                const rMs = rawR ? new Date(rawR).getTime() : NaN;
-                const mins = !Number.isNaN(cMs) && !Number.isNaN(rMs) && rMs >= cMs ? (rMs - cMs) / 60000 : null;
+            items: entry.issues.map((iss) => ({
+                issue: iss,
+                durationLabel: formatResolvedDurationLabel(iss),
+            })),
+        });
+    };
+
+    const handleOpenTransferInsightsModal = (title, subtitle, issuesList) => {
+        if (!issuesList || issuesList.length === 0) return;
+        setSelectedPerfModal({
+            title,
+            subtitle,
+            accent: 'indigo',
+            items: issuesList.map((iss) => {
+                const hist = Array.isArray(iss.transfer_history) ? iss.transfer_history : [];
+                const lastTr = hist.length > 0 ? hist[hist.length - 1] : null;
+                const heldTxt = lastTr && lastTr.held_minutes !== null && lastTr.held_minutes !== undefined
+                    ? `${isEn ? 'Held' : 'Ditahan'} ${formatDurationCompact(lastTr.held_minutes, isEn)}`
+                    : null;
+                const hopTxt = hist.length > 1 ? `${hist.length}x` : null;
+                const label = [hopTxt, heldTxt].filter(Boolean).join(' • ') || (lastTr ? `${formatDeptDisplay(lastTr.from_department)} ➔ ${formatDeptDisplay(lastTr.to_department)}` : null);
                 return {
                     issue: iss,
-                    durationLabel: mins !== null ? formatDurationCompact(mins, isEn) : null,
+                    durationLabel: label,
                 };
             }),
         });
@@ -2322,7 +2468,9 @@ export function LeanAnalyticsView({
                                 accent: 'sky',
                                 items: performanceMetrics.resolvedWithDuration.map((r) => ({
                                     issue: r.issue,
-                                    durationLabel: `${isEn ? 'Resolved in' : 'Selesai dlm'} ${formatDurationCompact(r.durationMinutes, isEn)}`,
+                                    durationLabel: r.wasTransferred && r.endToEndMinutes !== null
+                                        ? `Dept: ${formatDurationCompact(r.durationMinutes, isEn)} • Total: ${formatDurationCompact(r.endToEndMinutes, isEn)}`
+                                        : `${isEn ? 'Resolved in' : 'Selesai dlm'} ${formatDurationCompact(r.durationMinutes, isEn)}`,
                                 })),
                             });
                         } else if (perfMode === 'top_resolver' && performanceMetrics.resolverList.length > 0) {
@@ -2333,16 +2481,10 @@ export function LeanAnalyticsView({
                                     ? `${topW.resolvedCount} tickets resolved${topW.avgMinutes !== null ? ` • Avg ${formatDurationCompact(topW.avgMinutes, true)}` : ''}`
                                     : `${topW.resolvedCount} tiket tuntas${topW.avgMinutes !== null ? ` • Rata-rata ${formatDurationCompact(topW.avgMinutes, false)}` : ''}`,
                                 accent: 'emerald',
-                                items: topW.issues.map((iss) => {
-                                    const createdMs = iss.created_at ? new Date(iss.created_at).getTime() : NaN;
-                                    const rawRes = iss.resolved_at || iss.solved_at || iss.updated_at;
-                                    const resMs = rawRes ? new Date(rawRes).getTime() : NaN;
-                                    const mins = !Number.isNaN(createdMs) && !Number.isNaN(resMs) && resMs >= createdMs ? (resMs - createdMs) / 60000 : null;
-                                    return {
-                                        issue: iss,
-                                        durationLabel: mins !== null ? formatDurationCompact(mins, isEn) : null,
-                                    };
-                                }),
+                                items: topW.issues.map((iss) => ({
+                                    issue: iss,
+                                    durationLabel: formatResolvedDurationLabel(iss),
+                                })),
                             });
                         } else if (perfMode === 'oldest_active' && performanceMetrics.oldestActiveList.length > 0) {
                             setPerfModalAgeFilter('all');
@@ -4188,6 +4330,172 @@ export function LeanAnalyticsView({
             </div>
 
             {/* ========================================================= */}
+            {/* 5b. TRANSFER & HANDOFF INSIGHTS                           */}
+            {/* ========================================================= */}
+            {filteredIssues.length > 0 && (
+                <div className={`rounded-2xl border p-4 sm:p-5 transition-all liquid-glass-card ${
+                    isDark ? 'liquid-glass-dark border-white/10' : 'liquid-glass-light border-slate-200/80'
+                }`}>
+                    <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2 mb-4">
+                        <div className="flex items-center gap-2.5">
+                            <div className="w-9 h-9 rounded-xl bg-indigo-500/15 border border-indigo-500/30 text-indigo-400 flex items-center justify-center shrink-0">
+                                <ArrowRightLeft className="w-4 h-4" />
+                            </div>
+                            <div>
+                                <h3 className={`text-sm font-bold ${isDark ? 'text-white' : 'text-slate-900'}`}>
+                                    {isEn ? 'Department Transfer & Handoff Insights' : 'Ringkasan Pengalihan (Transfer) Departemen'}
+                                </h3>
+                                <p className={`text-[11px] ${isDark ? 'text-slate-400' : 'text-slate-500'}`}>
+                                    {isEn
+                                        ? 'MTTR above measures post-transfer time for receiving departments. Audit pre-transfer holds & routes below.'
+                                        : 'MTTR di atas mengukur durasi kerja departemen penerima pasca-transfer. Pantau durasi tahan & rute pengalihan di bawah.'}
+                                </p>
+                            </div>
+                        </div>
+                        {transferMetrics.transferredCount > 0 && (
+                            <button
+                                type="button"
+                                onClick={() => handleOpenTransferInsightsModal(
+                                    isEn ? 'All Transferred Tickets' : 'Semua Tiket Dialihkan',
+                                    isEn
+                                        ? `${transferMetrics.transferredCount} transferred tickets (${transferMetrics.totalHandoffs} total handoffs)`
+                                        : `${transferMetrics.transferredCount} tiket dialihkan (${transferMetrics.totalHandoffs} total pengalihan)`,
+                                    transferMetrics.transferredIssues
+                                )}
+                                className={`px-3 py-1.5 rounded-xl border text-xs font-bold inline-flex items-center gap-1.5 transition-all cursor-pointer shrink-0 ${
+                                    isDark
+                                        ? 'bg-indigo-500/15 hover:bg-indigo-500/25 border-indigo-500/40 text-indigo-300'
+                                        : 'bg-indigo-50 hover:bg-indigo-100 border-indigo-200 text-indigo-700'
+                                }`}
+                            >
+                                <span>{isEn ? 'Inspect All' : 'Lihat Semua'} ({transferMetrics.transferredCount})</span>
+                                <ChevronRight className="w-3.5 h-3.5" />
+                            </button>
+                        )}
+                    </div>
+
+                    {transferMetrics.transferredCount === 0 ? (
+                        <div className={`p-4 rounded-xl border text-center text-xs ${
+                            isDark ? 'bg-slate-950/40 border-slate-800 text-slate-400' : 'bg-slate-50 border-slate-200 text-slate-500'
+                        }`}>
+                            {isEn ? 'No department transfers recorded in this filter period.' : 'Belum ada pengalihan departemen pada periode filter ini.'}
+                        </div>
+                    ) : (
+                        <div className="space-y-3">
+                            <div className="grid grid-cols-1 sm:grid-cols-3 gap-2.5">
+                                <button
+                                    type="button"
+                                    onClick={() => handleOpenTransferInsightsModal(
+                                        isEn ? 'All Transferred Tickets' : 'Semua Tiket Dialihkan',
+                                        isEn
+                                            ? `${transferMetrics.transferredCount} tickets handed off across departments`
+                                            : `${transferMetrics.transferredCount} tiket mengalami pengalihan departemen`,
+                                        transferMetrics.transferredIssues
+                                    )}
+                                    className={`p-3 rounded-xl border text-left transition-all cursor-pointer ${
+                                        isDark
+                                            ? 'bg-slate-900/70 hover:bg-slate-800/80 border-slate-800'
+                                            : 'bg-white hover:bg-indigo-50/60 border-slate-200 shadow-2xs'
+                                    }`}
+                                >
+                                    <p className={`text-[10.5px] font-semibold uppercase tracking-wider ${isDark ? 'text-slate-400' : 'text-slate-500'}`}>
+                                        {isEn ? 'Transferred Tickets' : 'Tiket Dialihkan'}
+                                    </p>
+                                    <div className="flex items-baseline gap-2 mt-1">
+                                        <span className={`text-lg font-black ${isDark ? 'text-indigo-300' : 'text-indigo-700'}`}>
+                                            {transferMetrics.transferredCount}
+                                        </span>
+                                        <span className={`text-[11px] font-semibold ${isDark ? 'text-slate-400' : 'text-slate-500'}`}>
+                                            ({transferMetrics.transferRatePct}% {isEn ? 'of filtered' : 'dari total'})
+                                        </span>
+                                    </div>
+                                </button>
+
+                                <div className={`p-3 rounded-xl border ${
+                                    isDark ? 'bg-slate-900/70 border-slate-800' : 'bg-white border-slate-200 shadow-2xs'
+                                }`}>
+                                    <p className={`text-[10.5px] font-semibold uppercase tracking-wider ${isDark ? 'text-slate-400' : 'text-slate-500'}`}>
+                                        {isEn ? 'Total Handoff Events' : 'Total Kejadian Transfer'}
+                                    </p>
+                                    <div className="flex items-baseline gap-2 mt-1">
+                                        <span className={`text-lg font-black ${isDark ? 'text-white' : 'text-slate-900'}`}>
+                                            {transferMetrics.totalHandoffs}
+                                        </span>
+                                        <span className={`text-[11px] ${isDark ? 'text-slate-400' : 'text-slate-500'}`}>
+                                            {transferMetrics.topRoutes.length} {isEn ? 'unique routes' : 'rute unik'}
+                                        </span>
+                                    </div>
+                                </div>
+
+                                <div className={`p-3 rounded-xl border ${
+                                    isDark ? 'bg-slate-900/70 border-slate-800' : 'bg-white border-slate-200 shadow-2xs'
+                                }`}>
+                                    <p className={`text-[10.5px] font-semibold uppercase tracking-wider ${isDark ? 'text-slate-400' : 'text-slate-500'}`}>
+                                        {isEn ? 'Avg Hold Before Handoff' : 'Rata² Ditahan Sblm Transfer'}
+                                    </p>
+                                    <div className="flex items-baseline gap-2 mt-1">
+                                        <span className={`text-lg font-black ${isDark ? 'text-amber-300' : 'text-amber-700'}`}>
+                                            {transferMetrics.avgHeldMinutes !== null ? formatDurationCompact(transferMetrics.avgHeldMinutes, isEn) : '—'}
+                                        </span>
+                                        <span className={`text-[11px] ${isDark ? 'text-slate-400' : 'text-slate-500'}`}>
+                                            {isEn ? 'prior dept dwell' : 'waktu di dept asal'}
+                                        </span>
+                                    </div>
+                                </div>
+                            </div>
+
+                            {transferMetrics.topRoutes.length > 0 && (
+                                <div className="space-y-1.5">
+                                    <p className={`text-[11px] font-semibold ${isDark ? 'text-slate-400' : 'text-slate-500'}`}>
+                                        💡 {isEn ? 'Top transfer routes (click to inspect tickets):' : 'Rute pengalihan terbanyak (klik untuk lihat tiket):'}
+                                    </p>
+                                    <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-2">
+                                        {transferMetrics.topRoutes.map((r) => (
+                                            <button
+                                                key={r.routeKey}
+                                                type="button"
+                                                onClick={() => handleOpenTransferInsightsModal(
+                                                    `${isEn ? 'Transfer Route:' : 'Rute Pengalihan:'} ${r.fromDisplay} ➔ ${r.toDisplay}`,
+                                                    `${r.issues.length} ${isEn ? 'tickets' : 'tiket'} • ${r.count}x ${isEn ? 'transfers' : 'pengalihan'}${r.avgHeldMinutes !== null ? ` • Avg ${formatDurationCompact(r.avgHeldMinutes, isEn)} ${isEn ? 'held' : 'ditahan'}` : ''}`,
+                                                    r.issues
+                                                )}
+                                                className={`p-2.5 rounded-xl border text-left flex items-center justify-between gap-2 transition-all cursor-pointer ${
+                                                    isDark
+                                                        ? 'bg-slate-950/50 hover:bg-slate-800/70 border-slate-800 text-slate-200'
+                                                        : 'bg-white hover:bg-indigo-50/70 border-slate-200 text-slate-800 shadow-2xs'
+                                                }`}
+                                            >
+                                                <div className="min-w-0">
+                                                    <p className="text-xs font-bold truncate">
+                                                        <span className={isDark ? 'text-slate-400' : 'text-slate-600'}>{r.fromDisplay}</span>
+                                                        <span className="text-amber-500 mx-1">➔</span>
+                                                        <span className={isDark ? 'text-emerald-400' : 'text-emerald-700'}>{r.toDisplay}</span>
+                                                    </p>
+                                                    <p className={`text-[10px] mt-0.5 ${isDark ? 'text-slate-400' : 'text-slate-500'}`}>
+                                                        {r.avgHeldMinutes !== null
+                                                            ? `${isEn ? 'Avg held:' : 'Rata² ditahan:'} ${formatDurationCompact(r.avgHeldMinutes, isEn)}`
+                                                            : (isEn ? 'Click to view tickets' : 'Klik untuk lihat tiket')}
+                                                    </p>
+                                                </div>
+                                                <div className="flex items-center gap-1 shrink-0">
+                                                    <span className={`px-2 py-0.5 rounded-full text-[11px] font-black ${
+                                                        isDark ? 'bg-indigo-950/80 text-indigo-300 border border-indigo-700/60' : 'bg-indigo-100 text-indigo-800'
+                                                    }`}>
+                                                        {r.count}x
+                                                    </span>
+                                                    <ChevronRight className="w-3.5 h-3.5 text-slate-400" />
+                                                </div>
+                                            </button>
+                                        ))}
+                                    </div>
+                                </div>
+                            )}
+                        </div>
+                    )}
+                </div>
+            )}
+
+            {/* ========================================================= */}
             {/* 6. MODAL DETAIL POPUP PERFORMA / MTTR / TOP TEKNISI       */}
             {/* ========================================================= */}
             {selectedPerfModal && (
@@ -4207,6 +4515,8 @@ export function LeanAnalyticsView({
                                         ? 'bg-rose-500/20 text-rose-400'
                                         : selectedPerfModal.accent === 'amber'
                                         ? 'bg-amber-500/20 text-amber-400'
+                                        : selectedPerfModal.accent === 'indigo'
+                                        ? 'bg-indigo-500/20 text-indigo-400'
                                         : 'bg-sky-500/20 text-sky-400'
                                 }`}>
                                     {selectedPerfModal.accent === 'emerald' ? (
@@ -4215,6 +4525,8 @@ export function LeanAnalyticsView({
                                         <AlertTriangle className="w-4 h-4" />
                                     ) : selectedPerfModal.accent === 'amber' ? (
                                         <Clock className="w-4 h-4 text-amber-400" />
+                                    ) : selectedPerfModal.accent === 'indigo' ? (
+                                        <ArrowRightLeft className="w-4 h-4 text-indigo-400" />
                                     ) : (
                                         <Clock className="w-4 h-4" />
                                     )}

@@ -874,24 +874,43 @@ class LeanSheetDirectService
             }
 
             if ($oldRowIndex !== null) {
-                // Update columns I through R for the old row
-                $oldRowUpdate = [
-                    "Dialihkan (ke {$newDept})", // I: Status
-                    '',                           // J: Alasan Pending
-                    '',                           // K: Pekerja Awal
-                    '',                           // L: Waktu Ambil
-                    '',                           // M: Pekerja Progres
-                    "{$actorName} (Pengalihan)",  // N: Diselesaikan Oleh
-                    $transferredWib,              // O: Waktu Selesai
-                    "[Dialihkan ke {$newDept} oleh {$actorName}]: {$reason}", // P: Catatan Penyelesaian
-                    $actorName,                   // Q: Seluruh Kontributor
-                    $transferHistoryStr,          // R: Riwayat Pengalihan Dept
-                ];
-                $bodyOld = new ValueRange(['values' => [self::sanitizeSheetRow($oldRowUpdate)]]);
+                // Merge pre-transfer workers, historical issue contributors, and transfer actor for Column Q
+                $historyList = is_array($issue->transfer_history) ? $issue->transfer_history : [];
+                $latestTransfer = count($historyList) > 0 ? end($historyList) : null;
+                $prevWorkers = (is_array($latestTransfer) && is_array($latestTransfer['previous_workers'] ?? null))
+                    ? $latestTransfer['previous_workers']
+                    : [];
+                $mergedOldContributors = LeanIssue::mergeUniqueNames(
+                    $prevWorkers,
+                    array_merge(
+                        is_array($issue->contributors) ? $issue->contributors : [],
+                        [$actorName]
+                    )
+                );
+                $oldContributorsStr = implode(', ', $mergedOldContributors) ?: $actorName;
+
+                // Preserve Columns J-M (Pending Reason, Initial Workers, Claimed At, Progress Workers)
+                // by only updating Column I (Status) and Columns N-R (Transfer Outcome & Audit Trail).
+                $bodyOldStatus = new ValueRange(['values' => [self::sanitizeSheetRow(["Dialihkan (ke {$newDept})"])]]);
                 $service->spreadsheets_values->update(
                     $targetSpreadsheetId,
-                    "{$monthName}!I{$oldRowIndex}:R{$oldRowIndex}",
-                    $bodyOld,
+                    "{$monthName}!I{$oldRowIndex}",
+                    $bodyOldStatus,
+                    ['valueInputOption' => 'RAW']
+                );
+
+                $oldOutcomeCols = [
+                    "{$actorName} (Pengalihan)",                           // N: Diselesaikan Oleh
+                    $transferredWib,                                       // O: Waktu Selesai
+                    "[Dialihkan ke {$newDept} oleh {$actorName}]: {$reason}", // P: Catatan Penyelesaian
+                    $oldContributorsStr,                                   // Q: Seluruh Kontributor
+                    $transferHistoryStr,                                   // R: Riwayat Pengalihan Dept
+                ];
+                $bodyOldOutcome = new ValueRange(['values' => [self::sanitizeSheetRow($oldOutcomeCols)]]);
+                $service->spreadsheets_values->update(
+                    $targetSpreadsheetId,
+                    "{$monthName}!N{$oldRowIndex}:R{$oldRowIndex}",
+                    $bodyOldOutcome,
                     ['valueInputOption' => 'RAW']
                 );
             }

@@ -853,8 +853,23 @@ class LeanController extends Controller
                 return $locked;
             }
 
+            $targets = is_array($locked->target_departments) ? $locked->target_departments : [];
+            $matchedTarget = null;
+            foreach ($targets as $t) {
+                $normT = self::normalizeDepartment((string) $t) ?: trim((string) $t);
+                if (strcasecmp($normT, $requestedDept) === 0) {
+                    $matchedTarget = trim((string) $t) ?: $requestedDept;
+                    break;
+                }
+            }
+
+            if ($matchedTarget === null) {
+                $errorResp = $this->actionErrorResponse($request, "Departemen {$requestedDept} bukan tujuan tiket ini.", 422);
+                return $locked;
+            }
+
             $accs = $locked->department_accs ?? [];
-            $accs[$requestedDept] = [
+            $accs[$matchedTarget] = [
                 'is_acc' => true,
                 'acc_by' => $accBy,
                 'acc_at' => Carbon::now('Asia/Jakarta')->toIso8601String(),
@@ -1436,17 +1451,19 @@ class LeanController extends Controller
             }
 
             $actorDept = self::normalizeDepartment($user->department) ?: $oldDept;
+            $nowWib = Carbon::now('Asia/Jakarta');
+            $snapshot = $this->buildTransferSnapshot($locked, $nowWib);
 
             $history = $locked->transfer_history ?? [];
-            $history[] = [
+            $history[] = array_merge([
                 'from_department'      => implode(', ', $oldDepts) ?: $oldDept,
                 'to_department'        => $toDept,
                 'reason'               => $reason,
                 'transferred_by'       => $actorName,
                 'transferred_by_dept'  => $actorDept,
                 'transferred_by_phone' => $user->whatsapp_number ?? '',
-                'transferred_at'       => Carbon::now('Asia/Jakarta')->toIso8601String(),
-            ];
+                'transferred_at'       => $nowWib->toIso8601String(),
+            ], $snapshot);
 
             $locked->target_departments = [$toDept];
             $locked->status = 'open';
@@ -1460,17 +1477,20 @@ class LeanController extends Controller
             $locked->resetProgressTimer();
             $locked->department_accs = [
                 $toDept => [
-                    'is_acc' => true,
-                    'acc_by' => $actorName,
-                    'acc_at' => Carbon::now('Asia/Jakarta')->toIso8601String(),
+                    'is_acc' => false,
+                    'acc_by' => null,
+                    'acc_at' => null,
                 ],
             ];
             $locked->transfer_history = $history;
 
             $transferMeta = [
-                'from_department' => $oldDept,
-                'to_department'   => $toDept,
-                'reason'          => $reason,
+                'from_department'  => $oldDept,
+                'to_department'    => $toDept,
+                'reason'           => $reason,
+                'previous_status'  => $snapshot['previous_status'],
+                'previous_workers' => $snapshot['previous_workers'],
+                'held_minutes'     => $snapshot['held_minutes'],
             ];
 
             $locked->addProgressLog(
@@ -1494,6 +1514,56 @@ class LeanController extends Controller
         $this->syncIssueTransferToSheets($issue, $oldDept, $toDept, $actorName, $reason);
 
         return $this->actionSuccessResponse($request, $issue, __('telunas.lean_transfer_success', ['dept' => $toDept]));
+    }
+
+    /**
+     * Capture pre-transfer operational snapshot before resetting live ticket state.
+     */
+    protected function buildTransferSnapshot(LeanIssue $locked, Carbon $nowWib): array
+    {
+        $rawWorkers = (is_array($locked->active_workers) && count($locked->active_workers) > 0)
+            ? $locked->active_workers
+            : $locked->claimed_by_name;
+        $previousWorkers = LeanIssue::normalizeWorkerList($rawWorkers);
+
+        $anchor = null;
+        $history = is_array($locked->transfer_history) ? $locked->transfer_history : [];
+        if (count($history) > 0) {
+            $lastEntry = end($history);
+            if (is_array($lastEntry) && !empty($lastEntry['transferred_at'])) {
+                try {
+                    $anchor = Carbon::parse($lastEntry['transferred_at'])->timezone('Asia/Jakarta');
+                } catch (\Throwable $e) {
+                    Log::warning('Failed to parse previous transferred_at timestamp for transfer snapshot', [
+                        'issue_id'       => $locked->id,
+                        'transferred_at' => $lastEntry['transferred_at'],
+                        'error'          => $e->getMessage(),
+                    ]);
+                }
+            }
+        }
+
+        if ($anchor === null && $locked->created_at) {
+            $anchor = $locked->created_at->copy()->timezone('Asia/Jakarta');
+        }
+
+        $heldMinutes = null;
+        if ($anchor !== null) {
+            $heldMinutes = (int) max(0, round($anchor->diffInSeconds($nowWib, false) / 60));
+        }
+
+        return [
+            'previous_status'         => (string) ($locked->status ?: 'open'),
+            'previous_workers'        => $previousWorkers,
+            'previous_claimed_at'     => $locked->claimed_at
+                ? $locked->claimed_at->copy()->timezone('Asia/Jakarta')->toIso8601String()
+                : null,
+            'previous_pending_reason' => $locked->pending_reason ?: null,
+            'previous_pending_since'  => $locked->pending_since
+                ? $locked->pending_since->copy()->timezone('Asia/Jakarta')->toIso8601String()
+                : null,
+            'held_minutes'            => $heldMinutes,
+        ];
     }
 
     protected function syncIssueTransferToSheets(LeanIssue $issue, string $oldDept, string $toDept, string $actorName, string $reason): void
@@ -2258,15 +2328,18 @@ class LeanController extends Controller
                 return $locked;
             }
 
+            $nowWib = Carbon::now('Asia/Jakarta');
+            $snapshot = $this->buildTransferSnapshot($locked, $nowWib);
+
             $history = $locked->transfer_history ?? [];
-            $history[] = [
+            $history[] = array_merge([
                 'from_department'      => implode(', ', $oldDepts) ?: $oldDept,
                 'to_department'        => $newDept,
                 'reason'               => $reason,
                 'transferred_by'       => $transferredBy,
                 'transferred_by_phone' => $transferredByPhone,
-                'transferred_at'       => Carbon::now('Asia/Jakarta')->toIso8601String(),
-            ];
+                'transferred_at'       => $nowWib->toIso8601String(),
+            ], $snapshot);
 
             $locked->target_departments = [$newDept];
             $locked->status = 'open';
@@ -2290,7 +2363,15 @@ class LeanController extends Controller
                 'transfer',
                 $transferredBy,
                 $oldDept,
-                "Dialihkan dari {$oldDept} ke {$newDept}: {$reason}"
+                "Dialihkan dari {$oldDept} ke {$newDept}: {$reason}",
+                [
+                    'from_department'  => $oldDept,
+                    'to_department'    => $newDept,
+                    'reason'           => $reason,
+                    'previous_status'  => $snapshot['previous_status'],
+                    'previous_workers' => $snapshot['previous_workers'],
+                    'held_minutes'     => $snapshot['held_minutes'],
+                ]
             );
             $locked->save();
 

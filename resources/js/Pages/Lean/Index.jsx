@@ -216,6 +216,7 @@ export default function LeanIndex({
     }, [selectedDeptFilter]);
     // Month Tab Switcher: 'all' | 1..12
     const [selectedMonthFilter, setSelectedMonthFilter] = useState('all');
+    const [showTransferredOut, setShowTransferredOut] = useState(false);
 
     // --- ERP Customization States ---
     const [visibleColumns, setVisibleColumns] = useState(() => {
@@ -738,6 +739,79 @@ export default function LeanIndex({
         if (!userDept) return false;
         const targets = Array.isArray(issue.target_departments) ? issue.target_departments : [];
         return targets.some((d) => normalizeDepartment(d).toLowerCase() === userDept);
+    };
+
+    const parseDeptTokens = (val) => {
+        const arr = Array.isArray(val) ? val : String(val || '').split(',');
+        return arr
+            .map((d) => normalizeDepartment(String(d || '').trim()).toLowerCase())
+            .filter(Boolean);
+    };
+
+    const wasTransferredFromDept = (issue, normalizedDeptLower) => {
+        if (!issue || !normalizedDeptLower) return false;
+        const targets = parseDeptTokens(issue.target_departments);
+        if (targets.includes(normalizedDeptLower)) return false;
+        const history = Array.isArray(issue.transfer_history) ? issue.transfer_history : [];
+        return history.some((tr) => parseDeptTokens(tr?.from_department).includes(normalizedDeptLower));
+    };
+
+    const getActiveDeptScopeLower = () => {
+        if (selectedDeptFilter !== 'all') {
+            return normalizeDepartment(selectedDeptFilter).toLowerCase();
+        }
+        if (!currentUser?.is_admin && hasOperationalDept) {
+            return normalizeDepartment(myDept).toLowerCase();
+        }
+        return null;
+    };
+
+    const isTransferredOutForCurrentView = (issue) => {
+        if (!issue) return false;
+        const scope = getActiveDeptScopeLower();
+        if (scope) {
+            return wasTransferredFromDept(issue, scope);
+        }
+        return showTransferredOut && Array.isArray(issue.transfer_history) && issue.transfer_history.length > 0;
+    };
+
+    const getPendingAccDept = (issue) => {
+        if (!issue || issue.status !== 'open' || !canManageIssue(issue)) return null;
+        const targets = Array.isArray(issue.target_departments) ? issue.target_departments : [];
+        const accs = issue.department_accs && typeof issue.department_accs === 'object' ? issue.department_accs : {};
+        const findEntry = (deptName) => {
+            const norm = normalizeDepartment(deptName).toLowerCase();
+            const key = Object.keys(accs).find((k) => normalizeDepartment(k).toLowerCase() === norm);
+            return key ? accs[key] : null;
+        };
+
+        if (!currentUser?.is_admin && hasOperationalDept) {
+            const myNorm = normalizeDepartment(myDept).toLowerCase();
+            const myTarget = targets.find((t) => normalizeDepartment(t).toLowerCase() === myNorm);
+            if (!myTarget) return null;
+            const entry = findEntry(myTarget);
+            return entry && entry.is_acc === false ? myTarget : null;
+        }
+
+        for (const t of targets) {
+            const entry = findEntry(t);
+            if (entry && entry.is_acc === false) {
+                return t;
+            }
+        }
+        return null;
+    };
+
+    const formatHeldMinutes = (mins) => {
+        if (mins === null || mins === undefined || Number.isNaN(Number(mins))) return null;
+        const total = Math.max(0, Math.round(Number(mins)));
+        if (total < 60) return isEn ? `${total}m` : `${total}m`;
+        const h = Math.floor(total / 60);
+        const m = total % 60;
+        if (h < 24) return isEn ? (m > 0 ? `${h}h ${m}m` : `${h}h`) : (m > 0 ? `${h}j ${m}m` : `${h}j`);
+        const d = Math.floor(h / 24);
+        const remH = h % 24;
+        return isEn ? (remH > 0 ? `${d}d ${remH}h` : `${d}d`) : (remH > 0 ? `${d}h ${remH}j` : `${d}h`);
     };
 
     // Unified candidate worker list for multi-select worker pickers per issue
@@ -2418,6 +2492,33 @@ export default function LeanIndex({
         }));
     };
 
+    // Confirm Receipt / ACC on an Open (e.g. transferred or multi-dept) issue
+    const handleAccConfirm = (issue, deptName) => {
+        if (!issue || !deptName || isSubmitting) return;
+        setIsSubmitting(true);
+        setActionBuffer({
+            target: 'acc',
+            phase: 'working',
+            title: isEn ? `Confirming receipt (${formatDeptDisplay(deptName)})...` : `Mengkonfirmasi penerimaan (${formatDeptDisplay(deptName)})...`,
+            detail: isEn ? 'Acknowledging handoff & updating Google Sheets' : 'Mencatat ACC penerimaan & memperbarui Google Sheets',
+            progress: null,
+            accent: 'emerald',
+        });
+        router.post(`/lapangan/issues/${issue.id}/acc`, {
+            dept: deptName,
+        }, makeSafeInertiaHandlers({
+            bufferTarget: 'acc',
+            doneTitle: isEn ? 'Receipt Confirmed (ACC)!' : 'Penerimaan Dikonfirmasi (ACC)!',
+            doneDetail: isEn ? `Acknowledged by ${formatDeptDisplay(deptName)}` : `Di-ACC oleh ${formatDeptDisplay(deptName)}`,
+            defaultErrorMsg: isEn ? 'Failed to confirm issue receipt.' : 'Gagal mengkonfirmasi penerimaan isu.',
+            onSuccess: () => {
+                showNotice('success', isEn
+                    ? `Issue receipt confirmed for ${formatDeptDisplay(deptName)}.`
+                    : `Penerimaan isu berhasil di-ACC untuk ${formatDeptDisplay(deptName)}.`);
+            },
+        }));
+    };
+
     // Trigger Soft Delete Issue
     const handleDeleteConfirm = () => {
         if (!issueToDelete || isDeleting) return;
@@ -2463,6 +2564,7 @@ export default function LeanIndex({
 
         const targetMonthNum = selectedMonthFilter !== 'all' ? parseInt(selectedMonthFilter, 10) : null;
         const normalizedDeptFilter = selectedDeptFilter !== 'all' ? normalizeDepartment(selectedDeptFilter).toLowerCase() : null;
+        const myDeptLower = !currentUser?.is_admin && hasOperationalDept ? normalizeDepartment(myDept).toLowerCase() : null;
 
         const result = issues.filter((item) => {
             // Month tab switcher filter (12 tab bulanan Google Sheet, WIB)
@@ -2473,11 +2575,18 @@ export default function LeanIndex({
                 }
             }
 
-            // 1. Department filter (all vs 1 normalized dept)
+            // 1. Department filter (all vs 1 normalized dept + optional read-only transferred-out trail)
             if (normalizedDeptFilter) {
                 const targets = Array.isArray(item.target_departments) ? item.target_departments : [];
                 const matches = targets.some((d) => typeof d === 'string' && normalizeDepartment(d).toLowerCase() === normalizedDeptFilter);
-                if (!matches) return false;
+                const matchesTransferred = showTransferredOut && wasTransferredFromDept(item, normalizedDeptFilter);
+                if (!matches && !matchesTransferred) return false;
+            } else if (showTransferredOut) {
+                if (myDeptLower) {
+                    if (!wasTransferredFromDept(item, myDeptLower)) return false;
+                } else if (!Array.isArray(item.transfer_history) || item.transfer_history.length === 0) {
+                    return false;
+                }
             }
 
             // 2. Status checklist filtering
@@ -2578,21 +2687,41 @@ export default function LeanIndex({
             // Tie-breaker: newest first
             return new Date(b.created_at || 0) - new Date(a.created_at || 0);
         });
-    }, [issues, selectedMonthFilter, selectedStatuses, selectedDeptFilter, searchQuery, sortBy]);
+    }, [issues, selectedMonthFilter, selectedStatuses, selectedDeptFilter, showTransferredOut, searchQuery, sortBy, currentUser, hasOperationalDept, myDept]);
 
     // Counters for status filters and totals (aligned with Month + normalized Department filters)
     const counts = useMemo(() => {
         const targetMonthNum = selectedMonthFilter !== 'all' ? parseInt(selectedMonthFilter, 10) : null;
         const normalizedDeptFilter = selectedDeptFilter !== 'all' ? normalizeDepartment(selectedDeptFilter).toLowerCase() : null;
+        const activeScopeLower = normalizedDeptFilter || (!currentUser?.is_admin && hasOperationalDept ? normalizeDepartment(myDept).toLowerCase() : null);
 
-        const baseItems = issues.filter((item) => {
+        const monthItems = issues.filter((item) => {
             if (targetMonthNum !== null) {
                 const mNum = getWibMonthNumber(item.created_at);
                 if (mNum === null || mNum !== targetMonthNum) return false;
             }
+            return true;
+        });
+
+        const transferredOut = monthItems.filter((item) => {
+            if (activeScopeLower) {
+                return wasTransferredFromDept(item, activeScopeLower);
+            }
+            return Array.isArray(item.transfer_history) && item.transfer_history.length > 0;
+        }).length;
+
+        const baseItems = monthItems.filter((item) => {
             if (normalizedDeptFilter) {
                 const targets = Array.isArray(item.target_departments) ? item.target_departments : [];
-                if (!targets.some((d) => typeof d === 'string' && normalizeDepartment(d).toLowerCase() === normalizedDeptFilter)) return false;
+                const matches = targets.some((d) => typeof d === 'string' && normalizeDepartment(d).toLowerCase() === normalizedDeptFilter);
+                const matchesTransferred = showTransferredOut && wasTransferredFromDept(item, normalizedDeptFilter);
+                if (!matches && !matchesTransferred) return false;
+            } else if (showTransferredOut) {
+                if (activeScopeLower) {
+                    if (!wasTransferredFromDept(item, activeScopeLower)) return false;
+                } else if (!Array.isArray(item.transfer_history) || item.transfer_history.length === 0) {
+                    return false;
+                }
             }
             return true;
         });
@@ -2603,8 +2732,8 @@ export default function LeanIndex({
         const pending = baseItems.filter((i) => i.status === 'pending').length;
         const resolved = baseItems.filter((i) => i.status === 'resolved').length;
 
-        return { total, open, inProgress, pending, resolved };
-    }, [issues, selectedMonthFilter, selectedDeptFilter]);
+        return { total, open, inProgress, pending, resolved, transferredOut };
+    }, [issues, selectedMonthFilter, selectedDeptFilter, showTransferredOut, currentUser, hasOperationalDept, myDept]);
 
     const formatMainLocDisplay = (loc) => {
         if (isEn && loc === 'Kantor') return 'Office';
@@ -3226,6 +3355,37 @@ export default function LeanIndex({
                         >
                             {isEn ? 'Resolved' : 'Selesai Saja'}
                         </button>
+                        {(counts.transferredOut > 0 || showTransferredOut) && (
+                            <button
+                                type="button"
+                                onClick={() => setShowTransferredOut((prev) => !prev)}
+                                aria-pressed={showTransferredOut}
+                                title={isEn
+                                    ? 'Show read-only tickets transferred out to another department'
+                                    : 'Tampilkan tiket yang sudah dialihkan ke departemen lain (lihat saja)'}
+                                className={`col-span-3 sm:col-span-1 px-2 py-1 sm:py-0.5 rounded-lg border text-center text-[10px] sm:text-xs font-semibold transition-all inline-flex items-center justify-center gap-1 cursor-pointer ${
+                                    showTransferredOut
+                                        ? isDark
+                                            ? 'bg-indigo-600/30 border-indigo-400/60 text-indigo-200 shadow-sm'
+                                            : 'bg-indigo-600 border-indigo-600 text-white keep-white shadow-xs'
+                                        : isDark
+                                        ? 'bg-slate-800/80 hover:bg-slate-700 text-indigo-300 border-slate-700'
+                                        : 'bg-indigo-50 hover:bg-indigo-100 text-indigo-700 border-indigo-200 shadow-xs'
+                                }`}
+                            >
+                                <ArrowRightLeft className="w-3 h-3 shrink-0" />
+                                <span>{isEn ? 'Transferred' : 'Dialihkan'}</span>
+                                <span className={`px-1.5 py-0.2 rounded-full text-[9px] font-bold ${
+                                    showTransferredOut
+                                        ? 'bg-black/20 text-white'
+                                        : isDark
+                                        ? 'bg-indigo-950 text-indigo-300'
+                                        : 'bg-indigo-100 text-indigo-800'
+                                }`}>
+                                    {counts.transferredOut}
+                                </span>
+                            </button>
+                        )}
                     </div>
                 </div>
 
@@ -3397,6 +3557,25 @@ export default function LeanIndex({
                                                                             : 'bg-slate-100 border-slate-200 text-slate-700'
                                                                     }`}>
                                                                         {formatDeptDisplay(targetDepts[0])}{targetDepts.length > 1 ? ` +${targetDepts.length - 1}` : ''}
+                                                                    </span>
+                                                                )}
+                                                                {isTransferredOutForCurrentView(issue) ? (
+                                                                    <span className={`px-1.5 py-0.2 rounded text-[9px] font-bold border inline-flex items-center gap-0.5 ${
+                                                                        isDark
+                                                                            ? 'bg-indigo-500/20 text-indigo-300 border-indigo-500/40'
+                                                                            : 'bg-indigo-50 text-indigo-700 border-indigo-300'
+                                                                    }`}>
+                                                                        <ArrowRightLeft className="w-2.5 h-2.5 shrink-0" />
+                                                                        {isEn ? 'Sent' : 'Dialihkan'} ➔ {targetDepts.map(formatDeptDisplay).join(', ')}
+                                                                    </span>
+                                                                ) : getPendingAccDept(issue) && (
+                                                                    <span className={`px-1.5 py-0.2 rounded text-[9px] font-bold border inline-flex items-center gap-0.5 ${
+                                                                        isDark
+                                                                            ? 'bg-amber-500/20 text-amber-300 border-amber-500/40'
+                                                                            : 'bg-amber-50 text-amber-800 border-amber-300'
+                                                                    }`}>
+                                                                        <BellRing className="w-2.5 h-2.5 shrink-0" />
+                                                                        {isEn ? 'Needs ACC' : 'Perlu ACC'}
                                                                     </span>
                                                                 )}
                                                             </div>
@@ -4019,6 +4198,25 @@ export default function LeanIndex({
                                                                 {isEn ? 'Resolved' : 'Selesai'}
                                                             </span>
                                                         )}
+                                                        {isTransferredOutForCurrentView(issue) ? (
+                                                            <div className="mt-1">
+                                                                <span className={`px-1.5 py-0.5 rounded text-[9px] font-bold inline-flex items-center gap-1 border ${
+                                                                    isDark ? 'bg-indigo-500/20 text-indigo-300 border-indigo-500/40' : 'bg-indigo-50 text-indigo-700 border-indigo-300'
+                                                                }`}>
+                                                                    <ArrowRightLeft className="w-2.5 h-2.5 shrink-0" />
+                                                                    {isEn ? 'Sent' : 'Dialihkan'} ➔ {(issue.target_departments || []).map(formatDeptDisplay).join(', ')}
+                                                                </span>
+                                                            </div>
+                                                        ) : getPendingAccDept(issue) && (
+                                                            <div className="mt-1">
+                                                                <span className={`px-1.5 py-0.5 rounded text-[9px] font-bold inline-flex items-center gap-1 border ${
+                                                                    isDark ? 'bg-amber-500/20 text-amber-300 border-amber-500/40' : 'bg-amber-50 text-amber-800 border-amber-300'
+                                                                }`}>
+                                                                    <BellRing className="w-2.5 h-2.5 shrink-0" />
+                                                                    {isEn ? 'Needs ACC' : 'Perlu ACC'}
+                                                                </span>
+                                                            </div>
+                                                        )}
                                                     </td>
                                                 )}
 
@@ -4186,17 +4384,48 @@ export default function LeanIndex({
                                                         </>
                                                     )}
 
-                                                    {/* Transfer Badge */}
-                                                    {issue.transfer_history && issue.transfer_history.length > 0 && (
+                                                    {/* Transfer / Receipt Badges */}
+                                                    {isTransferredOutForCurrentView(issue) ? (
                                                         <span
-                                                            className="px-2 py-0.5 rounded-full text-[10px] font-semibold bg-amber-500/15 text-amber-700 dark:text-amber-300 border border-amber-500/30 flex items-center gap-1"
-                                                            title={isEn
-                                                                ? `Transferred ${issue.transfer_history.length} time(s)`
-                                                                : `Dialihkan ${issue.transfer_history.length} kali`}
+                                                            className={`px-2 py-0.5 rounded-full text-[10px] font-bold border flex items-center gap-1 ${
+                                                                isDark
+                                                                    ? 'bg-indigo-500/20 text-indigo-300 border-indigo-500/40'
+                                                                    : 'bg-indigo-50 text-indigo-700 border-indigo-300'
+                                                            }`}
+                                                            title={isEn ? 'Transferred out to another department (Read-Only)' : 'Dialihkan ke departemen lain (Mode Lihat Saja)'}
                                                         >
-                                                            <RotateCcw className="w-2.5 h-2.5 text-amber-500" />
-                                                            <span>{issue.transfer_history.length}x {isEn ? 'Transferred' : 'Dialihkan'}</span>
+                                                            <ArrowRightLeft className="w-2.5 h-2.5 text-indigo-500 shrink-0" />
+                                                            <span>
+                                                                {isEn ? 'Sent' : 'Dialihkan'} ➔ {(issue.target_departments || []).map(formatDeptDisplay).join(', ')}
+                                                            </span>
                                                         </span>
+                                                    ) : (
+                                                        <>
+                                                            {issue.transfer_history && issue.transfer_history.length > 0 && (
+                                                                <span
+                                                                    className="px-2 py-0.5 rounded-full text-[10px] font-semibold bg-amber-500/15 text-amber-700 dark:text-amber-300 border border-amber-500/30 flex items-center gap-1"
+                                                                    title={isEn
+                                                                        ? `Transferred ${issue.transfer_history.length} time(s)`
+                                                                        : `Dialihkan ${issue.transfer_history.length} kali`}
+                                                                >
+                                                                    <RotateCcw className="w-2.5 h-2.5 text-amber-500" />
+                                                                    <span>{issue.transfer_history.length}x {isEn ? 'Transferred' : 'Dialihkan'}</span>
+                                                                </span>
+                                                            )}
+                                                            {getPendingAccDept(issue) && (
+                                                                <span
+                                                                    className={`px-2 py-0.5 rounded-full text-[10px] font-bold border flex items-center gap-1 ${
+                                                                        isDark
+                                                                            ? 'bg-amber-500/20 text-amber-300 border-amber-500/40'
+                                                                            : 'bg-amber-50 text-amber-800 border-amber-300'
+                                                                    }`}
+                                                                    title={isEn ? 'Awaiting receiving department confirmation (ACC)' : 'Menunggu konfirmasi penerimaan (ACC)'}
+                                                                >
+                                                                    <BellRing className="w-2.5 h-2.5 text-amber-500 shrink-0" />
+                                                                    <span>{isEn ? 'Needs ACC' : 'Perlu ACC'}</span>
+                                                                </span>
+                                                            )}
+                                                        </>
                                                     )}
                                                 </div>
 
@@ -5455,9 +5684,10 @@ export default function LeanIndex({
             {/* MODAL: DETAIL ISU LENGKAP (SESUAI PREFERENSI KOLOM ERP) */}
             {activeDetailIssue && (
                 <div className="fixed inset-0 z-50 flex items-center justify-center p-3 sm:p-4 bg-black/80 backdrop-blur-sm animate-in fade-in">
-                    <div className={`w-full max-w-xl rounded-2xl border shadow-2xl overflow-hidden max-h-[90vh] flex flex-col animate-in zoom-in-95 liquid-glass-modal ${
+                    <div className={`relative w-full max-w-xl rounded-2xl border shadow-2xl overflow-hidden max-h-[90vh] flex flex-col animate-in zoom-in-95 liquid-glass-modal ${
                         isDark ? 'liquid-glass-dark text-white' : 'liquid-glass-light text-slate-900'
                     }`}>
+                        {renderModalBufferOverlay('acc')}
                         {/* Header Modal */}
                         <div className={`p-4 border-b flex items-start justify-between gap-3 liquid-glass-subtle ${
                             isDark ? 'liquid-glass-dark border-white/10' : 'liquid-glass-light border-slate-200/70'
@@ -5579,6 +5809,49 @@ export default function LeanIndex({
                                                 {currentUser?.is_admin ? (isEn ? 'Admin Access' : 'Akses Admin') : `Dept: ${formatDeptDisplay(myDept)}`}
                                             </span>
                                         </div>
+                                        {(() => {
+                                            const pendingAccDept = getPendingAccDept(activeDetailIssue);
+                                            if (!pendingAccDept) return null;
+                                            const latestTr = Array.isArray(activeDetailIssue.transfer_history) && activeDetailIssue.transfer_history.length > 0
+                                                ? activeDetailIssue.transfer_history[activeDetailIssue.transfer_history.length - 1]
+                                                : null;
+                                            return (
+                                                <div className={`p-2.5 rounded-xl border flex flex-col sm:flex-row sm:items-center justify-between gap-2 ${
+                                                    isDark
+                                                        ? 'bg-amber-950/40 border-amber-500/40 text-amber-200'
+                                                        : 'bg-amber-50 border-amber-300 text-amber-900'
+                                                }`}>
+                                                    <div className="flex items-start gap-2 min-w-0">
+                                                        <BellRing className="w-4 h-4 text-amber-500 shrink-0 mt-0.5" />
+                                                        <div className="text-[11px] leading-snug">
+                                                            <p className="font-bold">
+                                                                {isEn
+                                                                    ? `Awaiting receipt confirmation (${formatDeptDisplay(pendingAccDept)})`
+                                                                    : `Menunggu konfirmasi penerimaan / ACC (${formatDeptDisplay(pendingAccDept)})`}
+                                                            </p>
+                                                            <p className={`text-[10px] ${isDark ? 'text-amber-300/80' : 'text-amber-800/80'}`}>
+                                                                {latestTr
+                                                                    ? (isEn
+                                                                        ? `Transferred from ${formatDeptDisplay(latestTr.from_department)}. Acknowledge receipt or start working directly.`
+                                                                        : `Dialihkan dari ${formatDeptDisplay(latestTr.from_department)}. Klik ACC terima atau langsung mulai kerjakan.`)
+                                                                    : (isEn
+                                                                        ? 'Acknowledge receipt for this department or start working directly.'
+                                                                        : 'Konfirmasi penerimaan tiket untuk departemen ini atau langsung kerjakan.')}
+                                                            </p>
+                                                        </div>
+                                                    </div>
+                                                    <button
+                                                        type="button"
+                                                        disabled={isSubmitting}
+                                                        onClick={() => handleAccConfirm(activeDetailIssue, pendingAccDept)}
+                                                        className="px-3 py-1.5 rounded-lg bg-emerald-600 hover:bg-emerald-500 disabled:opacity-50 text-white keep-white text-[11px] font-bold flex items-center justify-center gap-1.5 shadow-xs shrink-0 cursor-pointer"
+                                                    >
+                                                        <Check className="w-3.5 h-3.5" />
+                                                        <span>{isEn ? 'Confirm Receipt (ACC)' : 'Konfirmasi Terima (ACC)'}</span>
+                                                    </button>
+                                                </div>
+                                            );
+                                        })()}
                                         <div className="grid grid-cols-4 gap-2">
                                             {(activeDetailIssue.status === 'open' || activeDetailIssue.status === 'pending') && (() => {
                                                 const isPend = activeDetailIssue.status === 'pending';
@@ -5714,19 +5987,33 @@ export default function LeanIndex({
                                     </div>
                                 ) : (
                                     <div className={`p-3 rounded-xl border flex items-start gap-2.5 text-xs ${
-                                        isDark ? 'bg-slate-800/50 border-slate-700 text-slate-300' : 'bg-slate-100 border-slate-300 text-slate-700'
+                                        isTransferredOutForCurrentView(activeDetailIssue)
+                                            ? (isDark ? 'bg-indigo-950/40 border-indigo-500/40 text-indigo-200' : 'bg-indigo-50 border-indigo-300 text-indigo-900')
+                                            : (isDark ? 'bg-slate-800/50 border-slate-700 text-slate-300' : 'bg-slate-100 border-slate-300 text-slate-700')
                                     }`}>
-                                        <Lock className="w-4 h-4 text-slate-400 shrink-0 mt-0.5" />
+                                        {isTransferredOutForCurrentView(activeDetailIssue)
+                                            ? <ArrowRightLeft className="w-4 h-4 text-indigo-400 shrink-0 mt-0.5" />
+                                            : <Lock className="w-4 h-4 text-slate-400 shrink-0 mt-0.5" />}
                                         <div>
-                                            <p className="font-bold">{isEn ? 'View-Only Mode' : 'Mode Lihat Saja'}</p>
-                                            <p className={`text-[11px] mt-0.5 ${isDark ? 'text-slate-400' : 'text-slate-600'}`}>
-                                                {!currentUser
+                                            <p className="font-bold">
+                                                {isTransferredOutForCurrentView(activeDetailIssue)
                                                     ? (isEn
-                                                        ? 'Please log in with the handling department account to update this issue status.'
-                                                        : 'Silakan login terlebih dahulu menggunakan akun departemen penangan untuk mengubah status isu.')
-                                                    : (isEn
-                                                        ? `You are logged in as ${myName} (${formatDeptDisplay(myDept)}). Only owners of the assigned department (${(activeDetailIssue.target_departments || []).map(formatDeptDisplay).join(', ')}) or Admin can update this issue status.`
-                                                        : `Anda masuk sebagai ${myName} (${myDept}). Hanya pemilik departemen penangan (${(activeDetailIssue.target_departments || []).join(', ')}) atau Admin yang dapat mengubah status isu ini.`)}
+                                                        ? `Transferred Out to ${(activeDetailIssue.target_departments || []).map(formatDeptDisplay).join(', ')} (Read-Only)`
+                                                        : `Dialihkan ke ${(activeDetailIssue.target_departments || []).map(formatDeptDisplay).join(', ')} (Lihat Saja)`)
+                                                    : (isEn ? 'View-Only Mode' : 'Mode Lihat Saja')}
+                                            </p>
+                                            <p className={`text-[11px] mt-0.5 ${isDark ? 'text-slate-400' : 'text-slate-600'}`}>
+                                                {isTransferredOutForCurrentView(activeDetailIssue)
+                                                    ? (isEn
+                                                        ? `Confirmation trail: current live status is "${activeDetailIssue.status}". Ownership now belongs to ${(activeDetailIssue.target_departments || []).map(formatDeptDisplay).join(', ')}.`
+                                                        : `Jejak konfirmasi: status aktif saat ini "${activeDetailIssue.status}". Kendali tiket kini berada di ${(activeDetailIssue.target_departments || []).map(formatDeptDisplay).join(', ')}.`)
+                                                    : (!currentUser
+                                                        ? (isEn
+                                                            ? 'Please log in with the handling department account to update this issue status.'
+                                                            : 'Silakan login terlebih dahulu menggunakan akun departemen penangan untuk mengubah status isu.')
+                                                        : (isEn
+                                                            ? `You are logged in as ${myName} (${formatDeptDisplay(myDept)}). Only owners of the assigned department (${(activeDetailIssue.target_departments || []).map(formatDeptDisplay).join(', ')}) or Admin can update this issue status.`
+                                                            : `Anda masuk sebagai ${myName} (${myDept}). Hanya pemilik departemen penangan (${(activeDetailIssue.target_departments || []).join(', ')}) atau Admin yang dapat mengubah status isu ini.`))}
                                             </p>
                                         </div>
                                     </div>
@@ -6440,28 +6727,67 @@ export default function LeanIndex({
                                         <span>{isEn ? `Department Transfer History (${activeDetailIssue.transfer_history.length}x)` : `Riwayat Pengalihan Departemen (${activeDetailIssue.transfer_history.length}x)`}</span>
                                     </div>
                                     <div className="space-y-1.5 pl-2 border-l-2 border-amber-500/40">
-                                        {activeDetailIssue.transfer_history.map((hist, idx) => (
-                                            <div key={idx} className={`p-2 rounded-lg border space-y-0.5 ${
-                                                isDark ? 'bg-slate-950/60 border-slate-800' : 'bg-white border-amber-200 shadow-2xs'
-                                            }`}>
-                                                <div className={`flex items-center justify-between text-[11px] font-semibold ${isDark ? 'text-slate-200' : 'text-slate-800'}`}>
-                                                    <span>
-                                                        <span className={isDark ? 'text-slate-400' : 'text-slate-600'}>{formatDeptDisplay(hist.from_department)}</span>
-                                                        <span className="text-amber-500 mx-1.5">➔</span>
-                                                        <span className={isDark ? 'text-emerald-400' : 'text-emerald-700'}>{formatDeptDisplay(hist.to_department)}</span>
-                                                    </span>
-                                                    <span className={`text-[10px] font-normal ${isDark ? 'text-slate-500' : 'text-slate-400'}`}>
-                                                        {hist.transferred_at ? formatDateTimeId(hist.transferred_at, true) : ''}
-                                                    </span>
+                                        {activeDetailIssue.transfer_history.map((hist, idx) => {
+                                            const heldLabel = formatHeldMinutes(hist.held_minutes);
+                                            const prevWorkers = Array.isArray(hist.previous_workers) ? hist.previous_workers : [];
+                                            const hasSnapshot = Boolean(heldLabel || hist.previous_status || prevWorkers.length > 0 || hist.previous_pending_reason);
+                                            return (
+                                                <div key={idx} className={`p-2 rounded-lg border space-y-1 ${
+                                                    isDark ? 'bg-slate-950/60 border-slate-800' : 'bg-white border-amber-200 shadow-2xs'
+                                                }`}>
+                                                    <div className={`flex items-center justify-between text-[11px] font-semibold ${isDark ? 'text-slate-200' : 'text-slate-800'}`}>
+                                                        <span>
+                                                            <span className={isDark ? 'text-slate-400' : 'text-slate-600'}>{formatDeptDisplay(hist.from_department)}</span>
+                                                            <span className="text-amber-500 mx-1.5">➔</span>
+                                                            <span className={isDark ? 'text-emerald-400' : 'text-emerald-700'}>{formatDeptDisplay(hist.to_department)}</span>
+                                                        </span>
+                                                        <span className={`text-[10px] font-normal ${isDark ? 'text-slate-500' : 'text-slate-400'}`}>
+                                                            {hist.transferred_at ? formatDateTimeId(hist.transferred_at, true) : ''}
+                                                        </span>
+                                                    </div>
+                                                    <p className={`text-[11px] italic ${isDark ? 'text-slate-300' : 'text-slate-600'}`}>
+                                                        "{hist.reason}"
+                                                    </p>
+                                                    <p className={`text-[10px] ${isDark ? 'text-slate-500' : 'text-slate-400'}`}>
+                                                        {isEn ? 'By:' : 'Oleh:'} <strong className={isDark ? 'text-slate-400' : 'text-slate-600'}>{hist.transferred_by}</strong>
+                                                    </p>
+                                                    {hasSnapshot && (
+                                                        <div className={`pt-1 mt-1 border-t flex flex-wrap gap-1 text-[9.5px] ${
+                                                            isDark ? 'border-slate-800/80' : 'border-amber-100'
+                                                        }`}>
+                                                            {heldLabel && (
+                                                                <span className={`px-1.5 py-0.5 rounded font-semibold ${
+                                                                    isDark ? 'bg-slate-800 text-amber-300' : 'bg-amber-50 text-amber-800 border border-amber-200'
+                                                                }`}>
+                                                                    ⏱ {isEn ? `Held ${heldLabel}` : `Ditahan ${heldLabel}`}
+                                                                </span>
+                                                            )}
+                                                            {hist.previous_status && (
+                                                                <span className={`px-1.5 py-0.5 rounded font-semibold ${
+                                                                    isDark ? 'bg-slate-800 text-slate-300' : 'bg-slate-100 text-slate-700'
+                                                                }`}>
+                                                                    {isEn ? 'Prior status:' : 'Status sblm:'} {hist.previous_status}
+                                                                </span>
+                                                            )}
+                                                            {prevWorkers.length > 0 && (
+                                                                <span className={`px-1.5 py-0.5 rounded font-semibold ${
+                                                                    isDark ? 'bg-sky-950/60 text-sky-300 border border-sky-800/50' : 'bg-sky-50 text-sky-800 border border-sky-200'
+                                                                }`}>
+                                                                    👷 {isEn ? 'Prior team:' : 'Tim sblm:'} {prevWorkers.join(', ')}
+                                                                </span>
+                                                            )}
+                                                            {hist.previous_pending_reason && (
+                                                                <span className={`px-1.5 py-0.5 rounded font-medium ${
+                                                                    isDark ? 'bg-orange-950/50 text-orange-300' : 'bg-orange-50 text-orange-800'
+                                                                }`}>
+                                                                    {isEn ? 'Prior hold:' : 'Pending sblm:'} "{hist.previous_pending_reason}"
+                                                                </span>
+                                                            )}
+                                                        </div>
+                                                    )}
                                                 </div>
-                                                <p className={`text-[11px] italic ${isDark ? 'text-slate-300' : 'text-slate-600'}`}>
-                                                    "{hist.reason}"
-                                                </p>
-                                                <p className={`text-[10px] ${isDark ? 'text-slate-500' : 'text-slate-400'}`}>
-                                                    {isEn ? 'By:' : 'Oleh:'} <strong className={isDark ? 'text-slate-400' : 'text-slate-600'}>{hist.transferred_by}</strong>
-                                                </p>
-                                            </div>
-                                        ))}
+                                            );
+                                        })}
                                     </div>
                                 </div>
                             )}
