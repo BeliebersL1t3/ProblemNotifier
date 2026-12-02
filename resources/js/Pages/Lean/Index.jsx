@@ -888,6 +888,8 @@ export default function LeanIndex({
     // Unified non-instant action buffering state across modals:
     // { target: 'report'|'resolve'|'claim'|'progress'|'pending'|'transfer'|'delete'|'outbox', phase: 'working'|'done', title: string, detail?: string, progress?: number|null, accent?: 'amber'|'emerald'|'sky'|'orange'|'indigo'|'rose' }
     const [actionBuffer, setActionBuffer] = useState(null);
+    const [bufferDisplayPct, setBufferDisplayPct] = useState(0);
+    const bufferTargetRef = useRef(null);
     const bufferCloseTimerRef = useRef(null);
 
     useEffect(() => () => {
@@ -895,6 +897,39 @@ export default function LeanIndex({
             clearTimeout(bufferCloseTimerRef.current);
         }
     }, []);
+
+    useEffect(() => {
+        if (!actionBuffer) {
+            bufferTargetRef.current = null;
+            setBufferDisplayPct(0);
+            return;
+        }
+
+        const isNewTarget = bufferTargetRef.current !== actionBuffer.target;
+        bufferTargetRef.current = actionBuffer.target;
+
+        if (actionBuffer.phase === 'done') {
+            setBufferDisplayPct(100);
+            return;
+        }
+
+        const explicitPct = typeof actionBuffer.progress === 'number' ? actionBuffer.progress : null;
+        const floor = explicitPct !== null ? Math.max(10, explicitPct) : 12;
+        const cap = explicitPct !== null && explicitPct >= 94 ? 97 : 92;
+
+        setBufferDisplayPct((prev) => (isNewTarget ? floor : Math.max(prev, floor)));
+
+        const timer = setInterval(() => {
+            setBufferDisplayPct((prev) => {
+                const base = Math.max(prev, floor);
+                if (base >= cap) return base;
+                const step = Math.max(0.7, (cap - base) * 0.14);
+                return Math.min(cap, base + step);
+            });
+        }, 180);
+
+        return () => clearInterval(timer);
+    }, [actionBuffer?.target, actionBuffer?.phase, actionBuffer?.progress]);
 
     const clearActionBuffer = () => {
         if (bufferCloseTimerRef.current) {
@@ -962,8 +997,9 @@ export default function LeanIndex({
         };
 
         const palette = isDone ? accentMap.emerald : (accentMap[actionBuffer.accent] || accentMap.sky);
-        const hasPct = typeof actionBuffer.progress === 'number';
-        const pctClamped = hasPct ? Math.min(100, Math.max(4, Math.round(actionBuffer.progress))) : null;
+        const pctRounded = isDone
+            ? 100
+            : Math.min(97, Math.max(8, Math.round(bufferDisplayPct || (typeof actionBuffer.progress === 'number' ? actionBuffer.progress : 12))));
 
         return (
             <div
@@ -996,23 +1032,19 @@ export default function LeanIndex({
                 )}
 
                 <div className="w-full max-w-[240px] mt-4 space-y-1.5">
-                    <div className={`w-full h-2 rounded-full overflow-hidden ${isDark ? 'bg-slate-800' : 'bg-slate-200'}`}>
-                        {isDone ? (
-                            <div className="h-full w-full rounded-full bg-emerald-500 transition-all duration-200" />
-                        ) : hasPct ? (
-                            <div
-                                className={`h-full rounded-full transition-all duration-200 ${palette.bar}`}
-                                style={{ width: `${pctClamped}%` }}
-                            />
-                        ) : (
-                            <div className={`h-full w-2/3 rounded-full animate-pulse ${palette.bar}`} />
-                        )}
+                    <div className={`w-full h-2.5 rounded-full overflow-hidden ${isDark ? 'bg-slate-800' : 'bg-slate-200'}`}>
+                        <div
+                            className={`relative h-full rounded-full overflow-hidden transition-[width] duration-300 ease-out ${isDone ? 'bg-emerald-500' : palette.bar}`}
+                            style={{ width: `${pctRounded}%` }}
+                        >
+                            {!isDone && (
+                                <span className="lean-progress-shimmer absolute inset-y-0 left-0 w-1/2 bg-gradient-to-r from-transparent via-white/45 to-transparent" />
+                            )}
+                        </div>
                     </div>
-                    {!isDone && hasPct && (
-                        <span className={`text-[10.5px] font-bold tabular-nums block ${palette.pct}`}>
-                            {pctClamped}%
-                        </span>
-                    )}
+                    <span className={`text-[10.5px] font-bold tabular-nums block ${isDone ? (isDark ? 'text-emerald-300' : 'text-emerald-700') : palette.pct}`}>
+                        {pctRounded}%
+                    </span>
                 </div>
             </div>
         );

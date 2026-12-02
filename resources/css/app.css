@@ -1154,5 +1154,24 @@ input[type="range"]::-moz-range-thumb {
   }
 }
 
+@keyframes lean-bar-shimmer {
+  0% {
+    transform: translateX(-100%);
+  }
+  100% {
+    transform: translateX(220%);
+  }
+}
+
+.lean-progress-shimmer {
+  animation: lean-bar-shimmer 1.35s cubic-bezier(0.4, 0, 0.2, 1) infinite;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .lean-progress-shimmer {
+    animation: none;
+  }
+}
+
 
 
