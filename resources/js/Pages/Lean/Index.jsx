@@ -51,6 +51,7 @@ import {
     Bell,
     BellRing,
     FileText,
+    Loader2,
     ZoomIn,
     ZoomOut
 } from 'lucide-react';
@@ -884,6 +885,138 @@ export default function LeanIndex({
     const [formImage, setFormImage] = useState(null);
     const [formImagePreview, setFormImagePreview] = useState(null);
     const [isSubmitting, setIsSubmitting] = useState(false);
+    // Unified non-instant action buffering state across modals:
+    // { target: 'report'|'resolve'|'claim'|'progress'|'pending'|'transfer'|'delete'|'outbox', phase: 'working'|'done', title: string, detail?: string, progress?: number|null, accent?: 'amber'|'emerald'|'sky'|'orange'|'indigo'|'rose' }
+    const [actionBuffer, setActionBuffer] = useState(null);
+    const bufferCloseTimerRef = useRef(null);
+
+    useEffect(() => () => {
+        if (bufferCloseTimerRef.current) {
+            clearTimeout(bufferCloseTimerRef.current);
+        }
+    }, []);
+
+    const clearActionBuffer = () => {
+        if (bufferCloseTimerRef.current) {
+            clearTimeout(bufferCloseTimerRef.current);
+            bufferCloseTimerRef.current = null;
+        }
+        setActionBuffer(null);
+    };
+
+    const finishActionBuffer = ({ target, title, detail = '', busySetter = setIsSubmitting, onDone, delayMs = 420 }) => {
+        if (bufferCloseTimerRef.current) {
+            clearTimeout(bufferCloseTimerRef.current);
+        }
+        setActionBuffer({
+            target,
+            phase: 'done',
+            title,
+            detail,
+            progress: 100,
+            accent: 'emerald',
+        });
+        bufferCloseTimerRef.current = setTimeout(() => {
+            bufferCloseTimerRef.current = null;
+            setActionBuffer(null);
+            if (busySetter) busySetter(false);
+            onDone?.();
+        }, delayMs);
+    };
+
+    const renderModalBufferOverlay = (target) => {
+        if (!actionBuffer || actionBuffer.target !== target) return null;
+
+        const isDone = actionBuffer.phase === 'done';
+        const accentMap = {
+            emerald: {
+                badge: isDark ? 'bg-emerald-500/20 border-emerald-500/40 text-emerald-400 shadow-emerald-950/50' : 'bg-emerald-100 border-emerald-300 text-emerald-600 shadow-emerald-200/70',
+                bar: 'bg-emerald-500',
+                pct: isDark ? 'text-emerald-300' : 'text-emerald-700',
+            },
+            amber: {
+                badge: isDark ? 'bg-amber-500/20 border-amber-500/40 text-amber-400 shadow-amber-950/50' : 'bg-amber-100 border-amber-300 text-amber-600 shadow-amber-200/70',
+                bar: 'bg-amber-500',
+                pct: isDark ? 'text-amber-300' : 'text-amber-700',
+            },
+            sky: {
+                badge: isDark ? 'bg-sky-500/20 border-sky-500/40 text-sky-400 shadow-sky-950/50' : 'bg-sky-100 border-sky-300 text-sky-600 shadow-sky-200/70',
+                bar: 'bg-sky-500',
+                pct: isDark ? 'text-sky-300' : 'text-sky-700',
+            },
+            orange: {
+                badge: isDark ? 'bg-orange-500/20 border-orange-500/40 text-orange-400 shadow-orange-950/50' : 'bg-orange-100 border-orange-300 text-orange-600 shadow-orange-200/70',
+                bar: 'bg-orange-500',
+                pct: isDark ? 'text-orange-300' : 'text-orange-700',
+            },
+            indigo: {
+                badge: isDark ? 'bg-indigo-500/20 border-indigo-500/40 text-indigo-400 shadow-indigo-950/50' : 'bg-indigo-100 border-indigo-300 text-indigo-600 shadow-indigo-200/70',
+                bar: 'bg-indigo-500',
+                pct: isDark ? 'text-indigo-300' : 'text-indigo-700',
+            },
+            rose: {
+                badge: isDark ? 'bg-rose-500/20 border-rose-500/40 text-rose-400 shadow-rose-950/50' : 'bg-rose-100 border-rose-300 text-rose-600 shadow-rose-200/70',
+                bar: 'bg-rose-500',
+                pct: isDark ? 'text-rose-300' : 'text-rose-700',
+            },
+        };
+
+        const palette = isDone ? accentMap.emerald : (accentMap[actionBuffer.accent] || accentMap.sky);
+        const hasPct = typeof actionBuffer.progress === 'number';
+        const pctClamped = hasPct ? Math.min(100, Math.max(4, Math.round(actionBuffer.progress))) : null;
+
+        return (
+            <div
+                role="status"
+                aria-live="polite"
+                className={`absolute inset-0 z-30 rounded-[inherit] backdrop-blur-md flex flex-col items-center justify-center p-6 text-center transition-all duration-200 animate-in fade-in ${
+                    isDark ? 'bg-slate-950/85' : 'bg-white/90'
+                }`}
+            >
+                <div className={`w-14 h-14 rounded-2xl border flex items-center justify-center shadow-lg transition-transform duration-200 ${palette.badge} ${isDone ? 'scale-105' : ''}`}>
+                    {isDone ? (
+                        <CheckCircle2 className="w-8 h-8" />
+                    ) : (
+                        <Loader2 className="w-7 h-7 animate-spin" />
+                    )}
+                </div>
+
+                <h4 className={`text-sm sm:text-base font-bold mt-3.5 ${
+                    isDone
+                        ? (isDark ? 'text-emerald-300' : 'text-emerald-700')
+                        : (isDark ? 'text-white' : 'text-slate-900')
+                }`}>
+                    {actionBuffer.title}
+                </h4>
+
+                {actionBuffer.detail && (
+                    <p className={`text-[11px] sm:text-xs mt-1 max-w-xs leading-snug ${isDark ? 'text-slate-400' : 'text-slate-600'}`}>
+                        {actionBuffer.detail}
+                    </p>
+                )}
+
+                <div className="w-full max-w-[240px] mt-4 space-y-1.5">
+                    <div className={`w-full h-2 rounded-full overflow-hidden ${isDark ? 'bg-slate-800' : 'bg-slate-200'}`}>
+                        {isDone ? (
+                            <div className="h-full w-full rounded-full bg-emerald-500 transition-all duration-200" />
+                        ) : hasPct ? (
+                            <div
+                                className={`h-full rounded-full transition-all duration-200 ${palette.bar}`}
+                                style={{ width: `${pctClamped}%` }}
+                            />
+                        ) : (
+                            <div className={`h-full w-2/3 rounded-full animate-pulse ${palette.bar}`} />
+                        )}
+                    </div>
+                    {!isDone && hasPct && (
+                        <span className={`text-[10.5px] font-bold tabular-nums block ${palette.pct}`}>
+                            {pctClamped}%
+                        </span>
+                    )}
+                </div>
+            </div>
+        );
+    };
 
     // --- Report Form Map Pin State ---
     const [formMapResort, setFormMapResort] = useState(null);
@@ -1364,27 +1497,69 @@ export default function LeanIndex({
         }
 
         setIsSyncingOutbox(true);
+        setActionBuffer({
+            target: 'outbox',
+            phase: 'working',
+            title: isEn ? 'Syncing offline queue...' : 'Menyinkronkan antrean offline...',
+            detail: isEn ? 'Preparing queued reports for upload' : 'Menyiapkan laporan tertunda untuk diunggah',
+            progress: 10,
+            accent: 'sky',
+        });
+        let didFinishWithBuffer = false;
         try {
-            const result = await syncAllOutboxTickets(null, { includeValidationFailed: true });
+            const result = await syncAllOutboxTickets((current, total, ticket) => {
+                const pct = total > 0 ? Math.min(94, Math.max(15, Math.round((current / total) * 90))) : 50;
+                setActionBuffer({
+                    target: 'outbox',
+                    phase: 'working',
+                    title: isEn ? `Uploading ticket ${current} of ${total}...` : `Mengunggah tiket ${current} dari ${total}...`,
+                    detail: ticket?.title || '',
+                    progress: pct,
+                    accent: 'sky',
+                });
+            }, { includeValidationFailed: true });
             await refreshOutbox();
             const tickets = await getOutboxTickets();
             setOutboxTickets(tickets);
 
-            if (result.synced > 0) {
-                router.reload({ only: ['issues'], preserveScroll: true, preserveState: true });
-                alert(isEn
-                    ? `✅ Successfully synced ${result.synced} report(s) to the server & Google Sheets!`
-                    : `✅ Berhasil menyinkronkan ${result.synced} laporan ke server & Google Sheets!`);
-            } else if (result.failed > 0) {
-                alert(isEn
-                    ? `⚠️ ${result.failed} report(s) failed to send. Please check your connection and try again.`
-                    : `⚠️ Ada ${result.failed} laporan yang gagal terkirim. Silakan periksa koneksi dan coba lagi.`);
+            if (result.synced > 0 && result.failed === 0) {
+                didFinishWithBuffer = true;
+                finishActionBuffer({
+                    target: 'outbox',
+                    title: isEn ? 'Queue Synced!' : 'Antrean Tersinkron!',
+                    detail: isEn ? `${result.synced} report(s) uploaded to server & Sheets` : `${result.synced} laporan diunggah ke server & Sheets`,
+                    busySetter: setIsSyncingOutbox,
+                    onDone: () => {
+                        router.reload({ only: ['issues'], preserveScroll: true, preserveState: true });
+                        showNotice('success', isEn
+                            ? `Successfully synced ${result.synced} report(s) to the server & Google Sheets!`
+                            : `Berhasil menyinkronkan ${result.synced} laporan ke server & Google Sheets!`);
+                        if (tickets.length === 0) {
+                            setShowOutboxModal(false);
+                        }
+                    },
+                });
+            } else {
+                clearActionBuffer();
+                if (result.synced > 0) {
+                    router.reload({ only: ['issues'], preserveScroll: true, preserveState: true });
+                    showNotice('success', isEn
+                        ? `Synced ${result.synced} report(s). ${result.failed} failed — please retry.`
+                        : `Tersinkron ${result.synced} laporan. ${result.failed} gagal — silakan coba lagi.`);
+                } else if (result.failed > 0) {
+                    showNotice('error', isEn
+                        ? `${result.failed} report(s) failed to send. Please check your connection and try again.`
+                        : `Ada ${result.failed} laporan yang gagal terkirim. Silakan periksa koneksi dan coba lagi.`);
+                }
             }
         } catch (err) {
             console.error('[Index] Manual sync error:', err);
-            alert(isEn ? `Failed to sync queue: ${err.message}` : `Gagal menyinkronkan antrean: ${err.message}`);
+            clearActionBuffer();
+            showNotice('error', isEn ? `Failed to sync queue: ${err.message}` : `Gagal menyinkronkan antrean: ${err.message}`);
         } finally {
-            setIsSyncingOutbox(false);
+            if (!didFinishWithBuffer) {
+                setIsSyncingOutbox(false);
+            }
         }
     };
 
@@ -1491,18 +1666,41 @@ export default function LeanIndex({
         setShowStaffDropdown(false);
     };
 
-    // Build shared Inertia visit callbacks that always clear busy state on finish/cancel/network errors
-    const makeSafeInertiaHandlers = ({ onSuccess, onError, defaultErrorMsg, busySetter = setIsSubmitting }) => {
+    // Build shared Inertia visit callbacks that always clear busy & buffering state on finish/cancel/network errors
+    const makeSafeInertiaHandlers = ({
+        onSuccess,
+        onError,
+        defaultErrorMsg,
+        busySetter = setIsSubmitting,
+        bufferTarget = null,
+        doneTitle = null,
+        doneDetail = '',
+        onProgress = null,
+    }) => {
         let handled = false;
+        let waitingFinishBuffer = false;
         return {
             preserveScroll: true,
+            ...(onProgress ? { onProgress } : {}),
             onSuccess: (...args) => {
                 handled = true;
-                busySetter(false);
-                onSuccess?.(...args);
+                if (bufferTarget) {
+                    waitingFinishBuffer = true;
+                    finishActionBuffer({
+                        target: bufferTarget,
+                        title: doneTitle || (isEn ? 'Saved!' : 'Tersimpan!'),
+                        detail: doneDetail,
+                        busySetter,
+                        onDone: () => onSuccess?.(...args),
+                    });
+                } else {
+                    busySetter(false);
+                    onSuccess?.(...args);
+                }
             },
             onError: (errors) => {
                 handled = true;
+                clearActionBuffer();
                 busySetter(false);
                 if (onError) {
                     onError(errors);
@@ -1512,11 +1710,15 @@ export default function LeanIndex({
             },
             onCancel: () => {
                 handled = true;
+                clearActionBuffer();
                 busySetter(false);
             },
             onFinish: () => {
-                busySetter(false);
+                if (!waitingFinishBuffer) {
+                    busySetter(false);
+                }
                 if (!handled) {
+                    clearActionBuffer();
                     showNotice('error', isEn
                         ? 'Connection lost or server error occurred. Please try again.'
                         : 'Koneksi terputus atau terjadi gangguan server. Silakan coba lagi.');
@@ -1576,6 +1778,19 @@ export default function LeanIndex({
             : `report-${Date.now()}-${Math.random().toString(36).slice(2, 11)}`;
 
         setIsSubmitting(true);
+        let didFinishWithTimer = false;
+        setActionBuffer({
+            target: 'report',
+            phase: 'working',
+            title: formImage
+                ? (isEn ? 'Compressing photo...' : 'Mengompres foto...')
+                : (isEn ? 'Submitting report...' : 'Mengirim laporan...'),
+            detail: formImage
+                ? (isEn ? 'Optimizing image for fast upload' : 'Mengoptimalkan foto agar cepat diunggah')
+                : (isEn ? 'Saving & notifying department' : 'Menyimpan & mengirim notifikasi'),
+            progress: formImage ? 12 : null,
+            accent: 'amber',
+        });
 
         try {
             // Compress image client-side if attached
@@ -1610,14 +1825,29 @@ export default function LeanIndex({
 
             // Offline mode: store directly in IndexedDB outbox
             if (!navigator.onLine) {
+                setActionBuffer({
+                    target: 'report',
+                    phase: 'working',
+                    title: isEn ? 'Saving to offline queue...' : 'Menyimpan ke antrean offline...',
+                    detail: isEn ? 'Storing report & photo safely on device' : 'Menyimpan laporan & foto aman di perangkat',
+                    progress: 75,
+                    accent: 'amber',
+                });
                 await addToOutbox(outboxPayload);
-
-                alert(isEn
-                    ? '📱 Offline Mode: Report & photo safely saved on your device! It will automatically upload once Wi-Fi / Starlink reconnects.'
-                    : '📱 Mode Offline: Laporan & foto telah tersimpan aman di HP Anda! Laporan akan otomatis terkirim begitu HP Anda kembali terhubung ke sinyal Wi-Fi / Starlink.');
-                setShowReportModal(false);
-                resetReportForm();
-                await refreshOutbox();
+                didFinishWithTimer = true;
+                finishActionBuffer({
+                    target: 'report',
+                    title: isEn ? 'Saved Offline!' : 'Tersimpan Offline!',
+                    detail: isEn ? 'Will auto-upload once signal returns' : 'Otomatis terkirim saat sinyal kembali',
+                    onDone: () => {
+                        setShowReportModal(false);
+                        resetReportForm();
+                        refreshOutbox();
+                        showNotice('success', isEn
+                            ? 'Offline Mode: Report & photo safely saved on device! It will automatically upload once Wi-Fi / Starlink reconnects.'
+                            : 'Mode Offline: Laporan & foto telah tersimpan aman di HP Anda! Otomatis terkirim saat sinyal Wi-Fi / Starlink kembali.');
+                    },
+                });
                 return;
             }
 
@@ -1660,6 +1890,17 @@ export default function LeanIndex({
             const tokenMeta = typeof document !== 'undefined' ? document.querySelector('meta[name="csrf-token"]') : null;
             const csrfToken = tokenMeta ? tokenMeta.getAttribute('content') : null;
 
+            setActionBuffer({
+                target: 'report',
+                phase: 'working',
+                title: formImage
+                    ? (isEn ? 'Uploading report & photo...' : 'Mengunggah laporan & foto...')
+                    : (isEn ? 'Submitting report...' : 'Mengirim laporan...'),
+                detail: isEn ? 'Sending data to server' : 'Mengirim data ke server',
+                progress: formImage ? 20 : null,
+                accent: 'amber',
+            });
+
             await axios.post('/lapangan/issues', data, {
                 headers: {
                     Accept: 'application/json',
@@ -1667,13 +1908,44 @@ export default function LeanIndex({
                     ...(csrfToken ? { 'X-CSRF-TOKEN': csrfToken } : {}),
                 },
                 timeout: 45000,
+                onUploadProgress: (progressEvent) => {
+                    if (!progressEvent.total) return;
+                    const pct = Math.round((progressEvent.loaded / progressEvent.total) * 100);
+                    const mapped = Math.min(92, Math.max(20, 20 + Math.round(pct * 0.72)));
+                    setActionBuffer((prev) => {
+                        if (!prev || prev.target !== 'report' || prev.phase !== 'working') return prev;
+                        if (pct >= 100) {
+                            return {
+                                ...prev,
+                                title: isEn ? 'Saving & syncing...' : 'Menyimpan & sinkronisasi...',
+                                detail: isEn ? 'Updating dashboard & Google Sheets' : 'Memperbarui dashboard & Google Sheets',
+                                progress: 96,
+                            };
+                        }
+                        return {
+                            ...prev,
+                            title: `${isEn ? 'Uploading' : 'Mengunggah'} (${pct}%)...`,
+                            detail: isEn ? 'Sending data to server' : 'Mengirim data ke server',
+                            progress: mapped,
+                        };
+                    });
+                },
             });
 
-            setShowReportModal(false);
-            resetReportForm();
-            showNotice('success', isEn ? 'Report submitted successfully.' : 'Laporan berhasil dicatat.');
-            router.reload({ only: ['issues'], preserveScroll: true, preserveState: true });
+            didFinishWithTimer = true;
+            finishActionBuffer({
+                target: 'report',
+                title: isEn ? 'Report Submitted!' : 'Laporan Terkirim!',
+                detail: isEn ? 'Dashboard & team notified' : 'Dashboard & tim telah diberi notifikasi',
+                onDone: () => {
+                    setShowReportModal(false);
+                    resetReportForm();
+                    showNotice('success', isEn ? 'Report submitted successfully.' : 'Laporan berhasil dicatat.');
+                    router.reload({ only: ['issues'], preserveScroll: true, preserveState: true });
+                },
+            });
         } catch (submitErr) {
+            clearActionBuffer();
             console.error('[ReportSubmit] Submission error:', submitErr);
             const httpStatus = submitErr?.response?.status;
 
@@ -1729,7 +2001,9 @@ export default function LeanIndex({
                 showNotice('error', submitErr.response?.data?.message || submitErr.message || (isEn ? 'Failed to submit report.' : 'Gagal mengirim laporan.'));
             }
         } finally {
-            setIsSubmitting(false);
+            if (!didFinishWithTimer) {
+                setIsSubmitting(false);
+            }
         }
     };
 
@@ -1792,12 +2066,27 @@ export default function LeanIndex({
         const isResuming = showClaimModal.status === 'pending';
         const notifyOnResume = claimNotifyReporter;
         setIsSubmitting(true);
+        setActionBuffer({
+            target: 'claim',
+            phase: 'working',
+            title: isResuming
+                ? (isEn ? 'Resuming progress...' : 'Melanjutkan progress...')
+                : (isEn ? 'Starting work...' : 'Memulai pengerjaan...'),
+            detail: isEn ? 'Updating status & notifying reporter' : 'Memperbarui status & mengabari pelapor',
+            progress: null,
+            accent: isResuming ? 'sky' : 'amber',
+        });
         router.post(`/lapangan/issues/${showClaimModal.id}/claim`, {
             workers: claimWorkers,
             note: claimNote.trim(),
             dept: hasOperationalDept ? myDept : (showClaimModal.target_departments?.[0] || ''),
             notify_reporter: isResuming ? notifyOnResume : true,
         }, makeSafeInertiaHandlers({
+            bufferTarget: 'claim',
+            doneTitle: isResuming
+                ? (isEn ? 'Progress Resumed!' : 'Progress Dilanjutkan!')
+                : (isEn ? 'Started Working!' : 'Mulai Dikerjakan!'),
+            doneDetail: isEn ? 'Status updated & team notified' : 'Status diperbarui & tim diberi kabar',
             defaultErrorMsg: isResuming
                 ? (isEn ? 'Failed to resume issue to In Progress. Please verify department permissions.' : 'Gagal melanjutkan isu ke tahap Progress. Pastikan hak akses departemen sesuai.')
                 : (isEn ? 'Failed to claim issue. Please verify department permissions.' : 'Gagal mengambil pekerjaan. Pastikan hak akses departemen sesuai.'),
@@ -1846,11 +2135,24 @@ export default function LeanIndex({
             return;
         }
         setIsSubmitting(true);
+        setActionBuffer({
+            target: 'progress',
+            phase: 'working',
+            title: isEn ? 'Saving progress update...' : 'Menyimpan update progress...',
+            detail: isEn ? 'Updating team, timeline & notifications' : 'Memperbarui tim, linimasa & notifikasi',
+            progress: null,
+            accent: 'sky',
+        });
         router.post(`/lapangan/issues/${showProgressModal.id}/progress`, {
             comment: progressComment.trim(),
             workers: progressWorkers,
             notify_reporter: progressNotifyReporter,
         }, makeSafeInertiaHandlers({
+            bufferTarget: 'progress',
+            doneTitle: isEn ? 'Progress Updated!' : 'Progress Diperbarui!',
+            doneDetail: progressNotifyReporter
+                ? (isEn ? 'Saved & WA update sent to reporter' : 'Tersimpan & info WA dikirim ke pelapor')
+                : (isEn ? 'Timeline & team saved' : 'Linimasa & tim berhasil disimpan'),
             defaultErrorMsg: isEn ? 'Failed to save progress update.' : 'Gagal menyimpan update progress.',
             onSuccess: () => {
                 setShowProgressModal(null);
@@ -1882,9 +2184,20 @@ export default function LeanIndex({
             return;
         }
         setIsSubmitting(true);
+        setActionBuffer({
+            target: 'pending',
+            phase: 'working',
+            title: isEn ? 'Updating status to Pending...' : 'Mengubah status ke Pending...',
+            detail: isEn ? 'Pausing notify timer & informing reporter' : 'Menjeda timer & mengabari pelapor',
+            progress: null,
+            accent: 'orange',
+        });
         router.post(`/lapangan/issues/${showPendingModal.id}/pending`, {
             reason: pendingReason.trim(),
         }, makeSafeInertiaHandlers({
+            bufferTarget: 'pending',
+            doneTitle: isEn ? 'Marked as Pending!' : 'Status Diubah ke Pending!',
+            doneDetail: isEn ? 'Timer paused & reporter notified' : 'Timer dijeda & pelapor diberi kabar',
             defaultErrorMsg: isEn ? 'Failed to update status to Pending.' : 'Gagal mengubah status ke Pending.',
             onSuccess: () => {
                 setShowPendingModal(null);
@@ -1931,6 +2244,18 @@ export default function LeanIndex({
         }
 
         setIsSubmitting(true);
+        setActionBuffer({
+            target: 'resolve',
+            phase: 'working',
+            title: resolveImage
+                ? (isEn ? 'Compressing proof photo...' : 'Mengompres foto bukti...')
+                : (isEn ? 'Marking issue as resolved...' : 'Menandai isu selesai...'),
+            detail: resolveImage
+                ? (isEn ? 'Optimizing proof image before upload' : 'Mengoptimalkan foto bukti sebelum unggah')
+                : (isEn ? 'Recording contributors, notifying team & syncing Sheets' : 'Mencatat kontributor, memberi kabar tim & sinkronisasi Sheets'),
+            progress: resolveImage ? 12 : null,
+            accent: 'emerald',
+        });
         try {
             let compressed = null;
             if (resolveImage) {
@@ -1952,7 +2277,41 @@ export default function LeanIndex({
                 data.append('proof_image', resolveImage);
             }
 
+            if (resolveImage) {
+                setActionBuffer({
+                    target: 'resolve',
+                    phase: 'working',
+                    title: isEn ? 'Uploading proof & saving...' : 'Mengunggah bukti & menyimpan...',
+                    detail: isEn ? 'Sending completion details to server' : 'Mengirim detail penyelesaian ke server',
+                    progress: 22,
+                    accent: 'emerald',
+                });
+            }
+
             router.post(`/lapangan/issues/${showResolveModal.id}/resolve`, data, makeSafeInertiaHandlers({
+                bufferTarget: 'resolve',
+                doneTitle: isEn ? 'Issue Resolved!' : 'Isu Ditandai Selesai!',
+                doneDetail: isEn ? 'Contributors recorded & synced' : 'Kontributor tercatat & tersinkron',
+                onProgress: resolveImage
+                    ? (p) => {
+                        const pct = p?.percentage ?? null;
+                        if (pct === null) return;
+                        const mapped = Math.min(94, Math.max(22, 22 + Math.round(pct * 0.72)));
+                        setActionBuffer((prev) => {
+                            if (!prev || prev.target !== 'resolve' || prev.phase !== 'working') return prev;
+                            return {
+                                ...prev,
+                                title: pct >= 100
+                                    ? (isEn ? 'Finalizing & syncing...' : 'Menyelesaikan & sinkronisasi...')
+                                    : `${isEn ? 'Uploading proof' : 'Mengunggah bukti'} (${Math.round(pct)}%)...`,
+                                detail: pct >= 100
+                                    ? (isEn ? 'Updating dashboard & Google Sheets' : 'Memperbarui dashboard & Google Sheets')
+                                    : (isEn ? 'Sending proof photo to server' : 'Mengirim foto bukti ke server'),
+                                progress: pct >= 100 ? 96 : mapped,
+                            };
+                        });
+                    }
+                    : null,
                 defaultErrorMsg: isEn ? 'Failed to mark issue as resolved.' : 'Gagal menandai isu selesai.',
                 onSuccess: () => {
                     setShowResolveModal(null);
@@ -1967,6 +2326,7 @@ export default function LeanIndex({
                 },
             }));
         } catch (err) {
+            clearActionBuffer();
             console.error('[ResolveSubmit] Unexpected error:', err);
             setIsSubmitting(false);
             showNotice('error', isEn
@@ -1999,10 +2359,21 @@ export default function LeanIndex({
             return;
         }
         setIsSubmitting(true);
+        setActionBuffer({
+            target: 'transfer',
+            phase: 'working',
+            title: isEn ? `Transferring to ${transferTargetDept}...` : `Mengalihkan ke ${transferTargetDept}...`,
+            detail: isEn ? 'Reassigning ticket & syncing Google Sheets' : 'Memindahkan tiket & sinkronisasi Google Sheets',
+            progress: null,
+            accent: 'indigo',
+        });
         router.post(`/lapangan/issues/${showTransferModal.id}/transfer`, {
             to_department: transferTargetDept,
             reason: transferReason.trim(),
         }, makeSafeInertiaHandlers({
+            bufferTarget: 'transfer',
+            doneTitle: isEn ? 'Ticket Transferred!' : 'Tiket Dialihkan!',
+            doneDetail: isEn ? `Assigned to ${transferTargetDept}` : `Dipindahkan ke ${transferTargetDept}`,
             defaultErrorMsg: isEn ? 'Failed to transfer department.' : 'Gagal mengalihkan departemen.',
             onSuccess: () => {
                 setShowTransferModal(null);
@@ -2019,8 +2390,19 @@ export default function LeanIndex({
     const handleDeleteConfirm = () => {
         if (!issueToDelete || isDeleting) return;
         setIsDeleting(true);
+        setActionBuffer({
+            target: 'delete',
+            phase: 'working',
+            title: isEn ? 'Removing ticket...' : 'Menghapus tiket...',
+            detail: isEn ? 'Archiving ticket & updating Google Sheets' : 'Mengarsipkan tiket & memperbarui Google Sheets',
+            progress: null,
+            accent: 'rose',
+        });
         router.delete(`/lapangan/issues/${issueToDelete.id}`, makeSafeInertiaHandlers({
             busySetter: setIsDeleting,
+            bufferTarget: 'delete',
+            doneTitle: isEn ? 'Ticket Removed!' : 'Tiket Dihapus!',
+            doneDetail: isEn ? 'Archived from dashboard' : 'Diarsipkan dari dashboard',
             defaultErrorMsg: isEn
                 ? 'Failed to delete ticket. Please verify department permissions.'
                 : 'Gagal menghapus tiket. Pastikan Anda memiliki izin departemen yang sesuai.',
@@ -3983,9 +4365,10 @@ export default function LeanIndex({
             {/* MODAL 1: REPORT ISSUE MODAL (DISCUSSION-VERIFIED WORKFLOW) */}
             {showReportModal && (
                 <div className="fixed inset-0 z-50 flex items-end sm:items-center justify-center p-0 sm:p-4 bg-black/80 backdrop-blur-sm animate-in fade-in">
-                    <div className={`w-full max-w-lg border rounded-t-2xl sm:rounded-2xl shadow-2xl overflow-hidden max-h-[92vh] flex flex-col liquid-glass-modal ${
+                    <div className={`relative w-full max-w-lg border rounded-t-2xl sm:rounded-2xl shadow-2xl overflow-hidden max-h-[92vh] flex flex-col liquid-glass-modal ${
                         isDark ? 'liquid-glass-dark' : 'liquid-glass-light'
                     }`}>
+                        {renderModalBufferOverlay('report')}
                         {/* Header */}
                         <div className={`p-4 border-b flex items-center justify-between liquid-glass-subtle ${
                             isDark ? 'liquid-glass-dark border-white/10' : 'liquid-glass-light border-slate-200/70'
@@ -4430,9 +4813,12 @@ export default function LeanIndex({
 
                 return (
                     <div className="fixed inset-0 z-[60] flex items-center justify-center p-4 bg-black/80 backdrop-blur-sm">
-                        <div className={`w-full max-w-md border rounded-2xl shadow-2xl p-5 space-y-4 max-h-[90vh] overflow-y-auto liquid-glass-modal ${
+                        <div className={`relative w-full max-w-md border rounded-2xl shadow-2xl p-5 space-y-4 max-h-[90vh] ${
+                            actionBuffer?.target === 'resolve' ? 'overflow-hidden' : 'overflow-y-auto'
+                        } liquid-glass-modal ${
                             isDark ? 'liquid-glass-dark' : 'liquid-glass-light'
                         }`}>
+                            {renderModalBufferOverlay('resolve')}
                             <div className="flex items-start justify-between">
                                 <div>
                                     <h3 className="font-bold text-base text-white flex items-center gap-1.5">
@@ -4548,11 +4934,14 @@ export default function LeanIndex({
                                     <button
                                         type="submit"
                                         disabled={isSubmitting}
-                                        className="flex-1 py-2 rounded-lg bg-emerald-600 hover:bg-emerald-500 disabled:opacity-50 text-white text-xs font-bold shadow-md cursor-pointer"
+                                        className="flex-1 py-2 rounded-lg bg-emerald-600 hover:bg-emerald-500 disabled:opacity-50 text-white text-xs font-bold shadow-md cursor-pointer inline-flex items-center justify-center gap-1.5"
                                     >
-                                        {isSubmitting
-                                            ? (isEn ? 'Saving...' : 'Menyimpan...')
-                                            : (isEn ? 'Confirm Resolved' : 'Konfirmasi Selesai')}
+                                        {isSubmitting && <Loader2 className="w-3.5 h-3.5 animate-spin" />}
+                                        <span>
+                                            {isSubmitting
+                                                ? (isEn ? 'Saving...' : 'Menyimpan...')
+                                                : (isEn ? 'Confirm Resolved' : 'Konfirmasi Selesai')}
+                                        </span>
                                     </button>
                                 </div>
                             </form>
@@ -4574,9 +4963,12 @@ export default function LeanIndex({
 
                 return (
                     <div className="fixed inset-0 z-[60] flex items-center justify-center p-4 bg-black/80 backdrop-blur-sm">
-                        <div className={`w-full max-w-md border rounded-2xl shadow-2xl p-5 space-y-4 max-h-[90vh] overflow-y-auto liquid-glass-modal ${
+                        <div className={`relative w-full max-w-md border rounded-2xl shadow-2xl p-5 space-y-4 max-h-[90vh] ${
+                            actionBuffer?.target === 'claim' ? 'overflow-hidden' : 'overflow-y-auto'
+                        } liquid-glass-modal ${
                             isDark ? 'liquid-glass-dark' : 'liquid-glass-light'
                         }`}>
+                            {renderModalBufferOverlay('claim')}
                             <div className="flex items-start justify-between">
                                 <div>
                                     <h3 className="font-bold text-base text-white flex items-center gap-1.5">
@@ -4686,13 +5078,16 @@ export default function LeanIndex({
                                             isResuming
                                                 ? 'bg-sky-600 hover:bg-sky-500'
                                                 : 'bg-amber-600 hover:bg-amber-500'
-                                        } disabled:opacity-50 text-white text-xs font-bold shadow-md cursor-pointer`}
+                                        } disabled:opacity-50 text-white text-xs font-bold shadow-md cursor-pointer inline-flex items-center justify-center gap-1.5`}
                                     >
-                                        {isSubmitting
-                                            ? (isEn ? 'Saving...' : 'Menyimpan...')
-                                            : (isResuming
-                                                ? (isEn ? 'Resume Progress' : 'Lanjutkan Progress')
-                                                : (isEn ? 'Start Working' : 'Mulai Kerjakan'))}
+                                        {isSubmitting && <Loader2 className="w-3.5 h-3.5 animate-spin" />}
+                                        <span>
+                                            {isSubmitting
+                                                ? (isEn ? 'Saving...' : 'Menyimpan...')
+                                                : (isResuming
+                                                    ? (isEn ? 'Resume Progress' : 'Lanjutkan Progress')
+                                                    : (isEn ? 'Start Working' : 'Mulai Kerjakan'))}
+                                        </span>
                                     </button>
                                 </div>
                             </form>
@@ -4713,9 +5108,12 @@ export default function LeanIndex({
 
                 return (
                     <div className="fixed inset-0 z-[60] flex items-center justify-center p-4 bg-black/80 backdrop-blur-sm">
-                        <div className={`w-full max-w-md border rounded-2xl shadow-2xl p-5 space-y-4 max-h-[90vh] overflow-y-auto liquid-glass-modal ${
+                        <div className={`relative w-full max-w-md border rounded-2xl shadow-2xl p-5 space-y-4 max-h-[90vh] ${
+                            actionBuffer?.target === 'progress' ? 'overflow-hidden' : 'overflow-y-auto'
+                        } liquid-glass-modal ${
                             isDark ? 'liquid-glass-dark' : 'liquid-glass-light'
                         }`}>
+                            {renderModalBufferOverlay('progress')}
                             <div className="flex items-start justify-between">
                                 <div>
                                     <h3 className="font-bold text-base text-white flex items-center gap-1.5">
@@ -4819,11 +5217,14 @@ export default function LeanIndex({
                                     <button
                                         type="submit"
                                         disabled={isSubmitting || progressWorkers.length === 0}
-                                        className="flex-1 py-2 rounded-lg bg-sky-600 hover:bg-sky-500 disabled:opacity-50 text-white text-xs font-bold shadow-md cursor-pointer"
+                                        className="flex-1 py-2 rounded-lg bg-sky-600 hover:bg-sky-500 disabled:opacity-50 text-white text-xs font-bold shadow-md cursor-pointer inline-flex items-center justify-center gap-1.5"
                                     >
-                                        {isSubmitting
-                                            ? (isEn ? 'Saving...' : 'Menyimpan...')
-                                            : (isEn ? 'Save Update' : 'Simpan Update')}
+                                        {isSubmitting && <Loader2 className="w-3.5 h-3.5 animate-spin" />}
+                                        <span>
+                                            {isSubmitting
+                                                ? (isEn ? 'Saving...' : 'Menyimpan...')
+                                                : (isEn ? 'Save Update' : 'Simpan Update')}
+                                        </span>
                                     </button>
                                 </div>
                             </form>
@@ -4835,9 +5236,12 @@ export default function LeanIndex({
             {/* MODAL 2D: PENDING / TUNDA */}
             {showPendingModal && (
                 <div className="fixed inset-0 z-[60] flex items-center justify-center p-4 bg-black/80 backdrop-blur-sm">
-                    <div className={`w-full max-w-md border rounded-2xl shadow-2xl p-5 space-y-4 max-h-[90vh] overflow-y-auto liquid-glass-modal ${
+                    <div className={`relative w-full max-w-md border rounded-2xl shadow-2xl p-5 space-y-4 max-h-[90vh] ${
+                        actionBuffer?.target === 'pending' ? 'overflow-hidden' : 'overflow-y-auto'
+                    } liquid-glass-modal ${
                         isDark ? 'liquid-glass-dark' : 'liquid-glass-light'
                     }`}>
+                        {renderModalBufferOverlay('pending')}
                         <div className="flex items-start justify-between">
                             <div>
                                 <h3 className="font-bold text-base text-white flex items-center gap-1.5">
@@ -4896,11 +5300,14 @@ export default function LeanIndex({
                                 <button
                                     type="submit"
                                     disabled={isSubmitting}
-                                    className="flex-1 py-2 rounded-lg bg-orange-600 hover:bg-orange-500 disabled:opacity-50 text-white text-xs font-bold shadow-md cursor-pointer"
+                                    className="flex-1 py-2 rounded-lg bg-orange-600 hover:bg-orange-500 disabled:opacity-50 text-white text-xs font-bold shadow-md cursor-pointer inline-flex items-center justify-center gap-1.5"
                                 >
-                                    {isSubmitting
-                                        ? (isEn ? 'Saving...' : 'Menyimpan...')
-                                        : (isEn ? 'Save Pending Status' : 'Simpan Status Pending')}
+                                    {isSubmitting && <Loader2 className="w-3.5 h-3.5 animate-spin" />}
+                                    <span>
+                                        {isSubmitting
+                                            ? (isEn ? 'Saving...' : 'Menyimpan...')
+                                            : (isEn ? 'Save Pending Status' : 'Simpan Status Pending')}
+                                    </span>
                                 </button>
                             </div>
                         </form>
@@ -4919,9 +5326,10 @@ export default function LeanIndex({
 
                 return (
                     <div className="fixed inset-0 z-[60] flex items-center justify-center p-4 bg-black/80 backdrop-blur-sm">
-                        <div className={`w-full max-w-md border rounded-2xl shadow-2xl p-5 space-y-4 liquid-glass-modal ${
+                        <div className={`relative w-full max-w-md border rounded-2xl shadow-2xl p-5 space-y-4 overflow-hidden liquid-glass-modal ${
                             isDark ? 'liquid-glass-dark' : 'liquid-glass-light'
                         }`}>
+                            {renderModalBufferOverlay('transfer')}
                             <div className="flex items-start justify-between">
                                 <div>
                                     <h3 className="font-bold text-base text-white flex items-center gap-1.5">
@@ -4994,11 +5402,14 @@ export default function LeanIndex({
                                     <button
                                         type="submit"
                                         disabled={isSubmitting}
-                                        className="flex-1 py-2 rounded-lg bg-indigo-600 hover:bg-indigo-500 disabled:opacity-50 text-white text-xs font-bold shadow-md cursor-pointer"
+                                        className="flex-1 py-2 rounded-lg bg-indigo-600 hover:bg-indigo-500 disabled:opacity-50 text-white text-xs font-bold shadow-md cursor-pointer inline-flex items-center justify-center gap-1.5"
                                     >
-                                        {isSubmitting
-                                            ? (isEn ? 'Transferring...' : 'Mengalihkan...')
-                                            : (isEn ? 'Confirm Transfer' : 'Konfirmasi Pengalihan')}
+                                        {isSubmitting && <Loader2 className="w-3.5 h-3.5 animate-spin" />}
+                                        <span>
+                                            {isSubmitting
+                                                ? (isEn ? 'Transferring...' : 'Mengalihkan...')
+                                                : (isEn ? 'Confirm Transfer' : 'Konfirmasi Pengalihan')}
+                                        </span>
                                     </button>
                                 </div>
                             </form>
@@ -6236,9 +6647,10 @@ export default function LeanIndex({
             {/* MODAL: DELETE / SOFT DELETE ISSUE */}
             {issueToDelete && (
                 <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/85 backdrop-blur-sm animate-in fade-in">
-                    <div className={`w-full max-w-md border rounded-2xl shadow-2xl overflow-hidden flex flex-col liquid-glass-modal ${
+                    <div className={`relative w-full max-w-md border rounded-2xl shadow-2xl overflow-hidden flex flex-col liquid-glass-modal ${
                         isDark ? 'liquid-glass-dark' : 'liquid-glass-light'
                     }`}>
+                        {renderModalBufferOverlay('delete')}
                         <div className="p-4 border-b border-slate-800 bg-rose-950/30 flex items-center justify-between">
                             <div className="flex items-center gap-2.5">
                                 <div className="w-8 h-8 rounded-lg bg-rose-500/20 text-rose-400 flex items-center justify-center font-bold">
@@ -6321,9 +6733,10 @@ export default function LeanIndex({
             {/* MODAL 6: OFFLINE OUTBOX MODAL (HP LOCAL STORAGE QUEUE) */}
             {showOutboxModal && (
                 <div className="fixed inset-0 z-50 flex items-end sm:items-center justify-center p-0 sm:p-4 bg-black/80 backdrop-blur-sm animate-in fade-in">
-                    <div className={`w-full max-w-lg border rounded-t-2xl sm:rounded-2xl shadow-2xl overflow-hidden max-h-[85vh] flex flex-col liquid-glass-modal ${
+                    <div className={`relative w-full max-w-lg border rounded-t-2xl sm:rounded-2xl shadow-2xl overflow-hidden max-h-[85vh] flex flex-col liquid-glass-modal ${
                         isDark ? 'liquid-glass-dark' : 'liquid-glass-light'
                     }`}>
+                        {renderModalBufferOverlay('outbox')}
                         {/* Header */}
                         <div className={`p-4 border-b flex items-center justify-between liquid-glass-subtle ${
                             isDark ? 'liquid-glass-dark border-white/10' : 'liquid-glass-light border-slate-200/70'
