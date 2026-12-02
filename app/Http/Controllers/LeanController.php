@@ -1468,6 +1468,8 @@ class LeanController extends Controller
             $locked->target_departments = [$toDept];
             $locked->status = 'open';
             $locked->active_workers = [];
+            $locked->initial_workers = [];
+            $locked->progress_workers = [];
             $locked->claimed_by_name = null;
             $locked->claimed_by_dept = null;
             $locked->claimed_at = null;
@@ -1553,16 +1555,18 @@ class LeanController extends Controller
         }
 
         return [
-            'previous_status'         => (string) ($locked->status ?: 'open'),
-            'previous_workers'        => $previousWorkers,
-            'previous_claimed_at'     => $locked->claimed_at
+            'previous_status'           => (string) ($locked->status ?: 'open'),
+            'previous_workers'          => $previousWorkers,
+            'previous_initial_workers'  => LeanIssue::normalizeWorkerList($locked->initial_workers),
+            'previous_progress_workers' => LeanIssue::normalizeWorkerList($locked->progress_workers),
+            'previous_claimed_at'       => $locked->claimed_at
                 ? $locked->claimed_at->copy()->timezone('Asia/Jakarta')->toIso8601String()
                 : null,
-            'previous_pending_reason' => $locked->pending_reason ?: null,
-            'previous_pending_since'  => $locked->pending_since
+            'previous_pending_reason'   => $locked->pending_reason ?: null,
+            'previous_pending_since'    => $locked->pending_since
                 ? $locked->pending_since->copy()->timezone('Asia/Jakarta')->toIso8601String()
                 : null,
-            'held_minutes'            => $heldMinutes,
+            'held_minutes'              => $heldMinutes,
         ];
     }
 
@@ -2344,6 +2348,8 @@ class LeanController extends Controller
             $locked->target_departments = [$newDept];
             $locked->status = 'open';
             $locked->active_workers = [];
+            $locked->initial_workers = [];
+            $locked->progress_workers = [];
             $locked->claimed_by_name = null;
             $locked->claimed_by_dept = null;
             $locked->claimed_at = null;

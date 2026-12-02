@@ -7,6 +7,7 @@ use App\Models\LeanIssue;
 use App\Services\TicketNotificationService;
 use Illuminate\Console\Command;
 use Illuminate\Support\Carbon;
+use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Log;
 
 class CheckLeanIssueEscalationsCommand extends Command
@@ -87,8 +88,7 @@ class CheckLeanIssueEscalationsCommand extends Command
                 if ($spvResult['sent']) {
                     $recipientNames = !empty($spvResult['recipients']) ? implode(', ', $spvResult['recipients']) : 'Supervisor';
                     $targetRoleLabel = $spvResult['is_fallback'] ? 'Admin (Failover Supervisor)' : 'Supervisor';
-                    $logs = $issue->progress_logs ?? [];
-                    $logs[] = [
+                    $escalationEntry = [
                         'id'         => uniqid('log_', true),
                         'type'       => 'escalation_group',
                         'actor'      => 'Sistem Timer Otomatis',
@@ -97,18 +97,31 @@ class CheckLeanIssueEscalationsCommand extends Command
                         'created_at' => $now->copy()->setTimezone('Asia/Jakarta')->toIso8601String(),
                     ];
 
-                    $updated = LeanIssue::where('id', $issue->id)
-                        ->whereNull('group_escalated_at')
-                        ->update([
-                            'group_escalated_at'     => $now,
-                            'escalation_group_count' => (int) ($issue->escalation_group_count ?? 0) + 1,
-                            'progress_logs'          => json_encode($logs),
-                        ]);
+                    $persisted = DB::transaction(function () use ($issue, $now, $escalationEntry) {
+                        $locked = LeanIssue::whereKey($issue->id)->lockForUpdate()->first();
+                        if (!$locked || $locked->group_escalated_at !== null) {
+                            return null;
+                        }
 
-                    if ($updated > 0) {
+                        $freshLogs = is_array($locked->progress_logs) ? $locked->progress_logs : [];
+                        $freshLogs[] = $escalationEntry;
+                        $newCount = (int) ($locked->escalation_group_count ?? 0) + 1;
+
+                        LeanIssue::whereKey($locked->id)
+                            ->whereNull('group_escalated_at')
+                            ->update([
+                                'group_escalated_at'     => $now,
+                                'escalation_group_count' => $newCount,
+                                'progress_logs'          => json_encode($freshLogs),
+                            ]);
+
+                        return ['count' => $newCount, 'logs' => $freshLogs];
+                    });
+
+                    if ($persisted !== null) {
                         $issue->group_escalated_at = $now;
-                        $issue->escalation_group_count = (int) ($issue->escalation_group_count ?? 0) + 1;
-                        $issue->progress_logs = $logs;
+                        $issue->escalation_group_count = $persisted['count'];
+                        $issue->progress_logs = $persisted['logs'];
                         $groupSent++;
                     }
                 } else {
@@ -145,8 +158,7 @@ class CheckLeanIssueEscalationsCommand extends Command
                 }
 
                 if ($anyOwnerDelivered) {
-                    $logs = $issue->progress_logs ?? [];
-                    $logs[] = [
+                    $ownerEntry = [
                         'id'         => uniqid('log_', true),
                         'type'       => 'escalation_owner',
                         'actor'      => 'Sistem Timer Otomatis',
@@ -155,18 +167,31 @@ class CheckLeanIssueEscalationsCommand extends Command
                         'created_at' => $now->copy()->setTimezone('Asia/Jakarta')->toIso8601String(),
                     ];
 
-                    $updated = LeanIssue::where('id', $issue->id)
-                        ->whereNull('owner_escalated_at')
-                        ->update([
-                            'owner_escalated_at'     => $now,
-                            'escalation_owner_count' => (int) ($issue->escalation_owner_count ?? 0) + 1,
-                            'progress_logs'          => json_encode($logs),
-                        ]);
+                    $persisted = DB::transaction(function () use ($issue, $now, $ownerEntry) {
+                        $locked = LeanIssue::whereKey($issue->id)->lockForUpdate()->first();
+                        if (!$locked || $locked->owner_escalated_at !== null) {
+                            return null;
+                        }
 
-                    if ($updated > 0) {
+                        $freshLogs = is_array($locked->progress_logs) ? $locked->progress_logs : [];
+                        $freshLogs[] = $ownerEntry;
+                        $newCount = (int) ($locked->escalation_owner_count ?? 0) + 1;
+
+                        LeanIssue::whereKey($locked->id)
+                            ->whereNull('owner_escalated_at')
+                            ->update([
+                                'owner_escalated_at'     => $now,
+                                'escalation_owner_count' => $newCount,
+                                'progress_logs'          => json_encode($freshLogs),
+                            ]);
+
+                        return ['count' => $newCount, 'logs' => $freshLogs];
+                    });
+
+                    if ($persisted !== null) {
                         $issue->owner_escalated_at = $now;
-                        $issue->escalation_owner_count = (int) ($issue->escalation_owner_count ?? 0) + 1;
-                        $issue->progress_logs = $logs;
+                        $issue->escalation_owner_count = $persisted['count'];
+                        $issue->progress_logs = $persisted['logs'];
                         $ownerSent++;
                     }
                 }

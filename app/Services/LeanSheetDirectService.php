@@ -608,6 +608,148 @@ class LeanSheetDirectService
     }
 
     /**
+     * Reconstruct historical "Dialihkan (ke ...)" rows from transfer_history so full sheet syncs
+     * preserve prior department work alongside the current active row.
+     *
+     * @return array<int, array<int, mixed>>
+     */
+    public function formatTransferHistoryRows(LeanIssue $issue, ?string $activeRowCode = null): array
+    {
+        $history = is_array($issue->transfer_history) ? $issue->transfer_history : [];
+        if (empty($history)) {
+            return [];
+        }
+
+        $activeCode = $activeRowCode ?: \App\Services\GoogleSheetsSyncService::formatIssueCode($issue);
+        $createdWib = $issue->created_at ? $issue->created_at->copy()->setTimezone('Asia/Jakarta')->format('Y-m-d H:i') : '';
+        $reporterName = $issue->reporter_name ?: '-';
+        $reporterDept = $issue->reporter_dept ?: '-';
+        $location = $issue->location ?: '-';
+        $cleanTitle = preg_replace('/^\[Limpahan dari [^\]]+\]\s*/i', '', (string) ($issue->title ?: '-'));
+        $description = $issue->description ?: '-';
+
+        $transferLines = [];
+        foreach ($history as $tr) {
+            if (!is_array($tr)) {
+                continue;
+            }
+            $ts = '';
+            if (!empty($tr['transferred_at'])) {
+                try {
+                    $ts = Carbon::parse($tr['transferred_at'])->setTimezone('Asia/Jakarta')->format('d/m H:i');
+                } catch (\Throwable $e) {
+                    Log::warning("Failed parsing transferred_at for issue #{$issue->id} summary: " . $e->getMessage());
+                }
+            }
+            $from = $tr['from_department'] ?? '-';
+            $to = $tr['to_department'] ?? '-';
+            $by = $tr['transferred_by'] ?? '-';
+            $r = $tr['reason'] ?? '-';
+            $transferLines[] = "[{$ts}] {$from} -> {$to} ({$by}): {$r}";
+        }
+        $transferHistoryStr = implode("\n", $transferLines);
+
+        $isActive = $issue->trashed() ? 0 : 1;
+        $deletedBy = $issue->trashed() ? ($issue->deleted_by_name ?: 'Supervisor') : '';
+        $deletedAt = '';
+        if ($issue->trashed() && $issue->deleted_at) {
+            try {
+                $deletedAt = Carbon::parse($issue->deleted_at)->setTimezone('Asia/Jakarta')->format('Y-m-d H:i');
+            } catch (\Throwable $e) {
+                Log::warning("Failed parsing deleted_at for issue #{$issue->id} transfer row: " . $e->getMessage());
+            }
+        }
+
+        $rows = [];
+        $usedCodes = [$activeCode => true];
+        $prevRowCode = null;
+
+        foreach ($history as $idx => $tr) {
+            if (!is_array($tr)) {
+                continue;
+            }
+
+            $fromRaw = trim((string) ($tr['from_department'] ?? 'Umum')) ?: 'Umum';
+            $fromPrimary = trim(explode(',', $fromRaw)[0]) ?: $fromRaw;
+            $toDept = trim((string) ($tr['to_department'] ?? 'Umum')) ?: 'Umum';
+            $by = trim((string) ($tr['transferred_by'] ?? 'Supervisor')) ?: 'Supervisor';
+            $reason = trim((string) ($tr['reason'] ?? '-')) ?: '-';
+
+            $rowCode = \App\Http\Controllers\LeanController::formatIssueCodeWithDept($issue, $fromPrimary);
+            if (isset($usedCodes[$rowCode])) {
+                $rowCode = "{$rowCode} (H" . ($idx + 1) . ')';
+            }
+            $usedCodes[$rowCode] = true;
+
+            $rowTitle = $prevRowCode !== null
+                ? "[Limpahan dari {$prevRowCode}] {$cleanTitle}"
+                : $cleanTitle;
+            $prevRowCode = $rowCode;
+
+            $prevPending = (string) ($tr['previous_pending_reason'] ?? '');
+            $prevWorkers = is_array($tr['previous_workers'] ?? null)
+                ? LeanIssue::normalizeWorkerList($tr['previous_workers'])
+                : [];
+            $prevInitial = (is_array($tr['previous_initial_workers'] ?? null) && !empty($tr['previous_initial_workers']))
+                ? LeanIssue::normalizeWorkerList($tr['previous_initial_workers'])
+                : $prevWorkers;
+            $prevProgress = (is_array($tr['previous_progress_workers'] ?? null) && !empty($tr['previous_progress_workers']))
+                ? LeanIssue::normalizeWorkerList($tr['previous_progress_workers'])
+                : $prevWorkers;
+
+            $prevClaimedAt = '';
+            if (!empty($tr['previous_claimed_at'])) {
+                try {
+                    $prevClaimedAt = Carbon::parse($tr['previous_claimed_at'])->setTimezone('Asia/Jakarta')->format('Y-m-d H:i');
+                } catch (\Throwable $e) {
+                    Log::warning("Failed parsing previous_claimed_at for issue #{$issue->id}: " . $e->getMessage());
+                }
+            }
+
+            $transferredWib = '';
+            if (!empty($tr['transferred_at'])) {
+                try {
+                    $transferredWib = Carbon::parse($tr['transferred_at'])->setTimezone('Asia/Jakarta')->format('Y-m-d H:i');
+                } catch (\Throwable $e) {
+                    Log::warning("Failed parsing transferred_at for issue #{$issue->id}: " . $e->getMessage());
+                }
+            }
+
+            $rowContributors = LeanIssue::mergeUniqueNames(
+                $prevInitial,
+                array_merge($prevProgress, $prevWorkers, [$by])
+            );
+            $contributorsStr = implode(', ', $rowContributors) ?: $by;
+
+            $rows[] = self::sanitizeSheetRow([
+                $rowCode,
+                $createdWib,
+                $reporterName,
+                $reporterDept,
+                $location,
+                $rowTitle,
+                $description,
+                $fromRaw,
+                "Dialihkan (ke {$toDept})",
+                $prevPending,
+                implode(', ', $prevInitial),
+                $prevClaimedAt,
+                implode(', ', $prevProgress),
+                "{$by} (Pengalihan)",
+                $transferredWib,
+                "[Dialihkan ke {$toDept} oleh {$by}]: {$reason}",
+                $contributorsStr,
+                $transferHistoryStr,
+                $isActive,
+                $deletedBy,
+                $deletedAt,
+            ]);
+        }
+
+        return $rows;
+    }
+
+    /**
      * Neutralize spreadsheet formula-injection prefixes (=, +, -, @, tab, CR) on user-supplied strings.
      */
     public static function sanitizeSheetCell(mixed $value): mixed
@@ -775,7 +917,12 @@ class LeanSheetDirectService
             if (!isset($byMonth[$monthName])) {
                 $byMonth[$monthName] = [];
             }
-            $byMonth[$monthName][] = $this->formatIssueRow($issue);
+            $activeRow = $this->formatIssueRow($issue);
+            $activeCode = (string) ($activeRow[0] ?? '');
+            foreach ($this->formatTransferHistoryRows($issue, $activeCode) as $histRow) {
+                $byMonth[$monthName][] = $histRow;
+            }
+            $byMonth[$monthName][] = $activeRow;
         }
 
         $syncedCounts = [];
@@ -785,10 +932,10 @@ class LeanSheetDirectService
                 continue;
             }
 
-            // Clear existing rows below header
+            // Clear existing rows below header without hardcoded 1,000-row cap
             $service->spreadsheets_values->clear(
                 $targetSpreadsheetId,
-                "{$monthName}!A2:U1000",
+                "{$monthName}!A2:U",
                 new \Google\Service\Sheets\ClearValuesRequest()
             );
 
@@ -1102,7 +1249,7 @@ class LeanSheetDirectService
     }
 
     /**
-     * Clear all monthly data rows (A2:U1000) across all 12 tabs for sandbox reset.
+     * Clear all monthly data rows (A2:V) across all 12 tabs for sandbox reset.
      */
     public function clearAllMonthlyData(): bool
     {
@@ -1120,7 +1267,7 @@ class LeanSheetDirectService
                 }
                 $service->spreadsheets_values->clear(
                     $this->spreadsheetId,
-                    "{$monthName}!A2:V1000",
+                    "{$monthName}!A2:V",
                     new \Google\Service\Sheets\ClearValuesRequest()
                 );
             }

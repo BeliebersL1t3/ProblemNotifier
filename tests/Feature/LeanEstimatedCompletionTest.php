@@ -440,4 +440,77 @@ class LeanEstimatedCompletionTest extends TestCase
         });
         Http::assertNotSent(fn ($req) => ($req['phone'] ?? '') === '6281255550000');
     }
+
+    public function test_escalation_cron_preserves_concurrent_progress_log_written_during_http_call(): void
+    {
+        $start = Carbon::parse('2026-12-02 01:00:00', 'UTC');
+        Carbon::setTestNow($start);
+
+        User::factory()->create([
+            'name'            => 'Spv Engineer',
+            'staff_name'      => 'Spv Engineer',
+            'role'            => 'department',
+            'department'      => 'Engineer',
+            'is_hod'          => true,
+            'whatsapp_number' => '081233334444',
+            'approval_status' => 'approved',
+            'is_active'       => true,
+        ]);
+
+        $issue = LeanIssue::create([
+            'location'           => 'TBR - Generator',
+            'title'              => 'Panel listrik berkedip',
+            'description'        => 'Perlu pengecekan teknisi segera',
+            'target_departments' => ['Engineer'],
+            'reporter_name'      => 'Rina',
+            'reporter_dept'      => 'GR',
+            'status'             => 'open',
+            'last_progress_at'   => $start,
+            'progress_logs'      => [
+                [
+                    'id'         => 'log_initial',
+                    'type'       => 'created',
+                    'actor'      => 'Rina',
+                    'actor_dept' => 'GR',
+                    'message'    => 'Laporan dibuat',
+                    'created_at' => $start->copy()->setTimezone('Asia/Jakarta')->toIso8601String(),
+                ],
+            ],
+        ]);
+
+        // Simulate a technician saving a concurrent progress log while the WhatsApp HTTP request is in flight
+        $concurrentInjected = false;
+        Http::fake(function ($req) use ($issue, &$concurrentInjected) {
+            if (!$concurrentInjected && str_contains($req->url(), '/notify-direct')) {
+                $concurrentInjected = true;
+                $fresh = LeanIssue::findOrFail($issue->id);
+                $logs = $fresh->progress_logs ?? [];
+                $logs[] = [
+                    'id'         => 'log_concurrent_worker',
+                    'type'       => 'progress',
+                    'actor'      => 'Teknisi Concurrent',
+                    'actor_dept' => 'Engineer',
+                    'message'    => 'Sedang menuju lokasi panel',
+                    'created_at' => now('Asia/Jakarta')->toIso8601String(),
+                ];
+                $fresh->progress_logs = $logs;
+                $fresh->save();
+            }
+
+            return Http::response(['success' => true], 200);
+        });
+
+        Carbon::setTestNow($start->copy()->addMinutes(65));
+        Artisan::call('lean:check-escalations');
+
+        $issue->refresh();
+        $this->assertTrue($concurrentInjected);
+        $this->assertNotNull($issue->group_escalated_at);
+        $this->assertCount(3, $issue->progress_logs);
+        $ids = array_column($issue->progress_logs, 'id');
+        $types = array_column($issue->progress_logs, 'type');
+        $this->assertContains('log_initial', $ids);
+        $this->assertContains('log_concurrent_worker', $ids);
+        $this->assertContains('escalation_group', $types);
+    }
 }

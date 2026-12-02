@@ -293,4 +293,151 @@ class LeanTransferNotificationTest extends TestCase
         $this->assertSame('Andi, Dedi, Budi Eng', $outcomeCols[3]);  // Q: pre-transfer workers + contributor + actor merged
         $this->assertStringContainsString('Engineer -> HK', $outcomeCols[4]); // R
     }
+
+    public function test_transfer_clears_initial_and_progress_workers_so_receiver_gets_clean_credit(): void
+    {
+        Http::fake([
+            'http://localhost:3000/*' => Http::response(['success' => true], 200),
+            '*'                       => Http::response(['success' => true], 200),
+        ]);
+
+        $engUser = User::factory()->create([
+            'name'            => 'Budi Eng',
+            'staff_name'      => 'Budi Eng',
+            'role'            => 'department',
+            'department'      => 'Engineer',
+            'approval_status' => 'approved',
+            'is_active'       => true,
+        ]);
+
+        $hkUser = User::factory()->create([
+            'name'            => 'Sari HK',
+            'staff_name'      => 'Sari HK',
+            'role'            => 'department',
+            'department'      => 'HK',
+            'approval_status' => 'approved',
+            'is_active'       => true,
+        ]);
+
+        $issue = LeanIssue::create([
+            'title'              => 'Karpet basah bau',
+            'location'           => 'TBR - Villa 12',
+            'reporter_name'      => 'Tamu',
+            'target_departments' => ['Engineer'],
+            'status'             => 'in_progress',
+            'active_workers'     => ['Andi Eng', 'Budi Eng'],
+            'initial_workers'    => ['Andi Eng'],
+            'progress_workers'   => ['Andi Eng', 'Budi Eng'],
+            'contributors'       => ['Andi Eng', 'Budi Eng'],
+            'claimed_by_name'    => 'Andi Eng, Budi Eng',
+            'claimed_by_dept'    => 'Engineer',
+            'claimed_at'         => now()->subMinutes(20),
+        ]);
+
+        $this->actingAs($engUser)
+            ->withServerVariables(['REMOTE_ADDR' => '127.0.0.1'])
+            ->postJson("/lapangan/issues/{$issue->id}/transfer", [
+                'to_department' => 'HK',
+                'reason'        => 'Pipa aman, sisa pengeringan & shampoo karpet oleh HK',
+            ])
+            ->assertStatus(200);
+
+        $issue->refresh();
+        // Old dept workers moved to snapshot & preserved in cumulative contributors, cleared from live dept worker columns
+        $this->assertSame([], $issue->initial_workers);
+        $this->assertSame([], $issue->progress_workers);
+        $this->assertSame([], $issue->active_workers);
+        $this->assertSame(['Andi Eng', 'Budi Eng'], $issue->contributors);
+        $this->assertSame(['Andi Eng'], $issue->transfer_history[0]['previous_initial_workers']);
+        $this->assertSame(['Andi Eng', 'Budi Eng'], $issue->transfer_history[0]['previous_progress_workers']);
+
+        // Receiving dept (HK) claims ticket: Sari HK cleanly becomes initial & progress worker
+        $this->actingAs($hkUser)
+            ->withServerVariables(['REMOTE_ADDR' => '127.0.0.1'])
+            ->postJson("/lapangan/issues/{$issue->id}/claim", [
+                'workers' => ['Sari HK'],
+            ])
+            ->assertStatus(200);
+
+        $issue->refresh();
+        $this->assertSame(['Sari HK'], $issue->initial_workers);
+        $this->assertSame(['Sari HK'], $issue->progress_workers);
+        $this->assertSame(['Andi Eng', 'Budi Eng', 'Sari HK'], $issue->contributors);
+    }
+
+    public function test_sync_all_issues_preserves_historical_transfer_rows_and_uses_unbounded_clear_range(): void
+    {
+        $issue = LeanIssue::create([
+            'location'           => 'TBR - Villa 03',
+            'title'              => 'Keran rusak & lantai kotor',
+            'description'        => 'Butuh perbaikan lalu pembersihan',
+            'target_departments' => ['HK'],
+            'reporter_name'      => 'Ahmad',
+            'reporter_dept'      => 'GR',
+            'status'             => 'resolved',
+            'resolved_by_name'   => 'Sari HK',
+            'resolved_by_dept'   => 'HK',
+            'resolved_at'        => now(),
+            'resolution_note'    => 'Selesai dibersihkan',
+            'initial_workers'    => ['Sari HK'],
+            'progress_workers'   => ['Sari HK'],
+            'contributors'       => ['Andi Eng', 'Sari HK'],
+            'transfer_history'   => [
+                [
+                    'from_department'           => 'Engineer',
+                    'to_department'             => 'HK',
+                    'transferred_by'            => 'Budi Eng',
+                    'reason'                    => 'Perlu deep cleaning',
+                    'transferred_at'            => now('Asia/Jakarta')->subMinutes(15)->toIso8601String(),
+                    'previous_status'           => 'in_progress',
+                    'previous_workers'          => ['Andi Eng'],
+                    'previous_initial_workers'  => ['Andi Eng'],
+                    'previous_progress_workers' => ['Andi Eng'],
+                ],
+            ],
+        ]);
+
+        $monthName = LeanSheetDirectService::getMonthNameForDate($issue->created_at);
+
+        $clearedRanges = [];
+        $updatedData = [];
+        $valuesMock = $this->createMock(\Google\Service\Sheets\Resource\SpreadsheetsValues::class);
+        $valuesMock->method('clear')->willReturnCallback(function ($spreadsheetId, $range) use (&$clearedRanges) {
+            $clearedRanges[] = $range;
+            return new \Google\Service\Sheets\ClearValuesResponse();
+        });
+        $valuesMock->method('update')->willReturnCallback(function ($spreadsheetId, $range, $body) use (&$updatedData) {
+            $updatedData[$range] = $body->getValues();
+            return new \Google\Service\Sheets\UpdateValuesResponse();
+        });
+
+        $sheetsStub = $this->createMock(\Google\Service\Sheets::class);
+        $sheetsStub->spreadsheets_values = $valuesMock;
+
+        $service = $this->getMockBuilder(LeanSheetDirectService::class)
+            ->onlyMethods(['getMonthGids', 'setupHeadersAndFormattingForTargetSheet'])
+            ->getMock();
+        $service->method('getMonthGids')->willReturn([$monthName => 12345]);
+        $service->method('setupHeadersAndFormattingForTargetSheet');
+
+        $refProp = new \ReflectionProperty(LeanSheetDirectService::class, 'sheets');
+        $refProp->setAccessible(true);
+        $refProp->setValue($service, $sheetsStub);
+
+        $result = $service->syncAllIssues((int) now('Asia/Jakarta')->format('Y'));
+
+        $this->assertTrue($result['success']);
+        $this->assertContains("{$monthName}!A2:U", $clearedRanges);
+        $this->assertNotContains("{$monthName}!A2:U1000", $clearedRanges);
+
+        $writtenRange = "{$monthName}!A2:U3";
+        $this->assertArrayHasKey($writtenRange, $updatedData);
+        $rows = $updatedData[$writtenRange];
+        $this->assertCount(2, $rows);
+        $this->assertSame('Dialihkan (ke HK)', $rows[0][8]);
+        $this->assertSame('Engineer', $rows[0][7]);
+        $this->assertSame('Andi Eng', $rows[0][10]);
+        $this->assertSame('Resolved', $rows[1][8]);
+        $this->assertSame('HK', $rows[1][7]);
+    }
 }

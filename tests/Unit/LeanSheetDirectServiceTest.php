@@ -104,4 +104,79 @@ class LeanSheetDirectServiceTest extends TestCase
         $this->assertEquals('Supervisor Phillip', $row[19]); // T: Dihapus Oleh
         $this->assertNotEmpty($row[20]); // U: Waktu Dihapus
     }
+
+    public function test_format_transfer_history_rows_preserves_snapshots_and_disambiguates_ping_pong_codes(): void
+    {
+        $service = app(LeanSheetDirectService::class);
+        $claimedAt = now('Asia/Jakarta')->subHour();
+        $firstTransferAt = now('Asia/Jakarta')->subMinutes(30);
+        $secondTransferAt = now('Asia/Jakarta')->subMinutes(10);
+
+        $issue = new LeanIssue([
+            'location'           => 'TBR - Villa 05',
+            'title'              => 'AC Bocor',
+            'description'        => 'Air menetes di ruang tamu',
+            'target_departments' => ['Engineer'], // Transferred Engineer -> HK -> Engineer (ping-pong)
+            'reporter_name'      => 'Ahmad',
+            'reporter_dept'      => 'GR',
+            'status'             => 'in_progress',
+            'active_workers'     => ['Dedi Eng'],
+            'initial_workers'    => ['Dedi Eng'],
+            'progress_workers'   => ['Dedi Eng'],
+            'transfer_history'   => [
+                [
+                    'from_department'           => 'Engineer',
+                    'to_department'             => 'HK',
+                    'transferred_by'            => 'Budi Eng',
+                    'reason'                    => 'Perlu bersihkan jamur ducting',
+                    'transferred_at'            => $firstTransferAt->toIso8601String(),
+                    'previous_status'           => 'pending',
+                    'previous_workers'          => ['Andi Eng'],
+                    'previous_initial_workers'  => ['Andi Eng'],
+                    'previous_progress_workers' => ['Andi Eng', 'Budi Eng'],
+                    'previous_claimed_at'       => $claimedAt->toIso8601String(),
+                    'previous_pending_reason'   => 'Butuh deep cleaning dulu',
+                ],
+                [
+                    'from_department'           => 'HK',
+                    'to_department'             => 'Engineer',
+                    'transferred_by'            => 'Sari HK',
+                    'reason'                    => 'Cleaning selesai, pipa bocor perlu las',
+                    'transferred_at'            => $secondTransferAt->toIso8601String(),
+                    'previous_status'           => 'in_progress',
+                    'previous_workers'          => ['Sari HK'],
+                    'previous_initial_workers'  => ['Sari HK'],
+                    'previous_progress_workers' => ['Sari HK'],
+                ],
+            ],
+        ]);
+        $issue->id = 305;
+        $issue->created_at = now('Asia/Jakarta')->subHours(2);
+
+        $activeRow = $service->formatIssueRow($issue);
+        $histRows = $service->formatTransferHistoryRows($issue, (string) $activeRow[0]);
+
+        $this->assertCount(2, $histRows);
+        $this->assertCount(21, $histRows[0]);
+        $this->assertCount(21, $histRows[1]);
+
+        // Hop 1 (Engineer -> HK) matches current active code (ENG-...) so it gets disambiguated (H1)
+        $this->assertStringStartsWith('ENG-', $activeRow[0]);
+        $this->assertSame($activeRow[0] . ' (H1)', $histRows[0][0]);
+        $this->assertSame('Engineer', $histRows[0][7]); // H
+        $this->assertSame('Dialihkan (ke HK)', $histRows[0][8]); // I
+        $this->assertSame('Butuh deep cleaning dulu', $histRows[0][9]); // J
+        $this->assertSame('Andi Eng', $histRows[0][10]); // K
+        $this->assertSame($claimedAt->format('Y-m-d H:i'), $histRows[0][11]); // L
+        $this->assertSame('Andi Eng, Budi Eng', $histRows[0][12]); // M
+        $this->assertSame('Budi Eng (Pengalihan)', $histRows[0][13]); // N
+        $this->assertSame('Andi Eng, Budi Eng', $histRows[0][16]); // Q
+
+        // Hop 2 (HK -> Engineer) retains clean HK code & Limpahan title from Hop 1
+        $this->assertStringStartsWith('HK-', $histRows[1][0]);
+        $this->assertStringStartsWith("[Limpahan dari {$histRows[0][0]}]", $histRows[1][5]);
+        $this->assertSame('Dialihkan (ke Engineer)', $histRows[1][8]);
+        $this->assertSame('Sari HK', $histRows[1][10]);
+        $this->assertSame('Sari HK (Pengalihan)', $histRows[1][13]);
+    }
 }
