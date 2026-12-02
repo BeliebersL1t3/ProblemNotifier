@@ -20,6 +20,11 @@ router.on('invalid', (event) => {
 import { LanguageProvider } from '@/context/LanguageContext';
 import { ErrorBoundary } from '@/Components/CampusFix/ErrorBoundary';
 import { registerServiceWorker } from '@/services/webPushService';
+import { initTextSize } from '@/hooks/useTextSize';
+
+if (typeof window !== 'undefined') {
+    initTextSize();
+}
 
 // Automatically register service worker for PWA & Web Push
 if (typeof window !== 'undefined' && 'serviceWorker' in navigator) {

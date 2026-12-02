@@ -17,6 +17,7 @@ import {
 } from 'lucide-react';
 import { useLanguage } from '@/context/LanguageContext';
 import { useLeanTheme } from '@/hooks/useLeanTheme';
+import { useTextSize } from '@/hooks/useTextSize';
 import { BotControlModal } from '@/Components/CampusFix/BotControlModal';
 import { MandatoryRealEmailModal } from '@/Components/CampusFix/MandatoryRealEmailModal';
 import NotificationDropdown from '@/Components/CampusFix/NotificationDropdown';
@@ -39,6 +40,7 @@ export function LeanHeader({
     const { lang, setLang } = useLanguage();
     const isEn = lang === 'en';
     const { isDark, toggleTheme } = useLeanTheme();
+    const { textSize, cycleTextSize } = useTextSize();
 
     const isAdmin = Boolean(effectiveUser?.is_admin || effectiveUser?.role === 'admin');
     const displayName = effectiveUser?.staff_name || effectiveUser?.name || 'Supervisor';
@@ -394,6 +396,45 @@ export function LeanHeader({
                                 <Moon className="w-3.5 h-3.5 text-slate-600" />
                             )}
                         </button>
+
+                        {/* Global Text Size Accessibility Toggle (Normal / Besar / Ekstra Besar) */}
+                        {(() => {
+                            const textSizeLabel =
+                                textSize === 'xlarge' ? 'A++' : textSize === 'large' ? 'A+' : 'Aa';
+                            const textSizeTitle =
+                                textSize === 'xlarge'
+                                    ? isEn
+                                        ? 'Text Size: Extra Large (click to reset to Normal)'
+                                        : 'Ukuran Teks: Ekstra Besar (klik untuk kembali Normal)'
+                                    : textSize === 'large'
+                                    ? isEn
+                                        ? 'Text Size: Large (click for Extra Large)'
+                                        : 'Ukuran Teks: Besar (klik untuk Ekstra Besar)'
+                                    : isEn
+                                    ? 'Text Size: Normal (click for Large Text)'
+                                    : 'Ukuran Teks: Normal (klik untuk Teks Besar)';
+                            const textSizeClass =
+                                textSize === 'xlarge'
+                                    ? 'bg-emerald-600 hover:bg-emerald-500 text-white border-emerald-400/80 shadow-sm ring-1 ring-white/30 keep-white'
+                                    : textSize === 'large'
+                                    ? 'bg-sky-600 hover:bg-sky-500 text-white border-sky-400/70 shadow-sm keep-white'
+                                    : isDark
+                                    ? 'liquid-glass-subtle liquid-glass-dark hover:bg-white/10 text-slate-200'
+                                    : 'liquid-glass-subtle liquid-glass-light hover:bg-white/80 text-slate-700';
+
+                            return (
+                                <button
+                                    type="button"
+                                    onClick={cycleTextSize}
+                                    className={`h-7 sm:h-8 min-w-[2.1rem] sm:min-w-[2.35rem] px-1.5 flex items-center justify-center rounded-lg border text-[11px] sm:text-xs font-extrabold tracking-tight transition-all cursor-pointer shrink-0 ${textSizeClass}`}
+                                    title={textSizeTitle}
+                                    aria-label={textSizeTitle}
+                                    aria-pressed={textSize !== 'normal'}
+                                >
+                                    {textSizeLabel}
+                                </button>
+                            );
+                        })()}
 
                         {/* WhatsApp Bot V2 Status */}
                         {isAdmin ? (

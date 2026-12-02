@@ -1173,5 +1173,125 @@ input[type="range"]::-moz-range-thumb {
   }
 }
 
+/* ─── Global Text Size Accessibility Modes (Normal / Besar / Ekstra Besar) ─── */
+html[data-text-size="large"] {
+  font-size: 112.5%;
+}
+
+html[data-text-size="xlarge"] {
+  font-size: 122%;
+}
+
+@media (max-width: 639px) {
+  html[data-text-size="large"] {
+    font-size: 108%;
+  }
+
+  html[data-text-size="xlarge"] {
+    font-size: 114%;
+  }
+}
+
+/* Scale micro fixed-px Tailwind utilities (7.5px - 13px) in Large Mode */
+html[data-text-size="large"] .text-\[7\.5px\],
+html[data-text-size="large"] .text-\[8px\],
+html[data-text-size="large"] .text-\[8\.5px\] {
+  font-size: 0.6875rem !important;
+  line-height: 1.35 !important;
+}
+
+html[data-text-size="large"] .text-\[9px\],
+html[data-text-size="large"] .text-\[9\.5px\] {
+  font-size: 0.75rem !important;
+  line-height: 1.35 !important;
+}
+
+html[data-text-size="large"] .text-\[10px\],
+html[data-text-size="large"] .text-\[10\.5px\] {
+  font-size: 0.8125rem !important;
+  line-height: 1.4 !important;
+}
+
+html[data-text-size="large"] .text-\[11px\],
+html[data-text-size="large"] .text-\[11\.5px\] {
+  font-size: 0.85rem !important;
+  line-height: 1.4 !important;
+}
+
+html[data-text-size="large"] .text-\[13px\] {
+  font-size: 0.9375rem !important;
+  line-height: 1.45 !important;
+}
+
+/* Scale micro fixed-px Tailwind utilities (7.5px - 13px) in Extra Large Mode */
+html[data-text-size="xlarge"] .text-\[7\.5px\],
+html[data-text-size="xlarge"] .text-\[8px\],
+html[data-text-size="xlarge"] .text-\[8\.5px\] {
+  font-size: 0.72rem !important;
+  line-height: 1.35 !important;
+}
+
+html[data-text-size="xlarge"] .text-\[9px\],
+html[data-text-size="xlarge"] .text-\[9\.5px\] {
+  font-size: 0.78rem !important;
+  line-height: 1.4 !important;
+}
+
+html[data-text-size="xlarge"] .text-\[10px\],
+html[data-text-size="xlarge"] .text-\[10\.5px\] {
+  font-size: 0.84rem !important;
+  line-height: 1.45 !important;
+}
+
+html[data-text-size="xlarge"] .text-\[11px\],
+html[data-text-size="xlarge"] .text-\[11\.5px\] {
+  font-size: 0.89rem !important;
+  line-height: 1.45 !important;
+}
+
+html[data-text-size="xlarge"] .text-\[13px\] {
+  font-size: 0.97rem !important;
+  line-height: 1.5 !important;
+}
+
+@media (min-width: 640px) {
+  html[data-text-size="large"] .sm\:text-\[10px\] {
+    font-size: 0.8125rem !important;
+    line-height: 1.4 !important;
+  }
+
+  html[data-text-size="large"] .sm\:text-\[11px\] {
+    font-size: 0.85rem !important;
+    line-height: 1.4 !important;
+  }
+
+  html[data-text-size="xlarge"] .sm\:text-\[10px\] {
+    font-size: 0.84rem !important;
+    line-height: 1.45 !important;
+  }
+
+  html[data-text-size="xlarge"] .sm\:text-\[11px\] {
+    font-size: 0.89rem !important;
+    line-height: 1.45 !important;
+  }
+}
+
+/* Recharts SVG labels & legend scaling */
+html[data-text-size="large"] .recharts-text {
+  font-size: 12px !important;
+}
+
+html[data-text-size="large"] .recharts-legend-item-text {
+  font-size: 12.5px !important;
+}
+
+html[data-text-size="xlarge"] .recharts-text {
+  font-size: 13px !important;
+}
+
+html[data-text-size="xlarge"] .recharts-legend-item-text {
+  font-size: 13.5px !important;
+}
+
 
 
