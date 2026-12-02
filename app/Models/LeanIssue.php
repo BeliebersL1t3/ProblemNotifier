@@ -48,6 +48,11 @@ class LeanIssue extends Model
         'progress_logs',
         'pending_reason',
         'pending_since',
+        'total_pending_minutes',
+        'pending_history',
+        'pending_reminded_at',
+        'reopen_count',
+        'reopen_history',
         'last_progress_at',
         'group_escalated_at',
         'owner_escalated_at',
@@ -81,6 +86,11 @@ class LeanIssue extends Model
         'resolved_at'        => 'datetime',
         'ai_processed_at'         => 'datetime',
         'pending_since'           => 'datetime',
+        'total_pending_minutes'   => 'integer',
+        'pending_history'         => 'array',
+        'pending_reminded_at'     => 'datetime',
+        'reopen_count'            => 'integer',
+        'reopen_history'          => 'array',
         'last_progress_at'        => 'datetime',
         'group_escalated_at'      => 'datetime',
         'owner_escalated_at'      => 'datetime',
@@ -101,6 +111,7 @@ class LeanIssue extends Model
                 'owner_escalated_at',
                 'escalation_group_count',
                 'escalation_owner_count',
+                'pending_reminded_at',
             ];
             $dirtyNonSyncKeys = array_diff(array_keys($issue->getDirty()), $syncColumns);
 
@@ -222,6 +233,39 @@ class LeanIssue extends Model
         ], $meta);
 
         $this->progress_logs = $logs;
+    }
+
+    /**
+     * Close the active pending window (if currently pending with pending_since) and
+     * accumulate paused minutes into total_pending_minutes & pending_history.
+     */
+    public function closeActivePendingWindow(string $endedBy, string $endedVia, ?\Illuminate\Support\Carbon $at = null): int
+    {
+        if ($this->status !== 'pending' || !$this->pending_since) {
+            return 0;
+        }
+
+        $tz = config('app.timezone', 'UTC');
+        $end = ($at ?? now($tz))->copy()->setTimezone($tz);
+        $start = $this->pending_since->copy()->setTimezone($tz);
+        $mins = (int) max(0, round($start->diffInSeconds($end, false) / 60));
+
+        $this->total_pending_minutes = (int) ($this->total_pending_minutes ?? 0) + $mins;
+
+        $history = is_array($this->pending_history) ? $this->pending_history : [];
+        $history[] = [
+            'reason'           => (string) ($this->pending_reason ?: 'Tertunda'),
+            'started_at'       => $start->copy()->setTimezone('Asia/Jakarta')->toIso8601String(),
+            'ended_at'         => $end->copy()->setTimezone('Asia/Jakarta')->toIso8601String(),
+            'duration_minutes' => $mins,
+            'ended_by'         => $endedBy,
+            'ended_via'        => $endedVia,
+        ];
+
+        $this->pending_history = $history;
+        $this->pending_reminded_at = null;
+
+        return $mins;
     }
 }
 

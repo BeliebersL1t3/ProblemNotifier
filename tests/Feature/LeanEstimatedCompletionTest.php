@@ -513,4 +513,59 @@ class LeanEstimatedCompletionTest extends TestCase
         $this->assertContains('log_concurrent_worker', $ids);
         $this->assertContains('escalation_group', $types);
     }
+
+    public function test_stale_pending_24h_reminder_notifies_supervisor_once_and_throttles_repeat_within_24h(): void
+    {
+        $start = Carbon::parse('2026-12-01 01:00:00', 'UTC');
+        Carbon::setTestNow($start);
+
+        User::factory()->create([
+            'name'            => 'Spv Engineer',
+            'staff_name'      => 'Spv Engineer',
+            'role'            => 'department',
+            'department'      => 'Engineer',
+            'is_hod'          => true,
+            'whatsapp_number' => '081288881111',
+            'approval_status' => 'approved',
+            'is_active'       => true,
+        ]);
+
+        $pendingIssue = LeanIssue::create([
+            'location'           => 'TPI - Powerhouse',
+            'title'              => 'Pompa air utama rusak',
+            'description'        => 'Menunggu impeller dari supplier',
+            'target_departments' => ['Engineer'],
+            'reporter_name'      => 'Andi',
+            'reporter_dept'      => 'Engineer',
+            'status'             => 'pending',
+            'pending_reason'     => 'Menunggu spare part',
+            'pending_since'      => $start,
+            'last_progress_at'   => $start,
+        ]);
+
+        // At 23 hours -> no reminder yet
+        Carbon::setTestNow($start->copy()->addHours(23));
+        Artisan::call('lean:check-escalations');
+        Http::assertNothingSent();
+
+        // At 24 hours -> supervisor reminder fires
+        Carbon::setTestNow($start->copy()->addHours(24));
+        Artisan::call('lean:check-escalations');
+
+        Http::assertSentCount(1);
+        Http::assertSent(function ($req) {
+            return str_contains($req->url(), '/notify-direct')
+                && ($req['phone'] ?? '') === '6281288881111'
+                && str_contains((string) ($req['message'] ?? ''), 'PENGINGAT TIKET PENDING (24 JAM)');
+        });
+
+        $pendingIssue->refresh();
+        $this->assertNotNull($pendingIssue->pending_reminded_at);
+        $this->assertContains('pending_reminder', array_column($pendingIssue->progress_logs ?? [], 'type'));
+
+        // Running again at 30 hours (within 24h cooldown) is throttled (still only 1 total send)
+        Carbon::setTestNow($start->copy()->addHours(30));
+        Artisan::call('lean:check-escalations');
+        Http::assertSentCount(1);
+    }
 }

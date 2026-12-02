@@ -482,6 +482,11 @@ class LeanController extends Controller
                 'resolution_image_url' => $resImageUrl,
                 'created_at'           => $item->created_at ? $item->created_at->toIso8601String() : null,
                 'created_at_human'     => $item->created_at ? $item->created_at->locale(app()->getLocale())->diffForHumans() : '',
+                'total_pending_minutes'=> (int) ($item->total_pending_minutes ?? 0),
+                'pending_history'      => $item->pending_history ?? [],
+                'reopen_count'         => (int) ($item->reopen_count ?? 0),
+                'reopen_history'       => $item->reopen_history ?? [],
+                'can_reopen'           => $authUser->isAdmin() || ((bool) $authUser->is_hod && self::canUserManageIssue($authUser, $item)),
                 'transfer_history'     => $item->transfer_history ?? [],
                 'can_manage'           => self::canUserManageIssue($authUser, $item),
                 'map_resort'           => $item->map_resort,
@@ -498,8 +503,8 @@ class LeanController extends Controller
             'department'  => $authUser->department,
             'subdivision' => $authUser->subdivision,
             'is_admin'    => $authUser->role === 'admin',
-            'is_hod'      => false,
-            'hod_title'   => null,
+            'is_hod'      => (bool) $authUser->is_hod,
+            'hod_title'   => $authUser->hod_title,
             'avatar_url'  => $authUser->avatar_url,
         ] : null;
 
@@ -1000,6 +1005,7 @@ class LeanController extends Controller
             ];
             $locked->department_accs = $accs;
 
+            $locked->closeActivePendingWindow($actorName, 'resume');
             $locked->status = 'in_progress';
             $locked->claimed_by_name = $workersStr;
             $locked->claimed_by_dept = $dept;
@@ -1236,6 +1242,10 @@ class LeanController extends Controller
 
             $actorDept = self::normalizeDepartment($user->department) ?: ($locked->target_departments[0] ?? 'Umum');
             $isUpdatePending = $locked->status === 'pending';
+            if ($isUpdatePending) {
+                $locked->closeActivePendingWindow($actorName, 'pending_update');
+                $locked->pending_since = Carbon::now(config('app.timezone'));
+            }
 
             $locked->status = 'pending';
             $locked->pending_reason = $reason;
@@ -1244,6 +1254,7 @@ class LeanController extends Controller
             if (!$locked->pending_since) {
                 $locked->pending_since = Carbon::now(config('app.timezone'));
             }
+            $locked->pending_reminded_at = null;
 
             $pendingMeta = ['pending_reason' => $reason];
 
@@ -1282,12 +1293,13 @@ class LeanController extends Controller
         }
 
         $validator = Validator::make($request->all(), [
-            'note'            => 'required|string|max:2000',
-            'proof_image'     => 'nullable|image|mimes:jpg,jpeg,png,gif,webp,heic,heif|max:10240',
-            'final_workers'   => 'nullable|array',
-            'final_workers.*' => 'string|max:100',
-            'staff_name'      => 'nullable|string|max:255',
-            'dept'            => 'nullable|string|max:50',
+            'note'               => 'required|string|max:2000',
+            'proof_image'        => 'nullable|image|mimes:jpg,jpeg,png,gif,webp,heic,heif|max:10240',
+            'final_workers'      => 'nullable|array',
+            'final_workers.*'    => 'string|max:100',
+            'staff_name'         => 'nullable|string|max:255',
+            'dept'               => 'nullable|string|max:50',
+            'confirm_multi_dept' => 'nullable',
         ], [
             'note.required' => __('telunas.lean_resolve_note_req'),
         ]);
@@ -1327,6 +1339,42 @@ class LeanController extends Controller
                     : ($user->department ?: ($request->input('dept') ?: ($locked->target_departments[0] ?? 'Umum')));
                 $dept = self::normalizeDepartment($rawDept) ?: 'Umum';
 
+                // Multi-department soft guard when explicitly submitted unconfirmed by non-Admin
+                $targetsList = is_array($locked->target_departments) ? $locked->target_departments : [];
+                if (!$user->isAdmin() && count($targetsList) > 1 && $request->has('confirm_multi_dept')) {
+                    $confirmedMulti = filter_var($request->input('confirm_multi_dept'), FILTER_VALIDATE_BOOLEAN);
+                    if (!$confirmedMulti) {
+                        $accsMap = is_array($locked->department_accs) ? $locked->department_accs : [];
+                        $hasUnconfirmedSibling = false;
+                        foreach ($targetsList as $tDept) {
+                            $normT = self::normalizeDepartment((string) $tDept) ?: trim((string) $tDept);
+                            if (strcasecmp($normT, $dept) === 0) {
+                                continue;
+                            }
+                            $entry = null;
+                            foreach ($accsMap as $k => $v) {
+                                if (strcasecmp(self::normalizeDepartment((string) $k), $normT) === 0) {
+                                    $entry = $v;
+                                    break;
+                                }
+                            }
+                            if (!$entry || empty($entry['is_acc'])) {
+                                $hasUnconfirmedSibling = true;
+                                break;
+                            }
+                        }
+                        if ($hasUnconfirmedSibling) {
+                            $errorResp = $this->actionErrorResponse(
+                                $request,
+                                'Harap konfirmasi bahwa seluruh departemen terkait telah menyelesaikan tugasnya sebelum menutup tiket.',
+                                422,
+                                ['confirm_multi_dept' => ['Konfirmasi penyelesaian lintas departemen wajib dicentang.']]
+                            );
+                            return $locked;
+                        }
+                    }
+                }
+
                 $finalWorkers = LeanIssue::normalizeWorkerList($request->input('final_workers'));
                 if (empty($finalWorkers) && $request->filled('staff_name')) {
                     $finalWorkers = LeanIssue::normalizeWorkerList($request->input('staff_name'));
@@ -1349,6 +1397,7 @@ class LeanController extends Controller
                 $addedWorkers = array_values(array_filter($finalWorkers, fn ($w) => !in_array(mb_strtolower($w), $prevLower, true)));
                 $tsStr = Carbon::now('Asia/Jakarta')->format('d/m/Y H:i');
 
+                $locked->closeActivePendingWindow($actorName, 'resolve');
                 $locked->status = 'resolved';
                 $locked->resolved_by_name = $finalWorkersStr;
                 $locked->resolved_by_dept = $dept;
@@ -1401,6 +1450,125 @@ class LeanController extends Controller
         $this->syncIssueToSheets($issue, 'resolve');
 
         return $this->actionSuccessResponse($request, $issue, __('telunas.lean_resolve_success'));
+    }
+
+    /**
+     * Reopen a previously resolved issue (Admin or owning department HOD/Supervisor only, with mandatory reason).
+     */
+    public function reopen(Request $request, LeanIssue $issue)
+    {
+        $user = $request->user();
+        if (!$user || !$user->is_active) {
+            abort(403, 'Akses ditolak.');
+        }
+
+        $isOwningHod = (bool) $user->is_hod && self::canUserManageIssue($user, $issue);
+        if (!$user->isAdmin() && !$isOwningHod) {
+            abort(403, 'Hanya Admin atau Supervisor/HOD departemen penangan yang dapat membuka kembali tiket selesai.');
+        }
+
+        if ($issue->status !== 'resolved') {
+            return $this->actionErrorResponse($request, 'Hanya tiket berstatus Resolved (Selesai) yang dapat dibuka kembali.', 422);
+        }
+
+        $reason = trim((string) $request->input('reason', ''));
+        if (mb_strlen($reason) < 5) {
+            return $this->actionErrorResponse(
+                $request,
+                'Alasan pembukaan kembali (reopen) wajib diisi minimal 5 karakter.',
+                422,
+                ['reason' => ['Alasan pembukaan kembali (reopen) wajib diisi minimal 5 karakter.']]
+            );
+        }
+        if (mb_strlen($reason) > 1000) {
+            return $this->actionErrorResponse(
+                $request,
+                'Alasan reopen maksimal 1000 karakter.',
+                422,
+                ['reason' => ['Alasan reopen maksimal 1000 karakter.']]
+            );
+        }
+
+        $actorName = $user->staff_name ?: $user->name;
+        $actorDept = self::normalizeDepartment((string) $user->department) ?: ($issue->target_departments[0] ?? 'Umum');
+        $errorResp = null;
+
+        $issue = DB::transaction(function () use ($request, $issue, $user, $actorName, $actorDept, $reason, &$errorResp) {
+            $locked = LeanIssue::whereKey($issue->id)->lockForUpdate()->firstOrFail();
+            if ($locked->status !== 'resolved') {
+                $errorResp = $this->actionErrorResponse($request, 'Hanya tiket berstatus Resolved (Selesai) yang dapat dibuka kembali.', 422);
+                return $locked;
+            }
+
+            $nowWib = Carbon::now('Asia/Jakarta');
+            $reopenHistory = is_array($locked->reopen_history) ? $locked->reopen_history : [];
+            $reopenHistory[] = [
+                'previous_resolved_at'      => $locked->resolved_at ? $locked->resolved_at->copy()->timezone('Asia/Jakarta')->toIso8601String() : null,
+                'previous_resolved_by_name' => $locked->resolved_by_name,
+                'previous_resolved_by_dept' => $locked->resolved_by_dept,
+                'previous_resolution_note'  => $locked->resolution_note,
+                'reopened_by'               => $actorName,
+                'reopened_by_dept'          => $actorDept,
+                'reopened_at'               => $nowWib->toIso8601String(),
+                'reason'                    => $reason,
+            ];
+
+            $newCount = (int) ($locked->reopen_count ?? 0) + 1;
+            $locked->reopen_count = $newCount;
+            $locked->reopen_history = $reopenHistory;
+            $locked->status = 'open';
+            $locked->resolved_at = null;
+            $locked->resolved_by_name = null;
+            $locked->resolved_by_dept = null;
+            $locked->resolution_note = null;
+            $locked->resolution_image_url = null;
+            $locked->resetProgressTimer();
+
+            $locked->addProgressLog(
+                'reopen',
+                $actorName,
+                $actorDept,
+                "Tiket dibuka kembali (Reopen #{$newCount}): {$reason}",
+                [
+                    'reason'        => $reason,
+                    'reopen_count'  => $newCount,
+                    'actor_user_id' => $user->id,
+                ]
+            );
+            $locked->save();
+
+            return $locked;
+        });
+
+        if ($errorResp) {
+            return $errorResp;
+        }
+
+        $issueCode = self::formatIssueCode($issue);
+        try {
+            UserAuditLog::record(
+                $user,
+                null,
+                'ISSUE_REOPENED',
+                [
+                    'issue_id'           => $issue->id,
+                    'issue_code'         => $issueCode,
+                    'title'              => $issue->title,
+                    'target_departments' => $issue->target_departments ?? [],
+                    'reopen_count'       => (int) $issue->reopen_count,
+                    'reason'             => $reason,
+                ],
+                null,
+                null,
+                "#{$issueCode} — {$issue->title}"
+            );
+        } catch (\Throwable $e) {
+            Log::warning("Failed recording UserAuditLog on ticket reopen #{$issue->id}: " . $e->getMessage());
+        }
+
+        $this->syncIssueToSheets($issue, 'reopen');
+
+        return $this->actionSuccessResponse($request, $issue, "Tiket #{$issueCode} berhasil dibuka kembali (Reopen #{$issue->reopen_count}).");
     }
 
     /**
@@ -1466,6 +1634,7 @@ class LeanController extends Controller
                 'transferred_at'       => $nowWib->toIso8601String(),
             ], $snapshot);
 
+            $locked->closeActivePendingWindow($actorName, 'transfer');
             $locked->target_departments = [$toDept];
             $locked->status = 'open';
             $locked->active_workers = [];
@@ -2382,6 +2551,7 @@ class LeanController extends Controller
             $locked->progress_workers = LeanIssue::mergeUniqueNames($locked->progress_workers, $workersList);
             $locked->contributors = LeanIssue::mergeUniqueNames($locked->contributors, $workersList);
 
+            $locked->closeActivePendingWindow($taker, 'api_resume');
             $locked->status = 'in_progress';
             $locked->claimed_by_name = $taker;
             $locked->claimed_by_dept = $dept;
@@ -2477,6 +2647,7 @@ class LeanController extends Controller
             $targetDept = !empty($locked->target_departments) ? $locked->target_departments[0] : 'Resort';
             $finalWorkers = LeanIssue::normalizeWorkerList($solver) ?: [$solver];
 
+            $locked->closeActivePendingWindow($solver, 'api_resolve');
             $locked->status = 'resolved';
             $locked->resolved_by_name = $solver;
             $locked->resolved_by_dept = $targetDept;
@@ -2587,6 +2758,7 @@ class LeanController extends Controller
                 'transferred_at'       => $nowWib->toIso8601String(),
             ], $snapshot);
 
+            $locked->closeActivePendingWindow($transferredBy, 'api_transfer');
             $locked->target_departments = [$newDept];
             $locked->status = 'open';
             $locked->active_workers = [];
@@ -2707,11 +2879,16 @@ class LeanController extends Controller
 
             $dept = !empty($locked->target_departments) ? $locked->target_departments[0] : 'Umum';
             $wasPending = $locked->status === 'pending';
+            if ($wasPending) {
+                $locked->closeActivePendingWindow($actor, 'api_pending_update');
+                $locked->pending_since = Carbon::now(config('app.timezone'));
+            }
 
             // Marking Pending pauses the automatic 1h/3h progress reminder timer
             $locked->status = 'pending';
             $locked->pending_reason = $reason;
             $locked->pending_since = $locked->pending_since ?: Carbon::now(config('app.timezone'));
+            $locked->pending_reminded_at = null;
             $locked->resolution_note = "Pending: {$reason}";
             $locked->estimated_completion_at = null;
             $apiPendingMeta = ['pending_reason' => $reason];

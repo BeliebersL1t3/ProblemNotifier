@@ -71,7 +71,7 @@ export function AuditTrailTab() {
                 if (actionFilter === 'archive' && !['USER_ARCHIVED', 'BATCH_USERS_ARCHIVED'].includes(log.action)) return false;
                 if (actionFilter === 'restore' && !['USER_RESTORED', 'BATCH_USERS_RESTORED'].includes(log.action)) return false;
                 if (actionFilter === 'sheet_sync' && !['PASSWORD_UPDATED_VIA_SHEET_SYNC', 'USER_UPDATED_VIA_SHEET_SYNC', 'USER_CREATED_VIA_SHEET_SYNC', 'BATCH_USERS_SYNCED_FROM_SHEET', 'EMPLOYEES_EXPORTED_TO_SHEET'].includes(log.action)) return false;
-                if (actionFilter === 'operations' && !['ISSUE_DELETED', 'SPREADSHEET_CONNECTED', 'SHEETS_FULL_SYNC'].includes(log.action)) return false;
+                if (actionFilter === 'operations' && !['ISSUE_DELETED', 'ISSUE_REOPENED', 'SPREADSHEET_CONNECTED', 'SHEETS_FULL_SYNC'].includes(log.action)) return false;
             }
 
             // Search query
@@ -225,6 +225,24 @@ export function AuditTrailTab() {
                     {c.deletion_reason && (
                         <span className={`px-1.5 py-0.5 rounded text-[10px] font-medium border truncate max-w-xs ${isDark ? 'bg-slate-800/80 text-slate-300 border-slate-700' : 'bg-slate-100 text-slate-700 border-slate-200'}`} title={c.deletion_reason}>
                             Alasan: {c.deletion_reason}
+                        </span>
+                    )}
+                </div>
+            );
+        }
+
+        if (log.action === 'ISSUE_REOPENED') {
+            const c = log.changes || {};
+            return (
+                <div className="flex flex-wrap items-center gap-1 mt-1">
+                    {c.reopen_count && (
+                        <span className={`px-1.5 py-0.5 rounded text-[10px] font-semibold border ${isDark ? 'bg-amber-500/15 text-amber-300 border-amber-500/30' : 'bg-amber-50 text-amber-700 border-amber-200'}`}>
+                            Reopen #{c.reopen_count}
+                        </span>
+                    )}
+                    {c.reason && (
+                        <span className={`px-1.5 py-0.5 rounded text-[10px] font-medium border truncate max-w-xs ${isDark ? 'bg-slate-800/80 text-slate-300 border-slate-700' : 'bg-slate-100 text-slate-700 border-slate-200'}`} title={c.reason}>
+                            Alasan: {c.reason}
                         </span>
                     )}
                 </div>
@@ -464,6 +482,13 @@ export function AuditTrailTab() {
                     <span className={`px-2.5 py-0.5 rounded-md text-[11px] font-bold border inline-flex items-center gap-1.5 ${isDark ? 'bg-rose-500/20 text-rose-300 border-rose-500/40' : 'bg-rose-100 text-rose-800 border-rose-200'}`}>
                         <ShieldAlert className="h-3 w-3 text-rose-500" />
                         <span>Tiket Dihapus</span>
+                    </span>
+                );
+            case 'ISSUE_REOPENED':
+                return (
+                    <span className={`px-2.5 py-0.5 rounded-md text-[11px] font-bold border inline-flex items-center gap-1.5 ${isDark ? 'bg-amber-500/20 text-amber-300 border-amber-500/40' : 'bg-amber-100 text-amber-800 border-amber-200'}`}>
+                        <RefreshCw className="h-3 w-3 text-amber-500" />
+                        <span>Tiket Dibuka Kembali</span>
                     </span>
                 );
             case 'SPREADSHEET_CONNECTED':

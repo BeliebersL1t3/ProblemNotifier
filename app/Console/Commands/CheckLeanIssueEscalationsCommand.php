@@ -18,6 +18,7 @@ class CheckLeanIssueEscalationsCommand extends Command
 
     public const GROUP_ESCALATION_MINUTES = 60;
     public const OWNER_ESCALATION_MINUTES = 180;
+    public const STALE_PENDING_HOURS = 24;
 
     public function handle(): int
     {
@@ -198,7 +199,71 @@ class CheckLeanIssueEscalationsCommand extends Command
             }
         }
 
-        $this->info("Checked {$candidates->count()} candidate(s): {$groupSent} group reminder(s), {$ownerSent} owner escalation(s) sent.");
+        // Stage 3: Stale Pending tickets (>= 24h in Pending without reminder in last 24h)
+        $pendingThreshold = $now->copy()->subHours(self::STALE_PENDING_HOURS);
+        $stalePendingCandidates = LeanIssue::query()
+            ->where('status', 'pending')
+            ->whereRaw('COALESCE(pending_since, updated_at) <= ?', [$pendingThreshold->toDateTimeString()])
+            ->where(function ($q) use ($pendingThreshold) {
+                $q->whereNull('pending_reminded_at')
+                    ->orWhere('pending_reminded_at', '<=', $pendingThreshold->toDateTimeString());
+            })
+            ->orderBy('id')
+            ->get();
+
+        $pendingSent = 0;
+        foreach ($stalePendingCandidates as $pendingIssue) {
+            $pAnchor = ($pendingIssue->pending_since ?: $pendingIssue->updated_at)->copy()->setTimezone($tz);
+            $pendingHours = (int) floor($pAnchor->diffInHours($now, false));
+            if ($pendingHours < self::STALE_PENDING_HOURS) {
+                continue;
+            }
+
+            $spvPendingRes = TicketNotificationService::notifySupervisorStalePending($pendingIssue, $pendingHours);
+            if ($spvPendingRes['sent']) {
+                $recipientNames = !empty($spvPendingRes['recipients']) ? implode(', ', $spvPendingRes['recipients']) : 'Supervisor';
+                $targetDepts = is_array($pendingIssue->target_departments) && !empty($pendingIssue->target_departments)
+                    ? implode(', ', $pendingIssue->target_departments)
+                    : 'Umum';
+                $pendingEntry = [
+                    'id'         => uniqid('log_', true),
+                    'type'       => 'pending_reminder',
+                    'actor'      => 'Sistem Timer Otomatis',
+                    'actor_dept' => $targetDepts,
+                    'message'    => "Pengingat Pending {$pendingHours} jam terkirim otomatis ke WhatsApp Supervisor ({$recipientNames}).",
+                    'created_at' => $now->copy()->setTimezone('Asia/Jakarta')->toIso8601String(),
+                ];
+
+                $persisted = DB::transaction(function () use ($pendingIssue, $now, $pendingThreshold, $pendingEntry) {
+                    $locked = LeanIssue::whereKey($pendingIssue->id)->lockForUpdate()->first();
+                    if (!$locked || $locked->status !== 'pending') {
+                        return false;
+                    }
+                    if ($locked->pending_reminded_at && $locked->pending_reminded_at->gt($pendingThreshold)) {
+                        return false;
+                    }
+
+                    $freshLogs = is_array($locked->progress_logs) ? $locked->progress_logs : [];
+                    $freshLogs[] = $pendingEntry;
+
+                    LeanIssue::whereKey($locked->id)->update([
+                        'pending_reminded_at' => $now,
+                        'progress_logs'       => json_encode($freshLogs),
+                    ]);
+
+                    return true;
+                });
+
+                if ($persisted) {
+                    $pendingSent++;
+                }
+            } else {
+                $issueCode = LeanController::formatIssueCode($pendingIssue);
+                Log::warning("[lean:check-escalations] Failed sending 24h stale-pending reminder for ticket #{$issueCode} (ID {$pendingIssue->id}).");
+            }
+        }
+
+        $this->info("Checked {$candidates->count()} candidate(s): {$groupSent} group reminder(s), {$ownerSent} owner escalation(s), {$pendingSent} stale-pending reminder(s) sent.");
 
         return self::SUCCESS;
     }

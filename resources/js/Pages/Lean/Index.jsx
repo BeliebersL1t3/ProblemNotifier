@@ -574,6 +574,9 @@ export default function LeanIndex({
     const [showProgressModal, setShowProgressModal] = useState(null);
     const [showPendingModal, setShowPendingModal] = useState(null);
     const [showTransferModal, setShowTransferModal] = useState(null);
+    const [showReopenModal, setShowReopenModal] = useState(null);
+    const [reopenReason, setReopenReason] = useState('');
+    const [resolveConfirmMultiDept, setResolveConfirmMultiDept] = useState(false);
     const [lightboxImage, setLightboxImage] = useState(null);
     const [lightboxZoomed, setLightboxZoomed] = useState(false);
 
@@ -2339,7 +2342,23 @@ export default function LeanIndex({
         setResolveNote('');
         setResolveImage(null);
         setResolvePreviewSafely(null);
+        setResolveConfirmMultiDept(false);
         setShowResolveModal(issue);
+    };
+
+    const getUnconfirmedSiblingDepts = (issue) => {
+        if (!issue || currentUser?.is_admin) return [];
+        const targets = Array.isArray(issue.target_departments) ? issue.target_departments : [];
+        if (targets.length <= 1) return [];
+        const myNorm = hasOperationalDept ? normalizeDepartment(myDept).toLowerCase() : '';
+        const accs = issue.department_accs && typeof issue.department_accs === 'object' ? issue.department_accs : {};
+        return targets.filter((t) => {
+            const normT = normalizeDepartment(t).toLowerCase();
+            if (myNorm && normT === myNorm) return false;
+            const accKey = Object.keys(accs).find((k) => normalizeDepartment(k).toLowerCase() === normT);
+            const entry = accKey ? accs[accKey] : null;
+            return !entry || !entry.is_acc;
+        });
     };
 
     const handleResolveSubmit = async (e) => {
@@ -2351,6 +2370,13 @@ export default function LeanIndex({
         }
         if (resolveWorkers.length === 0) {
             alert(isEn ? 'Select at least 1 worker who resolved / contributed.' : 'Pilih minimal 1 pekerja yang menyelesaikan / berkontribusi.');
+            return;
+        }
+        const unconfirmedSiblings = getUnconfirmedSiblingDepts(showResolveModal);
+        if (unconfirmedSiblings.length > 0 && !resolveConfirmMultiDept) {
+            alert(isEn
+                ? `Please confirm that ${unconfirmedSiblings.map(formatDeptDisplay).join(', ')} also completed their part before closing this shared ticket.`
+                : `Harap centang konfirmasi bahwa departemen terkait (${unconfirmedSiblings.map(formatDeptDisplay).join(', ')}) juga telah menyelesaikan bagiannya.`);
             return;
         }
 
@@ -2382,6 +2408,9 @@ export default function LeanIndex({
             data.append('staff_name', resolveWorkers.join(', '));
             resolveWorkers.forEach((w) => data.append('final_workers[]', w));
             data.append('note', resolveNote.trim());
+            if (!currentUser?.is_admin && (showResolveModal.target_departments || []).length > 1) {
+                data.append('confirm_multi_dept', resolveConfirmMultiDept ? '1' : '0');
+            }
             if (compressed?.file) {
                 data.append('proof_image', compressed.file);
             } else if (resolveImage) {
@@ -2431,6 +2460,7 @@ export default function LeanIndex({
                     setResolvePreviewSafely(null);
                     setResolveWorkers([]);
                     setResolveCustomWorker('');
+                    setResolveConfirmMultiDept(false);
                     showNotice('success', isEn
                         ? 'Issue marked as Resolved & contributor list recorded!'
                         : 'Isu berhasil ditandai Selesai & daftar kontributor tercatat!');
@@ -2444,6 +2474,49 @@ export default function LeanIndex({
                 ? `Failed to process resolution: ${err.message}`
                 : `Gagal memproses penyelesaian: ${err.message}`);
         }
+    };
+
+    // Reopen a Resolved issue (Admin or owning HOD/Supervisor only, mandatory reason)
+    const openReopenModal = (issue) => {
+        if (!issue) return;
+        setReopenReason('');
+        setShowReopenModal(issue);
+    };
+
+    const handleReopenSubmit = (e) => {
+        e.preventDefault();
+        if (!showReopenModal || isSubmitting) return;
+        const trimmed = reopenReason.trim();
+        if (trimmed.length < 5) {
+            alert(isEn ? 'Reopen reason must be at least 5 characters.' : 'Alasan membuka kembali tiket minimal 5 karakter.');
+            return;
+        }
+        setIsSubmitting(true);
+        setActionBuffer({
+            target: 'reopen',
+            phase: 'working',
+            title: isEn ? 'Reopening ticket...' : 'Membuka kembali tiket...',
+            detail: isEn ? 'Logging audit trail & restoring to Open queue' : 'Mencatat audit trail & mengembalikan ke antrean Open',
+            progress: null,
+            accent: 'amber',
+        });
+        router.post(`/lapangan/issues/${showReopenModal.id}/reopen`, {
+            reason: trimmed,
+        }, makeSafeInertiaHandlers({
+            bufferTarget: 'reopen',
+            doneTitle: isEn ? 'Ticket Reopened!' : 'Tiket Dibuka Kembali!',
+            doneDetail: isEn ? 'Returned to active Open status' : 'Kembali ke status aktif Open',
+            defaultErrorMsg: isEn
+                ? 'Failed to reopen ticket. Only Admin or department Supervisor/HOD can reopen.'
+                : 'Gagal membuka kembali tiket. Hanya Admin atau Supervisor/HOD departemen penangan yang diizinkan.',
+            onSuccess: () => {
+                setShowReopenModal(null);
+                setReopenReason('');
+                showNotice('success', isEn
+                    ? 'Resolved ticket reopened cleanly & recorded in Audit Trail.'
+                    : 'Tiket selesai berhasil dibuka kembali & dicatat di Audit Trail.');
+            },
+        }));
     };
 
     // Open & Submit Transfer Modal (Alihkan ke Dept Lain)
@@ -5198,6 +5271,36 @@ export default function LeanIndex({
                                     })}
                                 </div>
 
+                                {(() => {
+                                    const siblings = getUnconfirmedSiblingDepts(showResolveModal);
+                                    if (siblings.length === 0) return null;
+                                    return (
+                                        <div className="p-3 rounded-xl bg-amber-950/35 border border-amber-500/40 space-y-2 text-[11px] text-amber-200">
+                                            <div className="flex items-start gap-2">
+                                                <AlertTriangle className="w-4 h-4 text-amber-400 shrink-0 mt-0.5" />
+                                                <p className="leading-snug">
+                                                    {isEn
+                                                        ? <>Shared ticket: <strong>{siblings.map(formatDeptDisplay).join(', ')}</strong> still shows unconfirmed ACC. Closing marks this ticket Resolved for all assigned departments.</>
+                                                        : <>Tiket lintas departemen: <strong>{siblings.map(formatDeptDisplay).join(', ')}</strong> belum ACC. Menutup tiket akan menandainya Selesai untuk semua departemen.</>}
+                                                </p>
+                                            </div>
+                                            <label className="flex items-center gap-2 cursor-pointer select-none font-semibold text-amber-100">
+                                                <input
+                                                    type="checkbox"
+                                                    checked={resolveConfirmMultiDept}
+                                                    onChange={(e) => setResolveConfirmMultiDept(e.target.checked)}
+                                                    className="w-4 h-4 rounded bg-slate-800 border-amber-500/60 text-amber-500 focus:ring-amber-500 cursor-pointer"
+                                                />
+                                                <span>
+                                                    {isEn
+                                                        ? 'I confirm all assigned departments have finished their work'
+                                                        : 'Saya konfirmasi seluruh departemen terkait sudah menyelesaikan tugasnya'}
+                                                </span>
+                                            </label>
+                                        </div>
+                                    );
+                                })()}
+
                                 <div className="pt-2 flex items-center gap-2">
                                     <button
                                         type="button"
@@ -5208,7 +5311,7 @@ export default function LeanIndex({
                                     </button>
                                     <button
                                         type="submit"
-                                        disabled={isSubmitting}
+                                        disabled={isSubmitting || (getUnconfirmedSiblingDepts(showResolveModal).length > 0 && !resolveConfirmMultiDept)}
                                         className="flex-1 py-2 rounded-lg bg-emerald-600 hover:bg-emerald-500 disabled:opacity-50 text-white text-xs font-bold shadow-md cursor-pointer inline-flex items-center justify-center gap-1.5"
                                     >
                                         {isSubmitting && <Loader2 className="w-3.5 h-3.5 animate-spin" />}
@@ -5224,6 +5327,104 @@ export default function LeanIndex({
                     </div>
                 );
             })()}
+
+            {/* MODAL 2F: REOPEN RESOLVED TICKET (ADMIN / HOD ONLY) */}
+            {showReopenModal && (
+                <div className="fixed inset-0 z-[60] flex items-center justify-center p-4 bg-black/80 backdrop-blur-sm">
+                    <div className={`relative w-full max-w-md border rounded-2xl shadow-2xl p-5 space-y-4 max-h-[90vh] ${
+                        actionBuffer?.target === 'reopen' ? 'overflow-hidden' : 'overflow-y-auto'
+                    } liquid-glass-modal ${
+                        isDark ? 'liquid-glass-dark' : 'liquid-glass-light'
+                    }`}>
+                        {renderModalBufferOverlay('reopen')}
+                        <div className="flex items-start justify-between">
+                            <div>
+                                <h3 className="font-bold text-base text-white flex items-center gap-1.5">
+                                    <RotateCcw className="w-4 h-4 text-amber-400" />
+                                    {isEn ? 'Reopen Resolved Ticket' : 'Buka Kembali Tiket Selesai'}
+                                </h3>
+                                <p className="text-xs text-slate-400 mt-0.5">
+                                    #{showReopenModal.issue_code || showReopenModal.id} &bull; {showReopenModal.title}
+                                </p>
+                            </div>
+                            <button
+                                type="button"
+                                onClick={() => setShowReopenModal(null)}
+                                className="text-slate-400 hover:text-white"
+                            >
+                                <X className="w-4 h-4" />
+                            </button>
+                        </div>
+
+                        <form onSubmit={handleReopenSubmit} className="space-y-3.5">
+                            <div className="p-2.5 rounded-lg bg-amber-950/35 border border-amber-500/30 text-[11px] text-amber-200 leading-relaxed">
+                                {isEn ? (
+                                    <>Prior completion info will be archived in <strong>reopen_history</strong>, logged to the Audit Trail, and the ticket returns to <strong>Open</strong>.</>
+                                ) : (
+                                    <>Riwayat penyelesaian sebelumnya akan diarsipkan, dicatat ke <strong>Audit Trail</strong>, dan tiket dikembalikan ke antrean <strong>Open</strong>.</>
+                                )}
+                            </div>
+
+                            <div>
+                                <div className="flex items-center justify-between gap-2 mb-1">
+                                    <label className="block text-xs font-bold text-slate-200">
+                                        {isEn ? 'Reason for Reopening ' : 'Alasan Membuka Kembali '}
+                                        <span className="text-rose-400">{isEn ? '* (Min 5 chars)' : '* (Min 5 karakter)'}</span>
+                                    </label>
+                                    <span className={`text-[10px] font-semibold ${reopenReason.trim().length >= 5 ? 'text-emerald-400' : 'text-amber-300'}`}>
+                                        {reopenReason.trim().length}/5
+                                    </span>
+                                </div>
+                                <div className="flex flex-wrap gap-1.5 mb-2">
+                                    {(isEn
+                                        ? ['Issue recurred', 'Closed prematurely', 'Incomplete repair']
+                                        : ['Masalah kambuh lagi', 'Ditutup terlalu cepat', 'Perbaikan belum tuntas']
+                                    ).map((preset) => (
+                                        <button
+                                            key={preset}
+                                            type="button"
+                                            onClick={() => setReopenReason(preset)}
+                                            className={`px-2 py-1 rounded-lg text-[10.5px] font-semibold border transition cursor-pointer ${
+                                                reopenReason.trim() === preset
+                                                    ? 'bg-amber-600/30 border-amber-400/60 text-amber-200'
+                                                    : 'bg-slate-800/80 hover:bg-slate-700 border-slate-700 text-slate-300'
+                                            }`}
+                                        >
+                                            {preset}
+                                        </button>
+                                    ))}
+                                </div>
+                                <textarea
+                                    rows={3}
+                                    value={reopenReason}
+                                    onChange={(e) => setReopenReason(e.target.value)}
+                                    placeholder={isEn ? 'Explain why this ticket needs to be reopened...' : 'Jelaskan mengapa tiket ini harus dibuka kembali...'}
+                                    className="w-full rounded-xl bg-slate-900/80 border border-slate-700 focus:border-amber-500 focus:ring-1 focus:ring-amber-500 px-3 py-2 text-xs text-white placeholder-slate-500"
+                                    required
+                                />
+                            </div>
+
+                            <div className="pt-1 flex items-center gap-2">
+                                <button
+                                    type="button"
+                                    onClick={() => setShowReopenModal(null)}
+                                    className="flex-1 py-2 rounded-lg bg-slate-800 hover:bg-slate-700 text-slate-300 text-xs font-semibold"
+                                >
+                                    {isEn ? 'Cancel' : 'Batal'}
+                                </button>
+                                <button
+                                    type="submit"
+                                    disabled={isSubmitting || reopenReason.trim().length < 5}
+                                    className="flex-1 py-2 rounded-lg bg-amber-600 hover:bg-amber-500 disabled:opacity-50 text-white text-xs font-bold shadow-md cursor-pointer inline-flex items-center justify-center gap-1.5"
+                                >
+                                    {isSubmitting && <Loader2 className="w-3.5 h-3.5 animate-spin" />}
+                                    <span>{isSubmitting ? (isEn ? 'Reopening...' : 'Memproses...') : (isEn ? 'Confirm Reopen' : 'Konfirmasi Reopen')}</span>
+                                </button>
+                            </div>
+                        </form>
+                    </div>
+                </div>
+            )}
 
             {/* MODAL 2B: CLAIM / MULAI KERJAKAN */}
             {showClaimModal && (() => {
@@ -5747,6 +5948,22 @@ export default function LeanIndex({
                                             )}
                                         </span>
                                     )}
+                                    {Number(activeDetailIssue.total_pending_minutes || 0) > 0 && (
+                                        <span className={`px-2 py-0.5 rounded-full text-[10px] font-bold border inline-flex items-center gap-1 ${
+                                            isDark ? 'bg-orange-500/15 text-orange-300 border-orange-500/40' : 'bg-orange-50 text-orange-800 border-orange-300'
+                                        }`} title={isEn ? 'Total accumulated Pending pause duration' : 'Total akumulasi waktu jeda Pending'}>
+                                            <PauseCircle className="w-3 h-3 text-orange-500" />
+                                            {isEn ? 'Paused' : 'Jeda'} {formatHeldMinutes(activeDetailIssue.total_pending_minutes)}
+                                        </span>
+                                    )}
+                                    {Number(activeDetailIssue.reopen_count || 0) > 0 && (
+                                        <span className={`px-2 py-0.5 rounded-full text-[10px] font-bold border inline-flex items-center gap-1 ${
+                                            isDark ? 'bg-amber-500/15 text-amber-300 border-amber-500/40' : 'bg-amber-50 text-amber-800 border-amber-300'
+                                        }`}>
+                                            <RotateCcw className="w-3 h-3 text-amber-500" />
+                                            {isEn ? `Reopened ${activeDetailIssue.reopen_count}x` : `Dibuka Ulang ${activeDetailIssue.reopen_count}x`}
+                                        </span>
+                                    )}
                                 </div>
                                 {visibleColumns.title ? (
                                     <h3 className={`font-bold text-base leading-snug ${isDark ? 'text-white' : 'text-slate-900'}`}>
@@ -6032,6 +6249,35 @@ export default function LeanIndex({
                                         </div>
                                     </div>
                                 )
+                            )}
+
+                            {/* PANEL REOPEN TIKET SELESAI (HANYA ADMIN / HOD DEPARTEMEN) */}
+                            {activeDetailIssue.status === 'resolved' && activeDetailIssue.can_reopen && (
+                                <div className={`p-3 rounded-xl border flex flex-col sm:flex-row sm:items-center justify-between gap-2.5 ${
+                                    isDark ? 'bg-amber-950/30 border-amber-500/35 text-amber-200' : 'bg-amber-50 border-amber-300 text-amber-900'
+                                }`}>
+                                    <div className="flex items-start gap-2 min-w-0">
+                                        <RotateCcw className="w-4 h-4 text-amber-500 shrink-0 mt-0.5" />
+                                        <div className="text-[11px] leading-snug">
+                                            <p className="font-bold">
+                                                {isEn ? 'Issue recurred or closed prematurely?' : 'Masalah muncul lagi atau ditutup terlalu cepat?'}
+                                            </p>
+                                            <p className={`text-[10.5px] ${isDark ? 'text-amber-300/80' : 'text-amber-800/80'}`}>
+                                                {isEn
+                                                    ? 'Supervisor/HOD & Admin can reopen this ticket cleanly with an audited reason.'
+                                                    : 'Supervisor/HOD & Admin dapat membuka kembali tiket ini dengan alasan yang tercatat di Audit Trail.'}
+                                            </p>
+                                        </div>
+                                    </div>
+                                    <button
+                                        type="button"
+                                        onClick={() => openReopenModal(activeDetailIssue)}
+                                        className="px-3 py-1.5 rounded-lg bg-amber-600 hover:bg-amber-500 text-white keep-white text-[11px] font-bold flex items-center justify-center gap-1.5 shadow-xs shrink-0 cursor-pointer"
+                                    >
+                                        <RotateCcw className="w-3.5 h-3.5" />
+                                        <span>{isEn ? 'Reopen Ticket' : 'Buka Kembali'}</span>
+                                    </button>
+                                </div>
                             )}
 
                             {/* Callout Alasan Pending Aktif */}

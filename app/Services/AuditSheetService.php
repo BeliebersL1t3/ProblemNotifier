@@ -77,6 +77,7 @@ class AuditSheetService
             'USER_DEMOTED_HOD'              => 'Status HOD Dicabut',
             'BATCH_USERS_SYNCED_FROM_SHEET' => 'Sync Karyawan dari Spreadsheet',
             'ISSUE_DELETED'                 => 'Tiket Dihapus (Soft Delete)',
+            'ISSUE_REOPENED'                => 'Tiket Dibuka Kembali (Reopen)',
             'SPREADSHEET_CONNECTED'         => 'Spreadsheet Tahunan Dihubungkan',
             'SHEETS_FULL_SYNC'              => 'Sinkronisasi Penuh Google Sheets',
             default                         => (string) $action,
@@ -171,6 +172,14 @@ class AuditSheetService
             $status = $changes['status_at_deletion'] ?? '-';
             $age = $changes['age_minutes'] ?? 0;
             return "Tiket #{$code} ({$depts}, status: {$status}, usia: {$age}m) dihapus. Alasan: {$changes['deletion_reason']}";
+        }
+
+        // Case 7b: Ticket Reopened
+        if (isset($changes['reopen_count'])) {
+            $code = $changes['issue_code'] ?? '-';
+            $cnt = $changes['reopen_count'] ?? 1;
+            $reason = $changes['reason'] ?? '-';
+            return "Tiket #{$code} dibuka kembali (Reopen #{$cnt}). Alasan: {$reason}";
         }
 
         // Case 8: Yearly Spreadsheet Connected

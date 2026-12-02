@@ -1211,11 +1211,15 @@ export function LeanAnalyticsView({
     const formatResolvedDurationLabel = useCallback((issue, prefix = '') => {
         const { deptMinutes, endToEndMinutes, wasTransferred } = getResolvedDurationBreakdown(issue);
         if (deptMinutes === null) return null;
+        const pausedMins = Number(issue?.total_pending_minutes || 0);
+        const pausedSuffix = pausedMins > 0
+            ? ` • ${isEn ? 'Paused' : 'Pending'} ${formatDurationCompact(pausedMins, isEn)}`
+            : '';
         if (wasTransferred && endToEndMinutes !== null) {
-            return `${isEn ? 'Dept:' : 'Dept:'} ${formatDurationCompact(deptMinutes, isEn)} • Total: ${formatDurationCompact(endToEndMinutes, isEn)}`;
+            return `Dept: ${formatDurationCompact(deptMinutes, isEn)} • Total: ${formatDurationCompact(endToEndMinutes, isEn)}${pausedSuffix}`;
         }
         const formatted = formatDurationCompact(deptMinutes, isEn);
-        return prefix ? `${prefix} ${formatted}` : formatted;
+        return (prefix ? `${prefix} ${formatted}` : formatted) + pausedSuffix;
     }, [getResolvedDurationBreakdown, isEn]);
 
     // Performa & Kecepatan Operasional (100% Akurat: MTTR adil pasca-transfer, Top Teknisi/Staf, Isu Aktif Terlama)
@@ -1285,7 +1289,10 @@ export function LeanAnalyticsView({
                 }
                 deptMttrMap[deptName].solvedCount += 1;
                 deptMttrMap[deptName].issues.push(issue);
-                if (issue.pending_reason) {
+                const hadPendingHistory = Number(issue.total_pending_minutes || 0) > 0
+                    || Boolean(issue.pending_reason)
+                    || (Array.isArray(issue.progress_logs) && issue.progress_logs.some((l) => l?.type === 'pending'));
+                if (hadPendingHistory) {
                     deptMttrMap[deptName].pendingCount += 1;
                 }
                 if (durationMinutes !== null) {

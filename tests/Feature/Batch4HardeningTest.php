@@ -488,4 +488,180 @@ class Batch4HardeningTest extends TestCase
 
         $this->assertSame('resolved', $issue->fresh()->status);
     }
+
+    public function test_pending_duration_accumulates_across_resume_and_resolve_and_saves_pending_history(): void
+    {
+        $engStaff = User::factory()->create([
+            'role'            => 'department',
+            'department'      => 'Engineer',
+            'staff_name'      => 'Budi Eng',
+            'approval_status' => 'approved',
+            'is_active'       => true,
+        ]);
+
+        $issue = LeanIssue::create([
+            'location'           => 'TBR - Kitchen',
+            'title'              => 'Chiller tidak dingin',
+            'target_departments' => ['Engineer'],
+            'reporter_name'      => 'Chef Rudi',
+            'status'             => 'open',
+        ]);
+
+        // Start in Pending 30 minutes ago
+        \Illuminate\Support\Carbon::setTestNow(now()->subMinutes(30));
+        $this->actingAs($engStaff)
+            ->postJson("/lapangan/issues/{$issue->id}/pending", ['reason' => 'Menunggu kompresor dari Batam'])
+            ->assertOk();
+
+        // Resume 20 minutes later (+20m pending accumulated)
+        \Illuminate\Support\Carbon::setTestNow(now()->addMinutes(20));
+        $this->actingAs($engStaff)
+            ->postJson("/lapangan/issues/{$issue->id}/claim", ['workers' => ['Budi Eng']])
+            ->assertOk();
+
+        // Second Pending window of 10 minutes
+        $this->actingAs($engStaff)
+            ->postJson("/lapangan/issues/{$issue->id}/pending", ['reason' => 'Tunggu freon cadangan'])
+            ->assertOk();
+
+        \Illuminate\Support\Carbon::setTestNow(now()->addMinutes(10));
+        $this->actingAs($engStaff)
+            ->postJson("/lapangan/issues/{$issue->id}/resolve", [
+                'note'          => 'Kompresor & freon terpasang aman',
+                'final_workers' => ['Budi Eng'],
+            ])
+            ->assertOk();
+
+        \Illuminate\Support\Carbon::setTestNow();
+        $issue->refresh();
+
+        $this->assertSame(30, $issue->total_pending_minutes);
+        $this->assertCount(2, $issue->pending_history);
+        $this->assertSame('Menunggu kompresor dari Batam', $issue->pending_history[0]['reason']);
+        $this->assertSame(20, $issue->pending_history[0]['duration_minutes']);
+        $this->assertSame('resume', $issue->pending_history[0]['ended_via']);
+        $this->assertSame('Tunggu freon cadangan', $issue->pending_history[1]['reason']);
+        $this->assertSame(10, $issue->pending_history[1]['duration_minutes']);
+        $this->assertSame('resolve', $issue->pending_history[1]['ended_via']);
+    }
+
+    public function test_reopen_allows_admin_and_owning_hod_blocks_regular_staff_and_records_audit_log(): void
+    {
+        $engStaff = User::factory()->create([
+            'role'            => 'department',
+            'department'      => 'Engineer',
+            'staff_name'      => 'Staf Biasa',
+            'is_hod'          => false,
+            'approval_status' => 'approved',
+            'is_active'       => true,
+        ]);
+
+        $engHod = User::factory()->create([
+            'role'            => 'department',
+            'department'      => 'Engineer',
+            'staff_name'      => 'HOD Engineer',
+            'is_hod'          => true,
+            'approval_status' => 'approved',
+            'is_active'       => true,
+        ]);
+
+        $hkHod = User::factory()->create([
+            'role'            => 'department',
+            'department'      => 'HK',
+            'staff_name'      => 'HOD HK',
+            'is_hod'          => true,
+            'approval_status' => 'approved',
+            'is_active'       => true,
+        ]);
+
+        $issue = LeanIssue::create([
+            'location'           => 'TPI - Jetty',
+            'title'              => 'Lampu dermaga mati',
+            'target_departments' => ['Engineer'],
+            'reporter_name'      => 'Siti',
+            'status'             => 'resolved',
+            'resolved_by_name'   => 'Staf Biasa',
+            'resolved_by_dept'   => 'Engineer',
+            'resolved_at'        => now()->subMinutes(10),
+            'resolution_note'    => 'Bohlam diganti',
+        ]);
+
+        // Regular staff & other-dept HOD are forbidden (403)
+        $this->actingAs($engStaff)
+            ->postJson("/lapangan/issues/{$issue->id}/reopen", ['reason' => 'Mati lagi setelah hujan'])
+            ->assertStatus(403);
+        $this->actingAs($hkHod)
+            ->postJson("/lapangan/issues/{$issue->id}/reopen", ['reason' => 'Mati lagi setelah hujan'])
+            ->assertStatus(403);
+
+        // Short reason rejected with 422
+        $this->actingAs($engHod)
+            ->postJson("/lapangan/issues/{$issue->id}/reopen", ['reason' => 'tes'])
+            ->assertStatus(422);
+
+        // Owning HOD succeeds cleanly
+        $this->actingAs($engHod)
+            ->postJson("/lapangan/issues/{$issue->id}/reopen", ['reason' => 'Lampu kembali padam saat malam hari'])
+            ->assertOk();
+
+        $issue->refresh();
+        $this->assertSame('open', $issue->status);
+        $this->assertSame(1, $issue->reopen_count);
+        $this->assertNull($issue->resolved_at);
+        $this->assertNull($issue->resolution_note);
+        $this->assertCount(1, $issue->reopen_history);
+        $this->assertSame('Staf Biasa', $issue->reopen_history[0]['previous_resolved_by_name']);
+        $this->assertSame('HOD Engineer', $issue->reopen_history[0]['reopened_by']);
+        $this->assertSame('Lampu kembali padam saat malam hari', $issue->reopen_history[0]['reason']);
+
+        $audit = UserAuditLog::where('action', 'ISSUE_REOPENED')->latest('id')->first();
+        $this->assertNotNull($audit);
+        $this->assertSame(1, $audit->changes['reopen_count'] ?? null);
+        $this->assertSame('Lampu kembali padam saat malam hari', $audit->changes['reason'] ?? null);
+    }
+
+    public function test_multi_dept_resolve_soft_guard_enforces_confirmation_when_explicitly_unconfirmed(): void
+    {
+        $engStaff = User::factory()->create([
+            'role'            => 'department',
+            'department'      => 'Engineer',
+            'staff_name'      => 'Budi Eng',
+            'approval_status' => 'approved',
+            'is_active'       => true,
+        ]);
+
+        $issue = LeanIssue::create([
+            'location'           => 'TBR - Villa 01',
+            'title'              => 'AC bocor & karpet basah',
+            'target_departments' => ['Engineer', 'HK'],
+            'reporter_name'      => 'Tamu',
+            'status'             => 'in_progress',
+            'department_accs'    => [
+                'Engineer' => ['is_acc' => true, 'acc_by' => 'Budi Eng', 'acc_at' => now()->toIso8601String()],
+                'HK'       => ['is_acc' => false, 'acc_by' => null, 'acc_at' => null],
+            ],
+        ]);
+
+        // Explicit confirm_multi_dept=false when sibling HK is un-ACCed is rejected with 422
+        $this->actingAs($engStaff)
+            ->postJson("/lapangan/issues/{$issue->id}/resolve", [
+                'note'               => 'AC selesai tapi HK belum konfirmasi',
+                'final_workers'      => ['Budi Eng'],
+                'confirm_multi_dept' => false,
+            ])
+            ->assertStatus(422);
+
+        $this->assertSame('in_progress', $issue->fresh()->status);
+
+        // Confirming checkbox succeeds cleanly
+        $this->actingAs($engStaff)
+            ->postJson("/lapangan/issues/{$issue->id}/resolve", [
+                'note'               => 'Engineer & HK sama-sama sudah selesai di lapangan',
+                'final_workers'      => ['Budi Eng'],
+                'confirm_multi_dept' => true,
+            ])
+            ->assertOk();
+
+        $this->assertSame('resolved', $issue->fresh()->status);
+    }
 }

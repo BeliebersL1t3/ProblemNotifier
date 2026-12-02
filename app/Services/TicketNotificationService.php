@@ -494,6 +494,84 @@ class TicketNotificationService
     }
 
     /**
+     * Remind active Supervisor(s) / Admin via Dashboard + WhatsApp DM when a ticket stays in Pending >= 24h.
+     */
+    public static function notifySupervisorStalePending($issue, int $pendingHours): array
+    {
+        $targetDepts = is_array($issue->target_departments) && !empty($issue->target_departments)
+            ? array_values(array_unique(array_filter(array_map('trim', $issue->target_departments))))
+            : [trim((string) ($issue->department ?? 'Umum')) ?: 'Umum'];
+
+        $deptDisplay = implode(', ', $targetDepts);
+        $issueCode = \App\Http\Controllers\LeanController::formatIssueCode($issue);
+        $tailscaleLink = self::getTailscaleAppUrl("/lapangan?focus={$issueCode}");
+        $location = $issue->location ?: '-';
+        $pendingReason = $issue->pending_reason ?: '-';
+        $pendingSinceWib = $issue->pending_since
+            ? $issue->pending_since->copy()->setTimezone('Asia/Jakarta')->format('d M Y, H:i') . ' WIB'
+            : '-';
+
+        $notifiedUserIds = [];
+        $notifiedNames = [];
+        $anyDelivered = false;
+        $anyFallback = false;
+
+        foreach ($targetDepts as $targetDept) {
+            $resolved = self::resolveActiveSupervisors($targetDept);
+            $recipients = $resolved['recipients'];
+            if (!empty($resolved['is_fallback'])) {
+                $anyFallback = true;
+            }
+
+            foreach ($recipients as $recipient) {
+                if (isset($notifiedUserIds[$recipient->id])) {
+                    continue;
+                }
+                $notifiedUserIds[$recipient->id] = true;
+
+                $spvName = $recipient->staff_name ?: $recipient->name;
+
+                self::createDashboardNotification([
+                    'user_id'     => $recipient->id,
+                    'department'  => $targetDept,
+                    'role_target' => $recipient->role === 'admin' ? 'admin' : 'supervisor',
+                    'type'        => 'issue_pending_reminder',
+                    'title'       => "⏸️ Pengingat Pending {$pendingHours} Jam ({$issueCode})",
+                    'message'     => "Isu #{$issueCode} [{$targetDept}] berstatus Pending selama {$pendingHours} jam: \"{$pendingReason}\".",
+                    'link'        => "/lapangan?focus={$issueCode}",
+                ]);
+
+                if ($recipient->notify_whatsapp_tickets !== false && !empty($recipient->whatsapp_number)) {
+                    $msg = "⏸️ *PENGINGAT TIKET PENDING ({$pendingHours} JAM)* ⏸️\n\n"
+                        . "Halo *{$spvName}*,\n"
+                        . "Tiket pada departemen *{$targetDept}* berikut masih berstatus *Pending* selama *{$pendingHours} jam*:\n\n"
+                        . "• *ID Tiket:* #{$issueCode}\n"
+                        . "• *Masalah:* {$issue->title}\n"
+                        . "• *Lokasi:* {$location}\n"
+                        . "• *Departemen:* {$deptDisplay}\n"
+                        . "• *Sejak Pending:* {$pendingSinceWib}\n"
+                        . "• *Alasan Pending:* \"{$pendingReason}\"\n\n"
+                        . "Mohon tinjau kembali apakah kendala sudah teratasi agar tim bisa *Lanjutkan Progress*, perbarui alasan pending, atau tandai *Selesai*.\n\n"
+                        . "🔗 *Buka Tiket:* {$tailscaleLink}";
+
+                    if (self::sendWhatsApp($recipient->whatsapp_number, $msg)) {
+                        $anyDelivered = true;
+                        $notifiedNames[] = $spvName;
+                    } else {
+                        Log::warning("[Stale Pending Reminder] Failed sending WA reminder to {$spvName} ({$recipient->whatsapp_number}) for ticket #{$issueCode}.");
+                    }
+                }
+            }
+        }
+
+        return [
+            'sent'        => $anyDelivered,
+            'recipients'  => $notifiedNames,
+            'is_fallback' => $anyFallback,
+        ];
+    }
+
+    /**
      * Notify Admins for informational monitoring when a new user registers (pending HOD)
      */
     public static function notifyAdminsNewRegistration(ApprovalTicket $ticket): void
