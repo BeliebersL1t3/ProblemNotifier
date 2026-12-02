@@ -406,6 +406,94 @@ class TicketNotificationService
     }
 
     /**
+     * Alert active Supervisor(s) / Admin via Dashboard + WhatsApp DM when an aged or
+     * escalated open/active ticket is deleted by a non-Admin staff member.
+     */
+    public static function notifySupervisorTicketDeleted($issue, \App\Models\User $actor, string $deletionReason, array $meta = []): array
+    {
+        $targetDepts = is_array($issue->target_departments) && !empty($issue->target_departments)
+            ? array_values(array_unique(array_filter(array_map('trim', $issue->target_departments))))
+            : [trim((string) ($issue->department ?? 'Umum')) ?: 'Umum'];
+
+        $deptDisplay = implode(', ', $targetDepts);
+        $issueCode = \App\Http\Controllers\LeanController::formatIssueCode($issue);
+        $actorName = $actor->staff_name ?: $actor->name;
+        $actorDept = $actor->department ?: 'Staff';
+        $ageMinutes = (int) ($meta['age_minutes'] ?? 0);
+        $wasEscalated = !empty($meta['was_escalated']);
+        $statusBefore = strtoupper((string) ($meta['status_at_deletion'] ?? ($issue->status ?: 'open')));
+        $auditUrl = self::getTailscaleAppUrl('/users');
+
+        $notifiedUserIds = [];
+        $notifiedNames = [];
+        $anyDelivered = false;
+
+        foreach ($targetDepts as $targetDept) {
+            $resolved = self::resolveActiveSupervisors($targetDept);
+            $recipients = $resolved['recipients']->filter(fn ($u) => (int) $u->id !== (int) $actor->id)->values();
+
+            if ($recipients->isEmpty()) {
+                $recipients = \App\Models\User::where('role', 'admin')
+                    ->where('is_active', true)
+                    ->where('approval_status', 'approved')
+                    ->where('id', '!=', $actor->id)
+                    ->whereNotNull('whatsapp_number')
+                    ->where('whatsapp_number', '!=', '')
+                    ->get();
+            }
+
+            foreach ($recipients as $recipient) {
+                if (isset($notifiedUserIds[$recipient->id])) {
+                    continue;
+                }
+                $notifiedUserIds[$recipient->id] = true;
+
+                $spvName = $recipient->staff_name ?: $recipient->name;
+                $flagText = $wasEscalated
+                    ? "Tiket ini sudah masuk eskalasi ({$ageMinutes} menit sejak dibuat)."
+                    : "Tiket aktif ini sudah berusia {$ageMinutes} menit (>= 60 menit).";
+
+                self::createDashboardNotification([
+                    'user_id'     => $recipient->id,
+                    'department'  => $targetDept,
+                    'role_target' => $recipient->role === 'admin' ? 'admin' : 'supervisor',
+                    'type'        => 'issue_deleted_alert',
+                    'title'       => "🗑️ Tiket Aktif Dihapus ({$issueCode})",
+                    'message'     => "{$actorName} ({$actorDept}) menghapus tiket #{$issueCode} [{$statusBefore}]: \"{$deletionReason}\".",
+                    'link'        => '/users',
+                ]);
+
+                if ($recipient->notify_whatsapp_tickets !== false && !empty($recipient->whatsapp_number)) {
+                    $msg = "🗑️ *PERINGATAN AUDIT: TIKET AKTIF DIHAPUS* 🗑️\n\n"
+                        . "Halo *{$spvName}*,\n"
+                        . "Tiket berikut baru saja dihapus (Soft Delete) dari dashboard:\n\n"
+                        . "• *ID Tiket:* #{$issueCode}\n"
+                        . "• *Masalah:* {$issue->title}\n"
+                        . "• *Lokasi:* " . ($issue->location ?: '-') . "\n"
+                        . "• *Departemen:* {$deptDisplay}\n"
+                        . "• *Status Terakhir:* {$statusBefore}\n"
+                        . "• *Dihapus Oleh:* {$actorName} ({$actorDept})\n"
+                        . "• *Alasan Penghapusan:* \"{$deletionReason}\"\n\n"
+                        . "⚠️ _{$flagText}_\n\n"
+                        . "🔎 *Cek Audit Trail:* {$auditUrl}";
+
+                    if (self::sendWhatsApp($recipient->whatsapp_number, $msg)) {
+                        $anyDelivered = true;
+                        $notifiedNames[] = $spvName;
+                    } else {
+                        Log::warning("[Ticket Delete Audit Alert] Failed sending WA alert to {$spvName} ({$recipient->whatsapp_number}) for ticket #{$issueCode}.");
+                    }
+                }
+            }
+        }
+
+        return [
+            'sent'       => $anyDelivered,
+            'recipients' => $notifiedNames,
+        ];
+    }
+
+    /**
      * Notify Admins for informational monitoring when a new user registers (pending HOD)
      */
     public static function notifyAdminsNewRegistration(ApprovalTicket $ticket): void

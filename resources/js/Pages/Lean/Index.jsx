@@ -589,7 +589,12 @@ export default function LeanIndex({
         return () => document.removeEventListener('keydown', handleLightboxKeyDown);
     }, [lightboxImage]);
     const [issueToDelete, setIssueToDelete] = useState(null);
+    const [deleteReason, setDeleteReason] = useState('');
     const [isDeleting, setIsDeleting] = useState(false);
+
+    useEffect(() => {
+        setDeleteReason('');
+    }, [issueToDelete?.id]);
     const [actionNotice, setActionNotice] = useState(null);
     const [nowMs, setNowMs] = useState(() => Date.now());
 
@@ -2522,6 +2527,11 @@ export default function LeanIndex({
     // Trigger Soft Delete Issue
     const handleDeleteConfirm = () => {
         if (!issueToDelete || isDeleting) return;
+        const trimmedReason = deleteReason.trim();
+        if (trimmedReason.length < 5) {
+            alert(isEn ? 'Deletion reason is required (minimum 5 characters).' : 'Alasan penghapusan tiket wajib diisi minimal 5 karakter.');
+            return;
+        }
         setIsDeleting(true);
         setActionBuffer({
             target: 'delete',
@@ -2531,25 +2541,29 @@ export default function LeanIndex({
             progress: null,
             accent: 'rose',
         });
-        router.delete(`/lapangan/issues/${issueToDelete.id}`, makeSafeInertiaHandlers({
-            busySetter: setIsDeleting,
-            bufferTarget: 'delete',
-            doneTitle: isEn ? 'Ticket Removed!' : 'Tiket Dihapus!',
-            doneDetail: isEn ? 'Archived from dashboard' : 'Diarsipkan dari dashboard',
-            defaultErrorMsg: isEn
-                ? 'Failed to delete ticket. Please verify department permissions.'
-                : 'Gagal menghapus tiket. Pastikan Anda memiliki izin departemen yang sesuai.',
-            onSuccess: () => {
-                const deletedId = issueToDelete.id;
-                setIssueToDelete(null);
-                if (selectedDetailIssue?.id === deletedId) {
-                    setSelectedDetailIssue(null);
-                }
-                showNotice('success', isEn
-                    ? 'Ticket removed from dashboard.'
-                    : 'Tiket berhasil dihapus dari dashboard.');
-            },
-        }));
+        router.delete(`/lapangan/issues/${issueToDelete.id}`, {
+            data: { deletion_reason: trimmedReason },
+            ...makeSafeInertiaHandlers({
+                busySetter: setIsDeleting,
+                bufferTarget: 'delete',
+                doneTitle: isEn ? 'Ticket Removed!' : 'Tiket Dihapus!',
+                doneDetail: isEn ? 'Archived from dashboard' : 'Diarsipkan dari dashboard',
+                defaultErrorMsg: isEn
+                    ? 'Failed to delete ticket. Please verify department permissions & deletion reason.'
+                    : 'Gagal menghapus tiket. Pastikan izin departemen & alasan penghapusan sudah valid.',
+                onSuccess: () => {
+                    const deletedId = issueToDelete.id;
+                    setIssueToDelete(null);
+                    setDeleteReason('');
+                    if (selectedDetailIssue?.id === deletedId) {
+                        setSelectedDetailIssue(null);
+                    }
+                    showNotice('success', isEn
+                        ? 'Ticket removed from dashboard.'
+                        : 'Tiket berhasil dihapus dari dashboard.');
+                },
+            }),
+        });
     };
 
     // --- Filter & Sort Issues based on Status Checklist, Department, Live Search & Sort Mode ---
@@ -7094,11 +7108,55 @@ export default function LeanIndex({
                                 </p>
                                 <ul className="list-disc list-inside space-y-0.5 text-[11px] text-amber-200/80">
                                     {isEn ? (
-                                        <li>Your name and deletion time will be automatically audited.</li>
+                                        <li>Your name, deletion reason &amp; timestamp will be logged in the Audit Trail.</li>
                                     ) : (
-                                        <li>Nama dan waktu penghapusan akan diaudit secara otomatis.</li>
+                                        <li>Nama Anda, alasan penghapusan &amp; waktu akan dicatat di Audit Trail.</li>
                                     )}
                                 </ul>
+                            </div>
+
+                            <div>
+                                <div className="flex items-center justify-between gap-2 mb-1.5">
+                                    <label htmlFor="lean-delete-reason" className="block text-xs font-semibold text-slate-200">
+                                        {isEn ? 'Deletion Reason (Required):' : 'Alasan Penghapusan (Wajib Diisi):'} <span className="text-rose-400">*</span>
+                                    </label>
+                                    <span className={`text-[10px] font-semibold ${
+                                        deleteReason.trim().length >= 5 ? 'text-emerald-400' : 'text-amber-300'
+                                    }`}>
+                                        {deleteReason.trim().length}/5 {isEn ? 'min' : 'min.'}
+                                    </span>
+                                </div>
+                                <div className="flex flex-wrap gap-1.5 mb-2">
+                                    {(isEn
+                                        ? ['Duplicate report', 'Wrong / test entry', 'Resolved outside system']
+                                        : ['Laporan duplikat', 'Salah input / uji coba', 'Selesai di luar sistem']
+                                    ).map((preset) => (
+                                        <button
+                                            key={preset}
+                                            type="button"
+                                            onClick={() => setDeleteReason(preset)}
+                                            disabled={isDeleting}
+                                            className={`px-2 py-1 rounded-lg text-[10.5px] font-semibold border transition cursor-pointer ${
+                                                deleteReason.trim() === preset
+                                                    ? 'bg-rose-600/30 border-rose-400/60 text-rose-200'
+                                                    : 'bg-slate-800/80 hover:bg-slate-700 border-slate-700 text-slate-300'
+                                            }`}
+                                        >
+                                            {preset}
+                                        </button>
+                                    ))}
+                                </div>
+                                <textarea
+                                    id="lean-delete-reason"
+                                    rows={2}
+                                    value={deleteReason}
+                                    onChange={(e) => setDeleteReason(e.target.value)}
+                                    disabled={isDeleting}
+                                    placeholder={isEn
+                                        ? 'Explain why this ticket should be archived (min 5 chars)...'
+                                        : 'Jelaskan alasan tiket ini dihapus (minimal 5 karakter)...'}
+                                    className="w-full rounded-xl bg-slate-900/80 border border-slate-700 focus:border-rose-500 focus:ring-1 focus:ring-rose-500 px-3 py-2 text-xs text-white placeholder-slate-500"
+                                />
                             </div>
 
                             <div>
@@ -7126,8 +7184,8 @@ export default function LeanIndex({
                             <button
                                 type="button"
                                 onClick={handleDeleteConfirm}
-                                disabled={isDeleting}
-                                className="px-4 py-2 rounded-xl bg-rose-600 hover:bg-rose-500 text-white text-xs font-bold shadow-md shadow-rose-600/30 flex items-center gap-1.5 transition disabled:opacity-50"
+                                disabled={isDeleting || deleteReason.trim().length < 5}
+                                className="px-4 py-2 rounded-xl bg-rose-600 hover:bg-rose-500 text-white text-xs font-bold shadow-md shadow-rose-600/30 flex items-center gap-1.5 transition disabled:opacity-50 cursor-pointer disabled:cursor-not-allowed"
                             >
                                 <Trash2 className={`w-3.5 h-3.5 ${isDeleting ? 'animate-spin' : ''}`} />
                                 <span>{isDeleting ? (isEn ? 'Deleting...' : 'Menghapus...') : (isEn ? 'Delete Ticket' : 'Hapus Tiket')}</span>

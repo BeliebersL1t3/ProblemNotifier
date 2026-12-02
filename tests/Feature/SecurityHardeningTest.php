@@ -430,9 +430,10 @@ class SecurityHardeningTest extends TestCase
         $this->actingAs($itUser)->deleteJson("/lapangan/issues/{$engIssue->id}")->assertStatus(403);
         $this->assertDatabaseHas('lean_issues', ['id' => $engIssue->id, 'deleted_at' => null]);
 
-        // Owning department can delete, and deleted_by_name uses authenticated user rather than client input
+        // Owning department can delete with mandatory reason, and deleted_by_name uses authenticated user rather than client input
         $this->actingAs($engUser)->deleteJson("/lapangan/issues/{$engIssue->id}", [
-            'deleted_by' => 'Spoofed General Manager',
+            'deleted_by'      => 'Spoofed General Manager',
+            'deletion_reason' => 'Duplikat dengan laporan sebelumnya',
         ])->assertOk();
 
         $engIssue->refresh();
@@ -449,7 +450,9 @@ class SecurityHardeningTest extends TestCase
             'reporter_dept'      => 'HK',
             'status'             => 'open',
         ]);
-        $this->actingAs($adminUser)->deleteJson("/lapangan/issues/{$otherIssue->id}")->assertOk();
+        $this->actingAs($adminUser)->deleteJson("/lapangan/issues/{$otherIssue->id}", [
+            'deletion_reason' => 'Laporan duplikat oleh pelapor yang sama',
+        ])->assertOk();
         $this->assertSoftDeleted('lean_issues', ['id' => $otherIssue->id]);
     }
 

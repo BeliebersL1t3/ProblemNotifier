@@ -71,6 +71,7 @@ export function AuditTrailTab() {
                 if (actionFilter === 'archive' && !['USER_ARCHIVED', 'BATCH_USERS_ARCHIVED'].includes(log.action)) return false;
                 if (actionFilter === 'restore' && !['USER_RESTORED', 'BATCH_USERS_RESTORED'].includes(log.action)) return false;
                 if (actionFilter === 'sheet_sync' && !['PASSWORD_UPDATED_VIA_SHEET_SYNC', 'USER_UPDATED_VIA_SHEET_SYNC', 'USER_CREATED_VIA_SHEET_SYNC', 'BATCH_USERS_SYNCED_FROM_SHEET', 'EMPLOYEES_EXPORTED_TO_SHEET'].includes(log.action)) return false;
+                if (actionFilter === 'operations' && !['ISSUE_DELETED', 'SPREADSHEET_CONNECTED', 'SHEETS_FULL_SYNC'].includes(log.action)) return false;
             }
 
             // Search query
@@ -207,6 +208,46 @@ export function AuditTrailTab() {
                 <div className="flex flex-wrap items-center gap-1 mt-1">
                     <span className={`px-1.5 py-0.5 rounded text-[10px] font-medium border ${isDark ? 'bg-teal-500/15 text-teal-300 border-teal-500/30' : 'bg-teal-50 text-teal-700 border-teal-200'}`}>
                         {count !== undefined ? `${count} data dikirim ke Google Sheet` : 'Data dikirim ke Google Sheet'}
+                    </span>
+                </div>
+            );
+        }
+
+        if (log.action === 'ISSUE_DELETED') {
+            const c = log.changes || {};
+            return (
+                <div className="flex flex-wrap items-center gap-1 mt-1">
+                    {c.status_at_deletion && (
+                        <span className={`px-1.5 py-0.5 rounded text-[10px] font-semibold border ${isDark ? 'bg-rose-500/15 text-rose-300 border-rose-500/30' : 'bg-rose-50 text-rose-700 border-rose-200'}`}>
+                            Status: {c.status_at_deletion} ({c.age_minutes ?? 0}m)
+                        </span>
+                    )}
+                    {c.deletion_reason && (
+                        <span className={`px-1.5 py-0.5 rounded text-[10px] font-medium border truncate max-w-xs ${isDark ? 'bg-slate-800/80 text-slate-300 border-slate-700' : 'bg-slate-100 text-slate-700 border-slate-200'}`} title={c.deletion_reason}>
+                            Alasan: {c.deletion_reason}
+                        </span>
+                    )}
+                </div>
+            );
+        }
+
+        if (log.action === 'SPREADSHEET_CONNECTED') {
+            const c = log.changes || {};
+            return (
+                <div className="flex flex-wrap items-center gap-1 mt-1">
+                    <span className={`px-1.5 py-0.5 rounded text-[10px] font-semibold border ${isDark ? 'bg-indigo-500/15 text-indigo-300 border-indigo-500/30' : 'bg-indigo-50 text-indigo-700 border-indigo-200'}`}>
+                        Tahun {c.year || '-'} {c.spreadsheet_id ? `• ${String(c.spreadsheet_id).slice(0, 12)}...` : ''}
+                    </span>
+                </div>
+            );
+        }
+
+        if (log.action === 'SHEETS_FULL_SYNC') {
+            const c = log.changes || {};
+            return (
+                <div className="flex flex-wrap items-center gap-1 mt-1">
+                    <span className={`px-1.5 py-0.5 rounded text-[10px] font-semibold border ${isDark ? 'bg-teal-500/15 text-teal-300 border-teal-500/30' : 'bg-teal-50 text-teal-700 border-teal-200'}`}>
+                        {c.total_issues !== undefined && c.total_issues !== null ? `${c.total_issues} tiket disinkronkan` : 'Sinkronisasi Penuh'}
                     </span>
                 </div>
             );
@@ -418,6 +459,27 @@ export function AuditTrailTab() {
                         )}
                     </span>
                 );
+            case 'ISSUE_DELETED':
+                return (
+                    <span className={`px-2.5 py-0.5 rounded-md text-[11px] font-bold border inline-flex items-center gap-1.5 ${isDark ? 'bg-rose-500/20 text-rose-300 border-rose-500/40' : 'bg-rose-100 text-rose-800 border-rose-200'}`}>
+                        <ShieldAlert className="h-3 w-3 text-rose-500" />
+                        <span>Tiket Dihapus</span>
+                    </span>
+                );
+            case 'SPREADSHEET_CONNECTED':
+                return (
+                    <span className={`px-2.5 py-0.5 rounded-md text-[11px] font-bold border inline-flex items-center gap-1.5 ${isDark ? 'bg-indigo-500/20 text-indigo-300 border-indigo-500/40' : 'bg-indigo-100 text-indigo-800 border-indigo-200'}`}>
+                        <FileSpreadsheet className="h-3 w-3 text-indigo-500" />
+                        <span>Sheet Dihubungkan</span>
+                    </span>
+                );
+            case 'SHEETS_FULL_SYNC':
+                return (
+                    <span className={`px-2.5 py-0.5 rounded-md text-[11px] font-bold border inline-flex items-center gap-1.5 ${isDark ? 'bg-teal-500/20 text-teal-300 border-teal-500/40' : 'bg-teal-100 text-teal-800 border-teal-200'}`}>
+                        <Database className="h-3 w-3 text-teal-500" />
+                        <span>Sync Penuh Sheet</span>
+                    </span>
+                );
             default:
                 return <span className={`px-2.5 py-0.5 rounded-md text-[11px] font-bold border ${isDark ? 'bg-slate-700/60 text-slate-300 border-slate-600' : 'bg-slate-100 text-slate-700 border-slate-300'}`}>{action}</span>;
         }
@@ -610,6 +672,7 @@ export function AuditTrailTab() {
                             <option value="archive">Di-Archive (Soft Delete)</option>
                             <option value="restore">Dipulihkan</option>
                             <option value="sheet_sync">Sinkronisasi Spreadsheet</option>
+                            <option value="operations">Operasional (Tiket &amp; Sheet)</option>
                         </select>
 
                         <button

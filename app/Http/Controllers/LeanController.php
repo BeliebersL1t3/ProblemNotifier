@@ -4,6 +4,7 @@ namespace App\Http\Controllers;
 
 use App\Models\LeanIssue;
 use App\Models\User;
+use App\Models\UserAuditLog;
 use App\Services\GoogleSheetsSyncService;
 use App\Services\TicketNotificationService;
 use Carbon\Carbon;
@@ -1737,11 +1738,88 @@ class LeanController extends Controller
             return redirect()->back()->with('error', $msg);
         }
 
+        $deletionReason = trim((string) $request->input('deletion_reason', ''));
+        if (mb_strlen($deletionReason) < 5) {
+            return $this->actionErrorResponse(
+                $request,
+                'Alasan penghapusan tiket wajib diisi minimal 5 karakter.',
+                422,
+                ['deletion_reason' => ['Alasan penghapusan tiket wajib diisi minimal 5 karakter.']]
+            );
+        }
+        if (mb_strlen($deletionReason) > 500) {
+            return $this->actionErrorResponse(
+                $request,
+                'Alasan penghapusan maksimal 500 karakter.',
+                422,
+                ['deletion_reason' => ['Alasan penghapusan maksimal 500 karakter.']]
+            );
+        }
+
         $deletedBy = $user->staff_name ?: $user->name;
-        
+        $actorDept = self::normalizeDepartment((string) $user->department) ?: ($issue->target_departments[0] ?? 'Umum');
+        $issueCode = self::formatIssueCode($issue);
+        $statusBefore = (string) ($issue->status ?: 'open');
+        $ageMinutes = $issue->created_at
+            ? (int) max(0, round($issue->created_at->diffInSeconds(now(), false) / 60))
+            : 0;
+        $groupEscCount = (int) ($issue->escalation_group_count ?? 0);
+        $ownerEscCount = (int) ($issue->escalation_owner_count ?? 0);
+        $wasEscalated = $groupEscCount > 0 || $ownerEscCount > 0;
+
         $issue->deleted_by_name = $deletedBy;
+        $issue->addProgressLog(
+            'deleted',
+            $deletedBy,
+            $actorDept,
+            "Tiket dihapus: {$deletionReason}",
+            [
+                'deletion_reason'    => $deletionReason,
+                'status_at_deletion' => $statusBefore,
+                'age_minutes'        => $ageMinutes,
+                'was_escalated'      => $wasEscalated,
+                'actor_user_id'      => $user->id,
+            ]
+        );
         $issue->save();
         $issue->delete();
+
+        try {
+            UserAuditLog::record(
+                $user,
+                null,
+                'ISSUE_DELETED',
+                [
+                    'issue_id'               => $issue->id,
+                    'issue_code'             => $issueCode,
+                    'title'                  => $issue->title,
+                    'location'               => $issue->location,
+                    'target_departments'     => $issue->target_departments ?? [],
+                    'status_at_deletion'     => $statusBefore,
+                    'age_minutes'            => $ageMinutes,
+                    'escalation_group_count' => $groupEscCount,
+                    'escalation_owner_count' => $ownerEscCount,
+                    'deletion_reason'        => $deletionReason,
+                ],
+                null,
+                null,
+                "#{$issueCode} — {$issue->title}"
+            );
+        } catch (\Throwable $e) {
+            Log::warning("Failed recording UserAuditLog on ticket destroy #{$issue->id}: " . $e->getMessage());
+        }
+
+        if (!$user->isAdmin() && $statusBefore !== 'resolved' && ($wasEscalated || $ageMinutes >= 60)) {
+            try {
+                TicketNotificationService::notifySupervisorTicketDeleted($issue, $user, $deletionReason, [
+                    'age_minutes'        => $ageMinutes,
+                    'was_escalated'      => $wasEscalated,
+                    'status_at_deletion' => $statusBefore,
+                ]);
+            } catch (\Throwable $e) {
+                Log::warning("Failed sending escalated delete alert for ticket #{$issue->id}: " . $e->getMessage());
+            }
+        }
 
         try {
             $sheetsService->syncIssue($issue, true, $deletedBy);
@@ -1783,11 +1861,12 @@ class LeanController extends Controller
             return redirect()->back()->with('error', $busyMsg);
         }
 
+        $directResult = null;
         try {
             $result = $sheetsService->syncAll();
 
             try {
-                app(\App\Services\LeanSheetDirectService::class)->syncAllIssues();
+                $directResult = app(\App\Services\LeanSheetDirectService::class)->syncAllIssues();
             } catch (\Throwable $e) {
                 Log::error('LeanSheetDirectService syncAll failed: ' . $e->getMessage());
                 $result = [
@@ -1797,6 +1876,24 @@ class LeanController extends Controller
             }
         } finally {
             $lock->release();
+        }
+
+        try {
+            UserAuditLog::record(
+                $user,
+                null,
+                'SHEETS_FULL_SYNC',
+                [
+                    'success'      => (bool) ($result['success'] ?? false),
+                    'total_issues' => is_array($directResult) ? ($directResult['total_issues'] ?? null) : null,
+                    'message'      => $result['message'] ?? null,
+                ],
+                null,
+                null,
+                'Google Sheets (Lean Issues)'
+            );
+        } catch (\Throwable $e) {
+            Log::warning('Failed recording UserAuditLog on syncGoogleSheets: ' . $e->getMessage());
         }
 
         if (!$request->header('X-Inertia') && ($request->wantsJson() || $request->ajax())) {
@@ -1863,6 +1960,27 @@ class LeanController extends Controller
         $configs = $service->getYearlySpreadsheets();
         $result['yearly_spreadsheets'] = $configs;
         $result['data'] = $configs;
+
+        if (!empty($result['success'])) {
+            $yearKey = (string) $validated['year'];
+            try {
+                UserAuditLog::record(
+                    $authUser,
+                    null,
+                    'SPREADSHEET_CONNECTED',
+                    [
+                        'year'           => (int) $validated['year'],
+                        'spreadsheet_id' => $configs[$yearKey]['spreadsheet_id'] ?? null,
+                        'url'            => $configs[$yearKey]['url'] ?? $validated['url'],
+                    ],
+                    null,
+                    null,
+                    "Spreadsheet Tahun {$yearKey}"
+                );
+            } catch (\Throwable $e) {
+                Log::warning('Failed recording UserAuditLog on connectSpreadsheet: ' . $e->getMessage());
+            }
+        }
 
         return response()->json($result, $result['success'] ? 200 : 422);
     }
@@ -2097,6 +2215,100 @@ class LeanController extends Controller
     }
 
     /**
+     * Authorize WhatsApp bot actions when group/sender context is supplied and resolve User if matched.
+     *
+     * @param  array<int, string>  $extraPhoneKeys
+     * @return array{error: ?\Illuminate\Http\JsonResponse, actor_user: ?User, source_dept: ?string}
+     */
+    protected function authorizeBotDepartmentAction(Request $request, LeanIssue $issue, array $extraPhoneKeys = []): array
+    {
+        $targets = array_values(array_filter(array_map(
+            fn ($d) => self::normalizeDepartment((string) $d) ?: trim((string) $d),
+            is_array($issue->target_departments) ? $issue->target_departments : []
+        )));
+
+        $matchesTargets = function (string $dept) use ($targets): bool {
+            if (empty($targets)) {
+                return true;
+            }
+            $norm = self::normalizeDepartment($dept) ?: trim($dept);
+            foreach ($targets as $t) {
+                if (strcasecmp($norm, $t) === 0) {
+                    return true;
+                }
+            }
+            return false;
+        };
+
+        $rawSourceDept = trim((string) ($request->input('source_department') ?: $request->input('actor_dept', '')));
+        $normSource = null;
+        if ($rawSourceDept !== '') {
+            $globalLabels = ['general', 'umum', 'admin', 'owner', 'utama'];
+            $normSource = self::normalizeDepartment($rawSourceDept) ?: $rawSourceDept;
+            if (!in_array(strtolower($normSource), $globalLabels, true) && !in_array(strtolower($rawSourceDept), $globalLabels, true)) {
+                if (!$matchesTargets($normSource)) {
+                    $targetsDisplay = !empty($targets) ? implode(', ', $targets) : 'Umum';
+                    return [
+                        'error' => response()->json([
+                            'success' => false,
+                            'message' => "Tiket ini ditangani oleh departemen {$targetsDisplay}, bukan {$normSource}.",
+                        ], 403),
+                        'actor_user'  => null,
+                        'source_dept' => $normSource,
+                    ];
+                }
+            }
+        }
+
+        $matchedUser = null;
+        $phoneKeys = array_merge(['sender_phone'], $extraPhoneKeys);
+        $rawPhone = '';
+        foreach ($phoneKeys as $k) {
+            $val = trim((string) $request->input($k, ''));
+            if ($val !== '') {
+                $rawPhone = $val;
+                break;
+            }
+        }
+
+        if ($rawPhone !== '') {
+            $digits = preg_replace('/\D+/', '', $rawPhone);
+            if ($digits !== '') {
+                $localDigits = str_starts_with($digits, '62') ? '0' . substr($digits, 2) : (str_starts_with($digits, '0') ? $digits : '0' . $digits);
+                $intlDigits = str_starts_with($digits, '0') ? '62' . substr($digits, 1) : (str_starts_with($digits, '62') ? $digits : '62' . $digits);
+                $candidates = array_values(array_unique([$digits, $localDigits, $intlDigits, '+' . $intlDigits]));
+
+                $matchedUser = User::where('is_active', true)
+                    ->where('approval_status', 'approved')
+                    ->whereIn('whatsapp_number', $candidates)
+                    ->first();
+
+                if ($matchedUser && !$matchedUser->isAdmin()) {
+                    $userDept = self::normalizeDepartment((string) $matchedUser->department) ?: trim((string) $matchedUser->department);
+                    if ($userDept === '' || !$matchesTargets($userDept)) {
+                        $targetsDisplay = !empty($targets) ? implode(', ', $targets) : 'Umum';
+                        $actorLabel = $matchedUser->staff_name ?: $matchedUser->name;
+                        return [
+                            'error' => response()->json([
+                                'success' => false,
+                                'message' => "Akun WhatsApp {$actorLabel} (" . ($userDept ?: 'Non-Dept') . ") tidak memiliki akses ke tiket departemen {$targetsDisplay}.",
+                            ], 403),
+                            'actor_user'  => $matchedUser,
+                            'source_dept' => $normSource,
+                        ];
+                    }
+                }
+            }
+        }
+
+        return [
+            'error'       => null,
+            'actor_user'  => $matchedUser,
+            'source_dept' => $normSource,
+        ];
+    }
+
+    /**
      * API: Claim issue from WhatsApp Bot V2
      */
     public function apiClaim(Request $request, $idOrCode)
@@ -2110,17 +2322,26 @@ class LeanController extends Controller
             return response()->json(['success' => false, 'message' => __('telunas.lean_claim_resolved_err')], 422);
         }
 
+        $botAuth = $this->authorizeBotDepartmentAction($request, $issue);
+        if ($botAuth['error']) {
+            return $botAuth['error'];
+        }
+
         $validated = $request->validate([
             'taker'      => 'nullable|string|max:255',
             'department' => 'nullable|string|max:100',
         ]);
 
-        $taker = trim((string) ($validated['taker'] ?? 'Staf WhatsApp')) ?: 'Staf WhatsApp';
+        $matchedUser = $botAuth['actor_user'];
+        $rawTaker = trim((string) ($validated['taker'] ?? ''));
+        $taker = $rawTaker !== ''
+            ? $rawTaker
+            : ($matchedUser ? ($matchedUser->staff_name ?: $matchedUser->name) : 'Staf WhatsApp');
         $wasPending = false;
         $dept = '';
 
         $errorResp = null;
-        $issue = DB::transaction(function () use ($issue, $validated, $taker, &$wasPending, &$dept, &$errorResp) {
+        $issue = DB::transaction(function () use ($issue, $validated, $taker, $matchedUser, &$wasPending, &$dept, &$errorResp) {
             $locked = LeanIssue::whereKey($issue->id)->lockForUpdate()->firstOrFail();
 
             if ($locked->status === 'resolved') {
@@ -2176,6 +2397,9 @@ class LeanController extends Controller
             $logType = $wasPending ? 'progress' : 'claim';
             $logMsg = $wasPending ? 'Melanjutkan kembali ke tahap Progress via WhatsApp.' : 'Mulai dikerjakan via WhatsApp.';
             $apiClaimMeta = ['workers' => $workersList];
+            if ($matchedUser) {
+                $apiClaimMeta['actor_user_id'] = $matchedUser->id;
+            }
             $locked->addProgressLog($logType, $taker, $dept, $logMsg, $apiClaimMeta);
             $locked->save();
 
@@ -2223,17 +2447,26 @@ class LeanController extends Controller
             return response()->json(['success' => false, 'message' => __('telunas.lean_resolve_already_err')], 422);
         }
 
+        $botAuth = $this->authorizeBotDepartmentAction($request, $issue);
+        if ($botAuth['error']) {
+            return $botAuth['error'];
+        }
+
         $validated = $request->validate([
             'solver'         => 'nullable|string|max:255',
             'fixDescription' => 'nullable|string|max:2000',
         ]);
 
-        $solver = trim((string) ($validated['solver'] ?? 'Staf WhatsApp')) ?: 'Staf WhatsApp';
+        $matchedUser = $botAuth['actor_user'];
+        $rawSolver = trim((string) ($validated['solver'] ?? ''));
+        $solver = $rawSolver !== ''
+            ? $rawSolver
+            : ($matchedUser ? ($matchedUser->staff_name ?: $matchedUser->name) : 'Staf WhatsApp');
         $fixDesc = trim((string) ($validated['fixDescription'] ?? 'Diselesaikan via WhatsApp Bot V2')) ?: 'Diselesaikan via WhatsApp Bot V2';
         $targetDept = 'Resort';
         $errorResp = null;
 
-        $issue = DB::transaction(function () use ($issue, $solver, $fixDesc, &$targetDept, &$errorResp) {
+        $issue = DB::transaction(function () use ($issue, $solver, $fixDesc, $matchedUser, &$targetDept, &$errorResp) {
             $locked = LeanIssue::whereKey($issue->id)->lockForUpdate()->firstOrFail();
 
             if ($locked->status === 'resolved') {
@@ -2254,6 +2487,9 @@ class LeanController extends Controller
             $locked->active_workers = [];
             $locked->contributors = LeanIssue::mergeUniqueNames($locked->contributors, $finalWorkers);
             $apiResolveMeta = ['workers' => $finalWorkers];
+            if ($matchedUser) {
+                $apiResolveMeta['actor_user_id'] = $matchedUser->id;
+            }
             $locked->addProgressLog('resolved', $solver, $targetDept, $fixDesc, $apiResolveMeta);
             $locked->save();
 
@@ -2299,12 +2535,18 @@ class LeanController extends Controller
             return response()->json(['success' => false, 'message' => __('telunas.lean_transfer_resolved_err')], 422);
         }
 
+        $botAuth = $this->authorizeBotDepartmentAction($request, $issue, ['transferred_by_phone']);
+        if ($botAuth['error']) {
+            return $botAuth['error'];
+        }
+
         $request->validate([
             'to_department'  => 'required|string|max:100',
             'reason'         => 'required|string|max:1000',
             'transferred_by' => 'required|string|max:255',
         ]);
 
+        $matchedUser = $botAuth['actor_user'];
         $newDept = self::normalizeDepartment($request->input('to_department')) ?: trim((string) $request->input('to_department'));
         $reason = trim($request->input('reason'));
         $transferredBy = trim($request->input('transferred_by'));
@@ -2313,7 +2555,7 @@ class LeanController extends Controller
         $history = [];
         $errorResp = null;
 
-        $issue = DB::transaction(function () use ($issue, $newDept, $reason, $transferredBy, $transferredByPhone, &$oldDept, &$history, &$errorResp) {
+        $issue = DB::transaction(function () use ($issue, $newDept, $reason, $transferredBy, $transferredByPhone, $matchedUser, &$oldDept, &$history, &$errorResp) {
             $locked = LeanIssue::whereKey($issue->id)->lockForUpdate()->firstOrFail();
 
             if ($locked->status === 'resolved') {
@@ -2377,6 +2619,7 @@ class LeanController extends Controller
                     'previous_status'  => $snapshot['previous_status'],
                     'previous_workers' => $snapshot['previous_workers'],
                     'held_minutes'     => $snapshot['held_minutes'],
+                    'actor_user_id'    => $matchedUser?->id,
                 ]
             );
             $locked->save();
@@ -2433,19 +2676,28 @@ class LeanController extends Controller
             return response()->json(['success' => false, 'message' => __('telunas.lean_pending_resolved_err')], 422);
         }
 
+        $botAuth = $this->authorizeBotDepartmentAction($request, $issue);
+        if ($botAuth['error']) {
+            return $botAuth['error'];
+        }
+
         $validated = $request->validate([
             'reason'     => 'nullable|string|max:1000',
             'actor'      => 'nullable|string|max:255',
             'pending_by' => 'nullable|string|max:255',
         ]);
 
+        $matchedUser = $botAuth['actor_user'];
         $reason = trim((string) ($validated['reason'] ?? 'Tertunda')) ?: 'Tertunda';
-        $actor = trim((string) ($validated['actor'] ?? ($validated['pending_by'] ?? 'Staf WhatsApp'))) ?: 'Staf WhatsApp';
+        $rawActor = trim((string) ($validated['actor'] ?? ($validated['pending_by'] ?? '')));
+        $actor = $rawActor !== ''
+            ? $rawActor
+            : ($matchedUser ? ($matchedUser->staff_name ?: $matchedUser->name) : 'Staf WhatsApp');
         $dept = 'Umum';
         $wasPending = false;
         $errorResp = null;
 
-        $issue = DB::transaction(function () use ($issue, $reason, $actor, &$dept, &$wasPending, &$errorResp) {
+        $issue = DB::transaction(function () use ($issue, $reason, $actor, $matchedUser, &$dept, &$wasPending, &$errorResp) {
             $locked = LeanIssue::whereKey($issue->id)->lockForUpdate()->firstOrFail();
 
             if ($locked->status === 'resolved') {
@@ -2463,6 +2715,9 @@ class LeanController extends Controller
             $locked->resolution_note = "Pending: {$reason}";
             $locked->estimated_completion_at = null;
             $apiPendingMeta = ['pending_reason' => $reason];
+            if ($matchedUser) {
+                $apiPendingMeta['actor_user_id'] = $matchedUser->id;
+            }
             $locked->addProgressLog('pending', $actor, $dept, "Ditunda (Pending): {$reason}", $apiPendingMeta);
             $locked->save();
 

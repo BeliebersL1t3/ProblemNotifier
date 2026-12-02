@@ -76,6 +76,9 @@ class AuditSheetService
             'USER_PROMOTED_HOD'             => 'Diangkat Menjadi HOD',
             'USER_DEMOTED_HOD'              => 'Status HOD Dicabut',
             'BATCH_USERS_SYNCED_FROM_SHEET' => 'Sync Karyawan dari Spreadsheet',
+            'ISSUE_DELETED'                 => 'Tiket Dihapus (Soft Delete)',
+            'SPREADSHEET_CONNECTED'         => 'Spreadsheet Tahunan Dihubungkan',
+            'SHEETS_FULL_SYNC'              => 'Sinkronisasi Penuh Google Sheets',
             default                         => (string) $action,
         };
     }
@@ -157,6 +160,29 @@ class AuditSheetService
             $status = $changes['is_hod'] ? 'Diangkat HOD' : 'Dicabut dari HOD';
             $title = !empty($changes['hod_title']) ? " (Gelar: {$changes['hod_title']})" : '';
             return "{$status}{$title}";
+        }
+
+        // Case 7: Ticket Soft Delete
+        if (!empty($changes['deletion_reason'])) {
+            $code = $changes['issue_code'] ?? '-';
+            $depts = is_array($changes['target_departments'] ?? null)
+                ? implode(', ', $changes['target_departments'])
+                : ($changes['target_departments'] ?? '-');
+            $status = $changes['status_at_deletion'] ?? '-';
+            $age = $changes['age_minutes'] ?? 0;
+            return "Tiket #{$code} ({$depts}, status: {$status}, usia: {$age}m) dihapus. Alasan: {$changes['deletion_reason']}";
+        }
+
+        // Case 8: Yearly Spreadsheet Connected
+        if (isset($changes['year']) && isset($changes['spreadsheet_id'])) {
+            return "Spreadsheet Tahun {$changes['year']} dihubungkan (ID: {$changes['spreadsheet_id']})";
+        }
+
+        // Case 9: Full Lean Sheet Sync
+        if (array_key_exists('total_issues', $changes)) {
+            $total = $changes['total_issues'] ?? '-';
+            $status = !empty($changes['success']) ? 'Berhasil' : 'Gagal';
+            return "Sinkronisasi penuh Google Sheets {$status} ({$total} tiket).";
         }
 
         return json_encode($changes, JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES);

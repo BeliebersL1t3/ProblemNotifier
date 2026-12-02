@@ -4,6 +4,8 @@ namespace Tests\Feature;
 
 use App\Models\LeanIssue;
 use App\Models\User;
+use App\Models\UserAuditLog;
+use App\Services\AuditSheetService;
 use App\Services\GoogleSheetsSyncService;
 use App\Services\LeanSheetDirectService;
 use Illuminate\Foundation\Testing\RefreshDatabase;
@@ -19,18 +21,31 @@ class Batch4HardeningTest extends TestCase
     {
         parent::setUp();
 
+        Config::set('services.bot.api_key', 'test-bot-secret');
+        Config::set('services.bot.port', 3000);
+
         Http::fake([
             '*' => Http::response(['status' => 'success', 'success' => true], 200),
         ]);
 
+        $this->mock(AuditSheetService::class, function ($mock) {
+            $mock->shouldReceive('appendLog')->andReturn(true);
+        });
+
         $this->mock(GoogleSheetsSyncService::class, function ($mock) {
             $mock->shouldReceive('syncIssue')->andReturn(true);
+            $mock->shouldReceive('syncAll')->andReturn(['success' => true, 'message' => 'Synced']);
         });
 
         $this->mock(LeanSheetDirectService::class, function ($mock) {
             $mock->shouldReceive('syncSingleIssue')->andReturn(true);
             $mock->shouldReceive('deleteSingleIssue')->andReturn(true);
             $mock->shouldReceive('syncIssueTransfer')->andReturn(true);
+            $mock->shouldReceive('syncAllIssues')->andReturn(['success' => true, 'total_issues' => 4]);
+            $mock->shouldReceive('connectYearlySpreadsheet')->andReturn(['success' => true, 'message' => 'Connected']);
+            $mock->shouldReceive('getYearlySpreadsheets')->andReturn([
+                '2027' => ['year' => 2027, 'spreadsheet_id' => 'sheet_2027_xyz', 'url' => 'https://docs.google.com/spreadsheets/d/sheet_2027_xyz/edit'],
+            ]);
         });
     }
 
@@ -87,12 +102,16 @@ class Batch4HardeningTest extends TestCase
             'resolution_note'    => 'Seal diganti',
         ]);
 
-        $staffDelete = $this->actingAs($staff)->deleteJson("/lapangan/issues/{$issue->id}");
+        $staffDelete = $this->actingAs($staff)->deleteJson("/lapangan/issues/{$issue->id}", [
+            'deletion_reason' => 'Alasan test staff',
+        ]);
         $staffDelete->assertStatus(403)
             ->assertJson(['success' => false]);
         $this->assertNull($issue->fresh()->deleted_at);
 
-        $adminDelete = $this->actingAs($admin)->deleteJson("/lapangan/issues/{$issue->id}");
+        $adminDelete = $this->actingAs($admin)->deleteJson("/lapangan/issues/{$issue->id}", [
+            'deletion_reason' => 'Pembersihan tiket testing',
+        ]);
         $adminDelete->assertStatus(200)
             ->assertJson(['success' => true]);
         $this->assertSoftDeleted('lean_issues', ['id' => $issue->id]);
@@ -299,5 +318,174 @@ class Batch4HardeningTest extends TestCase
         $this->assertArrayHasKey('Engineer', $issue->department_accs);
         $this->assertFalse($issue->department_accs['Engineer']['is_acc'] ?? true);
         $this->assertNull($issue->department_accs['Engineer']['acc_by']);
+    }
+
+    public function test_destroy_requires_deletion_reason_records_audit_log_and_alerts_supervisor_on_escalated_delete(): void
+    {
+        $engStaff = User::factory()->create([
+            'role'            => 'department',
+            'department'      => 'Engineer',
+            'staff_name'      => 'Budi Eng',
+            'whatsapp_number' => '081211110001',
+            'approval_status' => 'approved',
+            'is_active'       => true,
+        ]);
+
+        User::factory()->create([
+            'role'                    => 'department',
+            'department'              => 'Engineer',
+            'staff_name'              => 'Spv Engineer',
+            'is_hod'                  => true,
+            'whatsapp_number'         => '081299990002',
+            'notify_whatsapp_tickets' => true,
+            'approval_status'         => 'approved',
+            'is_active'               => true,
+        ]);
+
+        $escalatedIssue = LeanIssue::create([
+            'location'               => 'TBR - Villa 09',
+            'title'                  => 'Generator berbunyi keras',
+            'target_departments'     => ['Engineer'],
+            'reporter_name'          => 'Rina',
+            'status'                 => 'open',
+            'escalation_group_count' => 1,
+        ]);
+
+        // Missing or too-short deletion_reason is rejected with 422
+        $this->actingAs($engStaff)
+            ->deleteJson("/lapangan/issues/{$escalatedIssue->id}", ['deletion_reason' => 'tes'])
+            ->assertStatus(422);
+        $this->assertNull($escalatedIssue->fresh()->deleted_at);
+
+        // Valid reason soft-deletes, logs ISSUE_DELETED audit entry + deleted progress log, and alerts Supervisor
+        $this->actingAs($engStaff)
+            ->deleteJson("/lapangan/issues/{$escalatedIssue->id}", [
+                'deletion_reason' => 'Laporan duplikat dengan tiket ENG-021226-1',
+            ])
+            ->assertOk();
+
+        $escalatedIssue->refresh();
+        $this->assertSoftDeleted('lean_issues', ['id' => $escalatedIssue->id]);
+        $logTypes = array_column($escalatedIssue->progress_logs ?? [], 'type');
+        $this->assertContains('deleted', $logTypes);
+
+        $audit = UserAuditLog::where('action', 'ISSUE_DELETED')->latest('id')->first();
+        $this->assertNotNull($audit);
+        $this->assertSame('Budi Eng', $audit->admin_name);
+        $this->assertSame('Laporan duplikat dengan tiket ENG-021226-1', $audit->changes['deletion_reason'] ?? null);
+
+        Http::assertSent(function ($req) {
+            return str_contains($req->url(), '/notify-direct')
+                && ($req['phone'] ?? '') === '6281299990002'
+                && str_contains((string) ($req['message'] ?? ''), 'PERINGATAN AUDIT: TIKET AKTIF DIHAPUS')
+                && str_contains((string) ($req['message'] ?? ''), 'Laporan duplikat dengan tiket ENG-021226-1');
+        });
+    }
+
+    public function test_admin_connect_spreadsheet_and_full_sync_record_user_audit_logs(): void
+    {
+        $admin = User::factory()->create([
+            'role'       => 'admin',
+            'staff_name' => 'Master Admin',
+            'is_active'  => true,
+        ]);
+
+        $this->actingAs($admin)
+            ->postJson('/lapangan/spreadsheets/connect', [
+                'year' => 2027,
+                'url'  => 'https://docs.google.com/spreadsheets/d/sheet_2027_xyz/edit',
+            ])
+            ->assertOk();
+
+        $connectLog = UserAuditLog::where('action', 'SPREADSHEET_CONNECTED')->latest('id')->first();
+        $this->assertNotNull($connectLog);
+        $this->assertSame(2027, $connectLog->changes['year'] ?? null);
+        $this->assertSame('sheet_2027_xyz', $connectLog->changes['spreadsheet_id'] ?? null);
+
+        $this->actingAs($admin)
+            ->postJson('/lapangan/sync-sheets')
+            ->assertOk();
+
+        $syncLog = UserAuditLog::where('action', 'SHEETS_FULL_SYNC')->latest('id')->first();
+        $this->assertNotNull($syncLog);
+        $this->assertTrue($syncLog->changes['success'] ?? false);
+        $this->assertSame(4, $syncLog->changes['total_issues'] ?? null);
+    }
+
+    public function test_bot_api_enforces_department_ownership_and_links_verified_user_when_context_provided(): void
+    {
+        $engStaff = User::factory()->create([
+            'role'            => 'department',
+            'department'      => 'Engineer',
+            'staff_name'      => 'Budi Eng Verified',
+            'whatsapp_number' => '081277770001',
+            'approval_status' => 'approved',
+            'is_active'       => true,
+        ]);
+
+        User::factory()->create([
+            'role'            => 'department',
+            'department'      => 'HK',
+            'staff_name'      => 'Sari HK Verified',
+            'whatsapp_number' => '081277770002',
+            'approval_status' => 'approved',
+            'is_active'       => true,
+        ]);
+
+        $issue = LeanIssue::create([
+            'location'           => 'TBR - Lobby',
+            'title'              => 'Stop kontak longgar',
+            'target_departments' => ['Engineer'],
+            'reporter_name'      => 'Rina',
+            'status'             => 'open',
+        ]);
+
+        $headers = ['X-Bot-Key' => 'test-bot-secret'];
+
+        // Cross-department group context is blocked on claim/pending/resolve/transfer
+        $this->withHeaders($headers)
+            ->postJson("/api/lean/issues/{$issue->id}/claim", ['source_department' => 'HK'])
+            ->assertStatus(403);
+        $this->withHeaders($headers)
+            ->postJson("/api/lean/issues/{$issue->id}/pending", ['source_department' => 'HK', 'reason' => 'Salah grup'])
+            ->assertStatus(403);
+        $this->withHeaders($headers)
+            ->postJson("/api/lean/issues/{$issue->id}/resolve", ['source_department' => 'HK'])
+            ->assertStatus(403);
+
+        // Matched HK sender_phone is also blocked from transferring Engineer's ticket
+        $this->withHeaders($headers)
+            ->postJson("/api/lean/issues/{$issue->id}/transfer", [
+                'to_department'        => 'IT',
+                'reason'               => 'Unauthorized group transfer',
+                'transferred_by'       => 'Sari HK',
+                'transferred_by_phone' => '6281277770002',
+            ])
+            ->assertStatus(403);
+
+        // Owning Engineer sender_phone succeeds & attributes canonical user + actor_user_id in progress_logs
+        $this->withHeaders($headers)
+            ->postJson("/api/lean/issues/{$issue->id}/claim", [
+                'source_department' => 'Engineer',
+                'sender_phone'      => '6281277770001',
+            ])
+            ->assertOk();
+
+        $issue->refresh();
+        $this->assertSame('in_progress', $issue->status);
+        $this->assertSame('Budi Eng Verified', $issue->claimed_by_name);
+        $logs = $issue->progress_logs ?? [];
+        $lastLog = end($logs);
+        $this->assertSame($engStaff->id, $lastLog['actor_user_id'] ?? null);
+
+        // Legacy calls without source_department / sender_phone remain backwards-compatible
+        $this->withHeaders($headers)
+            ->postJson("/api/lean/issues/{$issue->id}/resolve", [
+                'solver'         => 'Budi Eng Verified',
+                'fixDescription' => 'Stop kontak diganti',
+            ])
+            ->assertOk();
+
+        $this->assertSame('resolved', $issue->fresh()->status);
     }
 }
