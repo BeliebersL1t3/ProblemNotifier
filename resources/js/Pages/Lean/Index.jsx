@@ -5974,20 +5974,21 @@ export default function LeanIndex({
                                 const descText = String(activeDetailIssue.description || '').trim();
                                 const isShortDesc = !descText || (descText.length < 80 && !descText.includes('\n'));
                                 const useTwoColPair = Boolean(visibleColumns.dept && visibleColumns.desc && isShortDesc);
-                                const activeWorkerList = Array.isArray(activeDetailIssue.active_workers) && activeDetailIssue.active_workers.length > 0
+                                const rawWorkers = Array.isArray(activeDetailIssue.active_workers) && activeDetailIssue.active_workers.length > 0
                                     ? activeDetailIssue.active_workers
-                                    : (activeDetailIssue.claimed_by_name ? [activeDetailIssue.claimed_by_name] : []);
+                                    : (activeDetailIssue.claimed_by_name ? activeDetailIssue.claimed_by_name.split(',').map((s) => s.trim()).filter(Boolean) : []);
+                                const activeCount = rawWorkers.length;
                                 const isResolvedStatus = activeDetailIssue.status === 'resolved';
                                 const deptStatusBadgeClass = isResolvedStatus
                                     ? (isDark ? 'bg-emerald-500/15 text-emerald-300 border-emerald-500/30' : 'bg-emerald-50 text-emerald-700 border-emerald-200')
-                                    : activeWorkerList.length > 0
+                                    : activeCount > 0
                                     ? (isDark ? 'bg-amber-500/15 text-amber-300 border-amber-500/30' : 'bg-amber-50 text-amber-700 border-amber-200')
                                     : (isDark ? 'bg-slate-900/70 text-slate-400 border-slate-700' : 'bg-white text-slate-500 border-slate-200');
                                 const deptStatusLabel = isResolvedStatus
                                     ? (isEn ? 'Resolved' : 'Selesai')
-                                    : activeWorkerList.length > 0
-                                    ? (isEn ? 'Working' : 'Aktif')
-                                    : (isEn ? 'Unassigned' : 'Menunggu');
+                                    : activeCount > 0
+                                    ? `${isEn ? 'Working' : 'Aktif'} · ${activeCount}`
+                                    : (isEn ? 'Open' : 'Menunggu');
 
                                 return (
                                     <div className={useTwoColPair ? 'grid grid-cols-1 sm:grid-cols-2 gap-2.5' : 'space-y-3'}>
@@ -6002,8 +6003,8 @@ export default function LeanIndex({
                                                 </div>
                                                 <div className="min-w-0 flex-1 space-y-1.5">
                                                     <div className="flex items-center justify-between gap-2">
-                                                        <span className={`text-[10px] font-medium block truncate ${isDark ? 'text-slate-400' : 'text-slate-500'}`}>
-                                                            {isEn ? 'Assigned Dept & Handler' : 'Dept & Penangan'}
+                                                        <span className={`text-[10px] font-medium block ${isDark ? 'text-slate-400' : 'text-slate-500'}`}>
+                                                            {isEn ? 'Assigned Dept' : 'Departemen'}
                                                         </span>
                                                         <span className={`text-[9.5px] font-bold px-1.5 py-0.5 rounded border shrink-0 ${deptStatusBadgeClass}`}>
                                                             {deptStatusLabel}
@@ -6013,7 +6014,7 @@ export default function LeanIndex({
                                                         {(activeDetailIssue.target_departments || []).map((dept) => (
                                                             <span
                                                                 key={dept}
-                                                                className={`px-2 py-0.5 rounded-lg text-[11px] font-bold border inline-flex items-center gap-1 ${
+                                                                className={`px-2.5 py-0.5 rounded-lg text-[11px] font-bold border inline-flex items-center gap-1 ${
                                                                     isDark
                                                                         ? 'bg-indigo-950/60 border-indigo-500/30 text-indigo-200'
                                                                         : 'bg-white border-indigo-200 text-indigo-800 shadow-2xs'
@@ -6022,27 +6023,6 @@ export default function LeanIndex({
                                                                 {formatDeptDisplay(dept)}
                                                             </span>
                                                         ))}
-                                                        {activeWorkerList.length > 0 && (
-                                                            <span className={`px-2 py-0.5 rounded-lg text-[11px] font-semibold border inline-flex items-center gap-1 max-w-full ${
-                                                                isDark
-                                                                    ? 'bg-slate-900/70 border-slate-700 text-slate-200'
-                                                                    : 'bg-white border-slate-200 text-slate-700 shadow-2xs'
-                                                            }`}>
-                                                                <User className="w-3 h-3 shrink-0 opacity-80" />
-                                                                <span className="truncate">{activeWorkerList.join(', ')}</span>
-                                                            </span>
-                                                        )}
-                                                        {/* Jika diambil oleh staf dari departemen lain (misal cross-department) */}
-                                                        {activeDetailIssue.claimed_by_dept && !(activeDetailIssue.target_departments || []).map(d => d.toLowerCase()).includes(activeDetailIssue.claimed_by_dept.toLowerCase()) && (
-                                                            <span className={`px-2 py-0.5 rounded-lg text-[11px] font-semibold border flex items-center gap-1.5 ${
-                                                                isDark ? 'bg-amber-950/80 border-amber-500 text-amber-200' : 'bg-amber-100 border-amber-400 text-amber-900'
-                                                            }`}>
-                                                                <span>{formatDeptDisplay(activeDetailIssue.claimed_by_dept)}</span>
-                                                                <span className={`text-[10px] font-bold ${isDark ? 'text-amber-300' : 'text-amber-700'}`}>
-                                                                    {isEn ? `🟡 Working (${activeDetailIssue.claimed_by_name})` : `🟡 Dikerjakan (${activeDetailIssue.claimed_by_name})`}
-                                                                </span>
-                                                            </span>
-                                                        )}
                                                     </div>
                                                 </div>
                                             </div>
@@ -6128,84 +6108,153 @@ export default function LeanIndex({
                                 activeDetailIssue.resolved_by_name ||
                                 (activeDetailIssue.active_workers && activeDetailIssue.active_workers.length > 0) ||
                                 (activeDetailIssue.contributors && activeDetailIssue.contributors.length > 0)
-                            ) && (
-                                <div className={`p-3 rounded-xl border space-y-2 text-xs ${
-                                    isDark ? 'bg-slate-800/50 border-slate-700/80' : 'bg-slate-50 border-slate-200'
-                                }`}>
-                                    <div className={`font-bold flex items-center gap-1.5 ${isDark ? 'text-slate-200' : 'text-slate-800'}`}>
-                                        <Award className="w-3.5 h-3.5 text-emerald-500" />
-                                        <span>{isEn ? 'Assigned Team & Evaluation Contributors' : 'Tim Pelaksana & Kontributor Evaluasi'}</span>
-                                    </div>
+                            ) && (() => {
+                                const sameNameSet = (a = [], b = []) => {
+                                    const sa = [...new Set(a.map((x) => String(x || '').trim().toLowerCase()).filter(Boolean))].sort();
+                                    const sb = [...new Set(b.map((x) => String(x || '').trim().toLowerCase()).filter(Boolean))].sort();
+                                    return sa.length === sb.length && sa.every((v, i) => v === sb[i]);
+                                };
 
-                                    {activeDetailIssue.active_workers && activeDetailIssue.active_workers.length > 0 && activeDetailIssue.status !== 'resolved' && (
-                                        <div className="flex flex-wrap items-center gap-1.5">
-                                            <span className={`text-[11px] ${isDark ? 'text-amber-300' : 'text-amber-800 font-semibold'}`}>{isEn ? 'Active Workers:' : 'Pekerja Aktif:'}</span>
-                                            {activeDetailIssue.active_workers.map((w) => (
-                                                <span key={w} className={`px-2 py-0.5 rounded-md text-[11px] font-bold border ${
-                                                    isDark ? 'bg-amber-950/70 border-amber-500/40 text-amber-200' : 'bg-amber-100 border-amber-300 text-amber-900'
-                                                }`}>
-                                                    {w}
-                                                </span>
-                                            ))}
-                                        </div>
-                                    )}
+                                const isResolved = activeDetailIssue.status === 'resolved';
+                                const activeList = !isResolved
+                                    ? (Array.isArray(activeDetailIssue.active_workers) && activeDetailIssue.active_workers.length > 0
+                                        ? activeDetailIssue.active_workers
+                                        : (activeDetailIssue.claimed_by_name
+                                            ? activeDetailIssue.claimed_by_name.split(',').map((s) => s.trim()).filter(Boolean)
+                                            : []))
+                                    : [];
+                                const initialList = Array.isArray(activeDetailIssue.initial_workers)
+                                    ? activeDetailIssue.initial_workers.filter(Boolean)
+                                    : [];
+                                const contribList = Array.isArray(activeDetailIssue.contributors)
+                                    ? activeDetailIssue.contributors.filter(Boolean)
+                                    : [];
 
-                                    {activeDetailIssue.initial_workers && activeDetailIssue.initial_workers.length > 0 && (
-                                        <p className={`text-[11px] ${isDark ? 'text-slate-300' : 'text-slate-700'}`}>
-                                            {isEn ? 'Initial Assigned Workers:' : 'Pekerja Awal Ditugaskan:'} <strong>{activeDetailIssue.initial_workers.join(', ')}</strong>
-                                        </p>
-                                    )}
+                                const showInitialRow = initialList.length > 0
+                                    && (activeList.length === 0 ? !sameNameSet(initialList, contribList) : !sameNameSet(initialList, activeList));
+                                const showContributorsRow = contribList.length > 0
+                                    && (isResolved || activeList.length === 0 || !sameNameSet(contribList, activeList));
 
-                                    {activeDetailIssue.claimed_by_name && (!activeDetailIssue.active_workers || activeDetailIssue.active_workers.length === 0) && activeDetailIssue.status !== 'resolved' && (
-                                        <p className={isDark ? 'text-amber-300' : 'text-amber-800 font-medium'}>
-                                            {isEn ? 'Handled by:' : 'Dikerjakan oleh:'} <strong>{activeDetailIssue.claimed_by_name}</strong> ({formatDeptDisplay(activeDetailIssue.claimed_by_dept)})
-                                        </p>
-                                    )}
+                                const targetDeptsNormSet = new Set(
+                                    (activeDetailIssue.target_departments || []).map((d) => normalizeDepartment(d).toLowerCase()).filter(Boolean)
+                                );
+                                const getCrossDeptTag = (workerName) => {
+                                    const keyLower = String(workerName || '').toLowerCase().trim();
+                                    const rawDept = workerRawDeptByName.get(keyLower);
+                                    if (rawDept && targetDeptsNormSet.size > 0 && !targetDeptsNormSet.has(rawDept)) {
+                                        return workerDeptByName.get(keyLower) || null;
+                                    }
+                                    return null;
+                                };
+                                const staffCount = contribList.length || activeList.length;
 
-                                    {activeDetailIssue.resolved_by_name && (
-                                        <div className={`p-2.5 rounded-lg border space-y-2 ${
-                                            isDark ? 'bg-emerald-950/30 border-emerald-700/40 text-emerald-200' : 'bg-emerald-50 border-emerald-200 text-emerald-900'
+                                return (
+                                    <div className={`p-3 rounded-xl border text-xs flex items-start gap-3 ${
+                                        isDark ? 'bg-slate-800/70 border-slate-700/80' : 'bg-slate-50 border-slate-200'
+                                    }`}>
+                                        <div className={`w-9 h-9 rounded-xl flex items-center justify-center shrink-0 shadow-xs border ${
+                                            isResolved
+                                                ? (isDark ? 'bg-emerald-500/15 border-emerald-500/35 text-emerald-400' : 'bg-emerald-100 border-emerald-200 text-emerald-700')
+                                                : (isDark ? 'bg-amber-500/15 border-amber-500/35 text-amber-400' : 'bg-amber-100 border-amber-200 text-amber-700')
                                         }`}>
-                                            <p>
-                                                {isEn ? 'Resolved by:' : 'Diselesaikan oleh:'} <strong>{activeDetailIssue.resolved_by_name}</strong> ({formatDeptDisplay(activeDetailIssue.resolved_by_dept)})
-                                            </p>
-                                            {activeDetailIssue.resolution_note && (
-                                                <p className="text-[11px] italic">"{activeDetailIssue.resolution_note}"</p>
+                                            <Award className="w-4 h-4 sm:w-[18px] sm:h-[18px]" />
+                                        </div>
+
+                                        <div className="min-w-0 flex-1 space-y-2">
+                                            <div className="flex items-center justify-between gap-2">
+                                                <span className={`font-bold text-xs ${isDark ? 'text-slate-100' : 'text-slate-800'}`}>
+                                                    {isEn ? 'Assigned Team' : 'Tim Pelaksana'}
+                                                </span>
+                                                {staffCount > 0 && (
+                                                    <span className={`text-[10px] font-bold px-2 py-0.5 rounded-full border shrink-0 ${
+                                                        isResolved
+                                                            ? (isDark ? 'bg-emerald-950/60 border-emerald-700/60 text-emerald-300' : 'bg-emerald-50 border-emerald-200 text-emerald-700')
+                                                            : (isDark ? 'bg-amber-950/60 border-amber-700/60 text-amber-300' : 'bg-amber-50 border-amber-200 text-amber-700')
+                                                    }`}>
+                                                        {staffCount} {isEn ? 'staff' : 'staf'}
+                                                    </span>
+                                                )}
+                                            </div>
+
+                                            {activeList.length > 0 && (
+                                                <div className="flex flex-wrap items-center gap-1.5">
+                                                    {activeList.map((w) => {
+                                                        const crossDept = getCrossDeptTag(w);
+                                                        return (
+                                                            <span key={w} className={`px-2 py-0.5 rounded-lg text-[11px] font-bold border inline-flex items-center gap-1 ${
+                                                                isDark ? 'bg-amber-950/70 border-amber-500/40 text-amber-200' : 'bg-amber-100 border-amber-300 text-amber-900'
+                                                            }`}>
+                                                                <User className="w-3 h-3 shrink-0 opacity-80" />
+                                                                <span>{w}</span>
+                                                                {crossDept && (
+                                                                    <span className={`text-[9.5px] font-semibold ${isDark ? 'text-amber-300/80' : 'text-amber-700'}`}>
+                                                                        · {crossDept}
+                                                                    </span>
+                                                                )}
+                                                            </span>
+                                                        );
+                                                    })}
+                                                </div>
                                             )}
-                                            {activeDetailIssue.resolution_image_url && (
-                                                <div
-                                                    onClick={() => setLightboxImage(activeDetailIssue.resolution_image_url)}
-                                                    className="relative rounded-lg overflow-hidden border border-emerald-500/30 cursor-pointer max-h-40 flex items-center justify-center bg-black/40"
-                                                    title={isEn ? 'Click to enlarge resolution photo' : 'Klik untuk perbesar foto bukti selesai'}
-                                                >
-                                                    <img
-                                                        src={activeDetailIssue.resolution_image_url}
-                                                        alt={isEn ? 'Resolution proof' : 'Bukti Penyelesaian'}
-                                                        className="max-h-40 w-full object-cover"
-                                                    />
+
+                                            {showInitialRow && (
+                                                <p className={`text-[11px] ${isDark ? 'text-slate-300' : 'text-slate-700'}`}>
+                                                    {isEn ? 'Initial Assigned:' : 'Pekerja Awal:'} <strong>{initialList.join(', ')}</strong>
+                                                </p>
+                                            )}
+
+                                            {activeDetailIssue.resolved_by_name && (
+                                                <div className={`p-2.5 rounded-lg border space-y-2 ${
+                                                    isDark ? 'bg-emerald-950/30 border-emerald-700/40 text-emerald-200' : 'bg-emerald-50 border-emerald-200 text-emerald-900'
+                                                }`}>
+                                                    <p>
+                                                        {isEn ? 'Resolved by:' : 'Diselesaikan oleh:'} <strong>{activeDetailIssue.resolved_by_name}</strong> ({formatDeptDisplay(activeDetailIssue.resolved_by_dept)})
+                                                    </p>
+                                                    {activeDetailIssue.resolution_note && (
+                                                        <p className="text-[11px] italic">"{activeDetailIssue.resolution_note}"</p>
+                                                    )}
+                                                    {activeDetailIssue.resolution_image_url && (
+                                                        <div
+                                                            onClick={() => setLightboxImage(activeDetailIssue.resolution_image_url)}
+                                                            className="relative rounded-lg overflow-hidden border border-emerald-500/30 cursor-pointer max-h-40 flex items-center justify-center bg-black/40"
+                                                            title={isEn ? 'Click to enlarge resolution photo' : 'Klik untuk perbesar foto bukti selesai'}
+                                                        >
+                                                            <img
+                                                                src={activeDetailIssue.resolution_image_url}
+                                                                alt={isEn ? 'Resolution proof' : 'Bukti Penyelesaian'}
+                                                                className="max-h-40 w-full object-cover"
+                                                            />
+                                                        </div>
+                                                    )}
+                                                </div>
+                                            )}
+
+                                            {showContributorsRow && (
+                                                <div className={`pt-1.5 border-t flex flex-wrap items-center gap-1.5 ${
+                                                    isDark ? 'border-slate-700/60' : 'border-slate-200'
+                                                }`}>
+                                                    <span className={`text-[11px] font-semibold ${isDark ? 'text-emerald-300' : 'text-emerald-800'}`}>
+                                                        {isEn ? `All Contributors (${contribList.length}):` : `Seluruh Kontributor (${contribList.length}):`}
+                                                    </span>
+                                                    {contribList.map((c) => {
+                                                        const crossDept = getCrossDeptTag(c);
+                                                        return (
+                                                            <span key={c} className={`px-2 py-0.5 rounded-full text-[10px] font-bold border inline-flex items-center gap-1 ${
+                                                                isDark ? 'bg-emerald-950/70 border-emerald-700/60 text-emerald-300' : 'bg-emerald-100 border-emerald-300 text-emerald-800'
+                                                            }`}>
+                                                                <span>{c}</span>
+                                                                {crossDept && (
+                                                                    <span className="opacity-75 font-medium">· {crossDept}</span>
+                                                                )}
+                                                            </span>
+                                                        );
+                                                    })}
                                                 </div>
                                             )}
                                         </div>
-                                    )}
-
-                                    {activeDetailIssue.contributors && activeDetailIssue.contributors.length > 0 && (
-                                        <div className={`pt-1.5 border-t flex flex-wrap items-center gap-1.5 ${
-                                            isDark ? 'border-slate-700/60' : 'border-slate-200'
-                                        }`}>
-                                            <span className={`text-[11px] font-semibold ${isDark ? 'text-emerald-300' : 'text-emerald-800'}`}>
-                                                {isEn ? `All Contributors (${activeDetailIssue.contributors.length}):` : `Seluruh Kontributor (${activeDetailIssue.contributors.length}):`}
-                                            </span>
-                                            {activeDetailIssue.contributors.map((c) => (
-                                                <span key={c} className={`px-2 py-0.5 rounded-full text-[10px] font-bold border ${
-                                                    isDark ? 'bg-emerald-950/70 border-emerald-700/60 text-emerald-300' : 'bg-emerald-100 border-emerald-300 text-emerald-800'
-                                                }`}>
-                                                    {c}
-                                                </span>
-                                            ))}
-                                        </div>
-                                    )}
-                                </div>
-                            )}
+                                    </div>
+                                );
+                            })()}
 
                             {/* Timeline Komentar Progress & Aktivitas (Eksklusif progres teknis & komentar, tidak menduplikasi pengalihan departemen) */}
                             {(() => {
