@@ -3689,6 +3689,20 @@ export function LeanAnalyticsView({
                             const sumPend = deptWorkloadChartData.reduce((s, r) => s + Number(r.pending || 0), 0);
                             const sumDonePct = sumTotal > 0 ? Math.round((sumRes / sumTotal) * 100) : 0;
 
+                            const uniqueIssueCounts = new Map();
+                            deptWorkloadChartData.forEach((row) => {
+                                (row.issues || []).forEach((iss) => {
+                                    const key = iss?.id ?? `${iss?.title || ''}_${iss?.created_at || ''}`;
+                                    uniqueIssueCounts.set(key, (uniqueIssueCounts.get(key) || 0) + 1);
+                                });
+                            });
+                            const uniqueTicketCount = uniqueIssueCounts.size;
+                            let multiDeptTicketCount = 0;
+                            uniqueIssueCounts.forEach((count) => {
+                                if (count > 1) multiDeptTicketCount += 1;
+                            });
+                            const hasMultiDeptOverlap = sumTotal > uniqueTicketCount && multiDeptTicketCount > 0;
+
                             return (
                                 <div className="space-y-2.5">
                                     <div className={`text-[10.5px] font-medium flex items-center justify-between gap-2 ${isDark ? 'text-slate-400' : 'text-slate-500'}`}>
@@ -3768,7 +3782,20 @@ export function LeanAnalyticsView({
                                                 isDark ? 'bg-slate-900 text-slate-200 border-slate-700' : 'bg-slate-50 text-slate-800 border-slate-200'
                                             }`}>
                                                 <tr>
-                                                    <td className="py-2 px-3">{isEn ? 'Total' : 'Total'}</td>
+                                                    <td
+                                                        className="py-2 px-3"
+                                                        title={
+                                                            hasMultiDeptOverlap
+                                                                ? (isEn
+                                                                    ? `${sumTotal} department assignments from ${uniqueTicketCount} unique tickets (${multiDeptTicketCount} multi-department ${multiDeptTicketCount === 1 ? 'ticket' : 'tickets'})`
+                                                                    : `${sumTotal} penugasan departemen dari ${uniqueTicketCount} tiket unik (${multiDeptTicketCount} tiket melibatkan >1 departemen)`)
+                                                                : undefined
+                                                        }
+                                                    >
+                                                        {hasMultiDeptOverlap
+                                                            ? (isEn ? 'Total Assignments' : 'Total Penugasan')
+                                                            : (isEn ? 'Total' : 'Total')}
+                                                    </td>
                                                     <td className="py-2 px-2 text-right">{sumTotal}</td>
                                                     <td className={`py-2 px-2 text-right ${isDark ? 'text-emerald-400' : 'text-emerald-700'}`}>{sumRes}</td>
                                                     <td className="py-2 px-2 text-right">{sumOpen}</td>
@@ -3834,6 +3861,21 @@ export function LeanAnalyticsView({
                                             );
                                         })}
                                     </div>
+
+                                    {hasMultiDeptOverlap && (
+                                        <div className={`text-[10.5px] px-2.5 py-1.5 rounded-lg border flex items-start gap-1.5 ${
+                                            isDark
+                                                ? 'bg-sky-950/30 border-sky-800/40 text-sky-300/90'
+                                                : 'bg-sky-50/80 border-sky-200/80 text-sky-800'
+                                        }`}>
+                                            <span className="shrink-0" aria-hidden="true">ℹ️</span>
+                                            <span>
+                                                {isEn
+                                                    ? `${sumTotal} department assignments from ${uniqueTicketCount} unique tickets (${multiDeptTicketCount} ${multiDeptTicketCount === 1 ? 'ticket involves' : 'tickets involve'} multiple departments).`
+                                                    : `${sumTotal} penugasan departemen dari ${uniqueTicketCount} tiket unik (${multiDeptTicketCount} tiket melibatkan lebih dari 1 departemen).`}
+                                            </span>
+                                        </div>
+                                    )}
                                 </div>
                             );
                         })()}
