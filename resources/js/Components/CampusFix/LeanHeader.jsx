@@ -557,6 +557,8 @@ export function LeanHeader({
                                 {/* Account Profile Link (Desktop only — on mobile, profile logo lives in the bottom nav bar) */}
                                 <Link
                                     href="/profile"
+                                    prefetch
+                                    cacheFor="30s"
                                     className={`hidden md:flex h-8 items-center justify-center gap-1.5 rounded-lg border text-xs font-bold transition-all shadow-xs shrink-0 px-2 ${
                                         isProfile
                                             ? activeEmeraldNavClass

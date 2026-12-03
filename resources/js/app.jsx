@@ -21,9 +21,11 @@ import { LanguageProvider } from '@/context/LanguageContext';
 import { ErrorBoundary } from '@/Components/CampusFix/ErrorBoundary';
 import { registerServiceWorker } from '@/services/webPushService';
 import { initTextSize } from '@/hooks/useTextSize';
+import { initPageTransitions } from '@/hooks/usePageTransition';
 
 if (typeof window !== 'undefined') {
     initTextSize();
+    initPageTransitions();
 }
 
 // Automatically register service worker for PWA & Web Push

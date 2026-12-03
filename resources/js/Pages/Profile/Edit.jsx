@@ -27,6 +27,7 @@ import { LeanHeader } from '@/Components/CampusFix/LeanHeader';
 import { MobileBottomNav } from '@/Components/CampusFix/MobileBottomNav';
 import { BotControlModal } from '@/Components/CampusFix/BotControlModal';
 import { useLeanTheme } from '@/hooks/useLeanTheme';
+import { usePageTransition } from '@/hooks/usePageTransition';
 import { useAuth } from '@/hooks/useAuth';
 import { getDepartmentTheme, ALL_DEPARTMENTS, DEPARTMENT_SUBDIVISIONS } from '@/constants/departments';
 import { getStaffForDepartment } from '@/constants/staff';
@@ -44,6 +45,7 @@ function ProfileInner({ pendingTicket, pendingTransferTicket, pendingNameTicket,
     const approvalTicketsEnabled = Boolean(pageProps?.features?.approval_tickets);
     const { t, lang } = useLanguage();
     const { isDark } = useLeanTheme();
+    const pageTransitionClass = usePageTransition('profile');
     const {
         user, isAdmin, isDeptUser, department, subdivision, staffName, whatsappNumber, avatarUrl, activeStaffRoster,
         canViewAllDepartments, canManageIssues, canDeleteIssues, canExportReports
@@ -457,7 +459,7 @@ function ProfileInner({ pendingTicket, pendingTransferTicket, pendingNameTicket,
 
             <LeanHeader activePage="profile" onBotStatusChange={setAdminBotStatus} />
 
-            <main className="mx-auto max-w-6xl w-full flex-1 space-y-6 px-4 py-6 sm:px-6 lg:px-8">
+            <main className={`mx-auto max-w-6xl w-full flex-1 space-y-6 px-4 py-6 sm:px-6 lg:px-8 ${pageTransitionClass}`}>
                 {/* Hidden Avatar File Input */}
                 <input
                     ref={avatarInputRef}

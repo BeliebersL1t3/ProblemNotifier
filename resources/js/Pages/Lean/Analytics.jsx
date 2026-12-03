@@ -1,6 +1,7 @@
 import React, { useState, useEffect } from 'react';
 import { Head, router } from '@inertiajs/react';
 import { useLeanTheme } from '@/hooks/useLeanTheme';
+import { usePageTransition } from '@/hooks/usePageTransition';
 import { useLanguage } from '@/context/LanguageContext';
 import LeanHeader from '@/Components/CampusFix/LeanHeader';
 import LeanBottomNav from '@/Components/CampusFix/LeanBottomNav';
@@ -29,6 +30,7 @@ export default function LeanAnalytics({
     const { theme, isDark } = useLeanTheme();
     const { lang } = useLanguage();
     const isEn = lang === 'en';
+    const pageTransitionClass = usePageTransition('analytics');
 
     const [activeAnalyticsTab, setActiveAnalyticsTab] = useState('executive');
     const [selectedDetailIssue, setSelectedDetailIssue] = useState(null);
@@ -83,7 +85,7 @@ export default function LeanAnalytics({
                 }}
             />
 
-            <main className="w-full px-2 sm:px-4 lg:px-8 pt-2 sm:pt-4 flex-1">
+            <main className={`w-full px-2 sm:px-4 lg:px-8 pt-2 sm:pt-4 flex-1 ${pageTransitionClass}`}>
                 <LeanAnalyticsView
                     issues={issues}
                     departments={departments}

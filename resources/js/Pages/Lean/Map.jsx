@@ -1,6 +1,7 @@
 import React, { useState, useEffect, useRef, useMemo } from 'react';
 import { Head, router } from '@inertiajs/react';
 import { useLeanTheme } from '@/hooks/useLeanTheme';
+import { usePageTransition } from '@/hooks/usePageTransition';
 import { useLanguage } from '@/context/LanguageContext';
 import LeanHeader from '@/Components/CampusFix/LeanHeader';
 import LeanBottomNav from '@/Components/CampusFix/LeanBottomNav';
@@ -44,6 +45,7 @@ export default function LeanMap({
     const { theme, isDark } = useLeanTheme();
     const { lang } = useLanguage();
     const isEn = lang === 'en';
+    const pageTransitionClass = usePageTransition('map');
 
     const [focusedMapIssueId, setFocusedMapIssueId] = useState(null);
     const [pendingPinIssue, setPendingPinIssue] = useState(null);
@@ -155,7 +157,7 @@ export default function LeanMap({
                 }}
             />
 
-            <main className="w-full px-2 sm:px-4 lg:px-8 pt-2 sm:pt-4 flex-1">
+            <main className={`w-full px-2 sm:px-4 lg:px-8 pt-2 sm:pt-4 flex-1 ${pageTransitionClass}`}>
                 <LeanInteractiveMapView
                     issues={issues}
                     currentUser={currentUser}
