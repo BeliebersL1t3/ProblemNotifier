@@ -468,210 +468,249 @@ function ProfileInner({ pendingTicket, pendingTransferTicket, pendingNameTicket,
                 />
 
                 {/* Header Banner */}
-                <div
-                    className="rounded-2xl p-6 sm:p-8 flex flex-col sm:flex-row items-start sm:items-center justify-between gap-5 border shadow-lg transition-colors liquid-glass-card"
-                >
-                    <div className="flex items-start sm:items-center gap-5">
-                        {/* Interactive Avatar in Banner */}
-                        <div className="relative group shrink-0">
-                            <div
-                                className={`w-16 h-16 sm:w-20 sm:h-20 rounded-2xl flex items-center justify-center font-extrabold text-2xl sm:text-3xl shadow-lg border-2 overflow-hidden relative ${
-                                    isDark ? 'border-slate-700' : 'border-slate-200'
+                {(() => {
+                    const statusPills = (
+                        <>
+                            <span
+                                role="status"
+                                aria-live="polite"
+                                className={`inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full text-[11px] font-bold border shadow-xs ${
+                                    isDeviceOnline
+                                        ? isDark
+                                            ? 'bg-emerald-950/60 border-emerald-500/45 text-emerald-300'
+                                            : 'bg-emerald-50/90 border-emerald-300 text-emerald-700'
+                                        : isDark
+                                        ? 'bg-rose-950/60 border-rose-500/45 text-rose-300'
+                                        : 'bg-rose-50/90 border-rose-300 text-rose-700'
                                 }`}
-                                style={{ background: currentDeptTheme.bg, color: currentDeptTheme.text }}
+                                title={
+                                    isDeviceOnline
+                                        ? (lang === 'id' ? 'Perangkat terhubung ke internet' : 'Device connected to internet')
+                                        : (lang === 'id' ? 'Tidak ada koneksi internet' : 'No internet connection')
+                                }
                             >
-                                {avatarPreview ? (
-                                    <img src={avatarPreview} alt="Preview" className="w-full h-full object-cover" />
-                                ) : avatarUrl ? (
-                                    <img src={avatarUrl} alt={user?.name || 'Avatar'} className="w-full h-full object-cover" />
+                                <span
+                                    className={`w-2 h-2 rounded-full ${
+                                        isDeviceOnline ? 'bg-emerald-500 animate-pulse' : 'bg-rose-500'
+                                    }`}
+                                />
+                                {isDeviceOnline ? (
+                                    <Wifi className={`h-3 w-3 ${isDark ? 'text-emerald-400' : 'text-emerald-600'}`} />
                                 ) : (
-                                    user?.name ? user.name.charAt(0).toUpperCase() : <User className="h-8 w-8" />
+                                    <WifiOff className={`h-3 w-3 ${isDark ? 'text-rose-400' : 'text-rose-600'}`} />
                                 )}
+                                <span>{isDeviceOnline ? 'Online' : 'Offline'}</span>
+                            </span>
 
-                                {/* Hover overlay button */}
+                            {isAdmin && (
                                 <button
                                     type="button"
-                                    onClick={() => avatarInputRef.current?.click()}
-                                    disabled={isUploadingAvatar || isDeletingAvatar}
-                                    className="absolute inset-0 bg-black/60 opacity-0 group-hover:opacity-100 flex flex-col items-center justify-center text-white keep-white transition-opacity duration-200 cursor-pointer backdrop-blur-[2px]"
-                                    title={lang === 'id' ? 'Ubah Foto Profil' : 'Change Profile Photo'}
-                                >
-                                    <Camera className="h-5 w-5 sm:h-6 sm:w-6 text-emerald-300 mb-0.5" />
-                                    <span className="text-[10px] font-bold text-emerald-300">{lang === 'id' ? 'Ubah' : 'Change'}</span>
-                                </button>
-                            </div>
-
-                            {/* Quick Camera Badge Icon */}
-                            <button
-                                type="button"
-                                onClick={() => avatarInputRef.current?.click()}
-                                disabled={isUploadingAvatar || isDeletingAvatar}
-                                className={`absolute -bottom-1 -right-1 sm:-bottom-1.5 sm:-right-1.5 w-6 h-6 sm:w-7 sm:h-7 rounded-full bg-emerald-600 hover:bg-emerald-500 text-white keep-white flex items-center justify-center shadow-lg border-2 transition-transform hover:scale-110 cursor-pointer ${
-                                    isDark ? 'border-slate-900' : 'border-white'
-                                }`}
-                                title={lang === 'id' ? 'Pilih Foto Baru' : 'Choose New Photo'}
-                            >
-                                <Camera className="h-3 w-3 sm:h-3.5 sm:w-3.5" />
-                            </button>
-                        </div>
-
-                        <div>
-                            <div className="flex items-center gap-2.5 flex-wrap">
-                                <h1 className={`text-2xl sm:text-3xl font-extrabold tracking-tight ${isDark ? 'text-white' : 'text-slate-900'}`}>
-                                    {staffName || user?.name || 'Account'}
-                                </h1>
-                                {isAdmin && (
-                                    <span className="px-2.5 py-0.5 rounded-full text-xs font-bold bg-emerald-600 text-white keep-white flex items-center gap-1 shadow-sm">
-                                        <ShieldCheck className="h-3.5 w-3.5" />
-                                        Admin
-                                    </span>
-                                )}
-                                {department && (
-                                    <SubdivisionTag
-                                        department={department}
-                                        subdivision={subdivision}
-                                        size="sm"
-                                    />
-                                )}
-                            </div>
-                            <p className={`text-xs sm:text-sm mt-1 flex items-center gap-1.5 ${isDark ? 'text-slate-400' : 'text-slate-500'}`}>
-                                <Mail className="h-3.5 w-3.5" />
-                                {user?.email}
-                            </p>
-
-                            {/* Live Connectivity & Admin Bot Status Pills */}
-                            <div className="mt-2.5 flex items-center gap-2 flex-wrap">
-                                <span
-                                    role="status"
-                                    aria-live="polite"
-                                    className={`inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full text-[11px] font-bold border shadow-xs ${
-                                        isDeviceOnline
+                                    onClick={() => {
+                                        setBotModalTab(adminBotStatus?.connected ? 'status' : 'pair');
+                                        setBotModalOpen(true);
+                                    }}
+                                    className={`inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full text-[11px] font-bold border transition-all shadow-xs cursor-pointer hover:scale-[1.02] ${
+                                        adminBotStatus === null
                                             ? isDark
-                                                ? 'bg-emerald-950/60 border-emerald-500/45 text-emerald-300'
-                                                : 'bg-emerald-50/90 border-emerald-300 text-emerald-700'
+                                                ? 'bg-slate-800/70 border-slate-700 text-slate-300'
+                                                : 'bg-slate-100/80 border-slate-300 text-slate-600'
+                                            : adminBotStatus?.connected
+                                            ? isDark
+                                                ? 'bg-emerald-950/60 hover:bg-emerald-900/70 border-emerald-500/45 text-emerald-300'
+                                                : 'bg-emerald-50/90 hover:bg-emerald-100 border-emerald-300 text-emerald-700'
                                             : isDark
-                                            ? 'bg-rose-950/60 border-rose-500/45 text-rose-300'
-                                            : 'bg-rose-50/90 border-rose-300 text-rose-700'
+                                            ? 'bg-rose-950/60 hover:bg-rose-900/70 border-rose-500/45 text-rose-300'
+                                            : 'bg-rose-50/90 hover:bg-rose-100 border-rose-300 text-rose-700'
                                     }`}
                                     title={
-                                        isDeviceOnline
-                                            ? (lang === 'id' ? 'Perangkat terhubung ke internet' : 'Device connected to internet')
-                                            : (lang === 'id' ? 'Tidak ada koneksi internet' : 'No internet connection')
+                                        lang === 'id'
+                                            ? 'Klik untuk membuka kontrol & status Bot WhatsApp'
+                                            : 'Click to open WhatsApp Bot status & controls'
                                     }
                                 >
                                     <span
                                         className={`w-2 h-2 rounded-full ${
-                                            isDeviceOnline ? 'bg-emerald-500 animate-pulse' : 'bg-rose-500'
+                                            adminBotStatus === null
+                                                ? 'bg-slate-400 animate-pulse'
+                                                : adminBotStatus?.connected
+                                                ? 'bg-emerald-500 animate-pulse'
+                                                : 'bg-rose-500'
                                         }`}
                                     />
-                                    {isDeviceOnline ? (
-                                        <Wifi className={`h-3 w-3 ${isDark ? 'text-emerald-400' : 'text-emerald-600'}`} />
-                                    ) : (
-                                        <WifiOff className={`h-3 w-3 ${isDark ? 'text-rose-400' : 'text-rose-600'}`} />
-                                    )}
-                                    <span>{isDeviceOnline ? 'Online' : 'Offline'}</span>
-                                </span>
-
-                                {isAdmin && (
-                                    <button
-                                        type="button"
-                                        onClick={() => {
-                                            setBotModalTab(adminBotStatus?.connected ? 'status' : 'pair');
-                                            setBotModalOpen(true);
-                                        }}
-                                        className={`inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full text-[11px] font-bold border transition-all shadow-xs cursor-pointer hover:scale-[1.02] ${
-                                            adminBotStatus === null
-                                                ? isDark
-                                                    ? 'bg-slate-800/70 border-slate-700 text-slate-300'
-                                                    : 'bg-slate-100/80 border-slate-300 text-slate-600'
-                                                : adminBotStatus?.connected
-                                                ? isDark
-                                                    ? 'bg-emerald-950/60 hover:bg-emerald-900/70 border-emerald-500/45 text-emerald-300'
-                                                    : 'bg-emerald-50/90 hover:bg-emerald-100 border-emerald-300 text-emerald-700'
-                                                : isDark
-                                                ? 'bg-rose-950/60 hover:bg-rose-900/70 border-rose-500/45 text-rose-300'
-                                                : 'bg-rose-50/90 hover:bg-rose-100 border-rose-300 text-rose-700'
-                                        }`}
-                                        title={
-                                            lang === 'id'
-                                                ? 'Klik untuk membuka kontrol & status Bot WhatsApp'
-                                                : 'Click to open WhatsApp Bot status & controls'
-                                        }
-                                    >
-                                        <span
-                                            className={`w-2 h-2 rounded-full ${
-                                                adminBotStatus === null
-                                                    ? 'bg-slate-400 animate-pulse'
-                                                    : adminBotStatus?.connected
-                                                    ? 'bg-emerald-500 animate-pulse'
-                                                    : 'bg-rose-500'
-                                            }`}
-                                        />
-                                        <MessageSquare className="h-3 w-3" />
-                                        <span>
-                                            {adminBotStatus === null
-                                                ? (lang === 'id' ? 'Bot WA: Mengecek...' : 'Bot WA: Checking...')
-                                                : adminBotStatus?.connected
-                                                ? 'Bot WA: Online'
-                                                : 'Bot WA: Offline'}
-                                        </span>
-                                    </button>
-                                )}
-                            </div>
-
-                            {/* Banner Quick Preview Action Bar */}
-                            {avatarPreview && (
-                                <div className="mt-2.5 flex items-center gap-2 flex-wrap">
-                                    <span className={`text-[11px] font-semibold flex items-center gap-1 ${isDark ? 'text-emerald-300' : 'text-emerald-700'}`}>
-                                        <Sparkles className={`h-3 w-3 ${isDark ? 'text-emerald-400' : 'text-emerald-600'}`} />
-                                        {lang === 'id' ? 'Foto siap disimpan:' : 'Ready to save:'}
+                                    <MessageSquare className="h-3 w-3" />
+                                    <span>
+                                        {adminBotStatus === null
+                                            ? (lang === 'id' ? 'Bot WA: Mengecek...' : 'Bot WA: Checking...')
+                                            : adminBotStatus?.connected
+                                            ? 'Bot WA: Online'
+                                            : 'Bot WA: Offline'}
                                     </span>
-                                    <button
-                                        type="button"
-                                        onClick={handleAvatarUpload}
-                                        disabled={isUploadingAvatar}
-                                        className="flex items-center gap-1 px-3 py-1 rounded-lg text-xs font-bold bg-emerald-600 hover:bg-emerald-500 text-white keep-white transition-all cursor-pointer shadow-md disabled:opacity-60"
-                                    >
-                                        {isUploadingAvatar ? <Loader2 className="h-3 w-3 animate-spin" /> : <Check className="h-3 w-3" />}
-                                        <span>{isUploadingAvatar ? (lang === 'id' ? 'Menyimpan...' : 'Saving...') : (lang === 'id' ? 'Simpan' : 'Save')}</span>
-                                    </button>
-                                    <button
-                                        type="button"
-                                        onClick={handleAvatarCancel}
-                                        disabled={isUploadingAvatar}
-                                        className={`flex items-center gap-1 px-2 py-1 rounded-lg text-xs font-semibold transition-all cursor-pointer ${
-                                            isDark
-                                                ? 'bg-slate-800 hover:bg-slate-700 text-slate-200'
-                                                : 'bg-slate-100 hover:bg-slate-200 text-slate-700'
+                                </button>
+                            )}
+                        </>
+                    );
+
+                    return (
+                        <div
+                            className="rounded-2xl p-4 sm:p-8 flex flex-col sm:flex-row sm:items-center justify-between gap-4 sm:gap-5 border shadow-lg transition-colors liquid-glass-card"
+                        >
+                            <div className="flex items-center gap-3.5 sm:gap-5 min-w-0 w-full sm:w-auto">
+                                {/* Interactive Avatar in Banner */}
+                                <div className="relative group shrink-0">
+                                    <div
+                                        className={`w-14 h-14 sm:w-20 sm:h-20 rounded-2xl flex items-center justify-center font-extrabold text-2xl sm:text-3xl shadow-lg border-2 overflow-hidden relative ${
+                                            isDark ? 'border-slate-700' : 'border-slate-200'
                                         }`}
+                                        style={{ background: currentDeptTheme.bg, color: currentDeptTheme.text }}
                                     >
-                                        <X className="h-3 w-3" />
-                                        <span>{lang === 'id' ? 'Batal' : 'Cancel'}</span>
+                                        {avatarPreview ? (
+                                            <img src={avatarPreview} alt="Preview" className="w-full h-full object-cover" />
+                                        ) : avatarUrl ? (
+                                            <img src={avatarUrl} alt={user?.name || 'Avatar'} className="w-full h-full object-cover" />
+                                        ) : (
+                                            user?.name ? user.name.charAt(0).toUpperCase() : <User className="h-7 w-7 sm:h-8 sm:w-8" />
+                                        )}
+
+                                        {/* Hover overlay button */}
+                                        <button
+                                            type="button"
+                                            onClick={() => avatarInputRef.current?.click()}
+                                            disabled={isUploadingAvatar || isDeletingAvatar}
+                                            className="absolute inset-0 bg-black/60 opacity-0 group-hover:opacity-100 flex flex-col items-center justify-center text-white keep-white transition-opacity duration-200 cursor-pointer backdrop-blur-[2px]"
+                                            title={lang === 'id' ? 'Ubah Foto Profil' : 'Change Profile Photo'}
+                                        >
+                                            <Camera className="h-5 w-5 sm:h-6 sm:w-6 text-emerald-300 mb-0.5" />
+                                            <span className="text-[10px] font-bold text-emerald-300">{lang === 'id' ? 'Ubah' : 'Change'}</span>
+                                        </button>
+                                    </div>
+
+                                    {/* Quick Camera Badge Icon */}
+                                    <button
+                                        type="button"
+                                        onClick={() => avatarInputRef.current?.click()}
+                                        disabled={isUploadingAvatar || isDeletingAvatar}
+                                        className={`absolute -bottom-1 -right-1 sm:-bottom-1.5 sm:-right-1.5 w-6 h-6 sm:w-7 sm:h-7 rounded-full bg-emerald-600 hover:bg-emerald-500 text-white keep-white flex items-center justify-center shadow-lg border-2 transition-transform hover:scale-110 cursor-pointer ${
+                                            isDark ? 'border-slate-900' : 'border-white'
+                                        }`}
+                                        title={lang === 'id' ? 'Pilih Foto Baru' : 'Choose New Photo'}
+                                    >
+                                        <Camera className="h-3 w-3 sm:h-3.5 sm:w-3.5" />
                                     </button>
                                 </div>
-                            )}
-                        </div>
-                    </div>
 
-                    {/* Logout Button */}
-                    <button
-                        type="button"
-                        onClick={handleLogout}
-                        disabled={isLoggingOut}
-                        className={`flex items-center gap-2 px-4 py-2.5 rounded-xl text-xs sm:text-sm font-bold border transition-all duration-200 cursor-pointer shadow-sm hover:scale-105 disabled:opacity-60 shrink-0 ${
-                            isDark
-                                ? 'bg-rose-600/20 hover:bg-rose-600 text-rose-300 hover:text-white border-rose-500/40 hover:border-rose-500'
-                                : 'bg-rose-50 hover:bg-rose-600 text-rose-700 hover:text-white border-rose-200 hover:border-rose-600'
-                        }`}
-                    >
-                        {isLoggingOut ? (
-                            <Loader2 className="h-4 w-4 animate-spin" />
-                        ) : (
-                            <LogOut className="h-4 w-4" />
-                        )}
-                        <span>{isLoggingOut ? (t('logging_out') || 'Logging out...') : (t('logout') || 'Log Out')}</span>
-                    </button>
-                </div>
+                                <div className="min-w-0 flex-1">
+                                    <div className="flex items-center gap-2 sm:gap-2.5 flex-wrap">
+                                        <h1 className={`text-xl sm:text-3xl font-extrabold tracking-tight leading-tight ${isDark ? 'text-white' : 'text-slate-900'}`}>
+                                            {staffName || user?.name || 'Account'}
+                                        </h1>
+                                        {isAdmin && (
+                                            <span className="px-2.5 py-0.5 rounded-full text-xs font-bold bg-emerald-600 text-white keep-white flex items-center gap-1 shadow-sm">
+                                                <ShieldCheck className="h-3.5 w-3.5" />
+                                                Admin
+                                            </span>
+                                        )}
+                                        {department && (
+                                            <SubdivisionTag
+                                                department={department}
+                                                subdivision={subdivision}
+                                                size="sm"
+                                            />
+                                        )}
+                                    </div>
+                                    <p className={`text-xs sm:text-sm mt-1 flex items-center gap-1.5 min-w-0 ${isDark ? 'text-slate-400' : 'text-slate-500'}`}>
+                                        <Mail className="h-3.5 w-3.5 shrink-0" />
+                                        <span className="truncate" title={user?.email || ''}>{user?.email}</span>
+                                    </p>
+
+                                    {/* Desktop Live Connectivity & Admin Bot Status Pills */}
+                                    <div className="hidden sm:flex mt-2.5 items-center gap-2 flex-wrap">
+                                        {statusPills}
+                                    </div>
+
+                                    {/* Banner Quick Preview Action Bar */}
+                                    {avatarPreview && (
+                                        <div className="mt-2.5 flex items-center gap-2 flex-wrap">
+                                            <span className={`text-[11px] font-semibold flex items-center gap-1 ${isDark ? 'text-emerald-300' : 'text-emerald-700'}`}>
+                                                <Sparkles className={`h-3 w-3 ${isDark ? 'text-emerald-400' : 'text-emerald-600'}`} />
+                                                {lang === 'id' ? 'Foto siap disimpan:' : 'Ready to save:'}
+                                            </span>
+                                            <button
+                                                type="button"
+                                                onClick={handleAvatarUpload}
+                                                disabled={isUploadingAvatar}
+                                                className="flex items-center gap-1 px-3 py-1 rounded-lg text-xs font-bold bg-emerald-600 hover:bg-emerald-500 text-white keep-white transition-all cursor-pointer shadow-md disabled:opacity-60"
+                                            >
+                                                {isUploadingAvatar ? <Loader2 className="h-3 w-3 animate-spin" /> : <Check className="h-3 w-3" />}
+                                                <span>{isUploadingAvatar ? (lang === 'id' ? 'Menyimpan...' : 'Saving...') : (lang === 'id' ? 'Simpan' : 'Save')}</span>
+                                            </button>
+                                            <button
+                                                type="button"
+                                                onClick={handleAvatarCancel}
+                                                disabled={isUploadingAvatar}
+                                                className={`flex items-center gap-1 px-2 py-1 rounded-lg text-xs font-semibold transition-all cursor-pointer ${
+                                                    isDark
+                                                        ? 'bg-slate-800 hover:bg-slate-700 text-slate-200'
+                                                        : 'bg-slate-100 hover:bg-slate-200 text-slate-700'
+                                                }`}
+                                            >
+                                                <X className="h-3 w-3" />
+                                                <span>{lang === 'id' ? 'Batal' : 'Cancel'}</span>
+                                            </button>
+                                        </div>
+                                    )}
+                                </div>
+                            </div>
+
+                            {/* Desktop Logout Button */}
+                            <button
+                                type="button"
+                                onClick={handleLogout}
+                                disabled={isLoggingOut}
+                                className={`hidden sm:flex items-center gap-2 px-4 py-2.5 rounded-xl text-xs sm:text-sm font-bold border transition-all duration-200 cursor-pointer shadow-sm hover:scale-105 disabled:opacity-60 shrink-0 ${
+                                    isDark
+                                        ? 'bg-rose-600/20 hover:bg-rose-600 text-rose-300 hover:text-white border-rose-500/40 hover:border-rose-500'
+                                        : 'bg-rose-50 hover:bg-rose-600 text-rose-700 hover:text-white border-rose-200 hover:border-rose-600'
+                                }`}
+                            >
+                                {isLoggingOut ? (
+                                    <Loader2 className="h-4 w-4 animate-spin" />
+                                ) : (
+                                    <LogOut className="h-4 w-4" />
+                                )}
+                                <span>{isLoggingOut ? (t('logging_out') || 'Logging out...') : (t('logout') || 'Log Out')}</span>
+                            </button>
+
+                            {/* Mobile Unified Bottom Bar: Status Pills Left + Log Out Right */}
+                            <div
+                                className={`flex sm:hidden items-center justify-between gap-2 w-full pt-3 border-t ${
+                                    isDark ? 'border-slate-800/80' : 'border-slate-200/80'
+                                }`}
+                            >
+                                <div className="flex items-center gap-1.5 flex-wrap min-w-0">
+                                    {statusPills}
+                                </div>
+
+                                <button
+                                    type="button"
+                                    onClick={handleLogout}
+                                    disabled={isLoggingOut}
+                                    className={`flex items-center gap-1.5 px-3 py-1.5 rounded-xl text-xs font-bold border transition-all cursor-pointer shadow-xs shrink-0 disabled:opacity-60 ${
+                                        isDark
+                                            ? 'bg-rose-600/20 hover:bg-rose-600 text-rose-300 hover:text-white border-rose-500/40 hover:border-rose-500'
+                                            : 'bg-rose-50 hover:bg-rose-600 text-rose-700 hover:text-white border-rose-200 hover:border-rose-600'
+                                    }`}
+                                >
+                                    {isLoggingOut ? (
+                                        <Loader2 className="h-3.5 w-3.5 animate-spin" />
+                                    ) : (
+                                        <LogOut className="h-3.5 w-3.5" />
+                                    )}
+                                    <span>{isLoggingOut ? (t('logging_out') || 'Logging out...') : (t('logout') || 'Log Out')}</span>
+                                </button>
+                            </div>
+                        </div>
+                    );
+                })()}
 
                 {/* Admin Control Hub Banner (Visible only for Administrator) */}
                 {isAdmin && (
