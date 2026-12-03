@@ -59,7 +59,6 @@ import axios from 'axios';
 import { LeanHeader } from '@/Components/CampusFix/LeanHeader';
 import LeanBottomNav from '@/Components/CampusFix/LeanBottomNav';
 import { useLeanTheme } from '@/hooks/useLeanTheme';
-import { usePageTransition } from '@/hooks/usePageTransition';
 import {
     EtaPickerField,
     toJakartaDatetimeLocal,
@@ -119,7 +118,6 @@ export default function LeanIndex({
     const authUser = pageProps?.auth?.user || null;
     const { lang, setLang } = useLanguage();
     const isEn = lang === 'en';
-    const pageTransitionClass = usePageTransition('dashboard');
 
     const columnDefs = useMemo(() => [
         { id: 'id', label: isEn ? 'Issue ID' : 'ID Isu', icon: '#' },
@@ -2881,7 +2879,7 @@ export default function LeanIndex({
             />
 
             {/* MAIN CONTENT CONTAINER */}
-            <main className={`w-full px-4 sm:px-6 lg:px-8 pt-4 flex-1 ${pageTransitionClass}`}>
+            <main className="w-full px-4 sm:px-6 lg:px-8 pt-4 flex-1">
 
                 {/* OUTBOX BANNER: TICKETS QUEUED IN PHONE STORAGE */}
                 {outboxCount > 0 && (

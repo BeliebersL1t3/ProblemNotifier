@@ -19,13 +19,12 @@ router.on('invalid', (event) => {
 
 import { LanguageProvider } from '@/context/LanguageContext';
 import { ErrorBoundary } from '@/Components/CampusFix/ErrorBoundary';
+import { PageTransitionOverlay } from '@/Components/CampusFix/PageTransitionOverlay';
 import { registerServiceWorker } from '@/services/webPushService';
 import { initTextSize } from '@/hooks/useTextSize';
-import { initPageTransitions } from '@/hooks/usePageTransition';
 
 if (typeof window !== 'undefined') {
     initTextSize();
-    initPageTransitions();
 }
 
 // Automatically register service worker for PWA & Web Push
@@ -49,6 +48,7 @@ createInertiaApp({
             <ErrorBoundary>
                 <LanguageProvider>
                     <App {...props} />
+                    <PageTransitionOverlay />
                 </LanguageProvider>
             </ErrorBoundary>
         );

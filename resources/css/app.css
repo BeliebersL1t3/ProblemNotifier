@@ -1293,56 +1293,38 @@ html[data-text-size="xlarge"] .recharts-legend-item-text {
   font-size: 13.5px !important;
 }
 
-/* ─── Subtle Directional Page Enter Transitions (Dashboard / Map / Analytics / Profile) ─── */
-@keyframes lean-page-enter-right {
+/* ─── Sleek Dark Veil Page Transition Animations ─── */
+@keyframes lean-veil-in {
   0% {
     opacity: 0;
-    transform: translate3d(16px, 0, 0);
   }
   100% {
     opacity: 1;
-    transform: none;
   }
 }
 
-@keyframes lean-page-enter-left {
+@keyframes lean-veil-content-in {
   0% {
     opacity: 0;
-    transform: translate3d(-16px, 0, 0);
+    transform: translate3d(0, 8px, 0) scale(0.96);
   }
   100% {
     opacity: 1;
-    transform: none;
+    transform: translate3d(0, 0, 0) scale(1);
   }
 }
 
-@keyframes lean-page-enter-fade {
-  0% {
-    opacity: 0;
-    transform: translate3d(0, 6px, 0);
-  }
-  100% {
-    opacity: 1;
-    transform: none;
-  }
+.lean-veil-in {
+  animation: lean-veil-in 140ms cubic-bezier(0.22, 1, 0.36, 1);
 }
 
-.lean-page-enter-right {
-  animation: lean-page-enter-right 210ms cubic-bezier(0.22, 1, 0.36, 1);
-}
-
-.lean-page-enter-left {
-  animation: lean-page-enter-left 210ms cubic-bezier(0.22, 1, 0.36, 1);
-}
-
-.lean-page-enter-fade {
-  animation: lean-page-enter-fade 190ms cubic-bezier(0.22, 1, 0.36, 1);
+.lean-veil-content-in {
+  animation: lean-veil-content-in 200ms cubic-bezier(0.22, 1, 0.36, 1);
 }
 
 @media (prefers-reduced-motion: reduce) {
-  .lean-page-enter-right,
-  .lean-page-enter-left,
-  .lean-page-enter-fade {
+  .lean-veil-in,
+  .lean-veil-content-in {
     animation: none;
   }
 }
