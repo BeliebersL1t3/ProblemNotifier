@@ -4417,7 +4417,7 @@ export default function LeanIndex({
                                 <div
                                     key={issue.id}
                                     onClick={() => setSelectedDetailIssue(issue)}
-                                    className={`relative border-2 transition-all duration-200 cursor-pointer flex flex-col justify-between overflow-hidden group hover:-translate-y-1.5 liquid-glass-card liquid-glass-interactive ${
+                                    className={`relative border-2 transition-all duration-200 cursor-pointer flex flex-col overflow-hidden group hover:-translate-y-1.5 liquid-glass-card liquid-glass-interactive ${
                                         isCompactCard ? 'rounded-xl border-l-[5px]' : 'rounded-2xl border-l-[6px]'
                                     } ${statusTheme.borderLeft}`}
                                     title={isEn ? 'Click card to view full issue details' : 'Klik kartu untuk melihat rincian lengkap isu'}
@@ -4425,7 +4425,7 @@ export default function LeanIndex({
                                     {/* Option 2: Top Status Accent Bar */}
                                     <div className={`${isCompactCard ? 'h-1' : 'h-1.5'} w-full shrink-0 ${statusTheme.topBar}`} />
 
-                                    <div>
+                                    <div className="flex-1 flex flex-col">
                                         {/* Option 2: Card Header Plate with Divider */}
                                         <div className={`${isCompactCard ? 'p-2.5' : 'p-3.5 sm:p-4'} border-b transition-colors ${statusTheme.headerBg} ${
                                             isDark ? 'border-slate-700/70' : 'border-slate-200/90'
@@ -4548,7 +4548,7 @@ export default function LeanIndex({
                                         </div>
 
                                         {/* Card Body Content */}
-                                        <div className={isCompactCard ? 'p-2.5 space-y-2' : 'p-3.5 sm:p-4 space-y-3'}>
+                                        <div className={`${isCompactCard ? 'p-2.5 space-y-2' : 'p-3.5 sm:p-4 space-y-3'} flex-1 flex flex-col`}>
                                             {/* Title & Location Meta */}
                                             <div className={isCompactCard ? 'space-y-1' : 'space-y-1.5'}>
                                                 {visibleColumns.title && (
@@ -4597,36 +4597,62 @@ export default function LeanIndex({
                                                 </p>
                                             )}
 
-                                            {/* Photo Thumbnail Preview (Landscape with View Badge) */}
-                                            {visibleColumns.photo && issue.image_url && (
+                                            {/* Photo Thumbnail Preview (Landscape with View Badge or Subtle Empty Placeholder) */}
+                                            {visibleColumns.photo && (
                                                 <div className="pt-0.5">
-                                                    <div
-                                                        onClick={(e) => {
-                                                            e.stopPropagation();
-                                                            setLightboxImage(issue.image_url);
-                                                        }}
-                                                        className={`group/img relative rounded-lg overflow-hidden border border-slate-300 dark:border-slate-700/60 w-full bg-slate-950/50 block shadow-xs ${
-                                                            isCompactCard ? 'h-24' : 'h-32'
-                                                        }`}
-                                                    >
-                                                        <img
-                                                            src={issue.image_url}
-                                                            alt={isEn ? 'Issue Evidence' : 'Bukti Masalah'}
-                                                            className="w-full h-full object-cover group-hover/img:scale-105 transition-transform duration-300"
-                                                        />
-                                                        <div className="absolute inset-0 bg-gradient-to-t from-black/70 via-black/20 to-transparent flex items-end justify-between p-2">
-                                                            <span className="text-[10px] text-white keep-white font-medium bg-black/60 px-2 py-0.5 rounded-md backdrop-blur-xs flex items-center gap-1">
-                                                                <Eye className="w-3 h-3" /> {isEn ? 'Evidence Photo' : 'Foto Bukti'}
-                                                            </span>
-                                                            <span className="text-[9px] text-slate-200 keep-white font-medium">{isEn ? 'Click to zoom' : 'Klik perbesar'}</span>
+                                                    {issue.image_url ? (
+                                                        <div
+                                                            onClick={(e) => {
+                                                                e.stopPropagation();
+                                                                setLightboxImage(issue.image_url);
+                                                            }}
+                                                            className={`group/img relative rounded-lg overflow-hidden border border-slate-300 dark:border-slate-700/60 w-full bg-slate-950/50 block shadow-xs ${
+                                                                isCompactCard ? 'h-24' : 'h-32'
+                                                            }`}
+                                                        >
+                                                            <img
+                                                                src={issue.image_url}
+                                                                alt={isEn ? 'Issue Evidence' : 'Bukti Masalah'}
+                                                                className="w-full h-full object-cover group-hover/img:scale-105 transition-transform duration-300"
+                                                            />
+                                                            <div className="absolute inset-0 bg-gradient-to-t from-black/70 via-black/20 to-transparent flex items-end justify-between p-2">
+                                                                <span className="text-[10px] text-white keep-white font-medium bg-black/60 px-2 py-0.5 rounded-md backdrop-blur-xs flex items-center gap-1">
+                                                                    <Eye className="w-3 h-3" /> {isEn ? 'Evidence Photo' : 'Foto Bukti'}
+                                                                </span>
+                                                                <span className="text-[9px] text-slate-200 keep-white font-medium">{isEn ? 'Click to zoom' : 'Klik perbesar'}</span>
+                                                            </div>
                                                         </div>
-                                                    </div>
+                                                    ) : (
+                                                        <div
+                                                            aria-hidden="true"
+                                                            className={`rounded-lg border border-dashed w-full flex flex-col items-center justify-center gap-1.5 select-none ${
+                                                                isCompactCard ? 'h-24' : 'h-32'
+                                                            } ${
+                                                                isDark
+                                                                    ? 'bg-slate-900/35 border-slate-700/60 text-slate-500'
+                                                                    : 'bg-slate-100/60 border-slate-300/80 text-slate-400'
+                                                            }`}
+                                                        >
+                                                            <div
+                                                                className={`w-8 h-8 rounded-full flex items-center justify-center border ${
+                                                                    isDark
+                                                                        ? 'bg-slate-800/60 border-slate-700/70 text-slate-400'
+                                                                        : 'bg-white/80 border-slate-200 text-slate-400'
+                                                                }`}
+                                                            >
+                                                                <ImageIcon className="w-4 h-4" />
+                                                            </div>
+                                                            <span className="text-[10.5px] font-medium tracking-wide">
+                                                                {isEn ? 'No Evidence Photo' : 'Tanpa Foto Bukti'}
+                                                            </span>
+                                                        </div>
+                                                    )}
                                                 </div>
                                             )}
 
                                             {/* Target Departments & ACC Badges */}
                                             {visibleColumns.dept && (
-                                                <div className={`pt-2 border-t flex flex-wrap items-center gap-1.5 ${
+                                                <div className={`mt-auto pt-2 border-t flex flex-wrap items-center gap-1.5 ${
                                                     isDark ? 'border-slate-700/60' : 'border-slate-200'
                                                 }`}>
                                                     <span className={`text-[10px] font-semibold ${isDark ? 'text-slate-400' : 'text-slate-500'}`}>
@@ -4650,7 +4676,7 @@ export default function LeanIndex({
                                     </div>
 
                                     {/* Card Footer: Pelapor & Assignee Info with Subtle Tint */}
-                                    <div className={`${isCompactCard ? 'p-2.5 pt-2 text-[11px]' : 'p-3.5 sm:p-4 pt-2.5 text-xs'} border-t flex items-center justify-between gap-2 transition-colors ${
+                                    <div className={`${isCompactCard ? 'p-2.5 pt-2 text-[11px]' : 'p-3.5 sm:p-4 pt-2.5 text-xs'} border-t flex items-center justify-between gap-2 shrink-0 transition-colors ${
                                         isDark ? 'bg-slate-900/40 border-slate-700/70' : 'bg-slate-50/70 border-slate-200/90'
                                     }`}>
                                         {/* Pelapor */}
