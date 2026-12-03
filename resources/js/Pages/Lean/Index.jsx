@@ -369,6 +369,27 @@ export default function LeanIndex({
     };
     const isCompactCard = cardGridCols === 4;
 
+    // Card Photo Display Mode ('compact' | 'original'), persisted in localStorage
+    const [photoDisplayMode, setPhotoDisplayMode] = useState(() => {
+        try {
+            const saved = localStorage.getItem('lean_card_photo_mode');
+            if (saved === 'original' || saved === 'compact') return saved;
+        } catch (err) {
+            console.warn('[LeanIndex] Failed reading lean_card_photo_mode:', err);
+        }
+        return 'compact';
+    });
+
+    useEffect(() => {
+        try {
+            localStorage.setItem('lean_card_photo_mode', photoDisplayMode);
+        } catch (err) {
+            console.warn('[LeanIndex] Failed saving lean_card_photo_mode:', err);
+        }
+    }, [photoDisplayMode]);
+
+    const isOriginalPhotoMode = photoDisplayMode === 'original';
+
     // Mobile Table View Mode ('compact' | 'spreadsheet'), persisted in localStorage
     const [mobileTableMode, setMobileTableMode] = useState(() => {
         try {
@@ -520,6 +541,7 @@ export default function LeanIndex({
 
     const resetColumns = () => {
         setVisibleColumns(DEFAULT_COLUMNS);
+        setPhotoDisplayMode('compact');
     };
 
     const toggleStatus = (statusKey) => {
@@ -4599,23 +4621,39 @@ export default function LeanIndex({
 
                                             {/* Photo Thumbnail Preview (Landscape with View Badge or Subtle Empty Placeholder) */}
                                             {visibleColumns.photo && (
-                                                <div className="pt-0.5">
+                                                <div className={`pt-0.5 ${!issue.image_url && isOriginalPhotoMode ? 'flex-1 flex flex-col' : ''}`}>
                                                     {issue.image_url ? (
                                                         <div
                                                             onClick={(e) => {
                                                                 e.stopPropagation();
                                                                 setLightboxImage(issue.image_url);
                                                             }}
-                                                            className={`group/img relative rounded-lg overflow-hidden border border-slate-300 dark:border-slate-700/60 w-full bg-slate-950/50 block shadow-xs ${
-                                                                isCompactCard ? 'h-24' : 'h-32'
-                                                            }`}
+                                                            className={
+                                                                isOriginalPhotoMode
+                                                                    ? `group/img relative rounded-lg overflow-hidden border border-slate-300 dark:border-slate-700/60 w-full flex items-center justify-center shadow-xs ${
+                                                                          isDark ? 'bg-slate-950/75' : 'bg-slate-100/90'
+                                                                      }`
+                                                                    : `group/img relative rounded-lg overflow-hidden border border-slate-300 dark:border-slate-700/60 w-full bg-slate-950/50 block shadow-xs ${
+                                                                          isCompactCard ? 'h-24' : 'h-32'
+                                                                      }`
+                                                            }
                                                         >
                                                             <img
                                                                 src={issue.image_url}
                                                                 alt={isEn ? 'Issue Evidence' : 'Bukti Masalah'}
-                                                                className="w-full h-full object-cover group-hover/img:scale-105 transition-transform duration-300"
+                                                                className={
+                                                                    isOriginalPhotoMode
+                                                                        ? 'w-full h-auto max-h-[420px] object-contain group-hover/img:scale-[1.02] transition-transform duration-300'
+                                                                        : 'w-full h-full object-cover group-hover/img:scale-105 transition-transform duration-300'
+                                                                }
                                                             />
-                                                            <div className="absolute inset-0 bg-gradient-to-t from-black/70 via-black/20 to-transparent flex items-end justify-between p-2">
+                                                            <div
+                                                                className={
+                                                                    isOriginalPhotoMode
+                                                                        ? 'absolute inset-x-0 bottom-0 bg-gradient-to-t from-black/65 via-black/20 to-transparent flex items-end justify-between p-2 pointer-events-none'
+                                                                        : 'absolute inset-0 bg-gradient-to-t from-black/70 via-black/20 to-transparent flex items-end justify-between p-2'
+                                                                }
+                                                            >
                                                                 <span className="text-[10px] text-white keep-white font-medium bg-black/60 px-2 py-0.5 rounded-md backdrop-blur-xs flex items-center gap-1">
                                                                     <Eye className="w-3 h-3" /> {isEn ? 'Evidence Photo' : 'Foto Bukti'}
                                                                 </span>
@@ -4626,7 +4664,7 @@ export default function LeanIndex({
                                                         <div
                                                             aria-hidden="true"
                                                             className={`rounded-lg border border-dashed w-full flex flex-col items-center justify-center gap-1.5 select-none ${
-                                                                isCompactCard ? 'h-24' : 'h-32'
+                                                                isOriginalPhotoMode ? 'min-h-[160px] flex-1' : (isCompactCard ? 'h-24' : 'h-32')
                                                             } ${
                                                                 isDark
                                                                     ? 'bg-slate-900/35 border-slate-700/60 text-slate-500'
@@ -7260,42 +7298,91 @@ export default function LeanIndex({
                             {columnDefs.map((col) => {
                                 const isVisible = !!visibleColumns[col.id];
                                 return (
-                                    <button
-                                        key={col.id}
-                                        type="button"
-                                        onClick={() => toggleColumn(col.id)}
-                                        className={`w-full flex items-center justify-between p-2.5 rounded-xl border text-xs font-semibold transition-all ${
-                                            isVisible
-                                                ? isDark
-                                                    ? 'bg-slate-800/90 border-emerald-500/50 text-white'
-                                                    : 'bg-emerald-50/70 border-emerald-300 text-slate-900'
-                                                : isDark
-                                                ? 'bg-slate-900/60 border-slate-800 text-slate-500 hover:border-slate-700'
-                                                : 'bg-slate-50 border-slate-200 text-slate-400 hover:border-slate-300'
-                                        }`}
-                                    >
-                                        <div className="flex items-center gap-2.5">
-                                            <span className="text-base">{col.icon}</span>
-                                            <span className={isVisible ? (isDark ? 'text-white font-bold' : 'text-slate-900 font-bold') : (isDark ? 'text-slate-400' : 'text-slate-500')}>{col.label}</span>
-                                        </div>
-                                        <div className="flex items-center gap-1.5">
-                                            {isVisible ? (
-                                                <span className={`flex items-center gap-1 text-[11px] px-2 py-0.5 rounded border ${
-                                                    isDark ? 'text-emerald-400 bg-emerald-950/80 border-emerald-800/60' : 'text-emerald-800 bg-emerald-100 border-emerald-300'
-                                                }`}>
-                                                    <Eye className="w-3 h-3" />
-                                                    {isEn ? 'Shown' : 'Tampil'}
+                                    <div key={col.id} className="space-y-1.5">
+                                        <button
+                                            type="button"
+                                            onClick={() => toggleColumn(col.id)}
+                                            className={`w-full flex items-center justify-between p-2.5 rounded-xl border text-xs font-semibold transition-all ${
+                                                isVisible
+                                                    ? isDark
+                                                        ? 'bg-slate-800/90 border-emerald-500/50 text-white'
+                                                        : 'bg-emerald-50/70 border-emerald-300 text-slate-900'
+                                                    : isDark
+                                                    ? 'bg-slate-900/60 border-slate-800 text-slate-500 hover:border-slate-700'
+                                                    : 'bg-slate-50 border-slate-200 text-slate-400 hover:border-slate-300'
+                                            }`}
+                                        >
+                                            <div className="flex items-center gap-2.5">
+                                                <span className="text-base">{col.icon}</span>
+                                                <span className={isVisible ? (isDark ? 'text-white font-bold' : 'text-slate-900 font-bold') : (isDark ? 'text-slate-400' : 'text-slate-500')}>{col.label}</span>
+                                            </div>
+                                            <div className="flex items-center gap-1.5">
+                                                {isVisible ? (
+                                                    <span className={`flex items-center gap-1 text-[11px] px-2 py-0.5 rounded border ${
+                                                        isDark ? 'text-emerald-400 bg-emerald-950/80 border-emerald-800/60' : 'text-emerald-800 bg-emerald-100 border-emerald-300'
+                                                    }`}>
+                                                        <Eye className="w-3 h-3" />
+                                                        {isEn ? 'Shown' : 'Tampil'}
+                                                    </span>
+                                                ) : (
+                                                    <span className={`flex items-center gap-1 text-[11px] px-2 py-0.5 rounded border ${
+                                                        isDark ? 'text-slate-500 bg-slate-800/60 border-slate-800' : 'text-slate-500 bg-slate-200 border-slate-300'
+                                                    }`}>
+                                                        <EyeOff className="w-3 h-3" />
+                                                        {isEn ? 'Hidden' : 'Disembunyikan'}
+                                                    </span>
+                                                )}
+                                            </div>
+                                        </button>
+
+                                        {col.id === 'photo' && isVisible && (
+                                            <div
+                                                className={`ml-3 pl-3 border-l-2 flex items-center justify-between gap-2 py-1 ${
+                                                    isDark ? 'border-emerald-500/40' : 'border-emerald-300'
+                                                }`}
+                                            >
+                                                <span className={`text-[11px] font-semibold ${isDark ? 'text-slate-300' : 'text-slate-600'}`}>
+                                                    {isEn ? 'Card Photo Size' : 'Ukuran Foto di Kartu'}
                                                 </span>
-                                            ) : (
-                                                <span className={`flex items-center gap-1 text-[11px] px-2 py-0.5 rounded border ${
-                                                    isDark ? 'text-slate-500 bg-slate-800/60 border-slate-800' : 'text-slate-500 bg-slate-200 border-slate-300'
-                                                }`}>
-                                                    <EyeOff className="w-3 h-3" />
-                                                    {isEn ? 'Hidden' : 'Disembunyikan'}
-                                                </span>
-                                            )}
-                                        </div>
-                                    </button>
+                                                <div
+                                                    role="group"
+                                                    aria-label={isEn ? 'Card photo size' : 'Ukuran foto di kartu'}
+                                                    className={`inline-flex items-center p-0.5 rounded-lg border text-[11px] font-bold ${
+                                                        isDark ? 'bg-slate-900 border-slate-700/80' : 'bg-slate-100 border-slate-300/80'
+                                                    }`}
+                                                >
+                                                    <button
+                                                        type="button"
+                                                        onClick={() => setPhotoDisplayMode('compact')}
+                                                        aria-pressed={photoDisplayMode === 'compact'}
+                                                        className={`px-2 py-1 rounded-md transition-all cursor-pointer ${
+                                                            photoDisplayMode === 'compact'
+                                                                ? 'bg-emerald-600 text-white keep-white shadow-xs'
+                                                                : isDark
+                                                                ? 'text-slate-400 hover:text-white'
+                                                                : 'text-slate-600 hover:text-slate-900'
+                                                        }`}
+                                                    >
+                                                        {isEn ? 'Compact' : 'Ringkas'}
+                                                    </button>
+                                                    <button
+                                                        type="button"
+                                                        onClick={() => setPhotoDisplayMode('original')}
+                                                        aria-pressed={photoDisplayMode === 'original'}
+                                                        className={`px-2 py-1 rounded-md transition-all cursor-pointer ${
+                                                            photoDisplayMode === 'original'
+                                                                ? 'bg-emerald-600 text-white keep-white shadow-xs'
+                                                                : isDark
+                                                                ? 'text-slate-400 hover:text-white'
+                                                                : 'text-slate-600 hover:text-slate-900'
+                                                        }`}
+                                                    >
+                                                        {isEn ? 'Original' : 'Ukuran Asli'}
+                                                    </button>
+                                                </div>
+                                            </div>
+                                        )}
+                                    </div>
                                 );
                             })}
                         </div>
