@@ -15,6 +15,7 @@ const FIELD_CONFIG = {
         icon: Shield,
         format: (val) => {
             if (val === 'admin') return 'Administrator';
+            if (val === 'staff') return 'Staff';
             if (val === 'department') return 'Departemen';
             return val || '(Kosong)';
         }
@@ -71,7 +72,15 @@ export function extractDifferences(changes) {
     const diffs = [];
 
     // 1. Profile / Top-level fields
+    const nameChangedToSame =
+        String(before.name ?? '').trim() !== String(after.name ?? '').trim() &&
+        String(before.name ?? '').trim() === String(before.staff_name ?? '').trim() &&
+        String(after.name ?? '').trim() === String(after.staff_name ?? '').trim();
+
     Object.keys(FIELD_CONFIG).forEach(key => {
+        if (key === 'staff_name' && nameChangedToSame) {
+            return;
+        }
         const config = FIELD_CONFIG[key];
         const valBefore = before[key] ?? '';
         const valAfter = after[key] ?? '';
@@ -175,9 +184,25 @@ export function AuditDiffViewer({ log }) {
         const activePerms = Object.entries(perms)
             .filter(([_, enabled]) => Boolean(enabled))
             .map(([k]) => PERMISSION_CONFIG[k] || k);
+        const roleDisplay = FIELD_CONFIG.role.format(u.role);
+        const passwordModeLabel = u.password_mode === 'hash_plain'
+            ? 'Password baru (di-hash Bcrypt)'
+            : u.password_mode === 'generate_default'
+            ? 'Password default otomatis (di-hash Bcrypt)'
+            : u.password_mode === 'use_existing_hash'
+            ? 'Hash Bcrypt existing dari Sheet'
+            : null;
 
         return (
             <div className="space-y-3 pt-1">
+                {changes.source && (
+                    <div className={`px-3 py-1.5 rounded-lg border text-[11px] flex items-center gap-2 ${
+                        isDark ? 'bg-emerald-950/20 border-emerald-500/30 text-emerald-300' : 'bg-emerald-50 border-emerald-200 text-emerald-800'
+                    }`}>
+                        <FileSpreadsheet className="h-3.5 w-3.5 text-emerald-500 shrink-0" />
+                        <span>Sumber: <strong>{changes.source}</strong> {changes.row ? `(Baris #${changes.row})` : ''}</span>
+                    </div>
+                )}
                 <div className={`p-3 rounded-xl border text-xs space-y-2 ${
                     isDark ? 'bg-slate-900/90 border-emerald-500/30' : 'bg-emerald-50/70 border-emerald-200'
                 }`}>
@@ -188,12 +213,36 @@ export function AuditDiffViewer({ log }) {
                     <div className="grid grid-cols-1 sm:grid-cols-2 gap-2 text-[11px] pt-1">
                         <div className={`p-2 rounded-lg border ${isDark ? 'bg-slate-950 border-slate-800' : 'bg-white border-slate-200'}`}>
                             <span className={`block text-[10px] ${isDark ? 'text-slate-400' : 'text-slate-500'}`}>Email:</span>
-                            <span className={`font-mono font-medium ${isDark ? 'text-white' : 'text-slate-900'}`}>{u.email}</span>
+                            <span className={`font-mono font-medium break-all ${isDark ? 'text-white' : 'text-slate-900'}`}>{u.email}</span>
                         </div>
                         <div className={`p-2 rounded-lg border ${isDark ? 'bg-slate-950 border-slate-800' : 'bg-white border-slate-200'}`}>
                             <span className={`block text-[10px] ${isDark ? 'text-slate-400' : 'text-slate-500'}`}>Role & Departemen:</span>
-                            <span className={`font-semibold ${isDark ? 'text-emerald-300' : 'text-emerald-700'}`}>{u.role} — {u.department || 'Resort'}</span>
+                            <span className={`font-semibold ${isDark ? 'text-emerald-300' : 'text-emerald-700'}`}>
+                                {roleDisplay} — {u.department || 'Resort'}{u.subdivision ? ` (${u.subdivision})` : ''}
+                            </span>
                         </div>
+                        {(u.whatsapp_number || passwordModeLabel || u.is_active === false) && (
+                            <>
+                                {u.whatsapp_number && (
+                                    <div className={`p-2 rounded-lg border ${isDark ? 'bg-slate-950 border-slate-800' : 'bg-white border-slate-200'}`}>
+                                        <span className={`block text-[10px] ${isDark ? 'text-slate-400' : 'text-slate-500'}`}>Nomor WhatsApp:</span>
+                                        <span className={`font-mono font-medium ${isDark ? 'text-white' : 'text-slate-900'}`}>{u.whatsapp_number}</span>
+                                    </div>
+                                )}
+                                {passwordModeLabel && (
+                                    <div className={`p-2 rounded-lg border ${isDark ? 'bg-slate-950 border-slate-800' : 'bg-white border-slate-200'}`}>
+                                        <span className={`block text-[10px] ${isDark ? 'text-slate-400' : 'text-slate-500'}`}>Password Awal:</span>
+                                        <span className={`font-semibold ${isDark ? 'text-amber-300' : 'text-amber-700'}`}>{passwordModeLabel}</span>
+                                    </div>
+                                )}
+                                {u.is_active === false && (
+                                    <div className={`p-2 rounded-lg border ${isDark ? 'bg-rose-950/30 border-rose-500/30' : 'bg-rose-50 border-rose-200'}`}>
+                                        <span className={`block text-[10px] ${isDark ? 'text-rose-300' : 'text-rose-700'}`}>Status Akun:</span>
+                                        <span className={`font-bold ${isDark ? 'text-rose-200' : 'text-rose-800'}`}>Nonaktif</span>
+                                    </div>
+                                )}
+                            </>
+                        )}
                     </div>
                     {activePerms.length > 0 && (
                         <div className="pt-1">
@@ -253,7 +302,147 @@ export function AuditDiffViewer({ log }) {
         );
     }
 
-    if (changes.batch || log.action === 'BATCH_PERMISSIONS_UPDATED' || log.action === 'USER_PERMISSIONS_BATCH_UPDATED') {
+    if (log.action === 'BATCH_USERS_SYNCED_FROM_SHEET') {
+        const appliedList = Array.isArray(changes.applied_changes) ? changes.applied_changes : [];
+        const hasSeparatedPass = changes.password_updated_count !== undefined || changes.new_account_passwords !== undefined;
+        const passDisplayCount = hasSeparatedPass ? (changes.password_updated_count ?? 0) : (changes.hashed_passwords ?? 0);
+        const newAccountPassCount = changes.new_account_passwords ?? 0;
+
+        return (
+            <div className={`p-3.5 rounded-xl border text-xs space-y-3 ${
+                isDark ? 'bg-slate-900/90 border-emerald-500/30' : 'bg-emerald-50/70 border-emerald-200'
+            }`}>
+                <div className={`flex items-center justify-between gap-2 flex-wrap font-bold ${isDark ? 'text-emerald-400' : 'text-emerald-800'}`}>
+                    <div className="flex items-center gap-2">
+                        <FileSpreadsheet className="h-4 w-4 text-emerald-500 shrink-0" />
+                        <span>Sinkronisasi Massal dari Google Spreadsheet</span>
+                    </div>
+                    {changes.skipped_count !== undefined && (
+                        <span className={`text-[10px] font-semibold px-2 py-0.5 rounded border ${
+                            isDark ? 'bg-slate-800 border-slate-700 text-slate-300' : 'bg-white border-slate-200 text-slate-600'
+                        }`}>
+                            Tetap / Sesuai: {changes.skipped_count}
+                        </span>
+                    )}
+                </div>
+
+                <div className="grid grid-cols-2 sm:grid-cols-4 gap-2 text-[11px]">
+                    <div className={`p-2 rounded-lg border ${isDark ? 'bg-slate-950 border-slate-800' : 'bg-white border-slate-200'}`}>
+                        <span className={`block text-[10px] ${isDark ? 'text-slate-400' : 'text-slate-500'}`}>User Baru:</span>
+                        <span className="font-bold text-emerald-500">{changes.created_count ?? 0}</span>
+                    </div>
+                    <div className={`p-2 rounded-lg border ${isDark ? 'bg-slate-950 border-slate-800' : 'bg-white border-slate-200'}`}>
+                        <span className={`block text-[10px] ${isDark ? 'text-slate-400' : 'text-slate-500'}`}>User Diperbarui:</span>
+                        <span className="font-bold text-sky-500">{changes.updated_count ?? 0}</span>
+                    </div>
+                    <div className={`p-2 rounded-lg border ${isDark ? 'bg-slate-950 border-slate-800' : 'bg-white border-slate-200'}`}>
+                        <span className={`block text-[10px] ${isDark ? 'text-slate-400' : 'text-slate-500'}`}>
+                            {hasSeparatedPass ? 'Ganti Password:' : 'Password Dihash:'}
+                        </span>
+                        <span className="font-bold text-amber-500">{passDisplayCount}</span>
+                        {hasSeparatedPass && newAccountPassCount > 0 && (
+                            <span className={`block text-[9.5px] ${isDark ? 'text-slate-400' : 'text-slate-500'}`}>
+                                +{newAccountPassCount} password akun baru
+                            </span>
+                        )}
+                    </div>
+                    <div className={`p-2 rounded-lg border ${isDark ? 'bg-slate-950 border-slate-800' : 'bg-white border-slate-200'}`}>
+                        <span className={`block text-[10px] ${isDark ? 'text-slate-400' : 'text-slate-500'}`}>Error / Kendala:</span>
+                        <span className={`font-bold ${changes.errors_count > 0 ? 'text-rose-500' : 'text-slate-400'}`}>{changes.errors_count ?? 0}</span>
+                    </div>
+                </div>
+
+                {appliedList.length > 0 ? (
+                    <div className="space-y-1.5">
+                        <span className={`text-[10px] font-bold uppercase tracking-wider block ${isDark ? 'text-emerald-300' : 'text-emerald-700'}`}>
+                            Rincian Perubahan Per Akun ({appliedList.length}):
+                        </span>
+                        <div className="space-y-1.5 max-h-60 overflow-y-auto pr-1">
+                            {appliedList.map((item, idx) => {
+                                const isCreatedItem = item.action === 'created';
+                                const itemDiffs = Array.isArray(item.diffs) ? item.diffs : [];
+                                return (
+                                    <div
+                                        key={`${item.row || idx}-${item.email || item.name || idx}`}
+                                        className={`p-2.5 rounded-lg border space-y-1.5 ${
+                                            isDark ? 'bg-slate-950/90 border-slate-800' : 'bg-white border-slate-200'
+                                        }`}
+                                    >
+                                        <div className="flex items-center justify-between gap-2 flex-wrap">
+                                            <div className="flex items-center gap-1.5 min-w-0">
+                                                {item.row && (
+                                                    <span className={`px-1.5 py-0.5 rounded text-[9.5px] font-mono font-bold border ${
+                                                        isDark ? 'bg-slate-900 border-slate-700 text-slate-300' : 'bg-slate-100 border-slate-200 text-slate-700'
+                                                    }`}>
+                                                        Baris #{item.row}
+                                                    </span>
+                                                )}
+                                                <span className={`font-bold text-xs truncate ${isDark ? 'text-white' : 'text-slate-900'}`}>
+                                                    {item.name}
+                                                </span>
+                                                {item.email && (
+                                                    <span className={`text-[10px] font-mono truncate ${isDark ? 'text-slate-400' : 'text-slate-500'}`}>
+                                                        ({item.email})
+                                                    </span>
+                                                )}
+                                            </div>
+                                            <span className={`px-2 py-0.5 rounded text-[10px] font-bold border ${
+                                                isCreatedItem
+                                                    ? (isDark ? 'bg-emerald-500/20 text-emerald-300 border-emerald-500/30' : 'bg-emerald-100 text-emerald-800 border-emerald-200')
+                                                    : (isDark ? 'bg-sky-500/20 text-sky-300 border-sky-500/30' : 'bg-sky-100 text-sky-800 border-sky-200')
+                                            }`}>
+                                                {isCreatedItem ? 'Akun Baru' : 'Diperbarui'}
+                                            </span>
+                                        </div>
+
+                                        {itemDiffs.length > 0 && (
+                                            <div className="flex flex-wrap gap-1">
+                                                {itemDiffs.map((d, dIdx) => (
+                                                    <span
+                                                        key={`${d.field || dIdx}-${dIdx}`}
+                                                        className={`inline-flex items-center gap-1 px-1.5 py-0.5 rounded text-[10px] border ${
+                                                            d.sensitive
+                                                                ? (isDark ? 'bg-amber-500/15 text-amber-300 border-amber-500/30 font-semibold' : 'bg-amber-50 text-amber-800 border-amber-200 font-semibold')
+                                                                : (isDark ? 'bg-slate-900 text-slate-300 border-slate-800' : 'bg-slate-50 text-slate-700 border-slate-200')
+                                                        }`}
+                                                    >
+                                                        <strong>{d.label}:</strong>
+                                                        {d.before ? (
+                                                            <>
+                                                                <span>{d.before}</span>
+                                                                <span>→</span>
+                                                                <span>{d.after}</span>
+                                                            </>
+                                                        ) : (
+                                                            <span>{d.after}</span>
+                                                        )}
+                                                    </span>
+                                                ))}
+                                            </div>
+                                        )}
+                                    </div>
+                                );
+                            })}
+                        </div>
+                    </div>
+                ) : (
+                    ((changes.created_count ?? 0) > 0 || (changes.updated_count ?? 0) > 0) && (
+                        <p className={`text-[10.5px] italic ${isDark ? 'text-slate-400' : 'text-slate-600'}`}>
+                            Log sinkronisasi lama tidak menyimpan daftar ringkasan per akun — rincian setiap akun tercatat pada entri log individual tepat di bawah baris ini.
+                        </p>
+                    )
+                )}
+
+                {changes.spreadsheet_id && (
+                    <div className="text-[10px] font-mono text-slate-500 truncate">
+                        ID Spreadsheet: {changes.spreadsheet_id}
+                    </div>
+                )}
+            </div>
+        );
+    }
+
+    if (['BATCH_PERMISSIONS_UPDATED', 'USER_PERMISSIONS_BATCH_UPDATED'].includes(log.action)) {
         const accountCount = changes.account_count || changes.accounts?.length || 0;
         const accounts = changes.accounts || [];
         const permChanges = changes.permission_changes || {};
@@ -361,6 +550,63 @@ export function AuditDiffViewer({ log }) {
         );
     }
 
+    if (['BATCH_USERS_ARCHIVED', 'BATCH_USERS_RESTORED'].includes(log.action)) {
+        const isArchivedBatch = log.action === 'BATCH_USERS_ARCHIVED';
+        const accountCount = changes.account_count || changes.accounts?.length || 0;
+        const accounts = changes.accounts || [];
+        const skippedAccounts = changes.skipped_accounts || [];
+
+        return (
+            <div className={`p-3.5 rounded-xl border text-xs space-y-2.5 ${
+                isArchivedBatch
+                    ? (isDark ? 'bg-rose-950/25 border-rose-500/30' : 'bg-rose-50 border-rose-200')
+                    : (isDark ? 'bg-purple-950/25 border-purple-500/30' : 'bg-purple-50 border-purple-200')
+            }`}>
+                <div className={`flex items-center justify-between gap-2 flex-wrap font-bold ${
+                    isArchivedBatch
+                        ? (isDark ? 'text-rose-400' : 'text-rose-700')
+                        : (isDark ? 'text-purple-300' : 'text-purple-800')
+                }`}>
+                    <div className="flex items-center gap-1.5">
+                        {isArchivedBatch ? <Trash2 className="h-4 w-4" /> : <RotateCcw className="h-4 w-4" />}
+                        <span>{isArchivedBatch ? 'Arsip / Nonaktifkan Akun Massal' : 'Pemulihan Akun Massal'}</span>
+                    </div>
+                    <span className={`px-2 py-0.5 rounded-full text-[10px] font-extrabold text-white keep-white ${
+                        isArchivedBatch ? 'bg-rose-600' : 'bg-purple-600'
+                    }`}>
+                        {accountCount} AKUN
+                    </span>
+                </div>
+
+                {accounts.length > 0 && (
+                    <div className={`flex flex-wrap gap-1.5 max-h-36 overflow-y-auto p-2 rounded-lg border ${
+                        isDark ? 'bg-slate-950/80 border-slate-800' : 'bg-white border-slate-200'
+                    }`}>
+                        {accounts.map((acc, idx) => (
+                            <span
+                                key={acc.id || idx}
+                                className={`inline-flex items-center gap-1 px-2 py-0.5 rounded text-[11px] border ${
+                                    isDark ? 'bg-slate-800 border-slate-700 text-slate-100' : 'bg-slate-50 border-slate-200 text-slate-800'
+                                }`}
+                            >
+                                <span className="font-semibold">{acc.name}</span>
+                                {acc.department && (
+                                    <span className={`text-[9px] ${isDark ? 'text-slate-400' : 'text-slate-500'}`}>({acc.department})</span>
+                                )}
+                            </span>
+                        ))}
+                    </div>
+                )}
+
+                {skippedAccounts.length > 0 && (
+                    <p className={`text-[10.5px] ${isDark ? 'text-slate-400' : 'text-slate-600'}`}>
+                        Dilewati: {skippedAccounts.join(', ')}
+                    </p>
+                )}
+            </div>
+        );
+    }
+
     if (changes.archived_user || log.action === 'USER_ARCHIVED') {
         return (
             <div className={`p-3 rounded-xl border text-xs space-y-1 ${
@@ -389,42 +635,6 @@ export function AuditDiffViewer({ log }) {
                 <p className={`text-[11px] leading-relaxed ${isDark ? 'text-slate-300' : 'text-purple-900/80'}`}>
                     Pengguna telah dikembalikan ke daftar staf aktif dan dapat kembali login serta mengakses sistem sesuai izinnya.
                 </p>
-            </div>
-        );
-    }
-
-    if (log.action === 'BATCH_USERS_SYNCED_FROM_SHEET') {
-        return (
-            <div className={`p-3.5 rounded-xl border text-xs space-y-2.5 ${
-                isDark ? 'bg-slate-900/90 border-emerald-500/30' : 'bg-emerald-50/70 border-emerald-200'
-            }`}>
-                <div className={`flex items-center gap-2 font-bold ${isDark ? 'text-emerald-400' : 'text-emerald-800'}`}>
-                    <FileSpreadsheet className="h-4 w-4 text-emerald-500" />
-                    <span>Sinkronisasi Massal dari Google Spreadsheet</span>
-                </div>
-                <div className="grid grid-cols-2 sm:grid-cols-4 gap-2 text-[11px]">
-                    <div className={`p-2 rounded-lg border ${isDark ? 'bg-slate-950 border-slate-800' : 'bg-white border-slate-200'}`}>
-                        <span className={`block text-[10px] ${isDark ? 'text-slate-400' : 'text-slate-500'}`}>User Baru:</span>
-                        <span className="font-bold text-emerald-500">{changes.created_count ?? 0}</span>
-                    </div>
-                    <div className={`p-2 rounded-lg border ${isDark ? 'bg-slate-950 border-slate-800' : 'bg-white border-slate-200'}`}>
-                        <span className={`block text-[10px] ${isDark ? 'text-slate-400' : 'text-slate-500'}`}>User Diperbarui:</span>
-                        <span className="font-bold text-sky-500">{changes.updated_count ?? 0}</span>
-                    </div>
-                    <div className={`p-2 rounded-lg border ${isDark ? 'bg-slate-950 border-slate-800' : 'bg-white border-slate-200'}`}>
-                        <span className={`block text-[10px] ${isDark ? 'text-slate-400' : 'text-slate-500'}`}>Password Dihash:</span>
-                        <span className="font-bold text-amber-500">{changes.hashed_passwords ?? 0}</span>
-                    </div>
-                    <div className={`p-2 rounded-lg border ${isDark ? 'bg-slate-950 border-slate-800' : 'bg-white border-slate-200'}`}>
-                        <span className={`block text-[10px] ${isDark ? 'text-slate-400' : 'text-slate-500'}`}>Error / Kendala:</span>
-                        <span className={`font-bold ${changes.errors_count > 0 ? 'text-rose-500' : 'text-slate-400'}`}>{changes.errors_count ?? 0}</span>
-                    </div>
-                </div>
-                {changes.spreadsheet_id && (
-                    <div className="text-[10px] font-mono text-slate-500 truncate">
-                        ID Spreadsheet: {changes.spreadsheet_id}
-                    </div>
-                )}
             </div>
         );
     }

@@ -4,6 +4,7 @@ namespace Tests\Feature;
 
 use App\Models\User;
 use App\Models\UserAuditLog;
+use App\Services\AuditSheetService;
 use App\Services\EmployeeSheetService;
 use Carbon\Carbon;
 use Google\Service\Sheets;
@@ -864,5 +865,198 @@ class EmployeeSheetSyncTest extends TestCase
         $createdAdmin = User::where('email', 'admin.autodept@telunasresorts.com')->firstOrFail();
         $this->assertEquals('Admin', $createdAdmin->department);
         $this->assertNull($createdAdmin->subdivision);
+    }
+
+    public function test_sync_employees_simultaneous_create_password_and_profile_update_separates_counters_and_stores_applied_changes(): void
+    {
+        $admin = User::factory()->create([
+            'role' => 'admin',
+            'department' => 'Admin',
+            'staff_name' => 'Admin Audit',
+        ]);
+
+        $userA = User::factory()->create([
+            'name'            => 'Wayan GRE',
+            'staff_name'      => 'Wayan GRE',
+            'email'           => 'wayan.gre@telunas.com',
+            'whatsapp_number' => '6281234567110',
+            'department'      => 'GR',
+            'subdivision'     => 'GRE',
+            'role'            => 'staff',
+            'password'        => Hash::make('OldPassA!'),
+            'is_active'       => true,
+        ]);
+
+        $userB = User::factory()->create([
+            'name'            => 'Wahyu Pest Control',
+            'staff_name'      => 'Wahyu Pest Control',
+            'email'           => 'WahyuPestControl@telunas.com',
+            'whatsapp_number' => null,
+            'department'      => 'HK',
+            'subdivision'     => 'Pest Control',
+            'role'            => 'staff',
+            'password'        => Hash::make('OldPassB!'),
+            'is_active'       => true,
+        ]);
+
+        $mockSheets = $this->createMock(Sheets::class);
+        $mockSpreadsheets = $this->createMock(Spreadsheets::class);
+        $mockValues = $this->createMock(SpreadsheetsValues::class);
+        $mockSheets->spreadsheets = $mockSpreadsheets;
+        $mockSheets->spreadsheets_values = $mockValues;
+
+        $sheetProp = new SheetProperties();
+        $sheetProp->setTitle('Data Karyawan');
+        $sheetProp->setSheetId(0);
+        $sheetObj = new Sheet();
+        $sheetObj->setProperties($sheetProp);
+        $spreadsheetObj = new Spreadsheet();
+        $spreadsheetObj->setSheets([$sheetObj]);
+        $mockSpreadsheets->method('get')->willReturn($spreadsheetObj);
+
+        $valRange = new ValueRange();
+        $valRange->setValues([
+            // Row 2: Existing User A -> password update only
+            ['Wayan GRE', 'GR', '6281234567110', 'wayan.gre@telunas.com', 'NewPassA2026!', 'staff', 'GRE', 'Aktif', ''],
+            // Row 3: Existing User B -> department + password update simultaneously
+            ['Wahyu Pest Control', 'IT', '', 'wahyupestcontrol@telunas.com', 'NewPassB2026!', 'staff', 'Pest Control', 'Aktif', ''],
+            // Row 4: Brand new user -> new account with plain password
+            ['Karyawan Baru', 'IT', '081200009999', 'karyawan.baru@telunas.com', 'BrandNew2026!', 'staff', 'GRE', 'Aktif', ''],
+        ]);
+        $mockValues->method('get')->willReturn($valRange);
+
+        $capturedValueInputOption = null;
+        $mockValues->method('batchUpdate')->willReturnCallback(function ($spreadsheetId, $batchBody) use (&$capturedValueInputOption) {
+            $capturedValueInputOption = $batchBody->getValueInputOption();
+            return true;
+        });
+
+        $service = new EmployeeSheetService();
+        $ref = new \ReflectionClass($service);
+        $propSheets = $ref->getProperty('sheets');
+        $propSheets->setAccessible(true);
+        $propSheets->setValue($service, $mockSheets);
+        $propId = $ref->getProperty('spreadsheetId');
+        $propId->setAccessible(true);
+        $propId->setValue($service, '1TEST_SIMULTANEOUS_SYNC_SHEET_ID_12345678');
+
+        $result = $service->syncEmployeesFromSheet($admin, false);
+
+        $this->assertTrue($result['success']);
+        $this->assertEquals(1, $result['created']);
+        $this->assertEquals(2, $result['updated']);
+        $this->assertEquals(3, $result['hashed_passwords']);
+        $this->assertEquals('RAW', $capturedValueInputOption);
+
+        $batchLog = UserAuditLog::where('action', 'BATCH_USERS_SYNCED_FROM_SHEET')->latest()->first();
+        $this->assertNotNull($batchLog);
+        $this->assertEquals(1, $batchLog->changes['created_count']);
+        $this->assertEquals(2, $batchLog->changes['updated_count']);
+        $this->assertEquals(2, $batchLog->changes['password_updated_count']);
+        $this->assertEquals(1, $batchLog->changes['new_account_passwords']);
+        $this->assertEquals(3, $batchLog->changes['hashed_passwords']);
+        $this->assertCount(3, $batchLog->changes['applied_changes']);
+
+        $createdLog = UserAuditLog::where('action', 'USER_CREATED_VIA_SHEET_SYNC')->latest()->first();
+        $this->assertNotNull($createdLog);
+        $this->assertTrue($createdLog->changes['created_user']['is_active']);
+        $this->assertEquals('hash_plain', $createdLog->changes['created_user']['password_mode']);
+    }
+
+    public function test_audit_sheet_service_formats_sheet_sync_diffs_and_masks_reset_passwords(): void
+    {
+        $this->assertEquals('User Baru (Sync Sheet)', AuditSheetService::formatActionLabel('USER_CREATED_VIA_SHEET_SYNC'));
+        $this->assertEquals('Data Diperbarui (Sync Sheet)', AuditSheetService::formatActionLabel('USER_UPDATED_VIA_SHEET_SYNC'));
+        $this->assertEquals('Ganti Password (Sync Sheet)', AuditSheetService::formatActionLabel('PASSWORD_UPDATED_VIA_SHEET_SYNC'));
+        $this->assertEquals('Ekspor Karyawan ke Sheet', AuditSheetService::formatActionLabel('EMPLOYEES_EXPORTED_TO_SHEET'));
+        $this->assertEquals('Izin Akun Diperbarui', AuditSheetService::formatActionLabel('PERMISSIONS_UPDATED'));
+
+        $batchSummary = AuditSheetService::formatChangesSummary([
+            'batch'                  => true,
+            'created_count'          => 1,
+            'updated_count'          => 2,
+            'skipped_count'          => 59,
+            'hashed_passwords'       => 3,
+            'password_updated_count' => 2,
+            'new_account_passwords'  => 1,
+            'errors_count'           => 0,
+            'applied_changes'        => [
+                [
+                    'row'        => 63,
+                    'action'     => 'created',
+                    'name'       => 'yyyyyyyy',
+                    'department' => 'IT',
+                    'role'       => 'staff',
+                ],
+                [
+                    'row'    => 62,
+                    'action' => 'updated',
+                    'name'   => 'Wayan GRE',
+                    'diffs'  => [['field' => 'password', 'label' => 'Password']],
+                ],
+            ],
+        ]);
+        $this->assertStringContainsString('1 baru, 2 diperbarui (2 ganti password, 1 password akun baru), 59 tetap', $batchSummary);
+        $this->assertStringContainsString('[Baru #63] yyyyyyyy (IT, Staff)', $batchSummary);
+        $this->assertStringContainsString('[Diubah #62] Wayan GRE (Password)', $batchSummary);
+
+        $createdSummary = AuditSheetService::formatChangesSummary([
+            'row'          => 63,
+            'created_user' => [
+                'name'            => 'yyyyyyyy',
+                'email'           => 'anomali360@gmail.com',
+                'role'            => 'staff',
+                'department'      => 'IT',
+                'subdivision'     => 'GRE',
+                'whatsapp_number' => '628123456789',
+                'is_active'       => true,
+                'password_mode'   => 'hash_plain',
+            ],
+        ]);
+        $this->assertStringStartsWith('[Spreadsheet Baris #63] ', $createdSummary);
+        $this->assertStringContainsString('Role: Staff', $createdSummary);
+        $this->assertStringContainsString('Subdivisi: GRE', $createdSummary);
+        $this->assertStringContainsString('Password: Password baru di-hash', $createdSummary);
+
+        $updatedSummary = AuditSheetService::formatChangesSummary([
+            'row'    => 57,
+            'before' => [
+                'name'       => 'Nama Lama',
+                'staff_name' => 'Nama Lama',
+                'email'      => 'WahyuPestControl@telunas.com',
+                'role'       => 'staff',
+                'is_active'  => true,
+                'permissions' => ['can_delete_issues' => false],
+            ],
+            'after'  => [
+                'name'           => 'Nama Baru',
+                'staff_name'     => 'Nama Baru',
+                'email'          => 'wahyupestcontrol@telunas.com',
+                'role'           => 'admin',
+                'is_active'      => false,
+                'password_reset' => true,
+                'permissions'    => ['can_delete_issues' => true],
+            ],
+        ]);
+        $this->assertStringStartsWith('[Spreadsheet Baris #57] ', $updatedSummary);
+        $this->assertStringContainsString('Nama Akun: Nama Lama -> Nama Baru', $updatedSummary);
+        $this->assertStringNotContainsString('Nama Staf:', $updatedSummary);
+        $this->assertStringNotContainsString('Email:', $updatedSummary);
+        $this->assertStringContainsString('Peran: Staff -> Administrator', $updatedSummary);
+        $this->assertStringContainsString('Status Akun: Aktif -> Nonaktif', $updatedSummary);
+        $this->assertStringContainsString('Password Akun: Diubah', $updatedSummary);
+        $this->assertStringContainsString('Izin Hapus Isu: Nonaktif -> Aktif', $updatedSummary);
+
+        $exportSummary = AuditSheetService::formatChangesSummary([
+            'count'          => 61,
+            'spreadsheet_id' => '1KM1AXSZS6-KXJdnKUfpfYaWypyKa8Homam4ce3t160M',
+        ]);
+        $this->assertStringContainsString('Ekspor 61 akun karyawan ke Google Spreadsheet', $exportSummary);
+
+        $resetSummary = AuditSheetService::formatChangesSummary([
+            'reset_to' => 'SuperSecret123!',
+        ]);
+        $this->assertStringNotContainsString('SuperSecret123!', $resetSummary);
+        $this->assertStringContainsString('disembunyikan demi keamanan', $resetSummary);
     }
 }

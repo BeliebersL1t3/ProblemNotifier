@@ -65,8 +65,13 @@ export function AuditTrailTab() {
 
             // Action filter
             if (actionFilter !== 'all') {
-                if (actionFilter === 'password' && !['PASSWORD_RESET', 'PASSWORD_UPDATED_VIA_SHEET_SYNC'].includes(log.action)) return false;
-                if (actionFilter === 'profile_permission' && !['USER_UPDATED', 'USER_UPDATED_VIA_SHEET_SYNC', 'PERMISSIONS_UPDATED', 'BATCH_PERMISSIONS_UPDATED', 'USER_PERMISSIONS_BATCH_UPDATED'].includes(log.action)) return false;
+                const isMixedPassAndProfile = log.action === 'PASSWORD_UPDATED_VIA_SHEET_SYNC'
+                    && extractDifferences(log?.changes).some((d) => d.type !== 'password');
+                const isUserUpdatedWithPass = log.action === 'USER_UPDATED'
+                    && Boolean(log?.changes?.after?.password_reset);
+
+                if (actionFilter === 'password' && !['PASSWORD_RESET', 'PASSWORD_UPDATED_VIA_SHEET_SYNC'].includes(log.action) && !isUserUpdatedWithPass) return false;
+                if (actionFilter === 'profile_permission' && !['USER_UPDATED', 'USER_UPDATED_VIA_SHEET_SYNC', 'PERMISSIONS_UPDATED', 'BATCH_PERMISSIONS_UPDATED', 'USER_PERMISSIONS_BATCH_UPDATED'].includes(log.action) && !isMixedPassAndProfile) return false;
                 if (actionFilter === 'created' && !['USER_CREATED', 'USER_CREATED_VIA_SHEET_SYNC'].includes(log.action)) return false;
                 if (actionFilter === 'archive' && !['USER_ARCHIVED', 'BATCH_USERS_ARCHIVED'].includes(log.action)) return false;
                 if (actionFilter === 'restore' && !['USER_RESTORED', 'BATCH_USERS_RESTORED'].includes(log.action)) return false;
@@ -169,8 +174,15 @@ export function AuditTrailTab() {
             const created = c.created_count ?? 0;
             const updated = c.updated_count ?? 0;
             const skipped = c.skipped_count ?? 0;
+            const hasSeparatedPass = c.password_updated_count !== undefined || c.new_account_passwords !== undefined;
+            const pwUpdated = c.password_updated_count ?? 0;
+            const pwNew = c.new_account_passwords ?? 0;
             const hashed = c.hashed_passwords ?? 0;
             const errs = c.errors_count ?? 0;
+            const appliedList = Array.isArray(c.applied_changes) ? c.applied_changes : [];
+            const previewNames = appliedList.slice(0, 3).map((item) => item?.name).filter(Boolean);
+            const extraApplied = Math.max(0, appliedList.length - previewNames.length);
+
             return (
                 <div className="flex flex-wrap items-center gap-1 mt-1">
                     {created > 0 && (
@@ -183,16 +195,36 @@ export function AuditTrailTab() {
                             Diubah: {updated}
                         </span>
                     )}
-                    {hashed > 0 && (
-                        <span className={`px-1.5 py-0.5 rounded text-[10px] font-semibold border ${isDark ? 'bg-amber-500/15 text-amber-300 border-amber-500/30' : 'bg-amber-50 text-amber-700 border-amber-200'}`}>
-                            Hash: {hashed}
-                        </span>
+                    {hasSeparatedPass ? (
+                        <>
+                            {pwUpdated > 0 && (
+                                <span className={`px-1.5 py-0.5 rounded text-[10px] font-semibold border ${isDark ? 'bg-amber-500/15 text-amber-300 border-amber-500/30' : 'bg-amber-50 text-amber-700 border-amber-200'}`}>
+                                    Ganti Pass: {pwUpdated}
+                                </span>
+                            )}
+                            {pwNew > 0 && (
+                                <span className={`px-1.5 py-0.5 rounded text-[10px] font-semibold border ${isDark ? 'bg-teal-500/15 text-teal-300 border-teal-500/30' : 'bg-teal-50 text-teal-700 border-teal-200'}`}>
+                                    Pass Baru: {pwNew}
+                                </span>
+                            )}
+                        </>
+                    ) : (
+                        hashed > 0 && (
+                            <span className={`px-1.5 py-0.5 rounded text-[10px] font-semibold border ${isDark ? 'bg-amber-500/15 text-amber-300 border-amber-500/30' : 'bg-amber-50 text-amber-700 border-amber-200'}`}>
+                                Hash: {hashed}
+                            </span>
+                        )
                     )}
                     <span className={`px-1.5 py-0.5 rounded text-[10px] font-medium border ${isDark ? 'bg-slate-800/80 text-slate-300 border-slate-700' : 'bg-slate-100 text-slate-600 border-slate-200'}`}>
                         {created === 0 && updated === 0 && hashed === 0
                             ? `${skipped} data sesuai (tanpa perubahan)`
                             : `Tetap: ${skipped}`}
                     </span>
+                    {previewNames.length > 0 && (
+                        <span className={`px-1.5 py-0.5 rounded text-[10px] font-medium border truncate max-w-xs ${isDark ? 'bg-slate-800/70 text-slate-200 border-slate-700' : 'bg-white text-slate-700 border-slate-200'}`}>
+                            Akun: {previewNames.join(', ')}{extraApplied > 0 ? `, +${extraApplied} lainnya` : ''}
+                        </span>
+                    )}
                     {errs > 0 && (
                         <span className={`px-1.5 py-0.5 rounded text-[10px] font-bold border ${isDark ? 'bg-rose-500/20 text-rose-300 border-rose-500/40' : 'bg-rose-100 text-rose-700 border-rose-300'}`}>
                             Galat: {errs}
@@ -278,13 +310,20 @@ export function AuditTrailTab() {
             const isAdminNew = createdRole === 'admin';
             return (
                 <div className="flex flex-wrap items-center gap-1 mt-1">
+                    {log.changes?.row && (
+                        <span className={`inline-flex items-center px-1.5 py-0.5 rounded text-[10px] font-semibold border ${
+                            isDark ? 'bg-slate-800/80 text-slate-300 border-slate-700' : 'bg-slate-100 text-slate-600 border-slate-200'
+                        }`}>
+                            Baris #{log.changes.row}
+                        </span>
+                    )}
                     <span className={`inline-flex items-center gap-1 px-1.5 py-0.5 rounded text-[10px] font-bold border ${
                         isAdminNew
                             ? (isDark ? 'bg-rose-500/20 text-rose-300 border-rose-500/40' : 'bg-rose-100 text-rose-700 border-rose-300')
                             : (isDark ? 'bg-emerald-500/15 text-emerald-300 border-emerald-500/30' : 'bg-emerald-50 text-emerald-700 border-emerald-200')
                     }`}>
                         {isAdminNew && <ShieldAlert className="h-3 w-3 shrink-0" />}
-                        <span>Role: {isAdminNew ? 'Administrator' : (createdRole || 'Staff')}</span>
+                        <span>Role: {isAdminNew ? 'Administrator' : (createdRole === 'department' ? 'Departemen' : 'Staff')}</span>
                     </span>
                     {createdDept && (
                         <span className={`inline-flex items-center px-1.5 py-0.5 rounded text-[10px] font-medium border ${
@@ -432,13 +471,15 @@ export function AuditTrailTab() {
                 }
                 return <span className={`px-2.5 py-0.5 rounded-md text-[11px] font-bold border ${isDark ? 'bg-sky-500/20 text-sky-300 border-sky-500/30' : 'bg-sky-100 text-sky-800 border-sky-200'}`}>Data Diperbarui</span>;
             }
-            case 'PASSWORD_UPDATED_VIA_SHEET_SYNC':
+            case 'PASSWORD_UPDATED_VIA_SHEET_SYNC': {
+                const hasOtherFieldChanges = extractDifferences(log?.changes).some((d) => d.type !== 'password');
                 return (
                     <span className={`px-2.5 py-0.5 rounded-md text-[11px] font-bold border inline-flex items-center gap-1.5 ${isDark ? 'bg-amber-500/20 text-amber-300 border-amber-500/40' : 'bg-amber-100 text-amber-800 border-amber-200'}`}>
                         <FileSpreadsheet className="h-3 w-3 text-emerald-500" />
-                        <span>Password (Sync Sheet)</span>
+                        <span>{hasOtherFieldChanges ? 'Data & Password (Sheet)' : 'Password (Sync Sheet)'}</span>
                     </span>
                 );
+            }
             case 'USER_UPDATED_VIA_SHEET_SYNC':
                 return (
                     <span className={`px-2.5 py-0.5 rounded-md text-[11px] font-bold border inline-flex items-center gap-1.5 ${isDark ? 'bg-sky-500/20 text-sky-300 border-sky-500/40' : 'bg-sky-100 text-sky-800 border-sky-200'}`}>
@@ -453,18 +494,25 @@ export function AuditTrailTab() {
                         <span>User Baru (Sheet)</span>
                     </span>
                 );
-            case 'BATCH_USERS_SYNCED_FROM_SHEET':
+            case 'BATCH_USERS_SYNCED_FROM_SHEET': {
+                const passBadgeCount = log?.changes?.password_updated_count !== undefined
+                    ? log.changes.password_updated_count
+                    : (log?.changes?.hashed_passwords ?? 0);
                 return (
                     <span className={`px-2.5 py-0.5 rounded-md text-[11px] font-bold border inline-flex items-center gap-1.5 ${isDark ? 'bg-emerald-500/20 text-emerald-300 border-emerald-500/40' : 'bg-emerald-100 text-emerald-800 border-emerald-200'}`}>
                         <FileSpreadsheet className="h-3 w-3 text-emerald-500" />
                         <span>Sync Massal Sheet</span>
-                        {log?.changes?.hashed_passwords > 0 && (
-                            <span className="px-1.5 py-0.2 rounded bg-amber-600 text-white keep-white font-black text-[9px]" title="Password Dihash">
-                                {log.changes.hashed_passwords} Pass
+                        {passBadgeCount > 0 && (
+                            <span
+                                className="px-1.5 py-0.2 rounded bg-amber-600 text-white keep-white font-black text-[9px]"
+                                title={log?.changes?.password_updated_count !== undefined ? 'Password Diperbarui' : 'Password Dihash'}
+                            >
+                                {passBadgeCount} Pass
                             </span>
                         )}
                     </span>
                 );
+            }
             case 'EMPLOYEES_EXPORTED_TO_SHEET':
                 return (
                     <span className={`px-2.5 py-0.5 rounded-md text-[11px] font-bold border inline-flex items-center gap-1.5 ${isDark ? 'bg-teal-500/20 text-teal-300 border-teal-500/40' : 'bg-teal-100 text-teal-800 border-teal-200'}`}>

@@ -951,6 +951,8 @@ class EmployeeSheetService
         $created = 0;
         $updated = 0;
         $hashedCount = 0;
+        $newAccountPasswords = 0;
+        $passwordUpdatedCount = 0;
         $appliedChanges = [];
         $pendingAdminAlerts = [];
 
@@ -976,11 +978,17 @@ class EmployeeSheetService
                     $passwordForDb = Hash::make($op['raw_password']);
                     $newHashToWriteBack = $passwordForDb;
                     $hashedCount++;
+                    if ($op['action'] === 'created') {
+                        $newAccountPasswords++;
+                    } else {
+                        $passwordUpdatedCount++;
+                    }
                 } elseif ($op['password_action'] === 'generate_default') {
                     $defaultPass = 'Telunas#' . substr($op['normalized_phone'] ?: (string) rand(1000, 9999), -4);
                     $passwordForDb = Hash::make($defaultPass);
                     $newHashToWriteBack = $passwordForDb;
                     $hashedCount++;
+                    $newAccountPasswords++;
                 }
 
                 if ($op['action'] === 'updated') {
@@ -1176,6 +1184,8 @@ class EmployeeSheetService
                                         'department'      => $newUser->department,
                                         'subdivision'     => $newUser->subdivision,
                                         'whatsapp_number' => $newUser->whatsapp_number,
+                                        'is_active'       => (bool) $newUser->is_active,
+                                        'password_mode'   => $op['password_action'],
                                         'permissions'     => $newUser->permissions,
                                     ],
                                 ],
@@ -1229,7 +1239,7 @@ class EmployeeSheetService
                     ]);
                 }
                 $batchBody = new BatchUpdateValuesRequest([
-                    'valueInputOption' => 'USER_ENTERED',
+                    'valueInputOption' => 'RAW',
                     'data'             => $batchData,
                 ]);
                 $service->spreadsheets_values->batchUpdate($this->spreadsheetId, $batchBody);
@@ -1247,13 +1257,16 @@ class EmployeeSheetService
                     null,
                     'BATCH_USERS_SYNCED_FROM_SHEET',
                     [
-                        'batch'            => true,
-                        'created_count'    => $created,
-                        'updated_count'    => $updated,
-                        'skipped_count'    => $skipped,
-                        'hashed_passwords' => $hashedCount,
-                        'errors_count'     => count($errors),
-                        'spreadsheet_id'   => $this->spreadsheetId,
+                        'batch'                  => true,
+                        'created_count'          => $created,
+                        'updated_count'          => $updated,
+                        'skipped_count'          => $skipped,
+                        'hashed_passwords'       => $hashedCount,
+                        'password_updated_count' => $passwordUpdatedCount,
+                        'new_account_passwords'  => $newAccountPasswords,
+                        'errors_count'           => count($errors),
+                        'spreadsheet_id'         => $this->spreadsheetId,
+                        'applied_changes'        => $appliedChanges,
                     ],
                     null,
                     null,
@@ -1476,7 +1489,7 @@ class EmployeeSheetService
                     $this->spreadsheetId,
                     "{$tabName}!A{$targetRowIndex}:K{$targetRowIndex}",
                     $body,
-                    ['valueInputOption' => 'USER_ENTERED']
+                    ['valueInputOption' => 'RAW']
                 );
             } else {
                 // Append as new row
@@ -1485,7 +1498,7 @@ class EmployeeSheetService
                     $this->spreadsheetId,
                     "{$tabName}!A:K",
                     $body,
-                    ['valueInputOption' => 'USER_ENTERED']
+                    ['valueInputOption' => 'RAW']
                 );
             }
 

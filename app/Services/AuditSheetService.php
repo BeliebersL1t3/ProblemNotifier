@@ -65,22 +65,38 @@ class AuditSheetService
     {
         return match ($action) {
             'USER_CREATED'                  => 'Akun Baru Dibuat',
+            'USER_CREATED_VIA_SHEET_SYNC'   => 'User Baru (Sync Sheet)',
             'USER_UPDATED'                  => 'Profil / Izin Diperbarui',
+            'USER_UPDATED_VIA_SHEET_SYNC'   => 'Data Diperbarui (Sync Sheet)',
+            'PERMISSIONS_UPDATED'           => 'Izin Akun Diperbarui',
             'USER_ARCHIVED'                 => 'Di-Archive (Soft Delete)',
             'USER_RESTORED'                 => 'Akun Dipulihkan',
             'PASSWORD_RESET'                => 'Reset Password Akun',
+            'PASSWORD_UPDATED_VIA_SHEET_SYNC' => 'Ganti Password (Sync Sheet)',
             'BATCH_PERMISSIONS_UPDATED',
             'USER_PERMISSIONS_BATCH_UPDATED'=> 'Update Wewenang Massal',
             'BATCH_USERS_ARCHIVED'          => 'Hapus Massal (Soft Delete)',
             'BATCH_USERS_RESTORED'          => 'Pemulihan Massal',
+            'BATCH_USERS_SYNCED_FROM_SHEET' => 'Sync Karyawan dari Spreadsheet',
+            'EMPLOYEES_EXPORTED_TO_SHEET'   => 'Ekspor Karyawan ke Sheet',
             'USER_PROMOTED_HOD'             => 'Diangkat Menjadi HOD',
             'USER_DEMOTED_HOD'              => 'Status HOD Dicabut',
-            'BATCH_USERS_SYNCED_FROM_SHEET' => 'Sync Karyawan dari Spreadsheet',
             'ISSUE_DELETED'                 => 'Tiket Dihapus (Soft Delete)',
             'ISSUE_REOPENED'                => 'Tiket Dibuka Kembali (Reopen)',
             'SPREADSHEET_CONNECTED'         => 'Spreadsheet Tahunan Dihubungkan',
             'SHEETS_FULL_SYNC'              => 'Sinkronisasi Penuh Google Sheets',
             default                         => (string) $action,
+        };
+    }
+
+    private static function formatHumanRole(?string $role): string
+    {
+        $r = strtolower(trim((string) $role));
+        return match ($r) {
+            'admin'      => 'Administrator',
+            'department' => 'Departemen',
+            'staff', ''  => 'Staff',
+            default      => ucfirst($r),
         };
     }
 
@@ -93,11 +109,63 @@ class AuditSheetService
         // Case 1: Batch Action
         if (!empty($changes['batch'])) {
             if (isset($changes['created_count']) || isset($changes['hashed_passwords'])) {
-                $c = $changes['created_count'] ?? 0;
-                $u = $changes['updated_count'] ?? 0;
-                $h = $changes['hashed_passwords'] ?? 0;
-                $err = $changes['errors_count'] ?? 0;
-                return "Sync Spreadsheet Karyawan: {$c} baru, {$u} diperbarui, {$h} password di-hash" . ($err > 0 ? ", {$err} gagal." : ".");
+                $c = (int) ($changes['created_count'] ?? 0);
+                $u = (int) ($changes['updated_count'] ?? 0);
+                $s = $changes['skipped_count'] ?? null;
+                $pwUpd = $changes['password_updated_count'] ?? null;
+                $pwNew = $changes['new_account_passwords'] ?? null;
+                $h = (int) ($changes['hashed_passwords'] ?? 0);
+                $err = (int) ($changes['errors_count'] ?? 0);
+
+                if ($pwUpd !== null || $pwNew !== null) {
+                    $pwParts = [];
+                    if ((int) $pwUpd > 0) {
+                        $pwParts[] = "{$pwUpd} ganti password";
+                    }
+                    if ((int) $pwNew > 0) {
+                        $pwParts[] = "{$pwNew} password akun baru";
+                    }
+                    $pwText = !empty($pwParts) ? implode(', ', $pwParts) : '0 password di-hash';
+                } else {
+                    $pwText = "{$h} password di-hash";
+                }
+
+                $skippedText = $s !== null ? ", {$s} tetap" : '';
+                $summary = "Sync Spreadsheet Karyawan: {$c} baru, {$u} diperbarui ({$pwText}){$skippedText}" . ($err > 0 ? ", {$err} gagal." : ".");
+
+                if (!empty($changes['applied_changes']) && is_array($changes['applied_changes'])) {
+                    $details = [];
+                    $allItems = $changes['applied_changes'];
+                    $shownItems = array_slice($allItems, 0, 15);
+                    foreach ($shownItems as $item) {
+                        $rowNum = $item['row'] ?? '-';
+                        $name = $item['name'] ?? 'Akun';
+                        $act = $item['action'] ?? '';
+                        if ($act === 'created') {
+                            $dept = $item['department'] ?? '-';
+                            $roleLbl = self::formatHumanRole($item['role'] ?? 'staff');
+                            $details[] = "[Baru #{$rowNum}] {$name} ({$dept}, {$roleLbl})";
+                        } else {
+                            $labels = [];
+                            if (!empty($item['diffs']) && is_array($item['diffs'])) {
+                                foreach ($item['diffs'] as $d) {
+                                    $labels[] = $d['label'] ?? ($d['field'] ?? 'Data');
+                                }
+                            }
+                            $labelText = !empty($labels) ? implode(', ', $labels) : 'Data';
+                            $details[] = "[Diubah #{$rowNum}] {$name} ({$labelText})";
+                        }
+                    }
+                    $extra = count($allItems) - count($shownItems);
+                    if ($extra > 0) {
+                        $details[] = "+{$extra} lainnya";
+                    }
+                    if (!empty($details)) {
+                        $summary .= ' Rincian: ' . implode('; ', $details);
+                    }
+                }
+
+                return $summary;
             }
             $count = $changes['account_count'] ?? 0;
             $action = $changes['action_applied'] ?? 'Aksi Massal';
@@ -111,15 +179,48 @@ class AuditSheetService
             return "Total {$count} Akun [Aksi: {$action}]. Rincian: " . implode('; ', $names) . $skipped;
         }
 
-        // Case 2: Password Reset
+        // Case 1b: Employee Sheet Export
+        if (isset($changes['count']) && isset($changes['spreadsheet_id']) && !isset($changes['total_issues'])) {
+            return "Ekspor {$changes['count']} akun karyawan ke Google Spreadsheet (ID: {$changes['spreadsheet_id']}).";
+        }
+
+        // Case 2: Password Reset (masked in external Audit Spreadsheet for security)
         if (!empty($changes['reset_to'])) {
-            return "Password akun direset ke: {$changes['reset_to']}";
+            return 'Password akun direset oleh Administrator (sandi disembunyikan demi keamanan; lihat Web Audit).';
         }
 
         // Case 3: User Created
         if (!empty($changes['created_user'])) {
             $u = $changes['created_user'];
-            return "Nama: {$u['name']}, Email: {$u['email']}, Role: " . strtoupper($u['role'] ?? '-') . (!empty($u['department']) ? ", Dept: {$u['department']}" : '') . (!empty($u['is_hod']) ? ' (HOD)' : '');
+            $prefix = !empty($changes['row']) ? "[Spreadsheet Baris #{$changes['row']}] " : '';
+            $parts = [
+                'Nama: ' . ($u['name'] ?? '-'),
+                'Email: ' . ($u['email'] ?? '-'),
+                'Role: ' . self::formatHumanRole($u['role'] ?? 'staff'),
+            ];
+            if (!empty($u['department'])) {
+                $parts[] = 'Dept: ' . $u['department'];
+            }
+            if (!empty($u['subdivision'])) {
+                $parts[] = 'Subdivisi: ' . $u['subdivision'];
+            }
+            if (!empty($u['whatsapp_number'])) {
+                $parts[] = 'No WA: ' . $u['whatsapp_number'];
+            }
+            if (array_key_exists('is_active', $u) && !$u['is_active']) {
+                $parts[] = 'Status: Nonaktif';
+            }
+            if (!empty($u['password_mode'])) {
+                if ($u['password_mode'] === 'hash_plain') {
+                    $parts[] = 'Password: Password baru di-hash';
+                } elseif ($u['password_mode'] === 'generate_default') {
+                    $parts[] = 'Password: Password default di-hash';
+                }
+            }
+            if (!empty($u['is_hod'])) {
+                $parts[] = 'HOD';
+            }
+            return $prefix . implode(', ', $parts);
         }
 
         // Case 4: User Archived / Restored
@@ -138,22 +239,91 @@ class AuditSheetService
             $after = $changes['after'];
             $diffs = [];
 
+            $fieldLabels = [
+                'name'            => 'Nama Akun',
+                'staff_name'      => 'Nama Staf',
+                'email'           => 'Email',
+                'role'            => 'Peran',
+                'department'      => 'Departemen',
+                'subdivision'     => 'Subdivisi',
+                'whatsapp_number' => 'No WA',
+                'is_active'       => 'Status Akun',
+            ];
+            $permLabels = [
+                'can_view_all_departments' => 'Lihat Semua Departemen',
+                'can_manage_issues'        => 'Penanganan Isu',
+                'can_delete_issues'        => 'Hapus Isu',
+                'can_access_analytics'     => 'Akses Analytics',
+                'can_access_calendar'      => 'Akses Kalender Operasional',
+                'can_sync_google_calendar' => 'Sinkronisasi Google Calendar',
+                'can_export_reports'       => 'Export Laporan',
+                'can_manage_categories'    => 'Kelola Kategori Isu',
+            ];
+
+            $nameChangedToSame = isset($before['name'], $after['name'], $before['staff_name'], $after['staff_name'])
+                && trim((string) $before['name']) !== trim((string) $after['name'])
+                && trim((string) $before['name']) === trim((string) $before['staff_name'])
+                && trim((string) $after['name']) === trim((string) $after['staff_name']);
+
             foreach ($after as $key => $newVal) {
+                if ($key === 'updated_at') {
+                    continue;
+                }
                 $oldVal = $before[$key] ?? null;
-                if ($oldVal != $newVal) {
-                    if ($key === 'permissions' && is_array($newVal)) {
-                        $diffs[] = "Hak Akses Diperbarui";
-                    } elseif ($key === 'password_reset' && $newVal) {
-                        $diffs[] = "Password Diubah";
-                    } else {
-                        $oldStr = is_bool($oldVal) ? ($oldVal ? 'Ya' : 'Tidak') : ($oldVal ?? '-');
-                        $newStr = is_bool($newVal) ? ($newVal ? 'Ya' : 'Tidak') : ($newVal ?? '-');
-                        $diffs[] = ucfirst(str_replace('_', ' ', $key)) . ": {$oldStr} -> {$newStr}";
+
+                if ($key === 'staff_name' && $nameChangedToSame) {
+                    continue;
+                }
+                if ($key === 'email' && strcasecmp(trim((string) $oldVal), trim((string) $newVal)) === 0) {
+                    continue;
+                }
+                if ($key === 'password_reset') {
+                    if ($newVal === true) {
+                        $diffs[] = 'Password Akun: Diubah';
                     }
+                    continue;
+                }
+                if ($key === 'permissions' && (is_array($newVal) || is_array($oldVal))) {
+                    $oldPerm = is_array($oldVal) ? $oldVal : [];
+                    $newPerm = is_array($newVal) ? $newVal : [];
+                    $allKeys = array_unique(array_merge(array_keys($oldPerm), array_keys($newPerm)));
+                    foreach ($allKeys as $permKey) {
+                        $oldB = (bool) ($oldPerm[$permKey] ?? false);
+                        $newB = (bool) ($newPerm[$permKey] ?? false);
+                        if ($oldB !== $newB) {
+                            $pLbl = $permLabels[$permKey] ?? $permKey;
+                            $diffs[] = "Izin {$pLbl}: " . ($oldB ? 'Aktif' : 'Nonaktif') . ' -> ' . ($newB ? 'Aktif' : 'Nonaktif');
+                        }
+                    }
+                    continue;
+                }
+                if ($key === 'is_active') {
+                    $oldActive = !($oldVal === false || $oldVal === 0 || $oldVal === 'false');
+                    $newActive = !($newVal === false || $newVal === 0 || $newVal === 'false');
+                    if ($oldActive !== $newActive) {
+                        $diffs[] = 'Status Akun: ' . ($oldActive ? 'Aktif' : 'Nonaktif') . ' -> ' . ($newActive ? 'Aktif' : 'Nonaktif');
+                    }
+                    continue;
+                }
+                if ($key === 'role') {
+                    if (trim((string) $oldVal) !== trim((string) $newVal)) {
+                        $diffs[] = 'Peran: ' . self::formatHumanRole((string) $oldVal) . ' -> ' . self::formatHumanRole((string) $newVal);
+                    }
+                    continue;
+                }
+
+                $oldTrim = trim((string) ($oldVal ?? ''));
+                $newTrim = trim((string) ($newVal ?? ''));
+                if ($oldTrim !== $newTrim) {
+                    $label = $fieldLabels[$key] ?? ucfirst(str_replace('_', ' ', $key));
+                    $oldStr = is_bool($oldVal) ? ($oldVal ? 'Ya' : 'Tidak') : ($oldTrim !== '' ? $oldTrim : '(Kosong)');
+                    $newStr = is_bool($newVal) ? ($newVal ? 'Ya' : 'Tidak') : ($newTrim !== '' ? $newTrim : '(Kosong)');
+                    $diffs[] = "{$label}: {$oldStr} -> {$newStr}";
                 }
             }
 
-            return count($diffs) > 0 ? implode(' | ', $diffs) : 'Tidak ada perubahan data';
+            $prefix = !empty($changes['row']) ? "[Spreadsheet Baris #{$changes['row']}] " : '';
+            return count($diffs) > 0 ? $prefix . implode(' | ', $diffs) : $prefix . 'Tidak ada perubahan data';
         }
 
         // Case 6: HOD toggle
