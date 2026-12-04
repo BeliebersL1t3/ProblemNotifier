@@ -49,16 +49,46 @@ export function AuditTrailTab() {
         fetchLogs(timeFilter);
     }, [timeFilter]);
 
-    const handleSyncAuditSheet = async () => {
+    const reconcileFromSheet = async (force = false) => {
+        try {
+            const res = await axios.post('/api/user-audit-logs/reconcile-sheet', { force });
+            const data = res.data;
+            if (data?.wipe_blocked) {
+                setSyncNotice({
+                    type: 'error',
+                    text: data.message || 'Penghapusan massal dari Spreadsheet ditahan otomatis untuk keamanan. Gunakan tombol Sinkronkan ke Sheet untuk mengonfirmasi.',
+                });
+                return;
+            }
+            if ((data?.deleted_count ?? 0) > 0) {
+                await fetchLogs(timeFilter);
+                setSyncNotice({
+                    type: 'success',
+                    text: data.message || `${data.deleted_count} log yang dihapus di Google Audit Spreadsheet ikut dihapus dari Web Audit.`,
+                });
+            }
+        } catch (err) {
+            console.warn('[AuditTrailTab] Background sheet reconciliation failed:', err);
+        }
+    };
+
+    useEffect(() => {
+        reconcileFromSheet(false);
+    }, []);
+
+    const handleSyncAuditSheet = async (allowWipeAll = false) => {
         setSyncingSheet(true);
         setSyncNotice(null);
         try {
-            const res = await axios.post('/api/user-audit-logs/sync-sheet');
+            const res = await axios.post('/api/user-audit-logs/sync-sheet', {
+                allow_wipe_all: Boolean(allowWipeAll),
+            });
             const data = res.data;
             if (data?.success) {
                 if (data.spreadsheet_url) {
                     setSpreadsheetUrl(data.spreadsheet_url);
                 }
+                await fetchLogs(timeFilter);
                 setSyncNotice({
                     type: 'success',
                     text: data.message || `Berhasil menyinkronkan ${data.count ?? 0} log audit ke Google Spreadsheet.`,
@@ -69,6 +99,21 @@ export function AuditTrailTab() {
                 setSyncNotice({ type: 'error', text: errText });
             }
         } catch (err) {
+            if (err.response?.status === 409 && err.response?.data?.wipe_blocked && !allowWipeAll) {
+                const countWarn = err.response.data.candidate_count ?? 'seluruh';
+                const confirmed = window.confirm(
+                    `PERINGATAN KEAMANAN:\nSeluruh Google Audit Spreadsheet terlihat kosong, sehingga ${countWarn} log audit di Web akan ikut terhapus (soft-delete).\n\nLanjutkan hapus seluruh ${countWarn} log audit ini dari Web?`
+                );
+                if (confirmed) {
+                    await handleSyncAuditSheet(true);
+                    return;
+                }
+                setSyncNotice({
+                    type: 'error',
+                    text: err.response.data.message || 'Penghapusan massal dibatalkan.',
+                });
+                return;
+            }
             const errText = err.response?.data?.message || err.message || 'Gagal menyinkronkan log audit ke Google Spreadsheet.';
             console.error('Failed to sync audit sheet:', err);
             setSyncNotice({ type: 'error', text: errText });
@@ -658,7 +703,7 @@ export function AuditTrailTab() {
                                 </span>
                             </div>
                             <p className={`text-xs mt-0.5 ${isDark ? 'text-slate-400' : 'text-slate-600'}`}>
-                                Setiap perubahan profil staf, reset password, dan hak akses otomatis tercatat dan tersinkronisasi ke Google Cloud Spreadsheet.
+                                Setiap perubahan profil staf, reset password, dan hak akses tersinkron dua arah dengan Google Cloud Spreadsheet (termasuk penghapusan baris dari Sheet).
                             </p>
                         </div>
                     </div>
@@ -666,14 +711,14 @@ export function AuditTrailTab() {
                     <div className="flex items-center gap-2.5 w-full lg:w-auto justify-end flex-wrap">
                         <button
                             type="button"
-                            onClick={handleSyncAuditSheet}
+                            onClick={() => handleSyncAuditSheet(false)}
                             disabled={syncingSheet}
                             className={`flex-1 lg:flex-initial flex items-center justify-center gap-2 px-4 py-2.5 rounded-xl text-xs font-extrabold border shadow-sm transition-all cursor-pointer disabled:opacity-60 disabled:cursor-not-allowed ${
                                 isDark
                                     ? 'bg-slate-900 hover:bg-slate-800 text-emerald-300 border-emerald-500/40'
                                     : 'bg-white hover:bg-emerald-50 text-emerald-700 border-emerald-300'
                             }`}
-                            title="Tulis ulang dan samakan seluruh riwayat audit ke Google Spreadsheet"
+                            title="Sinkronkan dua arah: tarik penghapusan dari Google Spreadsheet dan tulis ulang log aktif"
                         >
                             <RefreshCw className={`h-4 w-4 ${syncingSheet ? 'animate-spin' : ''}`} />
                             <span>{syncingSheet ? 'Menyinkronkan...' : 'Sinkronkan ke Sheet'}</span>
@@ -834,7 +879,10 @@ export function AuditTrailTab() {
 
                         <button
                             type="button"
-                            onClick={() => fetchLogs(timeFilter)}
+                            onClick={() => {
+                                fetchLogs(timeFilter);
+                                reconcileFromSheet(true);
+                            }}
                             disabled={loading}
                             title="Segarkan Log Audit"
                             className={`p-2.5 rounded-xl border transition-all cursor-pointer shrink-0 ${

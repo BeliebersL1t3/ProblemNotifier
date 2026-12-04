@@ -103,6 +103,7 @@ Route::prefix('api')->group(function () {
 
         Route::get('/user-audit-logs', [UserController::class, 'auditLogs']);
         Route::post('/user-audit-logs/sync-sheet', [UserController::class, 'syncAuditSheet']);
+        Route::post('/user-audit-logs/reconcile-sheet', [UserController::class, 'reconcileAuditSheet']);
 
         // Wildcard numeric ID routes
         Route::match(['put', 'patch', 'post'], '/users/{id}', [UserController::class, 'update'])->whereNumber('id');

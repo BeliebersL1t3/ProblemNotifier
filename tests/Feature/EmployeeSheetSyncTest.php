@@ -8,6 +8,7 @@ use App\Services\AuditSheetService;
 use App\Services\EmployeeSheetService;
 use Carbon\Carbon;
 use Google\Service\Sheets;
+use Google\Service\Sheets\BatchGetValuesResponse;
 use Google\Service\Sheets\Resource\Spreadsheets;
 use Google\Service\Sheets\Resource\SpreadsheetsValues;
 use Google\Service\Sheets\Spreadsheet;
@@ -1171,7 +1172,7 @@ class EmployeeSheetSyncTest extends TestCase
         $t0 = now()->subDay();
 
         // Previous completely separate batch boundary (must NOT leak into the newer batch!)
-        UserAuditLog::create([
+        UserAuditLog::forceCreate([
             'admin_id'         => $admin->id,
             'admin_name'       => 'Phillip',
             'target_user_name' => 'Wayan GRE',
@@ -1186,7 +1187,7 @@ class EmployeeSheetSyncTest extends TestCase
                 'after'          => ['name' => 'Wayan GRE', 'department' => 'GR', 'role' => 'staff', 'password_reset' => true],
             ],
         ]);
-        UserAuditLog::create([
+        UserAuditLog::forceCreate([
             'admin_id'         => $admin->id,
             'admin_name'       => 'Phillip',
             'target_user_name' => 'Seluruh Karyawan (Baru: 0, Diubah: 1, Tetap: 60)',
@@ -1205,7 +1206,7 @@ class EmployeeSheetSyncTest extends TestCase
         ]);
 
         // Target legacy batch matching the exact #126/#127/#128 -> #129 structure
-        UserAuditLog::create([
+        UserAuditLog::forceCreate([
             'admin_id'         => $admin->id,
             'admin_name'       => 'Phillip',
             'target_user_name' => 'Wahyu Pest Control',
@@ -1220,7 +1221,7 @@ class EmployeeSheetSyncTest extends TestCase
                 'after'          => ['name' => 'Wahyu Pest Control', 'department' => 'HK', 'role' => 'staff', 'is_active' => false, 'password_reset' => true],
             ],
         ]);
-        UserAuditLog::create([
+        UserAuditLog::forceCreate([
             'admin_id'         => $admin->id,
             'admin_name'       => 'Phillip',
             'target_user_name' => 'Wayan GRE',
@@ -1235,7 +1236,7 @@ class EmployeeSheetSyncTest extends TestCase
                 'after'          => ['name' => 'Wayan GRE', 'department' => 'GR', 'role' => 'staff', 'is_active' => true, 'password_reset' => true],
             ],
         ]);
-        UserAuditLog::create([
+        UserAuditLog::forceCreate([
             'admin_id'         => $admin->id,
             'admin_name'       => 'Phillip',
             'target_user_name' => 'yyyyyyyy',
@@ -1256,7 +1257,7 @@ class EmployeeSheetSyncTest extends TestCase
             ],
         ]);
 
-        $targetBatch = UserAuditLog::create([
+        $targetBatch = UserAuditLog::forceCreate([
             'admin_id'         => $admin->id,
             'admin_name'       => 'Phillip',
             'target_user_name' => 'Seluruh Karyawan (Baru: 1, Diubah: 2, Tetap: 59)',
@@ -1299,5 +1300,208 @@ class EmployeeSheetSyncTest extends TestCase
         $dbBatch = $targetBatch->fresh();
         $this->assertArrayNotHasKey('applied_changes', $dbBatch->changes);
         $this->assertArrayNotHasKey('password_updated_count', $dbBatch->changes);
+    }
+
+    public function test_audit_sheet_reconcile_soft_deletes_rows_removed_from_spreadsheet_and_keeps_forensic_copy(): void
+    {
+        $admin = User::factory()->create([
+            'role'       => 'admin',
+            'department' => 'Admin',
+            'staff_name' => 'Admin Reconcile',
+            'is_active'  => true,
+        ]);
+
+        $monthTab = AuditSheetService::getSheetTitleForDate(now()->subMinute()->toDateTimeString());
+
+        // Old logs (>= 20s old): 1 kept in Sheet, 1 deleted from Sheet, plus 1 brand-new log (< 5s grace window)
+        $keptLog = UserAuditLog::forceCreate([
+            'admin_id'         => $admin->id,
+            'admin_name'       => 'Admin Reconcile',
+            'target_user_name' => 'Staff Kept',
+            'action'           => 'USER_UPDATED',
+            'created_at'       => now()->subMinutes(5),
+            'updated_at'       => now()->subMinutes(5),
+            'changes'          => ['before' => ['department' => 'HR'], 'after' => ['department' => 'IT']],
+        ]);
+        $removedLog = UserAuditLog::forceCreate([
+            'admin_id'         => $admin->id,
+            'admin_name'       => 'Admin Reconcile',
+            'target_user_name' => 'Staff Removed From Sheet',
+            'action'           => 'PASSWORD_RESET',
+            'created_at'       => now()->subMinutes(4),
+            'updated_at'       => now()->subMinutes(4),
+            'changes'          => ['reset_to' => 'Temp123!'],
+        ]);
+        $brandNewLog = UserAuditLog::forceCreate([
+            'admin_id'         => $admin->id,
+            'admin_name'       => 'Admin Reconcile',
+            'target_user_name' => 'Brand New In Flight',
+            'action'           => 'USER_CREATED',
+            'created_at'       => now(),
+            'updated_at'       => now(),
+            'changes'          => ['created_user' => ['name' => 'Brand New']],
+        ]);
+
+        $mockSheets = $this->createMock(Sheets::class);
+        $mockSpreadsheets = $this->createMock(Spreadsheets::class);
+        $mockValues = $this->createMock(SpreadsheetsValues::class);
+        $mockSheets->spreadsheets = $mockSpreadsheets;
+        $mockSheets->spreadsheets_values = $mockValues;
+
+        $sheetProp = new SheetProperties();
+        $sheetProp->setTitle($monthTab);
+        $sheetProp->setSheetId(11);
+        $sheetObj = new Sheet();
+        $sheetObj->setProperties($sheetProp);
+        $spreadsheetObj = new Spreadsheet();
+        $spreadsheetObj->setSheets([$sheetObj]);
+        $mockSpreadsheets->method('get')->willReturn($spreadsheetObj);
+
+        $vr = new ValueRange();
+        $vr->setRange("'{$monthTab}'!A1:B2");
+        $vr->setValues([
+            AuditSheetService::getHeaders(),
+            [(string) $keptLog->id, '2026-12-04 12:00:00 WIB'],
+            // $removedLog->id was intentionally deleted by user from Google Sheet!
+        ]);
+        $batchGetResp = new BatchGetValuesResponse();
+        $batchGetResp->setValueRanges([$vr]);
+        $mockValues->method('batchGet')->willReturn($batchGetResp);
+
+        $service = new AuditSheetService();
+        $ref = new \ReflectionClass($service);
+        $propSheets = $ref->getProperty('sheets');
+        $propSheets->setAccessible(true);
+        $propSheets->setValue($service, $mockSheets);
+
+        $res = $service->reconcileDeletionsFromSheet(false, 20);
+
+        $this->assertTrue($res['success']);
+        $this->assertFalse($res['wipe_blocked']);
+        $this->assertEquals(1, $res['deleted_count']);
+        $this->assertEquals([$removedLog->id], $res['deleted_ids']);
+
+        // Kept log and brand-new in-flight log remain active; removed log is soft-deleted (forensic copy stays withTrashed)
+        $this->assertNotNull(UserAuditLog::find($keptLog->id));
+        $this->assertNull(UserAuditLog::find($removedLog->id));
+        $this->assertNotNull(UserAuditLog::withTrashed()->find($removedLog->id)?->deleted_at);
+        $this->assertNotNull(UserAuditLog::find($brandNewLog->id));
+    }
+
+    public function test_audit_sheet_reconcile_blocks_accidental_full_wipe_unless_explicitly_confirmed(): void
+    {
+        $admin = User::factory()->create(['role' => 'admin', 'department' => 'Admin']);
+        $monthTab = AuditSheetService::getSheetTitleForDate(now()->subMinute()->toDateTimeString());
+
+        $logs = [];
+        for ($i = 0; $i < 6; $i++) {
+            $logs[] = UserAuditLog::forceCreate([
+                'admin_id'         => $admin->id,
+                'admin_name'       => 'Admin Guard',
+                'target_user_name' => "User {$i}",
+                'action'           => 'USER_UPDATED',
+                'created_at'       => now()->subMinutes(10),
+                'updated_at'       => now()->subMinutes(10),
+                'changes'          => ['before' => ['department' => 'HR'], 'after' => ['department' => 'IT']],
+            ]);
+        }
+
+        $mockSheets = $this->createMock(Sheets::class);
+        $mockSpreadsheets = $this->createMock(Spreadsheets::class);
+        $mockValues = $this->createMock(SpreadsheetsValues::class);
+        $mockSheets->spreadsheets = $mockSpreadsheets;
+        $mockSheets->spreadsheets_values = $mockValues;
+
+        $sheetProp = new SheetProperties();
+        $sheetProp->setTitle($monthTab);
+        $sheetProp->setSheetId(22);
+        $sheetObj = new Sheet();
+        $sheetObj->setProperties($sheetProp);
+        $spreadsheetObj = new Spreadsheet();
+        $spreadsheetObj->setSheets([$sheetObj]);
+        $mockSpreadsheets->method('get')->willReturn($spreadsheetObj);
+
+        // Header row only — all data rows look empty/wiped in Sheet!
+        $vr = new ValueRange();
+        $vr->setRange("'{$monthTab}'!A1:B1");
+        $vr->setValues([AuditSheetService::getHeaders()]);
+        $batchGetResp = new BatchGetValuesResponse();
+        $batchGetResp->setValueRanges([$vr]);
+        $mockValues->method('batchGet')->willReturn($batchGetResp);
+        $mockValues->method('clear')->willReturn(true);
+        $mockValues->method('update')->willReturn(true);
+        $mockSpreadsheets->method('batchUpdate')->willReturn(true);
+
+        $service = new AuditSheetService();
+        $ref = new \ReflectionClass($service);
+        $propSheets = $ref->getProperty('sheets');
+        $propSheets->setAccessible(true);
+        $propSheets->setValue($service, $mockSheets);
+
+        // 1. Automatic check MUST block full wipe and preserve all 6 logs
+        $blocked = $service->reconcileDeletionsFromSheet(false, 20);
+        $this->assertFalse($blocked['success']);
+        $this->assertTrue($blocked['wipe_blocked']);
+        $this->assertEquals(6, $blocked['candidate_count']);
+        $this->assertEquals(6, UserAuditLog::count());
+
+        // 2. Explicit confirmation ($allowWipeAll = true) proceeds cleanly
+        $confirmed = $service->syncAllLogs(true, true);
+        $this->assertTrue($confirmed['success']);
+        $this->assertFalse($confirmed['wipe_blocked']);
+        $this->assertEquals(6, $confirmed['deleted_count']);
+        $this->assertEquals(0, UserAuditLog::count());
+        $this->assertEquals(6, UserAuditLog::onlyTrashed()->count());
+    }
+
+    public function test_audit_sheet_reconcile_endpoint_respects_cooldown_and_returns_deleted_count(): void
+    {
+        $admin = User::factory()->create(['role' => 'admin', 'department' => 'Admin']);
+        $monthTab = AuditSheetService::getSheetTitleForDate(now()->subMinute()->toDateTimeString());
+
+        $deletedInSheet = UserAuditLog::create([
+            'admin_id'         => $admin->id,
+            'admin_name'       => 'Admin API',
+            'target_user_name' => 'Removed Target',
+            'action'           => 'USER_UPDATED',
+            'created_at'       => now()->subMinutes(5),
+            'updated_at'       => now()->subMinutes(5),
+            'changes'          => ['before' => ['department' => 'HK'], 'after' => ['department' => 'IT']],
+        ]);
+
+        $mockAuditSheet = $this->createMock(AuditSheetService::class);
+        $mockAuditSheet->expects($this->once())
+            ->method('reconcileDeletionsFromSheet')
+            ->with(false, 20)
+            ->willReturn([
+                'success'       => true,
+                'wipe_blocked'  => false,
+                'deleted_count' => 1,
+                'deleted_ids'   => [$deletedInSheet->id],
+                'valid_tabs'    => [$monthTab],
+                'message'       => '1 log yang dihapus di Google Audit Spreadsheet ikut dihapus dari Web.',
+            ]);
+        $this->app->instance(AuditSheetService::class, $mockAuditSheet);
+
+        \Illuminate\Support\Facades\Cache::forget('audit_sheet_reconcile_cooldown');
+
+        // 1. First call runs reconciliation
+        $res1 = $this->actingAs($admin)->postJson('/api/user-audit-logs/reconcile-sheet');
+        $res1->assertStatus(200)
+            ->assertJson([
+                'success'          => true,
+                'skipped_cooldown' => false,
+                'deleted_count'    => 1,
+                'deleted_ids'      => [$deletedInSheet->id],
+            ]);
+
+        // 2. Immediate second call without force hits 15s cooldown (0 Google API calls)
+        $res2 = $this->actingAs($admin)->postJson('/api/user-audit-logs/reconcile-sheet');
+        $res2->assertStatus(200)
+            ->assertJson([
+                'success'          => true,
+                'skipped_cooldown' => true,
+                'deleted_count'    => 0,
+            ]);
     }
 }

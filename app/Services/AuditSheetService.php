@@ -15,6 +15,7 @@ use Illuminate\Support\Facades\Log;
 
 class AuditSheetService
 {
+    private const MONTHLY_TAB_PATTERN = '/^(Jan|Feb|Mar|Apr|Mei|Jun|Jul|Agu|Sep|Okt|Nov|Des)\s+\d{4}$/i';
     private ?Sheets $sheets = null;
     private string $spreadsheetId;
     private string $sheetName = 'Sheet1';
@@ -1144,13 +1145,191 @@ class AuditSheetService
     }
 
     /**
-     * Full synchronization: rewrite all logs cleanly distributed into their respective monthly sheets.
+     * Two-way deletion sync (Google Audit Spreadsheet -> Web DB Soft-Delete).
+     * Inspects valid monthly tabs in the Audit Sheet; any active DB log belonging to one of those tabs
+     * whose ID Log is no longer present in the sheet (and older than $graceSeconds) is soft-deleted.
      */
-    public function syncAllLogs(): array
+    public function reconcileDeletionsFromSheet(bool $allowWipeAll = false, int $graceSeconds = 20): array
+    {
+        $sheetsMap = $this->getSpreadsheetSheets();
+        if (empty($sheetsMap)) {
+            return [
+                'success'       => false,
+                'wipe_blocked'  => false,
+                'deleted_count' => 0,
+                'deleted_ids'   => [],
+                'valid_tabs'    => [],
+                'message'       => 'Gagal membaca daftar tab dari Google Audit Spreadsheet.',
+            ];
+        }
+
+        $monthlyTabs = array_values(array_filter(
+            array_keys($sheetsMap),
+            fn (string $title) => preg_match(self::MONTHLY_TAB_PATTERN, trim($title)) === 1
+        ));
+
+        if (empty($monthlyTabs)) {
+            return [
+                'success'       => true,
+                'wipe_blocked'  => false,
+                'deleted_count' => 0,
+                'deleted_ids'   => [],
+                'valid_tabs'    => [],
+                'message'       => 'Belum ada tab audit bulanan di Spreadsheet.',
+            ];
+        }
+
+        $service = $this->getSheetsService();
+        $ranges = array_map(fn (string $tab) => "'{$tab}'!A1:B", $monthlyTabs);
+
+        try {
+            $batchResp = $service->spreadsheets_values->batchGet($this->spreadsheetId, [
+                'ranges' => $ranges,
+            ]);
+        } catch (\Throwable $e) {
+            Log::warning('[AuditSheetService] batchGet failed during sheet deletion reconciliation: ' . $e->getMessage());
+            return [
+                'success'       => false,
+                'wipe_blocked'  => false,
+                'deleted_count' => 0,
+                'deleted_ids'   => [],
+                'valid_tabs'    => [],
+                'message'       => 'Gagal membaca data baris dari Google Audit Spreadsheet: ' . $e->getMessage(),
+            ];
+        }
+
+        $valueRanges = $batchResp->getValueRanges() ?: [];
+        $validTabs = [];
+        $allSheetIds = [];
+
+        foreach ($valueRanges as $idx => $vr) {
+            $tabTitle = $monthlyTabs[$idx] ?? null;
+            $rawRange = method_exists($vr, 'getRange') ? (string) $vr->getRange() : '';
+            if ($rawRange !== '' && str_contains($rawRange, '!')) {
+                $rangeTab = trim(explode('!', $rawRange, 2)[0], " '\"");
+                if ($rangeTab !== '') {
+                    $tabTitle = $rangeTab;
+                }
+            }
+            if (!$tabTitle) {
+                continue;
+            }
+
+            $values = $vr->getValues() ?: [];
+            $headerCell = trim((string) ($values[0][0] ?? ''));
+            if (strcasecmp($headerCell, 'ID Log') !== 0) {
+                continue;
+            }
+
+            $validTabs[] = $tabTitle;
+            $rowCount = count($values);
+            for ($r = 1; $r < $rowCount; $r++) {
+                $rawId = trim((string) ($values[$r][0] ?? ''));
+                if ($rawId !== '' && ctype_digit($rawId) && (int) $rawId > 0) {
+                    $allSheetIds[(int) $rawId] = true;
+                }
+            }
+        }
+
+        $validTabs = array_values(array_unique($validTabs));
+        if (empty($validTabs)) {
+            return [
+                'success'       => true,
+                'wipe_blocked'  => false,
+                'deleted_count' => 0,
+                'deleted_ids'   => [],
+                'valid_tabs'    => [],
+                'message'       => 'Tidak ada tab audit valid dengan header ID Log.',
+            ];
+        }
+
+        $activeLogs = UserAuditLog::query()->get(['id', 'created_at']);
+        $cutoff = $graceSeconds > 0 ? Carbon::now()->subSeconds($graceSeconds) : null;
+
+        $dbInValidTabsCount = 0;
+        $missingIds = [];
+
+        foreach ($activeLogs as $dbLog) {
+            $tabTitle = self::getSheetTitleForDate($dbLog->created_at ? (string) $dbLog->created_at : null);
+            if (!in_array($tabTitle, $validTabs, true)) {
+                continue;
+            }
+
+            $dbInValidTabsCount++;
+
+            if ($cutoff !== null && $dbLog->created_at && Carbon::parse($dbLog->created_at)->greaterThan($cutoff)) {
+                continue;
+            }
+
+            if (!isset($allSheetIds[(int) $dbLog->id])) {
+                $missingIds[] = (int) $dbLog->id;
+            }
+        }
+
+        // Anti-wipe guard: prevent accidental loss if all valid monthly tabs appear blank at once
+        if (!$allowWipeAll && empty($allSheetIds) && $dbInValidTabsCount >= 5 && count($missingIds) === $dbInValidTabsCount) {
+            Log::warning('[AuditSheetService] Blocked automatic full wipe of audit logs because spreadsheet appears empty.', [
+                'candidate_count' => count($missingIds),
+                'valid_tabs'      => $validTabs,
+                'actor_id'        => auth()->id(),
+            ]);
+
+            return [
+                'success'         => false,
+                'wipe_blocked'    => true,
+                'deleted_count'   => 0,
+                'deleted_ids'     => [],
+                'candidate_count' => count($missingIds),
+                'valid_tabs'      => $validTabs,
+                'message'         => 'Penghapusan massal dibatalkan otomatis karena seluruh tab Google Audit Spreadsheet terlihat kosong (' . count($missingIds) . ' log akan terhapus). Konfirmasi ulang jika Anda memang ingin mengosongkan seluruh riwayat audit.',
+            ];
+        }
+
+        if (!empty($missingIds)) {
+            UserAuditLog::whereIn('id', $missingIds)->delete();
+            Log::warning('[AuditSheetService] Soft-deleted audit logs removed from Google Audit Spreadsheet.', [
+                'deleted_count' => count($missingIds),
+                'deleted_ids'   => $missingIds,
+                'actor_id'      => auth()->id(),
+                'actor_name'    => auth()->user()?->staff_name ?: auth()->user()?->name,
+            ]);
+        }
+
+        $delCount = count($missingIds);
+        return [
+            'success'       => true,
+            'wipe_blocked'  => false,
+            'deleted_count' => $delCount,
+            'deleted_ids'   => $missingIds,
+            'valid_tabs'    => $validTabs,
+            'message'       => $delCount > 0
+                ? "{$delCount} log yang dihapus di Google Audit Spreadsheet ikut dihapus dari Web."
+                : 'Tidak ada log yang terhapus di Spreadsheet.',
+        ];
+    }
+
+    /**
+     * Full synchronization: reconcile deletions from Spreadsheet first, then rewrite active logs into monthly tabs.
+     */
+    public function syncAllLogs(bool $reconcileDeletions = true, bool $allowWipeAll = false): array
     {
         $service = $this->getSheetsService();
 
-        // 1. Fetch all logs ordered chronologically & enrich legacy batch sync logs read-only
+        $deletedCount = 0;
+        $deletedIds = [];
+        $validTabsBefore = [];
+
+        if ($reconcileDeletions) {
+            $reconcile = $this->reconcileDeletionsFromSheet($allowWipeAll, 5);
+            if (empty($reconcile['success'])) {
+                return $reconcile;
+            }
+            $deletedCount = (int) ($reconcile['deleted_count'] ?? 0);
+            $deletedIds = $reconcile['deleted_ids'] ?? [];
+            $validTabsBefore = $reconcile['valid_tabs'] ?? [];
+        }
+
+        // 1. Fetch all active logs ordered chronologically & enrich legacy batch sync logs read-only
         $logs = UserAuditLog::with(['admin', 'targetUser'])->orderBy('id', 'asc')->get();
         self::enrichBatchSyncLogs($logs);
 
@@ -1159,17 +1338,34 @@ class AuditSheetService
             return self::getSheetTitleForDate($log->created_at ? (string) $log->created_at : null);
         });
 
-        // If no logs, ensure at least current month sheet exists
+        // If no active logs remain, clear previously populated valid tabs and ensure current month header exists
         if ($grouped->isEmpty()) {
+            foreach ($validTabsBefore as $staleTab) {
+                try {
+                    $service->spreadsheets_values->clear(
+                        $this->spreadsheetId,
+                        "'{$staleTab}'!A2:Z",
+                        new ClearValuesRequest()
+                    );
+                } catch (\Throwable $e) {
+                    Log::warning("AuditSheetService: error clearing empty tab '{$staleTab}': " . $e->getMessage());
+                }
+            }
+
             $currentTitle = self::getSheetTitleForDate();
             $sheetId = $this->ensureSheetExists($currentTitle);
             $this->ensureHeaderAndStyling($sheetId, $currentTitle);
 
             return [
-                'success'   => true,
-                'count'     => 0,
-                'sheet_url' => $this->getSpreadsheetUrl(),
-                'message'   => 'Belum ada data riwayat audit untuk disinkronkan.',
+                'success'       => true,
+                'wipe_blocked'  => false,
+                'count'         => 0,
+                'deleted_count' => $deletedCount,
+                'deleted_ids'   => $deletedIds,
+                'sheet_url'     => $this->getSpreadsheetUrl(),
+                'message'       => $deletedCount > 0
+                    ? "{$deletedCount} log yang dihapus di Spreadsheet ikut dihapus dari Web (0 log aktif tersisa)."
+                    : 'Belum ada data riwayat audit untuk disinkronkan.',
             ];
         }
 
@@ -1212,13 +1408,35 @@ class AuditSheetService
             }
         }
 
+        // Clear any monthly tab that had rows before but now has 0 active logs
+        foreach ($validTabsBefore as $oldTab) {
+            if (!$grouped->has($oldTab)) {
+                try {
+                    $service->spreadsheets_values->clear(
+                        $this->spreadsheetId,
+                        "'{$oldTab}'!A2:Z",
+                        new ClearValuesRequest()
+                    );
+                } catch (\Throwable $e) {
+                    Log::warning("AuditSheetService: error clearing emptied tab '{$oldTab}': " . $e->getMessage());
+                }
+            }
+        }
+
         $sheetsListStr = implode(', ', $syncedSheets);
+        $msg = "Berhasil menyinkronkan {$totalRowsSynced} data audit ke dalam " . count($syncedSheets) . " tab bulanan ({$sheetsListStr}) di Google Spreadsheet.";
+        if ($deletedCount > 0) {
+            $msg .= " ({$deletedCount} log yang dihapus di Spreadsheet ikut dihapus dari Web.)";
+        }
 
         return [
-            'success'   => true,
-            'count'     => $totalRowsSynced,
-            'sheet_url' => $this->getSpreadsheetUrl(),
-            'message'   => "Berhasil menyinkronkan {$totalRowsSynced} data audit ke dalam " . count($syncedSheets) . " tab bulanan ({$sheetsListStr}) di Google Spreadsheet.",
+            'success'       => true,
+            'wipe_blocked'  => false,
+            'count'         => $totalRowsSynced,
+            'deleted_count' => $deletedCount,
+            'deleted_ids'   => $deletedIds,
+            'sheet_url'     => $this->getSpreadsheetUrl(),
+            'message'       => $msg,
         ];
     }
 }

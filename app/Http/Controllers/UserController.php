@@ -8,6 +8,7 @@ use App\Models\User;
 use App\Models\UserAuditLog;
 use App\Services\TicketNotificationService;
 use Illuminate\Http\Request;
+use Illuminate\Support\Facades\Cache;
 use Illuminate\Support\Facades\Hash;
 use Illuminate\Support\Facades\Http;
 use Illuminate\Support\Facades\Log;
@@ -1213,19 +1214,86 @@ class UserController extends Controller
     }
 
     /**
-     * Full sync of all audit logs to Google Spreadsheet.
+     * Reconcile deletions from Google Audit Spreadsheet -> soft-delete matching DB rows.
+     */
+    public function reconcileAuditSheet(Request $request)
+    {
+        $this->ensureAdmin();
+
+        $cooldownKey = 'audit_sheet_reconcile_cooldown';
+        $force = $request->boolean('force', false);
+
+        if (!$force && Cache::has($cooldownKey)) {
+            return response()->json([
+                'success'          => true,
+                'skipped_cooldown' => true,
+                'deleted_count'    => 0,
+                'deleted_ids'      => [],
+                'wipe_blocked'     => false,
+                'candidate_count'  => 0,
+                'message'          => null,
+            ]);
+        }
+
+        try {
+            $service = app(\App\Services\AuditSheetService::class);
+            $result = $service->reconcileDeletionsFromSheet(false, 20);
+
+            Cache::put($cooldownKey, now()->timestamp, 15);
+
+            return response()->json([
+                'success'          => (bool) ($result['success'] ?? false),
+                'skipped_cooldown' => false,
+                'deleted_count'    => (int) ($result['deleted_count'] ?? 0),
+                'deleted_ids'      => $result['deleted_ids'] ?? [],
+                'wipe_blocked'     => (bool) ($result['wipe_blocked'] ?? false),
+                'candidate_count'  => (int) ($result['candidate_count'] ?? 0),
+                'message'          => $result['message'] ?? null,
+            ]);
+        } catch (\Throwable $e) {
+            Log::error('UserController@reconcileAuditSheet failed: ' . $e->getMessage());
+            return response()->json([
+                'success' => false,
+                'message' => 'Gagal mengecek penghapusan dari Google Audit Spreadsheet: ' . $e->getMessage(),
+            ], 500);
+        }
+    }
+
+    /**
+     * Full two-way sync of audit logs with Google Spreadsheet.
      */
     public function syncAuditSheet(Request $request)
     {
         $this->ensureAdmin();
 
         try {
+            $allowWipeAll = $request->boolean('allow_wipe_all', false);
             $service = app(\App\Services\AuditSheetService::class);
-            $result = $service->syncAllLogs();
+            $result = $service->syncAllLogs(true, $allowWipeAll);
+
+            if (!empty($result['wipe_blocked'])) {
+                return response()->json([
+                    'success'         => false,
+                    'wipe_blocked'    => true,
+                    'candidate_count' => (int) ($result['candidate_count'] ?? 0),
+                    'message'         => $result['message'] ?? 'Penghapusan massal dibatalkan untuk melindungi riwayat audit.',
+                ], 409);
+            }
+
+            if (empty($result['success'])) {
+                return response()->json([
+                    'success' => false,
+                    'message' => $result['message'] ?? 'Gagal menyinkronkan ke Google Spreadsheet.',
+                ], 500);
+            }
+
+            Cache::forget('audit_sheet_reconcile_cooldown');
 
             return response()->json([
                 'success'         => true,
-                'count'           => $result['count'] ?? 0,
+                'count'           => (int) ($result['count'] ?? 0),
+                'deleted_count'   => (int) ($result['deleted_count'] ?? 0),
+                'deleted_ids'     => $result['deleted_ids'] ?? [],
                 'spreadsheet_url' => $result['sheet_url'] ?? $service->getSpreadsheetUrl(),
                 'message'         => $result['message'] ?? 'Berhasil menyinkronkan data ke Google Spreadsheet.',
             ]);
