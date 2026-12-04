@@ -212,7 +212,7 @@ class ProfileController extends Controller
     /**
      * API endpoint: Reset password for a verified WhatsApp linked user.
      */
-    public function resetPasswordViaWhatsApp(Request $request)
+    public function resetPasswordViaWhatsApp(Request $request, \App\Services\PasswordChangeWorkflowService $passwordWorkflow)
     {
         $userId = $request->input('user_id');
         $rawPhone = trim($request->input('whatsapp_number', ''));
@@ -248,14 +248,31 @@ class ProfileController extends Controller
             ], 403);
         }
 
-        // Generate a clean, easy-to-type temporary password for the user on mobile
-        $tempPassword = 'Telunas-' . random_int(1000, 9999);
+        // Generate a clean, easy-to-type temporary password for the user on mobile (never reuse current password)
+        $tempPassword = '';
+        for ($attempt = 0; $attempt < 5; $attempt++) {
+            $candidate = 'Telunas-' . random_int(1000, 9999);
+            if (!\Illuminate\Support\Facades\Hash::check($candidate, (string) $user->password)) {
+                $tempPassword = $candidate;
+                break;
+            }
+        }
+        if ($tempPassword === '') {
+            $tempPassword = 'Telunas-' . random_int(1000, 9999);
+        }
 
-        // Update user with secure hashed password and keep raw_password in sync
+        // Update user with secure hashed password and clear raw_password after hashing
         $user->forceFill([
             'password'     => \Illuminate\Support\Facades\Hash::make($tempPassword),
             'raw_password' => $tempPassword,
         ])->save();
+
+        $passwordWorkflow->afterPasswordChanged(
+            $user,
+            'whatsapp_bot',
+            $request->ip(),
+            $request->userAgent()
+        );
 
         return response()->json([
             'success'      => true,

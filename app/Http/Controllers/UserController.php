@@ -1153,7 +1153,7 @@ class UserController extends Controller
         if ($action = $request->input('action')) {
             if ($action === 'password') {
                 $query->where(function ($q) {
-                    $q->whereIn('action', ['PASSWORD_RESET', 'PASSWORD_UPDATED_VIA_SHEET_SYNC'])
+                    $q->whereIn('action', ['PASSWORD_RESET', 'PASSWORD_SELF_RESET', 'PASSWORD_UPDATED_VIA_SHEET_SYNC'])
                       ->orWhere(function ($sub) {
                           $sub->where('action', 'USER_UPDATED')
                               ->where('changes', 'like', '%"password_reset":true%');

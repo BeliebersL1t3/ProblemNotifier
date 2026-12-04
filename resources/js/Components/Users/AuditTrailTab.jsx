@@ -145,7 +145,7 @@ export function AuditTrailTab() {
                 const isUserUpdatedWithPass = log.action === 'USER_UPDATED'
                     && Boolean(log?.changes?.after?.password_reset);
 
-                if (actionFilter === 'password' && !['PASSWORD_RESET', 'PASSWORD_UPDATED_VIA_SHEET_SYNC'].includes(log.action) && !isUserUpdatedWithPass) return false;
+                if (actionFilter === 'password' && !['PASSWORD_RESET', 'PASSWORD_SELF_RESET', 'PASSWORD_UPDATED_VIA_SHEET_SYNC'].includes(log.action) && !isUserUpdatedWithPass) return false;
                 if (actionFilter === 'profile_permission' && !['USER_UPDATED', 'USER_UPDATED_VIA_SHEET_SYNC', 'PERMISSIONS_UPDATED', 'BATCH_PERMISSIONS_UPDATED', 'USER_PERMISSIONS_BATCH_UPDATED'].includes(log.action) && !isMixedPassAndProfile) return false;
                 if (actionFilter === 'created' && !['USER_CREATED', 'USER_CREATED_VIA_SHEET_SYNC'].includes(log.action)) return false;
                 if (actionFilter === 'archive' && !['USER_ARCHIVED', 'BATCH_USERS_ARCHIVED'].includes(log.action)) return false;
@@ -194,7 +194,7 @@ export function AuditTrailTab() {
             if (['USER_UPDATED', 'USER_UPDATED_VIA_SHEET_SYNC', 'PERMISSIONS_UPDATED', 'BATCH_PERMISSIONS_UPDATED', 'USER_PERMISSIONS_BATCH_UPDATED'].includes(log.action) || isMixedPassProfile) {
                 countPerms++;
             }
-            if (['PASSWORD_RESET', 'PASSWORD_UPDATED_VIA_SHEET_SYNC'].includes(log.action) || isWebPasswordReset) {
+            if (['PASSWORD_RESET', 'PASSWORD_SELF_RESET', 'PASSWORD_UPDATED_VIA_SHEET_SYNC'].includes(log.action) || isWebPasswordReset) {
                 countPass++;
             }
             if (['USER_ARCHIVED', 'BATCH_USERS_ARCHIVED'].includes(log.action)) {
@@ -482,6 +482,8 @@ export function AuditTrailTab() {
                 return <span className={`px-2.5 py-0.5 rounded-md text-[11px] font-bold border ${isDark ? 'bg-emerald-500/20 text-emerald-300 border-emerald-500/30' : 'bg-emerald-100 text-emerald-800 border-emerald-200'}`}>User Baru</span>;
             case 'PASSWORD_RESET':
                 return <span className={`px-2.5 py-0.5 rounded-md text-[11px] font-bold border ${isDark ? 'bg-amber-500/20 text-amber-300 border-amber-500/30' : 'bg-amber-100 text-amber-800 border-amber-200'}`}>Reset Password</span>;
+            case 'PASSWORD_SELF_RESET':
+                return <span className={`px-2.5 py-0.5 rounded-md text-[11px] font-bold border ${isDark ? 'bg-amber-500/20 text-amber-300 border-amber-500/30' : 'bg-amber-100 text-amber-800 border-amber-200'}`}>Reset Password Mandiri</span>;
             case 'USER_ARCHIVED':
                 return <span className={`px-2.5 py-0.5 rounded-md text-[11px] font-bold border ${isDark ? 'bg-rose-500/20 text-rose-300 border-rose-500/30' : 'bg-rose-100 text-rose-800 border-rose-200'}`}>Di-Archive (Soft Delete)</span>;
             case 'BATCH_USERS_ARCHIVED':

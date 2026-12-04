@@ -89,6 +89,7 @@ class AuditSheetService
             'USER_ARCHIVED'                   => 'Di-Archive (Soft Delete)',
             'USER_RESTORED'                   => 'Akun Dipulihkan',
             'PASSWORD_RESET'                  => 'Reset Password Akun',
+            'PASSWORD_SELF_RESET'             => 'Ganti Password Mandiri',
             'PASSWORD_UPDATED_VIA_SHEET_SYNC' => 'Ganti Password (Sync Sheet)',
             'BATCH_PERMISSIONS_UPDATED',
             'USER_PERMISSIONS_BATCH_UPDATED'  => 'Update Wewenang Massal',
@@ -702,7 +703,20 @@ class AuditSheetService
             $diffs = $extracted['diffs'];
 
             $prefix = !empty($changes['row']) ? "[Spreadsheet Baris #{$changes['row']}] " : '';
-            return count($diffs) > 0 ? $prefix . implode(' | ', $diffs) : $prefix . 'Tidak ada perubahan data';
+            if (!empty($changes['source'])) {
+                $sourceLabel = match ($changes['source']) {
+                    'profile_update' => 'Profil',
+                    'whatsapp_bot'   => 'Bot WhatsApp',
+                    'reset_link'     => 'Reset Email',
+                    default          => (string) $changes['source'],
+                };
+                $prefix .= "[Reset Mandiri: {$sourceLabel}] ";
+            }
+            $suffix = isset($changes['sheet_synced'])
+                ? ($changes['sheet_synced'] ? ' [Sheet Karyawan: Tersinkron]' : ' [Sheet Karyawan: Gagal Sync]')
+                : '';
+
+            return (count($diffs) > 0 ? $prefix . implode(' | ', $diffs) : $prefix . 'Tidak ada perubahan data') . $suffix;
         }
 
         // Case 6: HOD toggle
