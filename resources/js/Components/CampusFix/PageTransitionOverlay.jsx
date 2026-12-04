@@ -34,8 +34,8 @@ const DESTINATIONS = {
     },
 };
 
-const MIN_DWELL_MS = 230;
-const EXIT_DURATION_MS = 220;
+const MIN_DWELL_MS = 400;
+const EXIT_DURATION_MS = 250;
 const FAILSAFE_MS = 2500;
 
 export function resolveDestinationKey(pathname) {
@@ -221,39 +221,58 @@ export function PageTransitionOverlay() {
             role="status"
             aria-live="polite"
             aria-label={title}
-            className={`fixed inset-0 z-[9999] flex items-center justify-center select-none bg-[#0b0e14]/90 backdrop-blur-md ${
+            className={`lean-slash-overlay fixed inset-0 z-[9999] flex items-center justify-center overflow-hidden select-none bg-[#14130B]/95 backdrop-blur-sm ${
                 phase === 'leaving'
-                    ? 'opacity-0 pointer-events-none transition-opacity duration-[220ms] ease-out'
-                    : 'lean-veil-in opacity-100 pointer-events-auto'
+                    ? 'opacity-0 pointer-events-none scale-[1.03] transition-all duration-[250ms] ease-out'
+                    : 'lean-veil-in opacity-100 pointer-events-auto scale-100'
             }`}
+            style={{ transform: 'translateZ(0)', willChange: 'opacity, transform' }}
         >
-            {/* Subtle centered ambient glow behind destination focal block */}
+            {/* Subtle centered warm-gold ambient glow behind focal block */}
             <div
                 aria-hidden="true"
-                className="pointer-events-none absolute w-72 h-72 rounded-full opacity-55"
+                className="pointer-events-none absolute w-80 h-80 rounded-full opacity-60"
                 style={{
                     background:
-                        'radial-gradient(circle, rgba(16,185,129,0.22) 0%, rgba(201,170,113,0.10) 42%, transparent 72%)',
+                        'radial-gradient(circle, rgba(201,170,113,0.18) 0%, rgba(245,158,11,0.08) 45%, transparent 72%)',
                 }}
             />
 
-            <div className="lean-veil-content-in relative flex flex-col items-center text-center px-6">
-                <div className="w-11 h-11 rounded-2xl bg-emerald-500/15 border border-emerald-400/30 text-emerald-300 flex items-center justify-center mb-3 shadow-[0_0_24px_rgba(16,185,129,0.22)]">
+            {/* Entrance Katana Slash Laser Beam */}
+            <div aria-hidden="true" className="absolute inset-0 flex items-center justify-center pointer-events-none overflow-hidden">
+                <div className="w-[200vw] h-[6px] bg-gradient-to-r from-transparent via-amber-200 to-transparent shadow-[0_0_40px_#f59e0b,0_0_80px_#ffffff] -rotate-[22deg] animate-slash-line z-10" />
+            </div>
+
+            {/* Exit Katana Seam Flash Glow */}
+            {phase === 'leaving' && (
+                <div aria-hidden="true" className="absolute inset-0 flex items-center justify-center pointer-events-none overflow-hidden z-30">
+                    <div className="w-[200vw] h-[5px] bg-gradient-to-r from-transparent via-amber-300 to-transparent shadow-[0_0_40px_#f59e0b] -rotate-[22deg] animate-seam-flash" />
+                </div>
+            )}
+
+            {/* Center Destination Content */}
+            <div className="relative z-20 flex flex-col items-center text-center px-6">
+                <div className="lean-slash-tag-in text-[10px] sm:text-xs font-black tracking-[0.28em] uppercase text-amber-300/80 mb-2">
+                    ✦ TELUNAS RESORTS ✦
+                </div>
+
+                <div className="lean-slash-tag-in w-10 h-10 rounded-2xl bg-amber-500/10 border border-amber-400/30 text-amber-300 flex items-center justify-center mb-2.5 shadow-[0_0_24px_rgba(245,158,11,0.2)]">
                     <Icon className="w-5 h-5" />
                 </div>
 
                 <h2
-                    className="text-2xl sm:text-3xl font-extrabold tracking-tight text-white"
+                    className="lean-slash-title-in text-3xl sm:text-5xl md:text-6xl font-extrabold uppercase tracking-wider bg-gradient-to-b from-white via-amber-100 to-[#C9AA71] bg-clip-text text-transparent drop-shadow-[0_0_24px_rgba(201,170,113,0.45)]"
                     style={{ fontFamily: '"Plus Jakarta Sans", sans-serif' }}
                 >
                     {title}
                 </h2>
 
-                <div className="h-[2px] w-14 rounded-full bg-gradient-to-r from-emerald-400/80 via-[#C9AA71] to-emerald-400/80 my-2.5" />
+                <div className="lean-slash-line-in h-[2px] w-32 sm:w-48 bg-gradient-to-r from-transparent via-[#C9AA71] to-transparent shadow-[0_0_15px_#f59e0b] my-3 origin-center" />
 
-                <p className="text-xs font-medium tracking-wide text-slate-300/85">
-                    {subtitle}
-                </p>
+                <div className="lean-slash-sub-in inline-flex items-center gap-2 rounded-full border border-amber-400/25 bg-amber-500/10 px-3.5 py-1 text-[11px] font-semibold text-amber-200/90 shadow-[0_0_12px_rgba(245,158,11,0.15)]">
+                    <span className="h-1.5 w-1.5 rounded-full bg-amber-400" />
+                    <span>{subtitle}</span>
+                </div>
             </div>
         </div>
     );
