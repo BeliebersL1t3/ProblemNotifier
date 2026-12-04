@@ -456,6 +456,8 @@ class EmployeeSheetService
         $plannedCreated = 0;
         $plannedUpdated = 0;
         $plannedHashed = 0;
+        $plannedPasswordUpdates = 0;
+        $plannedNewAccountPasswords = 0;
         $skipped = 0;
         $errors = [];
         $updatesToSheet = []; // Array of ['range' => '...', 'values' => [[...]]]
@@ -758,6 +760,7 @@ class EmployeeSheetService
                 $plannedUpdated++;
                 if ($willHashPassword) {
                     $plannedHashed++;
+                    $plannedPasswordUpdates++;
                 }
 
                 $changes[] = [
@@ -844,6 +847,7 @@ class EmployeeSheetService
                 $plannedCreated++;
                 if ($willHashPassword) {
                     $plannedHashed++;
+                    $plannedNewAccountPasswords++;
                 }
 
                 $changes[] = [
@@ -897,6 +901,15 @@ class EmployeeSheetService
             'errors_count'   => count($errors),
         ], JSON_UNESCAPED_UNICODE));
 
+        $previewPwParts = [];
+        if ($plannedPasswordUpdates > 0) {
+            $previewPwParts[] = "{$plannedPasswordUpdates} ganti password";
+        }
+        if ($plannedNewAccountPasswords > 0) {
+            $previewPwParts[] = "{$plannedNewAccountPasswords} password akun baru";
+        }
+        $previewPwText = !empty($previewPwParts) ? implode(', ', $previewPwParts) : "{$plannedHashed} password akan di-hash";
+
         // DRY-RUN RESPONSE: Return preview without modifying DB, Sheet, or Audit Logs
         if ($dryRun) {
             if ($plannedCreated === 0 && $plannedUpdated === 0 && $plannedHashed === 0 && $skipped === 0 && count($errors) > 0) {
@@ -904,23 +917,25 @@ class EmployeeSheetService
             } elseif ($plannedCreated === 0 && $plannedUpdated === 0 && $plannedHashed === 0 && count($errors) === 0) {
                 $previewMsg = "Seluruh {$skipped} data karyawan sudah sesuai (tidak ada perubahan).";
             } else {
-                $previewMsg = "Pratinjau: {$plannedCreated} akun baru, {$plannedUpdated} akun diperbarui, {$plannedHashed} password akan di-hash" . ($skipped > 0 ? " ({$skipped} tidak berubah)." : ".");
+                $previewMsg = "Pratinjau: {$plannedCreated} akun baru, {$plannedUpdated} akun diperbarui ({$previewPwText})" . ($skipped > 0 ? ", {$skipped} tidak berubah." : ".");
             }
 
             return [
-                'success'          => count($errors) === 0 || ($plannedCreated > 0 || $plannedUpdated > 0 || $skipped > 0),
-                'dry_run'          => true,
-                'stale_preview'    => false,
-                'preview_hash'     => $previewHash,
-                'created'          => $plannedCreated,
-                'updated'          => $plannedUpdated,
-                'hashed_passwords' => $plannedHashed,
-                'skipped'          => $skipped,
-                'errors'           => $errors,
-                'changes'          => $changes,
-                'security_alerts'  => $securityAlerts,
-                'spreadsheet_url'  => $this->getSpreadsheetUrl(),
-                'message'          => $previewMsg,
+                'success'                => count($errors) === 0 || ($plannedCreated > 0 || $plannedUpdated > 0 || $skipped > 0),
+                'dry_run'                => true,
+                'stale_preview'          => false,
+                'preview_hash'           => $previewHash,
+                'created'                => $plannedCreated,
+                'updated'                => $plannedUpdated,
+                'hashed_passwords'       => $plannedHashed,
+                'password_updated_count' => $plannedPasswordUpdates,
+                'new_account_passwords'  => $plannedNewAccountPasswords,
+                'skipped'                => $skipped,
+                'errors'                 => $errors,
+                'changes'                => $changes,
+                'security_alerts'        => $securityAlerts,
+                'spreadsheet_url'        => $this->getSpreadsheetUrl(),
+                'message'                => $previewMsg,
             ];
         }
 
@@ -929,19 +944,21 @@ class EmployeeSheetService
             Log::warning("EmployeeSheetService: Preview hash mismatch detected during sync for spreadsheet {$this->spreadsheetId}. Aborting write and returning fresh preview.");
 
             return [
-                'success'          => false,
-                'dry_run'          => true,
-                'stale_preview'    => true,
-                'preview_hash'     => $previewHash,
-                'created'          => $plannedCreated,
-                'updated'          => $plannedUpdated,
-                'hashed_passwords' => $plannedHashed,
-                'skipped'          => $skipped,
-                'errors'           => $errors,
-                'changes'          => $changes,
-                'security_alerts'  => $securityAlerts,
-                'spreadsheet_url'  => $this->getSpreadsheetUrl(),
-                'message'          => 'Isi Google Spreadsheet berubah sejak pratinjau terakhir. Harap periksa ulang rincian perubahan terbaru sebelum menerapkan.',
+                'success'                => false,
+                'dry_run'                => true,
+                'stale_preview'          => true,
+                'preview_hash'           => $previewHash,
+                'created'                => $plannedCreated,
+                'updated'                => $plannedUpdated,
+                'hashed_passwords'       => $plannedHashed,
+                'password_updated_count' => $plannedPasswordUpdates,
+                'new_account_passwords'  => $plannedNewAccountPasswords,
+                'skipped'                => $skipped,
+                'errors'                 => $errors,
+                'changes'                => $changes,
+                'security_alerts'        => $securityAlerts,
+                'spreadsheet_url'        => $this->getSpreadsheetUrl(),
+                'message'                => 'Isi Google Spreadsheet berubah sejak pratinjau terakhir. Harap periksa ulang rincian perubahan terbaru sebelum menerapkan.',
             ];
         }
 
@@ -1306,28 +1323,39 @@ class EmployeeSheetService
             }
         });
 
+        $donePwParts = [];
+        if ($passwordUpdatedCount > 0) {
+            $donePwParts[] = "{$passwordUpdatedCount} ganti password";
+        }
+        if ($newAccountPasswords > 0) {
+            $donePwParts[] = "{$newAccountPasswords} password akun baru";
+        }
+        $donePwText = !empty($donePwParts) ? implode(', ', $donePwParts) : "{$hashedCount} password di-hash";
+
         if ($created === 0 && $updated === 0 && $hashedCount === 0 && $skipped === 0 && count($errors) > 0) {
             $summaryMessage = 'Sinkronisasi gagal: ' . count($errors) . ' baris bermasalah. Contoh: ' . $errors[0];
         } elseif ($created === 0 && $updated === 0 && $hashedCount === 0 && count($errors) === 0) {
             $summaryMessage = "Sinkronisasi selesai: seluruh {$skipped} data karyawan sudah sesuai (tidak ada perubahan).";
         } else {
-            $summaryMessage = "Sinkronisasi selesai: {$created} akun baru dibuat, {$updated} diperbarui, {$hashedCount} password di-hash & diamankan" . ($skipped > 0 ? " ({$skipped} tidak berubah)." : ".");
+            $summaryMessage = "Sinkronisasi selesai: {$created} akun baru dibuat, {$updated} diperbarui ({$donePwText})" . ($skipped > 0 ? ", {$skipped} tidak berubah." : ".");
         }
 
         return [
-            'success'          => count($errors) === 0 || ($created > 0 || $updated > 0 || $skipped > 0),
-            'dry_run'          => false,
-            'stale_preview'    => false,
-            'preview_hash'     => $previewHash,
-            'created'          => $created,
-            'updated'          => $updated,
-            'hashed_passwords' => $hashedCount,
-            'skipped'          => $skipped,
-            'errors'           => $errors,
-            'changes'          => $appliedChanges,
-            'security_alerts'  => $securityAlerts,
-            'spreadsheet_url'  => $this->getSpreadsheetUrl(),
-            'message'          => $summaryMessage,
+            'success'                => count($errors) === 0 || ($created > 0 || $updated > 0 || $skipped > 0),
+            'dry_run'                => false,
+            'stale_preview'          => false,
+            'preview_hash'           => $previewHash,
+            'created'                => $created,
+            'updated'                => $updated,
+            'hashed_passwords'       => $hashedCount,
+            'password_updated_count' => $passwordUpdatedCount,
+            'new_account_passwords'  => $newAccountPasswords,
+            'skipped'                => $skipped,
+            'errors'                 => $errors,
+            'changes'                => $appliedChanges,
+            'security_alerts'        => $securityAlerts,
+            'spreadsheet_url'        => $this->getSpreadsheetUrl(),
+            'message'                => $summaryMessage,
         ];
     }
 
@@ -1395,7 +1423,7 @@ class EmployeeSheetService
                 $this->spreadsheetId,
                 "{$tabName}!A2:K" . (count($rows) + 1),
                 $body,
-                ['valueInputOption' => 'USER_ENTERED']
+                ['valueInputOption' => 'RAW']
             );
         }
 

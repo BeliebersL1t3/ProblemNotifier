@@ -228,6 +228,43 @@ export function EmployeeSheetSyncModal({ isOpen, onClose, onSyncSuccess }) {
         }
     };
 
+    const renderCountersGrid = (data, isResultMode = false) => {
+        const hasSeparatedPass = data.password_updated_count !== undefined || data.new_account_passwords !== undefined;
+        const passUpdateCount = hasSeparatedPass ? (data.password_updated_count ?? 0) : (data.hashed_passwords ?? 0);
+        const newAcctPassCount = data.new_account_passwords ?? 0;
+        const baseCardClass = isResultMode ? (isDark ? 'bg-slate-900/70' : 'bg-white') : '';
+
+        return (
+            <div className="grid grid-cols-2 sm:grid-cols-4 gap-2 text-center">
+                <div className={`p-2 rounded-lg border ${isDark ? `${baseCardClass || 'bg-emerald-950/60'} border-emerald-800/40` : `${isResultMode ? 'bg-white' : 'bg-emerald-50'} border-emerald-200`}`}>
+                    <div className="text-lg font-black text-emerald-500">{data.created ?? 0}</div>
+                    <div className={`text-[10px] ${isDark ? 'text-emerald-300/80' : 'text-emerald-700'}`}>{isEn ? 'New Accounts' : 'Akun Baru'}</div>
+                </div>
+                <div className={`p-2 rounded-lg border ${isDark ? `${baseCardClass || 'bg-teal-950/60'} border-teal-800/40` : `${isResultMode ? 'bg-white' : 'bg-teal-50'} border-teal-200`}`}>
+                    <div className="text-lg font-black text-teal-500">{data.updated ?? 0}</div>
+                    <div className={`text-[10px] ${isDark ? 'text-teal-300/80' : 'text-teal-700'}`}>{isEn ? 'Updated' : 'Diperbarui'}</div>
+                </div>
+                <div className={`p-2 rounded-lg border ${isDark ? `${baseCardClass || 'bg-sky-950/60'} border-sky-800/40` : `${isResultMode ? 'bg-white' : 'bg-sky-50'} border-sky-200`}`}>
+                    <div className="text-lg font-black text-sky-500">{passUpdateCount}</div>
+                    <div className={`text-[10px] ${isDark ? 'text-sky-300/80' : 'text-sky-700'}`}>
+                        {hasSeparatedPass
+                            ? (isEn ? 'Password Updates' : 'Ganti Password')
+                            : (isEn ? (isResultMode ? 'Passwords Hashed' : 'Passwords to Hash') : 'Password Di-Hash')}
+                    </div>
+                    {hasSeparatedPass && newAcctPassCount > 0 && (
+                        <div className={`text-[9.5px] font-medium mt-0.5 ${isDark ? 'text-slate-400' : 'text-slate-500'}`}>
+                            +{newAcctPassCount} {isEn ? 'new acct pass' : 'pass akun baru'}
+                        </div>
+                    )}
+                </div>
+                <div className={`p-2 rounded-lg border ${isDark ? `${baseCardClass || 'bg-slate-900/60'} border-slate-700/60` : `${isResultMode ? 'bg-white' : 'bg-slate-50'} border-slate-200`}`}>
+                    <div className="text-lg font-black text-amber-500">{data.errors?.length || 0}</div>
+                    <div className={`text-[10px] ${isDark ? 'text-slate-400' : 'text-slate-600'}`}>{isEn ? 'Errors / Warnings' : 'Galat / Peringatan'}</div>
+                </div>
+            </div>
+        );
+    };
+
     const renderChangeItems = (items, isPreviewMode = false) => {
         if (!Array.isArray(items) || items.length === 0) return null;
 
@@ -534,24 +571,7 @@ export function EmployeeSheetSyncModal({ isOpen, onClose, onSyncSuccess }) {
                             </p>
 
                             {/* Counters */}
-                            <div className="grid grid-cols-2 sm:grid-cols-4 gap-2 text-center">
-                                <div className={`p-2 rounded-lg border ${isDark ? 'bg-emerald-950/60 border-emerald-800/40' : 'bg-emerald-50 border-emerald-200'}`}>
-                                    <div className="text-lg font-black text-emerald-500">{previewData.created}</div>
-                                    <div className={`text-[10px] ${isDark ? 'text-emerald-300/80' : 'text-emerald-700'}`}>{isEn ? 'New Accounts' : 'Akun Baru'}</div>
-                                </div>
-                                <div className={`p-2 rounded-lg border ${isDark ? 'bg-teal-950/60 border-teal-800/40' : 'bg-teal-50 border-teal-200'}`}>
-                                    <div className="text-lg font-black text-teal-500">{previewData.updated}</div>
-                                    <div className={`text-[10px] ${isDark ? 'text-teal-300/80' : 'text-teal-700'}`}>{isEn ? 'Updated' : 'Diperbarui'}</div>
-                                </div>
-                                <div className={`p-2 rounded-lg border ${isDark ? 'bg-sky-950/60 border-sky-800/40' : 'bg-sky-50 border-sky-200'}`}>
-                                    <div className="text-lg font-black text-sky-500">{previewData.hashed_passwords}</div>
-                                    <div className={`text-[10px] ${isDark ? 'text-sky-300/80' : 'text-sky-700'}`}>{isEn ? 'Passwords to Hash' : 'Password Di-Hash'}</div>
-                                </div>
-                                <div className={`p-2 rounded-lg border ${isDark ? 'bg-slate-900/60 border-slate-700/60' : 'bg-slate-50 border-slate-200'}`}>
-                                    <div className="text-lg font-black text-amber-500">{previewData.errors?.length || 0}</div>
-                                    <div className={`text-[10px] ${isDark ? 'text-slate-400' : 'text-slate-600'}`}>{isEn ? 'Errors / Warnings' : 'Galat / Peringatan'}</div>
-                                </div>
-                            </div>
+                            {renderCountersGrid(previewData, false)}
 
                             {/* Prominent Security Alert Banner for Sensitive Changes */}
                             {Array.isArray(previewData.security_alerts) && previewData.security_alerts.length > 0 && (
@@ -632,24 +652,7 @@ export function EmployeeSheetSyncModal({ isOpen, onClose, onSyncSuccess }) {
                                 <CheckCircle2 className="w-4 h-4 shrink-0" />
                                 <span>{result.message}</span>
                             </div>
-                            <div className="grid grid-cols-2 sm:grid-cols-4 gap-2 text-center">
-                                <div className={`p-2 rounded-lg border ${isDark ? 'bg-emerald-950/60 border-emerald-800/40' : 'bg-white border-emerald-200'}`}>
-                                    <div className="text-lg font-black text-emerald-500">{result.created}</div>
-                                    <div className={`text-[10px] ${isDark ? 'text-emerald-300/80' : 'text-emerald-700'}`}>{isEn ? 'New Accounts' : 'Akun Baru'}</div>
-                                </div>
-                                <div className={`p-2 rounded-lg border ${isDark ? 'bg-teal-950/60 border-teal-800/40' : 'bg-white border-teal-200'}`}>
-                                    <div className="text-lg font-black text-teal-500">{result.updated}</div>
-                                    <div className={`text-[10px] ${isDark ? 'text-teal-300/80' : 'text-teal-700'}`}>{isEn ? 'Updated' : 'Diperbarui'}</div>
-                                </div>
-                                <div className={`p-2 rounded-lg border ${isDark ? 'bg-sky-950/60 border-sky-800/40' : 'bg-white border-sky-200'}`}>
-                                    <div className="text-lg font-black text-sky-500">{result.hashed_passwords}</div>
-                                    <div className={`text-[10px] ${isDark ? 'text-sky-300/80' : 'text-sky-700'}`}>{isEn ? 'Passwords Hashed' : 'Password Di-Hash'}</div>
-                                </div>
-                                <div className={`p-2 rounded-lg border ${isDark ? 'bg-slate-900/60 border-slate-700/60' : 'bg-white border-slate-200'}`}>
-                                    <div className="text-lg font-black text-amber-500">{result.errors?.length || 0}</div>
-                                    <div className={`text-[10px] ${isDark ? 'text-slate-400' : 'text-slate-600'}`}>{isEn ? 'Errors / Warnings' : 'Galat / Peringatan'}</div>
-                                </div>
-                            </div>
+                            {renderCountersGrid(result, true)}
                             {/* Applied Account Changes List */}
                             {renderChangeItems(result.changes, false)}
                             {result.errors && result.errors.length > 0 && (

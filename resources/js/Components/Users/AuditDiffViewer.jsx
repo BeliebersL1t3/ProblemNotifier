@@ -23,6 +23,12 @@ const FIELD_CONFIG = {
     department: { label: 'Departemen', icon: Building2 },
     subdivision: { label: 'Subdivisi', icon: Building2 },
     whatsapp_number: { label: 'Nomor WhatsApp', icon: Phone },
+    is_hod: {
+        label: 'Status HOD',
+        icon: Shield,
+        format: (val) => (val === true || val === 1 || val === 'true' ? 'Ya' : 'Tidak'),
+    },
+    hod_title: { label: 'Gelar HOD', icon: Shield },
     is_active: {
         label: 'Status Akun',
         icon: CheckCircle2,
@@ -142,7 +148,7 @@ export function extractDifferences(changes) {
     }
 
     // 4. Any other custom fields that changed
-    const handledKeys = new Set([...Object.keys(FIELD_CONFIG), 'permissions', 'password_reset', 'updated_at']);
+    const handledKeys = new Set([...Object.keys(FIELD_CONFIG), 'permissions', 'password_reset', 'updated_at', 'is_supervisor']);
     Object.keys(after).forEach(key => {
         if (!handledKeys.has(key)) {
             const rawBefore = JSON.stringify(before[key] ?? null);

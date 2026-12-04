@@ -17,6 +17,8 @@ export function AuditTrailTab() {
     const [totalCount, setTotalCount] = useState(0);
     const [loading, setLoading] = useState(false);
     const [expandedId, setExpandedId] = useState(null);
+    const [syncingSheet, setSyncingSheet] = useState(false);
+    const [syncNotice, setSyncNotice] = useState(null);
     const [spreadsheetUrl, setSpreadsheetUrl] = useState('https://docs.google.com/spreadsheets/d/11FJllelJdd37tR9dUnCawgU1iycm6bQOLMgHM2t-z84/edit?usp=sharing');
 
     // Filters
@@ -46,6 +48,34 @@ export function AuditTrailTab() {
     useEffect(() => {
         fetchLogs(timeFilter);
     }, [timeFilter]);
+
+    const handleSyncAuditSheet = async () => {
+        setSyncingSheet(true);
+        setSyncNotice(null);
+        try {
+            const res = await axios.post('/api/user-audit-logs/sync-sheet');
+            const data = res.data;
+            if (data?.success) {
+                if (data.spreadsheet_url) {
+                    setSpreadsheetUrl(data.spreadsheet_url);
+                }
+                setSyncNotice({
+                    type: 'success',
+                    text: data.message || `Berhasil menyinkronkan ${data.count ?? 0} log audit ke Google Spreadsheet.`,
+                });
+            } else {
+                const errText = data?.message || 'Gagal menyinkronkan log audit ke Google Spreadsheet.';
+                console.error('Failed to sync audit sheet:', errText);
+                setSyncNotice({ type: 'error', text: errText });
+            }
+        } catch (err) {
+            const errText = err.response?.data?.message || err.message || 'Gagal menyinkronkan log audit ke Google Spreadsheet.';
+            console.error('Failed to sync audit sheet:', err);
+            setSyncNotice({ type: 'error', text: errText });
+        } finally {
+            setSyncingSheet(false);
+        }
+    };
 
     // Filtered logs
     const filteredLogs = useMemo(() => {
@@ -111,10 +141,15 @@ export function AuditTrailTab() {
             if (createdAt >= past24h) {
                 count24h++;
             }
-            if (['USER_UPDATED', 'USER_UPDATED_VIA_SHEET_SYNC', 'PERMISSIONS_UPDATED', 'BATCH_PERMISSIONS_UPDATED'].includes(log.action)) {
+            const isMixedPassProfile = log.action === 'PASSWORD_UPDATED_VIA_SHEET_SYNC'
+                && extractDifferences(log?.changes).some((d) => d.type !== 'password');
+            const isWebPasswordReset = log.action === 'USER_UPDATED'
+                && Boolean(log?.changes?.after?.password_reset);
+
+            if (['USER_UPDATED', 'USER_UPDATED_VIA_SHEET_SYNC', 'PERMISSIONS_UPDATED', 'BATCH_PERMISSIONS_UPDATED', 'USER_PERMISSIONS_BATCH_UPDATED'].includes(log.action) || isMixedPassProfile) {
                 countPerms++;
             }
-            if (['PASSWORD_RESET', 'PASSWORD_UPDATED_VIA_SHEET_SYNC'].includes(log.action)) {
+            if (['PASSWORD_RESET', 'PASSWORD_UPDATED_VIA_SHEET_SYNC'].includes(log.action) || isWebPasswordReset) {
                 countPass++;
             }
             if (['USER_ARCHIVED', 'BATCH_USERS_ARCHIVED'].includes(log.action)) {
@@ -457,6 +492,9 @@ export function AuditTrailTab() {
                 const hasFields = diffs.some(d => d.type === 'field');
                 const hasPass = diffs.some(d => d.type === 'password');
 
+                if (hasPass && (hasFields || hasPerms)) {
+                    return <span className={`px-2.5 py-0.5 rounded-md text-[11px] font-bold border ${isDark ? 'bg-amber-500/20 text-amber-300 border-amber-500/40' : 'bg-amber-100 text-amber-800 border-amber-200'}`}>Data &amp; Password</span>;
+                }
                 if (hasPerms && !hasFields && !hasPass) {
                     return <span className={`px-2.5 py-0.5 rounded-md text-[11px] font-bold border ${isDark ? 'bg-sky-500/20 text-sky-300 border-sky-500/30' : 'bg-sky-100 text-sky-800 border-sky-200'}`}>Izin Diubah</span>;
                 }
@@ -615,6 +653,20 @@ export function AuditTrailTab() {
                     </div>
 
                     <div className="flex items-center gap-2.5 w-full lg:w-auto justify-end flex-wrap">
+                        <button
+                            type="button"
+                            onClick={handleSyncAuditSheet}
+                            disabled={syncingSheet}
+                            className={`flex-1 lg:flex-initial flex items-center justify-center gap-2 px-4 py-2.5 rounded-xl text-xs font-extrabold border shadow-sm transition-all cursor-pointer disabled:opacity-60 disabled:cursor-not-allowed ${
+                                isDark
+                                    ? 'bg-slate-900 hover:bg-slate-800 text-emerald-300 border-emerald-500/40'
+                                    : 'bg-white hover:bg-emerald-50 text-emerald-700 border-emerald-300'
+                            }`}
+                            title="Tulis ulang dan samakan seluruh riwayat audit ke Google Spreadsheet"
+                        >
+                            <RefreshCw className={`h-4 w-4 ${syncingSheet ? 'animate-spin' : ''}`} />
+                            <span>{syncingSheet ? 'Menyinkronkan...' : 'Sinkronkan ke Sheet'}</span>
+                        </button>
                         <a
                             href={spreadsheetUrl}
                             target="_blank"
@@ -627,6 +679,27 @@ export function AuditTrailTab() {
                         </a>
                     </div>
                 </div>
+                {syncNotice && (
+                    <div className={`mt-3 px-3.5 py-2.5 rounded-xl border text-xs flex items-center justify-between gap-2 ${
+                        syncNotice.type === 'success'
+                            ? (isDark ? 'bg-emerald-950/60 border-emerald-500/40 text-emerald-200' : 'bg-emerald-50 border-emerald-300 text-emerald-900')
+                            : (isDark ? 'bg-rose-950/60 border-rose-500/40 text-rose-200' : 'bg-rose-50 border-rose-300 text-rose-900')
+                    }`}>
+                        <div className="flex items-center gap-2">
+                            {syncNotice.type === 'success'
+                                ? <CheckCircle2 className="h-4 w-4 text-emerald-500 shrink-0" />
+                                : <AlertCircle className="h-4 w-4 text-rose-500 shrink-0" />}
+                            <span>{syncNotice.text}</span>
+                        </div>
+                        <button
+                            type="button"
+                            onClick={() => setSyncNotice(null)}
+                            className="text-[11px] font-bold opacity-70 hover:opacity-100 cursor-pointer shrink-0"
+                        >
+                            Tutup
+                        </button>
+                    </div>
+                )}
             </div>
 
             {/* 2. Mini Audit Dashboard Metrik */}

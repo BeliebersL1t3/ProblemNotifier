@@ -292,12 +292,16 @@ class UserController extends Controller
             'USER_CREATED',
             [
                 'created_user' => [
-                    'name'        => $user->name,
-                    'email'       => $user->email,
-                    'role'        => $user->role,
-                    'department'  => $user->department,
-                    'is_hod'      => (bool) $user->is_hod,
-                    'permissions' => $permissions,
+                    'name'            => $user->name,
+                    'email'           => $user->email,
+                    'role'            => $user->role,
+                    'department'      => $user->department,
+                    'subdivision'     => $user->subdivision,
+                    'whatsapp_number' => $user->whatsapp_number,
+                    'is_active'       => (bool) $user->is_active,
+                    'password_mode'   => 'hash_plain',
+                    'is_hod'          => (bool) $user->is_hod,
+                    'permissions'     => $permissions,
                 ]
             ]
         );
@@ -588,7 +592,6 @@ class UserController extends Controller
             'department'      => $user->department,
             'subdivision'     => $user->subdivision,
             'whatsapp_number' => $user->whatsapp_number,
-            'is_supervisor'   => (bool) $user->is_hod,
             'is_hod'          => (bool) $user->is_hod,
             'hod_title'       => $user->hod_title,
             'is_active'       => (bool) $user->is_active,
@@ -1148,17 +1151,39 @@ class UserController extends Controller
 
         if ($action = $request->input('action')) {
             if ($action === 'password') {
-                $query->where('action', 'PASSWORD_RESET');
+                $query->where(function ($q) {
+                    $q->whereIn('action', ['PASSWORD_RESET', 'PASSWORD_UPDATED_VIA_SHEET_SYNC'])
+                      ->orWhere(function ($sub) {
+                          $sub->where('action', 'USER_UPDATED')
+                              ->where('changes', 'like', '%"password_reset":true%');
+                      });
+                });
             } elseif ($action === 'profile_permission') {
-                $query->whereIn('action', ['USER_UPDATED', 'PERMISSIONS_UPDATED', 'BATCH_PERMISSIONS_UPDATED', 'USER_PERMISSIONS_BATCH_UPDATED']);
+                $query->whereIn('action', [
+                    'USER_UPDATED',
+                    'USER_UPDATED_VIA_SHEET_SYNC',
+                    'PERMISSIONS_UPDATED',
+                    'BATCH_PERMISSIONS_UPDATED',
+                    'USER_PERMISSIONS_BATCH_UPDATED',
+                ]);
             } elseif ($action === 'created') {
-                $query->whereIn('action', ['USER_CREATED', 'USER_RE_REGISTERED']);
+                $query->whereIn('action', ['USER_CREATED', 'USER_CREATED_VIA_SHEET_SYNC', 'USER_RE_REGISTERED']);
             } elseif ($action === 'rejected') {
                 $query->where('action', 'USER_REJECTED');
             } elseif ($action === 'archive') {
                 $query->whereIn('action', ['USER_ARCHIVED', 'BATCH_USERS_ARCHIVED']);
             } elseif ($action === 'restore') {
                 $query->whereIn('action', ['USER_RESTORED', 'BATCH_USERS_RESTORED']);
+            } elseif ($action === 'sheet_sync') {
+                $query->whereIn('action', [
+                    'PASSWORD_UPDATED_VIA_SHEET_SYNC',
+                    'USER_UPDATED_VIA_SHEET_SYNC',
+                    'USER_CREATED_VIA_SHEET_SYNC',
+                    'BATCH_USERS_SYNCED_FROM_SHEET',
+                    'EMPLOYEES_EXPORTED_TO_SHEET',
+                ]);
+            } elseif ($action === 'operations') {
+                $query->whereIn('action', ['ISSUE_DELETED', 'ISSUE_REOPENED', 'SPREADSHEET_CONNECTED', 'SHEETS_FULL_SYNC']);
             }
         }
 
@@ -1452,19 +1477,21 @@ class UserController extends Controller
             $statusCode = !empty($result['stale_preview']) ? 409 : 200;
 
             return response()->json([
-                'success'          => $result['success'],
-                'dry_run'          => $result['dry_run'] ?? $dryRun,
-                'stale_preview'    => $result['stale_preview'] ?? false,
-                'preview_hash'     => $result['preview_hash'] ?? null,
-                'created'          => $result['created'],
-                'updated'          => $result['updated'],
-                'hashed_passwords' => $result['hashed_passwords'],
-                'skipped'          => $result['skipped'],
-                'errors'           => $result['errors'],
-                'changes'          => $result['changes'] ?? [],
-                'security_alerts'  => $result['security_alerts'] ?? [],
-                'spreadsheet_url'  => $result['spreadsheet_url'],
-                'message'          => $result['message'],
+                'success'                => $result['success'],
+                'dry_run'                => $result['dry_run'] ?? $dryRun,
+                'stale_preview'          => $result['stale_preview'] ?? false,
+                'preview_hash'           => $result['preview_hash'] ?? null,
+                'created'                => $result['created'],
+                'updated'                => $result['updated'],
+                'hashed_passwords'       => $result['hashed_passwords'],
+                'password_updated_count' => $result['password_updated_count'] ?? 0,
+                'new_account_passwords'  => $result['new_account_passwords'] ?? 0,
+                'skipped'                => $result['skipped'],
+                'errors'                 => $result['errors'],
+                'changes'                => $result['changes'] ?? [],
+                'security_alerts'        => $result['security_alerts'] ?? [],
+                'spreadsheet_url'        => $result['spreadsheet_url'],
+                'message'                => $result['message'],
             ], $statusCode);
         } catch (\Throwable $e) {
             Log::error('UserController@syncEmployeeSheet failed: ' . $e->getMessage());
