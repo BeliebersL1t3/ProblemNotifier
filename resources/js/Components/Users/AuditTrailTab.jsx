@@ -217,38 +217,29 @@ export function AuditTrailTab() {
             const appliedList = Array.isArray(c.applied_changes) ? c.applied_changes : [];
             const previewNames = appliedList.slice(0, 3).map((item) => item?.name).filter(Boolean);
             const extraApplied = Math.max(0, appliedList.length - previewNames.length);
+            const hashTooltip = hasSeparatedPass
+                ? `Total ${hashed} password di-hash: ${pwUpdated} ganti password akun lama + ${pwNew} password awal akun baru`
+                : `Total ${hashed} password di-hash`;
 
             return (
                 <div className="flex flex-wrap items-center gap-1 mt-1">
                     {created > 0 && (
                         <span className={`px-1.5 py-0.5 rounded text-[10px] font-semibold border ${isDark ? 'bg-emerald-500/15 text-emerald-300 border-emerald-500/30' : 'bg-emerald-50 text-emerald-700 border-emerald-200'}`}>
-                            Baru: {created}
+                            Baru: {created}{hasSeparatedPass && pwNew > 0 ? ` (${pwNew} pass awal)` : ''}
                         </span>
                     )}
                     {updated > 0 && (
                         <span className={`px-1.5 py-0.5 rounded text-[10px] font-semibold border ${isDark ? 'bg-sky-500/15 text-sky-300 border-sky-500/30' : 'bg-sky-50 text-sky-700 border-sky-200'}`}>
-                            Diubah: {updated}
+                            Diubah: {updated}{hasSeparatedPass && pwUpdated > 0 ? ` (${pwUpdated} ganti pass)` : ''}
                         </span>
                     )}
-                    {hasSeparatedPass ? (
-                        <>
-                            {pwUpdated > 0 && (
-                                <span className={`px-1.5 py-0.5 rounded text-[10px] font-semibold border ${isDark ? 'bg-amber-500/15 text-amber-300 border-amber-500/30' : 'bg-amber-50 text-amber-700 border-amber-200'}`}>
-                                    Ganti Pass: {pwUpdated}
-                                </span>
-                            )}
-                            {pwNew > 0 && (
-                                <span className={`px-1.5 py-0.5 rounded text-[10px] font-semibold border ${isDark ? 'bg-teal-500/15 text-teal-300 border-teal-500/30' : 'bg-teal-50 text-teal-700 border-teal-200'}`}>
-                                    Pass Baru: {pwNew}
-                                </span>
-                            )}
-                        </>
-                    ) : (
-                        hashed > 0 && (
-                            <span className={`px-1.5 py-0.5 rounded text-[10px] font-semibold border ${isDark ? 'bg-amber-500/15 text-amber-300 border-amber-500/30' : 'bg-amber-50 text-amber-700 border-amber-200'}`}>
-                                Hash: {hashed}
-                            </span>
-                        )
+                    {hashed > 0 && (
+                        <span
+                            className={`px-1.5 py-0.5 rounded text-[10px] font-semibold border ${isDark ? 'bg-amber-500/15 text-amber-300 border-amber-500/30' : 'bg-amber-50 text-amber-700 border-amber-200'}`}
+                            title={hashTooltip}
+                        >
+                            Total Hash: {hashed}
+                        </span>
                     )}
                     <span className={`px-1.5 py-0.5 rounded text-[10px] font-medium border ${isDark ? 'bg-slate-800/80 text-slate-300 border-slate-700' : 'bg-slate-100 text-slate-600 border-slate-200'}`}>
                         {created === 0 && updated === 0 && hashed === 0
@@ -533,19 +524,39 @@ export function AuditTrailTab() {
                     </span>
                 );
             case 'BATCH_USERS_SYNCED_FROM_SHEET': {
-                const passBadgeCount = log?.changes?.password_updated_count !== undefined
-                    ? log.changes.password_updated_count
-                    : (log?.changes?.hashed_passwords ?? 0);
+                const c = log?.changes || {};
+                const hasSeparated = c.password_updated_count !== undefined || c.new_account_passwords !== undefined;
+                const pwUpdated = c.password_updated_count ?? 0;
+                const pwNew = c.new_account_passwords ?? 0;
+                const hashed = c.hashed_passwords ?? 0;
+
+                let passBadgeText = '';
+                if (hasSeparated) {
+                    if (pwUpdated > 0 && pwNew > 0) {
+                        passBadgeText = `${pwUpdated} Ganti + ${pwNew} Baru`;
+                    } else if (pwUpdated > 0) {
+                        passBadgeText = `${pwUpdated} Ganti Pass`;
+                    } else if (pwNew > 0) {
+                        passBadgeText = `${pwNew} Pass Baru`;
+                    }
+                } else if (hashed > 0) {
+                    passBadgeText = `${hashed} Hash`;
+                }
+
+                const badgeTooltip = hasSeparated
+                    ? `Total ${hashed} password di-hash: ${pwUpdated} ganti password akun lama + ${pwNew} password awal akun baru`
+                    : `Total ${hashed} password di-hash`;
+
                 return (
                     <span className={`px-2.5 py-0.5 rounded-md text-[11px] font-bold border inline-flex items-center gap-1.5 ${isDark ? 'bg-emerald-500/20 text-emerald-300 border-emerald-500/40' : 'bg-emerald-100 text-emerald-800 border-emerald-200'}`}>
                         <FileSpreadsheet className="h-3 w-3 text-emerald-500" />
                         <span>Sync Massal Sheet</span>
-                        {passBadgeCount > 0 && (
+                        {passBadgeText && (
                             <span
                                 className="px-1.5 py-0.2 rounded bg-amber-600 text-white keep-white font-black text-[9px]"
-                                title={log?.changes?.password_updated_count !== undefined ? 'Password Diperbarui' : 'Password Dihash'}
+                                title={badgeTooltip}
                             >
-                                {passBadgeCount} Pass
+                                {passBadgeText}
                             </span>
                         )}
                     </span>

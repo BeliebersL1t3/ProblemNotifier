@@ -310,45 +310,90 @@ export function AuditDiffViewer({ log }) {
 
     if (log.action === 'BATCH_USERS_SYNCED_FROM_SHEET') {
         const appliedList = Array.isArray(changes.applied_changes) ? changes.applied_changes : [];
+        const createdCount = changes.created_count ?? 0;
+        const updatedCount = changes.updated_count ?? 0;
+        const skippedCount = changes.skipped_count;
+        const totalHashed = changes.hashed_passwords ?? 0;
         const hasSeparatedPass = changes.password_updated_count !== undefined || changes.new_account_passwords !== undefined;
-        const passDisplayCount = hasSeparatedPass ? (changes.password_updated_count ?? 0) : (changes.hashed_passwords ?? 0);
-        const newAccountPassCount = changes.new_account_passwords ?? 0;
+        const pwUpdatedCount = changes.password_updated_count ?? 0;
+        const pwNewCount = changes.new_account_passwords ?? 0;
+        const profileOnlyUpdatedCount = Math.max(0, updatedCount - pwUpdatedCount);
+
+        const createdNames = [];
+        const pwUpdatedNames = [];
+        const profileOnlyNames = [];
+        appliedList.forEach((item) => {
+            if (!item?.name) return;
+            const diffs = Array.isArray(item.diffs) ? item.diffs : [];
+            const hasPassDiff = diffs.some((d) => d.field === 'password');
+            if (item.action === 'created') {
+                createdNames.push(item.name);
+            } else if (hasPassDiff) {
+                pwUpdatedNames.push(item.name);
+            } else {
+                profileOnlyNames.push(item.name);
+            }
+        });
+
+        const pwEquationParts = [];
+        if (pwUpdatedCount > 0) pwEquationParts.push(`${pwUpdatedCount} ganti password akun lama`);
+        if (pwNewCount > 0) pwEquationParts.push(`${pwNewCount} password awal akun baru`);
 
         return (
             <div className={`p-3.5 rounded-xl border text-xs space-y-3 ${
                 isDark ? 'bg-slate-900/90 border-emerald-500/30' : 'bg-emerald-50/70 border-emerald-200'
             }`}>
                 <div className={`flex items-center justify-between gap-2 flex-wrap font-bold ${isDark ? 'text-emerald-400' : 'text-emerald-800'}`}>
-                    <div className="flex items-center gap-2">
+                    <div className="flex items-center gap-2 flex-wrap">
                         <FileSpreadsheet className="h-4 w-4 text-emerald-500 shrink-0" />
                         <span>Sinkronisasi Massal dari Google Spreadsheet</span>
+                        {changes.reconstructed_from_logs && (
+                            <span className={`text-[9.5px] font-semibold px-2 py-0.5 rounded-full border ${
+                                isDark ? 'bg-slate-800 border-slate-700 text-slate-300' : 'bg-white border-slate-300 text-slate-600'
+                            }`}>
+                                Direkonstruksi dari log individual
+                            </span>
+                        )}
                     </div>
-                    {changes.skipped_count !== undefined && (
+                    {skippedCount !== undefined && (
                         <span className={`text-[10px] font-semibold px-2 py-0.5 rounded border ${
                             isDark ? 'bg-slate-800 border-slate-700 text-slate-300' : 'bg-white border-slate-200 text-slate-600'
                         }`}>
-                            Tetap / Sesuai: {changes.skipped_count}
+                            Tetap / Sesuai: {skippedCount}
                         </span>
                     )}
                 </div>
 
                 <div className="grid grid-cols-2 sm:grid-cols-4 gap-2 text-[11px]">
                     <div className={`p-2 rounded-lg border ${isDark ? 'bg-slate-950 border-slate-800' : 'bg-white border-slate-200'}`}>
-                        <span className={`block text-[10px] ${isDark ? 'text-slate-400' : 'text-slate-500'}`}>User Baru:</span>
-                        <span className="font-bold text-emerald-500">{changes.created_count ?? 0}</span>
+                        <span className={`block text-[10px] ${isDark ? 'text-slate-400' : 'text-slate-500'}`}>Akun Baru:</span>
+                        <span className="font-bold text-emerald-500">{createdCount}</span>
+                        {hasSeparatedPass && pwNewCount > 0 && (
+                            <span className={`block text-[9.5px] mt-0.5 ${isDark ? 'text-emerald-300/80' : 'text-emerald-700'}`}>
+                                {pwNewCount} pass awal di-hash
+                            </span>
+                        )}
                     </div>
                     <div className={`p-2 rounded-lg border ${isDark ? 'bg-slate-950 border-slate-800' : 'bg-white border-slate-200'}`}>
-                        <span className={`block text-[10px] ${isDark ? 'text-slate-400' : 'text-slate-500'}`}>User Diperbarui:</span>
-                        <span className="font-bold text-sky-500">{changes.updated_count ?? 0}</span>
+                        <span className={`block text-[10px] ${isDark ? 'text-slate-400' : 'text-slate-500'}`}>Akun Diperbarui:</span>
+                        <span className="font-bold text-sky-500">{updatedCount}</span>
+                        {hasSeparatedPass && updatedCount > 0 && (
+                            <span className={`block text-[9.5px] mt-0.5 ${isDark ? 'text-sky-300/80' : 'text-sky-700'}`}>
+                                {[
+                                    pwUpdatedCount > 0 ? `${pwUpdatedCount} ganti pass` : null,
+                                    profileOnlyUpdatedCount > 0 ? `${profileOnlyUpdatedCount} ubah data saja` : null,
+                                ].filter(Boolean).join(', ')}
+                            </span>
+                        )}
                     </div>
                     <div className={`p-2 rounded-lg border ${isDark ? 'bg-slate-950 border-slate-800' : 'bg-white border-slate-200'}`}>
                         <span className={`block text-[10px] ${isDark ? 'text-slate-400' : 'text-slate-500'}`}>
-                            {hasSeparatedPass ? 'Ganti Password:' : 'Password Dihash:'}
+                            Total Password Di-Hash:
                         </span>
-                        <span className="font-bold text-amber-500">{passDisplayCount}</span>
-                        {hasSeparatedPass && newAccountPassCount > 0 && (
-                            <span className={`block text-[9.5px] ${isDark ? 'text-slate-400' : 'text-slate-500'}`}>
-                                +{newAccountPassCount} password akun baru
+                        <span className="font-bold text-amber-500">{totalHashed}</span>
+                        {hasSeparatedPass && totalHashed > 0 && pwEquationParts.length > 0 && (
+                            <span className={`block text-[9.5px] mt-0.5 ${isDark ? 'text-amber-300/90' : 'text-amber-700'}`}>
+                                {pwUpdatedCount} ganti pass + {pwNewCount} akun baru
                             </span>
                         )}
                     </div>
@@ -357,6 +402,53 @@ export function AuditDiffViewer({ log }) {
                         <span className={`font-bold ${changes.errors_count > 0 ? 'text-rose-500' : 'text-slate-400'}`}>{changes.errors_count ?? 0}</span>
                     </div>
                 </div>
+
+                {(createdCount > 0 || updatedCount > 0 || totalHashed > 0) && (
+                    <div className={`p-2.5 rounded-lg border text-[11px] space-y-1 leading-relaxed ${
+                        isDark ? 'bg-slate-950/70 border-slate-800 text-slate-300' : 'bg-white border-slate-200 text-slate-700'
+                    }`}>
+                        <div className={`text-[10px] font-bold uppercase tracking-wider ${isDark ? 'text-emerald-300' : 'text-emerald-700'}`}>
+                            Ringkasan Kejadian
+                        </div>
+                        <p>
+                            {totalHashed > 0 && hasSeparatedPass && pwEquationParts.length > 0 ? (
+                                <>
+                                    Total <strong>{totalHashed} password di-hash</strong> (
+                                    <strong>{pwEquationParts.join(' + ')}</strong>)
+                                    {skippedCount !== undefined && skippedCount > 0 ? `, sementara ${skippedCount} akun lain tidak berubah.` : '.'}
+                                </>
+                            ) : (
+                                <>
+                                    Diproses <strong>{createdCount} akun baru</strong> dan <strong>{updatedCount} akun diperbarui</strong>
+                                    {totalHashed > 0 ? ` (${totalHashed} password di-hash)` : ''}
+                                    {skippedCount !== undefined && skippedCount > 0 ? `, ${skippedCount} akun lain tetap.` : '.'}
+                                </>
+                            )}
+                        </p>
+                        {appliedList.length > 0 && (
+                            <div className="flex flex-wrap gap-x-3 gap-y-0.5 text-[10.5px] pt-0.5">
+                                {createdNames.length > 0 && (
+                                    <span>
+                                        <strong className={isDark ? 'text-emerald-300' : 'text-emerald-700'}>Akun baru:</strong>{' '}
+                                        {createdNames.join(', ')}
+                                    </span>
+                                )}
+                                {pwUpdatedNames.length > 0 && (
+                                    <span>
+                                        <strong className={isDark ? 'text-amber-300' : 'text-amber-700'}>Ganti password:</strong>{' '}
+                                        {pwUpdatedNames.join(', ')}
+                                    </span>
+                                )}
+                                {profileOnlyNames.length > 0 && (
+                                    <span>
+                                        <strong className={isDark ? 'text-sky-300' : 'text-sky-700'}>Ubah data saja:</strong>{' '}
+                                        {profileOnlyNames.join(', ')}
+                                    </span>
+                                )}
+                            </div>
+                        )}
+                    </div>
+                )}
 
                 {appliedList.length > 0 ? (
                     <div className="space-y-1.5">
@@ -367,6 +459,30 @@ export function AuditDiffViewer({ log }) {
                             {appliedList.map((item, idx) => {
                                 const isCreatedItem = item.action === 'created';
                                 const itemDiffs = Array.isArray(item.diffs) ? item.diffs : [];
+                                const hasPassDiff = itemDiffs.some((d) => d.field === 'password');
+                                const hasOtherDiff = itemDiffs.some((d) => d.field !== 'password');
+
+                                let itemBadgeText = 'Ubah Data';
+                                let itemBadgeClass = isDark
+                                    ? 'bg-sky-500/20 text-sky-300 border-sky-500/30'
+                                    : 'bg-sky-100 text-sky-800 border-sky-200';
+                                if (isCreatedItem) {
+                                    itemBadgeText = 'Akun Baru';
+                                    itemBadgeClass = isDark
+                                        ? 'bg-emerald-500/20 text-emerald-300 border-emerald-500/30'
+                                        : 'bg-emerald-100 text-emerald-800 border-emerald-200';
+                                } else if (hasPassDiff && hasOtherDiff) {
+                                    itemBadgeText = 'Data & Password';
+                                    itemBadgeClass = isDark
+                                        ? 'bg-amber-500/20 text-amber-300 border-amber-500/30'
+                                        : 'bg-amber-100 text-amber-800 border-amber-200';
+                                } else if (hasPassDiff) {
+                                    itemBadgeText = 'Ganti Password';
+                                    itemBadgeClass = isDark
+                                        ? 'bg-amber-500/20 text-amber-300 border-amber-500/30'
+                                        : 'bg-amber-100 text-amber-800 border-amber-200';
+                                }
+
                                 return (
                                     <div
                                         key={`${item.row || idx}-${item.email || item.name || idx}`}
@@ -392,13 +508,18 @@ export function AuditDiffViewer({ log }) {
                                                     </span>
                                                 )}
                                             </div>
-                                            <span className={`px-2 py-0.5 rounded text-[10px] font-bold border ${
-                                                isCreatedItem
-                                                    ? (isDark ? 'bg-emerald-500/20 text-emerald-300 border-emerald-500/30' : 'bg-emerald-100 text-emerald-800 border-emerald-200')
-                                                    : (isDark ? 'bg-sky-500/20 text-sky-300 border-sky-500/30' : 'bg-sky-100 text-sky-800 border-sky-200')
-                                            }`}>
-                                                {isCreatedItem ? 'Akun Baru' : 'Diperbarui'}
-                                            </span>
+                                            <div className="flex items-center gap-1">
+                                                {isCreatedItem && hasPassDiff && (
+                                                    <span className={`px-1.5 py-0.5 rounded text-[9.5px] font-bold border ${
+                                                        isDark ? 'bg-teal-500/15 text-teal-300 border-teal-500/30' : 'bg-teal-50 text-teal-700 border-teal-200'
+                                                    }`}>
+                                                        +Pass Awal
+                                                    </span>
+                                                )}
+                                                <span className={`px-2 py-0.5 rounded text-[10px] font-bold border ${itemBadgeClass}`}>
+                                                    {itemBadgeText}
+                                                </span>
+                                            </div>
                                         </div>
 
                                         {itemDiffs.length > 0 && (

@@ -230,8 +230,9 @@ export function EmployeeSheetSyncModal({ isOpen, onClose, onSyncSuccess }) {
 
     const renderCountersGrid = (data, isResultMode = false) => {
         const hasSeparatedPass = data.password_updated_count !== undefined || data.new_account_passwords !== undefined;
-        const passUpdateCount = hasSeparatedPass ? (data.password_updated_count ?? 0) : (data.hashed_passwords ?? 0);
+        const passUpdateCount = hasSeparatedPass ? (data.password_updated_count ?? 0) : 0;
         const newAcctPassCount = data.new_account_passwords ?? 0;
+        const totalHashed = data.hashed_passwords ?? 0;
         const baseCardClass = isResultMode ? (isDark ? 'bg-slate-900/70' : 'bg-white') : '';
 
         return (
@@ -239,21 +240,29 @@ export function EmployeeSheetSyncModal({ isOpen, onClose, onSyncSuccess }) {
                 <div className={`p-2 rounded-lg border ${isDark ? `${baseCardClass || 'bg-emerald-950/60'} border-emerald-800/40` : `${isResultMode ? 'bg-white' : 'bg-emerald-50'} border-emerald-200`}`}>
                     <div className="text-lg font-black text-emerald-500">{data.created ?? 0}</div>
                     <div className={`text-[10px] ${isDark ? 'text-emerald-300/80' : 'text-emerald-700'}`}>{isEn ? 'New Accounts' : 'Akun Baru'}</div>
+                    {hasSeparatedPass && newAcctPassCount > 0 && (
+                        <div className={`text-[9.5px] font-medium mt-0.5 ${isDark ? 'text-emerald-300/70' : 'text-emerald-700/80'}`}>
+                            {newAcctPassCount} {isEn ? 'init pass' : 'pass awal'}
+                        </div>
+                    )}
                 </div>
                 <div className={`p-2 rounded-lg border ${isDark ? `${baseCardClass || 'bg-teal-950/60'} border-teal-800/40` : `${isResultMode ? 'bg-white' : 'bg-teal-50'} border-teal-200`}`}>
                     <div className="text-lg font-black text-teal-500">{data.updated ?? 0}</div>
                     <div className={`text-[10px] ${isDark ? 'text-teal-300/80' : 'text-teal-700'}`}>{isEn ? 'Updated' : 'Diperbarui'}</div>
+                    {hasSeparatedPass && passUpdateCount > 0 && (
+                        <div className={`text-[9.5px] font-medium mt-0.5 ${isDark ? 'text-teal-300/70' : 'text-teal-700/80'}`}>
+                            {passUpdateCount} {isEn ? 'pw change' : 'ganti pass'}
+                        </div>
+                    )}
                 </div>
                 <div className={`p-2 rounded-lg border ${isDark ? `${baseCardClass || 'bg-sky-950/60'} border-sky-800/40` : `${isResultMode ? 'bg-white' : 'bg-sky-50'} border-sky-200`}`}>
-                    <div className="text-lg font-black text-sky-500">{passUpdateCount}</div>
+                    <div className="text-lg font-black text-sky-500">{totalHashed}</div>
                     <div className={`text-[10px] ${isDark ? 'text-sky-300/80' : 'text-sky-700'}`}>
-                        {hasSeparatedPass
-                            ? (isEn ? 'Password Updates' : 'Ganti Password')
-                            : (isEn ? (isResultMode ? 'Passwords Hashed' : 'Passwords to Hash') : 'Password Di-Hash')}
+                        {isEn ? 'Total Passwords Hashed' : 'Total Password Di-Hash'}
                     </div>
-                    {hasSeparatedPass && newAcctPassCount > 0 && (
-                        <div className={`text-[9.5px] font-medium mt-0.5 ${isDark ? 'text-slate-400' : 'text-slate-500'}`}>
-                            +{newAcctPassCount} {isEn ? 'new acct pass' : 'pass akun baru'}
+                    {hasSeparatedPass && totalHashed > 0 && (
+                        <div className={`text-[9.5px] font-medium mt-0.5 ${isDark ? 'text-amber-300/85' : 'text-amber-700'}`}>
+                            {passUpdateCount} {isEn ? 'upd' : 'ganti'} + {newAcctPassCount} {isEn ? 'new' : 'baru'}
                         </div>
                     )}
                 </div>

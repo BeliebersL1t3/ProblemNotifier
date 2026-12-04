@@ -1029,8 +1029,8 @@ class EmployeeSheetSyncTest extends TestCase
                 ],
             ],
         ]);
-        $this->assertStringContainsString('1 baru, 2 diperbarui (2 ganti password, 1 password akun baru), 59 tetap', $batchSummary);
-        $this->assertStringContainsString('[Baru #63] yyyyyyyy (IT, Staff)', $batchSummary);
+        $this->assertStringContainsString('1 akun baru, 2 akun diperbarui — Total 3 password di-hash (2 ganti password akun lama + 1 password awal akun baru), 59 tetap', $batchSummary);
+        $this->assertStringContainsString('[Baru #63] yyyyyyyy (Dept: IT, Role: Staff)', $batchSummary);
         $this->assertStringContainsString('[Diubah #62] Wayan GRE (Password)', $batchSummary);
         $this->assertStringContainsString('[Diubah #57] Wahyu Pest Control (Departemen: HK -> IT, Password: Diubah)', $batchSummary);
 
@@ -1156,5 +1156,148 @@ class EmployeeSheetSyncTest extends TestCase
         $filterPass = $this->actingAs($admin)->getJson('/api/user-audit-logs?action=password');
         $filterPass->assertStatus(200);
         $this->assertNotEmpty($filterPass->json('data'));
+    }
+
+    public function test_legacy_batch_sync_log_is_enriched_from_sibling_logs_without_mutating_database(): void
+    {
+        $admin = User::factory()->create([
+            'role'       => 'admin',
+            'department' => 'Admin',
+            'staff_name' => 'Phillip',
+            'is_active'  => true,
+        ]);
+
+        $sheetId = '1LEGACY_BATCH_SHEET_ID_TEST_1234567890';
+        $t0 = now()->subDay();
+
+        // Previous completely separate batch boundary (must NOT leak into the newer batch!)
+        UserAuditLog::create([
+            'admin_id'         => $admin->id,
+            'admin_name'       => 'Phillip',
+            'target_user_name' => 'Wayan GRE',
+            'action'           => 'PASSWORD_UPDATED_VIA_SHEET_SYNC',
+            'created_at'       => $t0->copy()->subSeconds(10),
+            'updated_at'       => $t0->copy()->subSeconds(10),
+            'changes'          => [
+                'row'            => 62,
+                'source'         => 'Google Spreadsheet (Data Karyawan)',
+                'spreadsheet_id' => $sheetId,
+                'before'         => ['name' => 'Wayan GRE', 'department' => 'GR', 'role' => 'staff'],
+                'after'          => ['name' => 'Wayan GRE', 'department' => 'GR', 'role' => 'staff', 'password_reset' => true],
+            ],
+        ]);
+        UserAuditLog::create([
+            'admin_id'         => $admin->id,
+            'admin_name'       => 'Phillip',
+            'target_user_name' => 'Seluruh Karyawan (Baru: 0, Diubah: 1, Tetap: 60)',
+            'action'           => 'BATCH_USERS_SYNCED_FROM_SHEET',
+            'created_at'       => $t0->copy()->subSeconds(9),
+            'updated_at'       => $t0->copy()->subSeconds(9),
+            'changes'          => [
+                'batch'            => true,
+                'created_count'    => 0,
+                'updated_count'    => 1,
+                'skipped_count'    => 60,
+                'hashed_passwords' => 1,
+                'errors_count'     => 0,
+                'spreadsheet_id'   => $sheetId,
+            ],
+        ]);
+
+        // Target legacy batch matching the exact #126/#127/#128 -> #129 structure
+        UserAuditLog::create([
+            'admin_id'         => $admin->id,
+            'admin_name'       => 'Phillip',
+            'target_user_name' => 'Wahyu Pest Control',
+            'action'           => 'PASSWORD_UPDATED_VIA_SHEET_SYNC',
+            'created_at'       => $t0->copy(),
+            'updated_at'       => $t0->copy(),
+            'changes'          => [
+                'row'            => 57,
+                'source'         => 'Google Spreadsheet (Data Karyawan)',
+                'spreadsheet_id' => $sheetId,
+                'before'         => ['name' => 'Wahyu Pest Control', 'department' => 'HK', 'role' => 'staff', 'is_active' => false],
+                'after'          => ['name' => 'Wahyu Pest Control', 'department' => 'HK', 'role' => 'staff', 'is_active' => false, 'password_reset' => true],
+            ],
+        ]);
+        UserAuditLog::create([
+            'admin_id'         => $admin->id,
+            'admin_name'       => 'Phillip',
+            'target_user_name' => 'Wayan GRE',
+            'action'           => 'PASSWORD_UPDATED_VIA_SHEET_SYNC',
+            'created_at'       => $t0->copy()->addSecond(),
+            'updated_at'       => $t0->copy()->addSecond(),
+            'changes'          => [
+                'row'            => 62,
+                'source'         => 'Google Spreadsheet (Data Karyawan)',
+                'spreadsheet_id' => $sheetId,
+                'before'         => ['name' => 'Wayan GRE', 'department' => 'GR', 'role' => 'staff', 'is_active' => true],
+                'after'          => ['name' => 'Wayan GRE', 'department' => 'GR', 'role' => 'staff', 'is_active' => true, 'password_reset' => true],
+            ],
+        ]);
+        UserAuditLog::create([
+            'admin_id'         => $admin->id,
+            'admin_name'       => 'Phillip',
+            'target_user_name' => 'yyyyyyyy',
+            'action'           => 'USER_CREATED_VIA_SHEET_SYNC',
+            'created_at'       => $t0->copy()->addSecond(),
+            'updated_at'       => $t0->copy()->addSecond(),
+            'changes'          => [
+                'row'            => 63,
+                'source'         => 'Google Spreadsheet (Data Karyawan)',
+                'spreadsheet_id' => $sheetId,
+                'created_user'   => [
+                    'name'        => 'yyyyyyyy',
+                    'email'       => 'anomali360@gmail.com',
+                    'role'        => 'staff',
+                    'department'  => 'IT',
+                    'subdivision' => 'GRE',
+                ],
+            ],
+        ]);
+
+        $targetBatch = UserAuditLog::create([
+            'admin_id'         => $admin->id,
+            'admin_name'       => 'Phillip',
+            'target_user_name' => 'Seluruh Karyawan (Baru: 1, Diubah: 2, Tetap: 59)',
+            'action'           => 'BATCH_USERS_SYNCED_FROM_SHEET',
+            'created_at'       => $t0->copy()->addSeconds(2),
+            'updated_at'       => $t0->copy()->addSeconds(2),
+            'changes'          => [
+                'batch'            => true,
+                'created_count'    => 1,
+                'updated_count'    => 2,
+                'skipped_count'    => 59,
+                'hashed_passwords' => 3,
+                'errors_count'     => 0,
+                'spreadsheet_id'   => $sheetId,
+            ],
+        ]);
+
+        // Verify Web API enriches the batch log cleanly without mutating DB
+        $res = $this->actingAs($admin)->getJson('/api/user-audit-logs?limit=20');
+        $res->assertStatus(200);
+        $data = collect($res->json('data'));
+        $apiBatch = $data->firstWhere('id', $targetBatch->id);
+
+        $this->assertNotNull($apiBatch);
+        $this->assertEquals(2, $apiBatch['changes']['password_updated_count']);
+        $this->assertEquals(1, $apiBatch['changes']['new_account_passwords']);
+        $this->assertTrue($apiBatch['changes']['reconstructed_from_logs']);
+        $this->assertCount(3, $apiBatch['changes']['applied_changes']);
+
+        // Verify AuditSheetService enrichment + formatting for Google Audit Spreadsheet
+        $freshForSheet = UserAuditLog::where('id', $targetBatch->id)->get();
+        AuditSheetService::enrichBatchSyncLogs($freshForSheet);
+        $row = AuditSheetService::formatRow($freshForSheet->first());
+        $this->assertStringContainsString('Total 3 password di-hash (2 ganti password akun lama + 1 password awal akun baru), 59 tetap', $row[5]);
+        $this->assertStringContainsString('[Diubah #57] Wahyu Pest Control (Password: Diubah)', $row[5]);
+        $this->assertStringContainsString('[Diubah #62] Wayan GRE (Password: Diubah)', $row[5]);
+        $this->assertStringContainsString('[Baru #63] yyyyyyyy (Dept: IT, Subdivisi: GRE, Role: Staff, Password awal di-hash)', $row[5]);
+
+        // Verify database row remained completely untouched (immutable audit log)
+        $dbBatch = $targetBatch->fresh();
+        $this->assertArrayNotHasKey('applied_changes', $dbBatch->changes);
+        $this->assertArrayNotHasKey('password_updated_count', $dbBatch->changes);
     }
 }

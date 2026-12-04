@@ -1198,6 +1198,7 @@ class UserController extends Controller
 
         $filteredCount = (clone $query)->count();
         $logs = $query->latest()->take($limit)->get();
+        \App\Services\AuditSheetService::enrichBatchSyncLogs($logs);
 
         $auditSheet = app(\App\Services\AuditSheetService::class);
 

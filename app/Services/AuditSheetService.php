@@ -106,21 +106,19 @@ class AuditSheetService
     }
 
     /**
-     * Extract synchronized before/after field, permission, and password diffs for Audit Sheet rows & labels.
+     * Extract structured before/after field, permission, and password diffs for Audit Sheet & Web reconstruction.
      *
-     * @return array{diffs: array<int, string>, has_password: bool, has_other: bool}
+     * @return array<int, array{field: string, label: string, before: ?string, after: string, sensitive: bool}>
      */
-    private static function extractUpdateDiffs(array $changes): array
+    private static function extractStructuredDiffs(array $changes): array
     {
         if (empty($changes['before']) || empty($changes['after']) || !is_array($changes['before']) || !is_array($changes['after'])) {
-            return ['diffs' => [], 'has_password' => false, 'has_other' => false];
+            return [];
         }
 
         $before = $changes['before'];
         $after = $changes['after'];
         $diffs = [];
-        $hasPassword = false;
-        $hasOther = false;
 
         $fieldLabels = [
             'name'            => 'Nama Akun',
@@ -164,8 +162,13 @@ class AuditSheetService
             }
             if ($key === 'password_reset') {
                 if ($newVal === true) {
-                    $diffs[] = 'Password Akun: Diubah';
-                    $hasPassword = true;
+                    $diffs[] = [
+                        'field'     => 'password',
+                        'label'     => 'Password Akun',
+                        'before'    => '••••••••',
+                        'after'     => 'Password baru (di-hash Bcrypt)',
+                        'sensitive' => true,
+                    ];
                 }
                 continue;
             }
@@ -178,8 +181,13 @@ class AuditSheetService
                     $newB = (bool) ($newPerm[$permKey] ?? false);
                     if ($oldB !== $newB) {
                         $pLbl = $permLabels[$permKey] ?? $permKey;
-                        $diffs[] = "Izin {$pLbl}: " . ($oldB ? 'Aktif' : 'Nonaktif') . ' -> ' . ($newB ? 'Aktif' : 'Nonaktif');
-                        $hasOther = true;
+                        $diffs[] = [
+                            'field'     => "perm_{$permKey}",
+                            'label'     => "Izin {$pLbl}",
+                            'before'    => $oldB ? 'Aktif' : 'Nonaktif',
+                            'after'     => $newB ? 'Aktif' : 'Nonaktif',
+                            'sensitive' => false,
+                        ];
                     }
                 }
                 continue;
@@ -188,8 +196,13 @@ class AuditSheetService
                 $oldActive = !($oldVal === false || $oldVal === 0 || $oldVal === 'false');
                 $newActive = !($newVal === false || $newVal === 0 || $newVal === 'false');
                 if ($oldActive !== $newActive) {
-                    $diffs[] = 'Status Akun: ' . ($oldActive ? 'Aktif' : 'Nonaktif') . ' -> ' . ($newActive ? 'Aktif' : 'Nonaktif');
-                    $hasOther = true;
+                    $diffs[] = [
+                        'field'     => 'is_active',
+                        'label'     => 'Status Akun',
+                        'before'    => $oldActive ? 'Aktif' : 'Nonaktif',
+                        'after'     => $newActive ? 'Aktif' : 'Nonaktif',
+                        'sensitive' => !$newActive,
+                    ];
                 }
                 continue;
             }
@@ -197,15 +210,25 @@ class AuditSheetService
                 $oldBool = (bool) $oldVal;
                 $newBool = (bool) $newVal;
                 if ($oldBool !== $newBool) {
-                    $diffs[] = 'Status HOD: ' . ($oldBool ? 'Ya' : 'Tidak') . ' -> ' . ($newBool ? 'Ya' : 'Tidak');
-                    $hasOther = true;
+                    $diffs[] = [
+                        'field'     => 'is_hod',
+                        'label'     => 'Status HOD',
+                        'before'    => $oldBool ? 'Ya' : 'Tidak',
+                        'after'     => $newBool ? 'Ya' : 'Tidak',
+                        'sensitive' => false,
+                    ];
                 }
                 continue;
             }
             if ($key === 'role') {
                 if (trim((string) $oldVal) !== trim((string) $newVal)) {
-                    $diffs[] = 'Peran: ' . self::formatHumanRole((string) $oldVal) . ' -> ' . self::formatHumanRole((string) $newVal);
-                    $hasOther = true;
+                    $diffs[] = [
+                        'field'     => 'role',
+                        'label'     => 'Peran',
+                        'before'    => self::formatHumanRole((string) $oldVal),
+                        'after'     => self::formatHumanRole((string) $newVal),
+                        'sensitive' => true,
+                    ];
                 }
                 continue;
             }
@@ -216,7 +239,37 @@ class AuditSheetService
                 $label = $fieldLabels[$key] ?? ucfirst(str_replace('_', ' ', $key));
                 $oldStr = is_bool($oldVal) ? ($oldVal ? 'Ya' : 'Tidak') : ($oldTrim !== '' ? $oldTrim : '(Kosong)');
                 $newStr = is_bool($newVal) ? ($newVal ? 'Ya' : 'Tidak') : ($newTrim !== '' ? $newTrim : '(Kosong)');
-                $diffs[] = "{$label}: {$oldStr} -> {$newStr}";
+                $diffs[] = [
+                    'field'     => $key,
+                    'label'     => $label,
+                    'before'    => $oldStr,
+                    'after'     => $newStr,
+                    'sensitive' => false,
+                ];
+            }
+        }
+
+        return $diffs;
+    }
+
+    /**
+     * Extract synchronized before/after field, permission, and password diffs for Audit Sheet rows & labels.
+     *
+     * @return array{diffs: array<int, string>, has_password: bool, has_other: bool}
+     */
+    private static function extractUpdateDiffs(array $changes): array
+    {
+        $structured = self::extractStructuredDiffs($changes);
+        $diffs = [];
+        $hasPassword = false;
+        $hasOther = false;
+
+        foreach ($structured as $item) {
+            if ($item['field'] === 'password') {
+                $diffs[] = 'Password Akun: Diubah';
+                $hasPassword = true;
+            } else {
+                $diffs[] = "{$item['label']}: {$item['before']} -> {$item['after']}";
                 $hasOther = true;
             }
         }
@@ -226,6 +279,240 @@ class AuditSheetService
             'has_password' => $hasPassword,
             'has_other'    => $hasOther,
         ];
+    }
+
+    /**
+     * Enrich legacy BATCH_USERS_SYNCED_FROM_SHEET logs in-memory (read-only) using their sibling individual logs
+     * so historical Web Audit & Audit Sheet entries show exact password math and per-account changes without mutating DB.
+     *
+     * @param iterable<int, UserAuditLog> $logs
+     */
+    public static function enrichBatchSyncLogs(iterable $logs): void
+    {
+        $targets = [];
+        foreach ($logs as $log) {
+            if (!$log instanceof UserAuditLog || $log->action !== 'BATCH_USERS_SYNCED_FROM_SHEET') {
+                continue;
+            }
+            $c = is_array($log->changes) ? $log->changes : [];
+            $hasApplied = !empty($c['applied_changes']) && is_array($c['applied_changes']);
+            $totalAffected = (int) ($c['created_count'] ?? 0) + (int) ($c['updated_count'] ?? 0);
+            if (!$hasApplied && $totalAffected > 0) {
+                $targets[] = $log;
+            }
+        }
+
+        if (empty($targets)) {
+            return;
+        }
+
+        $allBatchIds = UserAuditLog::where('action', 'BATCH_USERS_SYNCED_FROM_SHEET')
+            ->orderBy('id', 'asc')
+            ->pluck('id')
+            ->all();
+
+        $minTs = null;
+        $maxTs = null;
+        foreach ($targets as $t) {
+            $ts = $t->created_at ? Carbon::parse($t->created_at)->getTimestamp() : null;
+            if ($ts === null) {
+                continue;
+            }
+            $minTs = $minTs === null ? $ts : min($minTs, $ts);
+            $maxTs = $maxTs === null ? $ts : max($maxTs, $ts);
+        }
+
+        if ($minTs === null || $maxTs === null) {
+            return;
+        }
+
+        $candidates = UserAuditLog::whereIn('action', [
+                'USER_CREATED_VIA_SHEET_SYNC',
+                'USER_UPDATED_VIA_SHEET_SYNC',
+                'PASSWORD_UPDATED_VIA_SHEET_SYNC',
+            ])
+            ->whereBetween('created_at', [
+                Carbon::createFromTimestamp($minTs - 30),
+                Carbon::createFromTimestamp($maxTs + 2),
+            ])
+            ->orderBy('id', 'asc')
+            ->get();
+
+        if ($candidates->isEmpty()) {
+            return;
+        }
+
+        foreach ($targets as $batchLog) {
+            $batchTs = Carbon::parse($batchLog->created_at)->getTimestamp();
+            $batchChanges = is_array($batchLog->changes) ? $batchLog->changes : [];
+            $batchSheetId = $batchChanges['spreadsheet_id'] ?? null;
+
+            $prevBatchId = 0;
+            foreach ($allBatchIds as $bId) {
+                if ((int) $bId < (int) $batchLog->id) {
+                    $prevBatchId = (int) $bId;
+                } else {
+                    break;
+                }
+            }
+
+            $matched = [];
+            foreach ($candidates as $sib) {
+                if ((int) $sib->id <= $prevBatchId || (int) $sib->id >= (int) $batchLog->id) {
+                    continue;
+                }
+                $sibTs = $sib->created_at ? Carbon::parse($sib->created_at)->getTimestamp() : null;
+                if ($sibTs === null || $sibTs < ($batchTs - 30) || $sibTs > ($batchTs + 2)) {
+                    continue;
+                }
+                if ($batchLog->admin_id !== null && $sib->admin_id !== null && (int) $sib->admin_id !== (int) $batchLog->admin_id) {
+                    continue;
+                }
+                $sibChanges = is_array($sib->changes) ? $sib->changes : [];
+                $sibSheetId = $sibChanges['spreadsheet_id'] ?? null;
+                if (!empty($batchSheetId) && !empty($sibSheetId) && $batchSheetId !== $sibSheetId) {
+                    continue;
+                }
+                $matched[] = $sib;
+            }
+
+            if (empty($matched)) {
+                continue;
+            }
+
+            $appliedItems = [];
+            $pwUpdatedCount = 0;
+            $explicitPwNewCount = 0;
+            $createdNoModeIndices = [];
+
+            foreach ($matched as $sib) {
+                $sc = is_array($sib->changes) ? $sib->changes : [];
+                if ($sib->action === 'USER_CREATED_VIA_SHEET_SYNC') {
+                    $u = is_array($sc['created_user'] ?? null) ? $sc['created_user'] : [];
+                    $role = $u['role'] ?? 'staff';
+                    $diffs = [
+                        ['field' => 'role', 'label' => 'Peran (Role)', 'before' => null, 'after' => self::formatHumanRole($role), 'sensitive' => $role === 'admin'],
+                    ];
+                    if (!empty($u['department'])) {
+                        $diffs[] = ['field' => 'department', 'label' => 'Departemen', 'before' => null, 'after' => (string) $u['department'], 'sensitive' => false];
+                    }
+                    if (!empty($u['subdivision'])) {
+                        $diffs[] = ['field' => 'subdivision', 'label' => 'Subdivisi', 'before' => null, 'after' => (string) $u['subdivision'], 'sensitive' => false];
+                    }
+                    if (!empty($u['whatsapp_number'])) {
+                        $diffs[] = ['field' => 'whatsapp_number', 'label' => 'WhatsApp', 'before' => null, 'after' => (string) $u['whatsapp_number'], 'sensitive' => false];
+                    }
+                    if (array_key_exists('is_active', $u) && !$u['is_active']) {
+                        $diffs[] = ['field' => 'is_active', 'label' => 'Status Akun', 'before' => null, 'after' => 'Nonaktif', 'sensitive' => true];
+                    }
+
+                    $pwMode = $u['password_mode'] ?? null;
+                    if ($pwMode === 'hash_plain' || $pwMode === 'generate_default') {
+                        $explicitPwNewCount++;
+                        $diffs[] = [
+                            'field'     => 'password',
+                            'label'     => 'Password',
+                            'before'    => null,
+                            'after'     => $pwMode === 'hash_plain'
+                                ? 'Password baru (di-hash Bcrypt)'
+                                : 'Password default otomatis (di-hash Bcrypt)',
+                            'sensitive' => false,
+                        ];
+                    } elseif ($pwMode === null) {
+                        $createdNoModeIndices[] = count($appliedItems);
+                    }
+
+                    $appliedItems[] = [
+                        'row'            => $sc['row'] ?? null,
+                        'action'         => 'created',
+                        'user_id'        => $sib->target_user_id,
+                        'name'           => $u['name'] ?? $sib->target_user_name ?? 'Akun Baru',
+                        'email'          => $u['email'] ?? null,
+                        'department'     => $u['department'] ?? null,
+                        'subdivision'    => $u['subdivision'] ?? null,
+                        'role'           => $role,
+                        'sensitive'      => $role === 'admin',
+                        'sensitive_tags' => $role === 'admin' ? ['NEW_ADMIN'] : [],
+                        'diffs'          => $diffs,
+                    ];
+                } else {
+                    $before = is_array($sc['before'] ?? null) ? $sc['before'] : [];
+                    $after = is_array($sc['after'] ?? null) ? $sc['after'] : [];
+                    $structDiffs = self::extractStructuredDiffs($sc);
+                    $hasPasswordDiff = ($sib->action === 'PASSWORD_UPDATED_VIA_SHEET_SYNC') || !empty($after['password_reset']);
+
+                    if ($hasPasswordDiff) {
+                        $pwUpdatedCount++;
+                        $alreadyHasPwDiff = false;
+                        foreach ($structDiffs as $sd) {
+                            if ($sd['field'] === 'password') {
+                                $alreadyHasPwDiff = true;
+                                break;
+                            }
+                        }
+                        if (!$alreadyHasPwDiff) {
+                            $structDiffs[] = [
+                                'field'     => 'password',
+                                'label'     => 'Password',
+                                'before'    => '••••••••',
+                                'after'     => 'Password baru (di-hash Bcrypt)',
+                                'sensitive' => true,
+                            ];
+                        }
+                    }
+
+                    $sensitiveTags = [];
+                    if (!empty($after['role']) && !empty($before['role']) && $before['role'] !== $after['role']) {
+                        if ($after['role'] === 'admin') {
+                            $sensitiveTags[] = 'PROMOTED_TO_ADMIN';
+                        } elseif ($before['role'] === 'admin') {
+                            $sensitiveTags[] = 'DEMOTED_FROM_ADMIN';
+                        }
+                    }
+                    if ($hasPasswordDiff) {
+                        $sensitiveTags[] = 'PASSWORD_CHANGED';
+                    }
+                    if (array_key_exists('is_active', $after) && $after['is_active'] === false) {
+                        $sensitiveTags[] = 'ACCOUNT_DEACTIVATED';
+                    }
+
+                    $appliedItems[] = [
+                        'row'            => $sc['row'] ?? null,
+                        'action'         => 'updated',
+                        'user_id'        => $sib->target_user_id,
+                        'name'           => $sib->target_user_name ?: ($after['staff_name'] ?? $after['name'] ?? 'Akun'),
+                        'email'          => $after['email'] ?? ($before['email'] ?? null),
+                        'department'     => $after['department'] ?? ($before['department'] ?? null),
+                        'role'           => $after['role'] ?? ($before['role'] ?? 'staff'),
+                        'sensitive'      => !empty($sensitiveTags),
+                        'sensitive_tags' => $sensitiveTags,
+                        'diffs'          => $structDiffs,
+                    ];
+                }
+            }
+
+            $hashedTotal = (int) ($batchChanges['hashed_passwords'] ?? 0);
+            $inferredPwNew = max(0, min(count($createdNoModeIndices), $hashedTotal - $pwUpdatedCount - $explicitPwNewCount));
+            for ($i = 0; $i < $inferredPwNew; $i++) {
+                $targetIdx = $createdNoModeIndices[$i];
+                $appliedItems[$targetIdx]['diffs'][] = [
+                    'field'     => 'password',
+                    'label'     => 'Password',
+                    'before'    => null,
+                    'after'     => 'Password awal (di-hash Bcrypt)',
+                    'sensitive' => false,
+                ];
+            }
+
+            $batchChanges['password_updated_count'] = $batchChanges['password_updated_count'] ?? $pwUpdatedCount;
+            $batchChanges['new_account_passwords'] = $batchChanges['new_account_passwords'] ?? ($explicitPwNewCount + $inferredPwNew);
+            $batchChanges['applied_changes'] = $appliedItems;
+            $batchChanges['reconstructed_from_logs'] = true;
+
+            // Assign enriched attributes strictly in-memory so DB remains immutable
+            $batchLog->changes = $batchChanges;
+            $batchLog->syncOriginalAttribute('changes');
+        }
     }
 
     private static function formatHumanRole(?string $role): string
@@ -259,18 +546,21 @@ class AuditSheetService
                 if ($pwUpd !== null || $pwNew !== null) {
                     $pwParts = [];
                     if ((int) $pwUpd > 0) {
-                        $pwParts[] = "{$pwUpd} ganti password";
+                        $pwParts[] = "{$pwUpd} ganti password akun lama";
                     }
                     if ((int) $pwNew > 0) {
-                        $pwParts[] = "{$pwNew} password akun baru";
+                        $pwParts[] = "{$pwNew} password awal akun baru";
                     }
-                    $pwText = !empty($pwParts) ? implode(', ', $pwParts) : '0 password di-hash';
+                    $totalDisplay = $h > 0 ? $h : ((int) $pwUpd + (int) $pwNew);
+                    $pwText = !empty($pwParts)
+                        ? "Total {$totalDisplay} password di-hash (" . implode(' + ', $pwParts) . ')'
+                        : '0 password di-hash';
                 } else {
                     $pwText = "{$h} password di-hash";
                 }
 
                 $skippedText = $s !== null ? ", {$s} tetap" : '';
-                $summary = "Sync Spreadsheet Karyawan: {$c} baru, {$u} diperbarui ({$pwText}){$skippedText}" . ($err > 0 ? ", {$err} gagal." : ".");
+                $summary = "Sync Spreadsheet Karyawan: {$c} akun baru, {$u} akun diperbarui — {$pwText}{$skippedText}" . ($err > 0 ? ", {$err} gagal." : ".");
 
                 if (!empty($changes['applied_changes']) && is_array($changes['applied_changes'])) {
                     $details = [];
@@ -282,8 +572,28 @@ class AuditSheetService
                         $act = $item['action'] ?? '';
                         if ($act === 'created') {
                             $dept = $item['department'] ?? '-';
+                            $subdiv = $item['subdivision'] ?? null;
+                            $hasInitPwDiff = false;
+                            if (!empty($item['diffs']) && is_array($item['diffs'])) {
+                                foreach ($item['diffs'] as $d) {
+                                    if (($d['field'] ?? '') === 'subdivision' && !$subdiv) {
+                                        $subdiv = $d['after'] ?? null;
+                                    }
+                                    if (($d['field'] ?? '') === 'password') {
+                                        $hasInitPwDiff = true;
+                                    }
+                                }
+                            }
                             $roleLbl = self::formatHumanRole($item['role'] ?? 'staff');
-                            $details[] = "[Baru #{$rowNum}] {$name} ({$dept}, {$roleLbl})";
+                            $metaParts = ["Dept: {$dept}"];
+                            if ($subdiv) {
+                                $metaParts[] = "Subdivisi: {$subdiv}";
+                            }
+                            $metaParts[] = "Role: {$roleLbl}";
+                            if ($hasInitPwDiff) {
+                                $metaParts[] = 'Password awal di-hash';
+                            }
+                            $details[] = "[Baru #{$rowNum}] {$name} (" . implode(', ', $metaParts) . ')';
                         } else {
                             $labels = [];
                             if (!empty($item['diffs']) && is_array($item['diffs'])) {
@@ -840,8 +1150,9 @@ class AuditSheetService
     {
         $service = $this->getSheetsService();
 
-        // 1. Fetch all logs ordered chronologically
+        // 1. Fetch all logs ordered chronologically & enrich legacy batch sync logs read-only
         $logs = UserAuditLog::with(['admin', 'targetUser'])->orderBy('id', 'asc')->get();
+        self::enrichBatchSyncLogs($logs);
 
         // 2. Group logs by monthly tab title (e.g. "Okt 2026")
         $grouped = $logs->groupBy(function ($log) {
