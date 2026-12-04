@@ -376,12 +376,12 @@ export default function Login({
                     ? 'Admin-only recovery: start the WhatsApp Bot so it can deliver OTP codes'
                     : 'Pemulihan khusus Admin: nyalakan Bot WhatsApp agar dapat mengirim kode OTP'
             }
-            className={`inline-flex items-center gap-1.5 rounded-lg border px-2.5 py-1.5 text-[11px] font-semibold shadow-sm transition ${
+            className={`inline-flex items-center gap-1.5 rounded-xl border px-3 py-1.5 text-[11px] font-semibold backdrop-blur-md shadow-sm transition cursor-pointer ${
                 botBusy
-                    ? 'border-amber-300 bg-amber-50 text-amber-800 cursor-wait'
+                    ? 'border-amber-300/45 bg-amber-500/20 text-amber-100 cursor-wait'
                     : recoveryPhase === 'needs_pairing'
-                    ? 'border-rose-300 bg-rose-50 text-rose-700 hover:bg-rose-100'
-                    : 'border-indigo-200 bg-white/95 text-indigo-700 hover:bg-indigo-50 hover:border-indigo-300'
+                    ? 'border-rose-300/45 bg-rose-500/25 text-rose-100 hover:bg-rose-500/35'
+                    : 'border-white/30 bg-white/15 text-white hover:bg-white/25 hover:border-white/50'
             } disabled:opacity-75`}
         >
             {botBusy ? (
@@ -454,24 +454,24 @@ export default function Login({
 
     const devDebugPanel =
         devDebugAuthEnabled && Array.isArray(devDebugAccounts) && devDebugAccounts.length > 0 ? (
-            <div className="flex w-full flex-col overflow-hidden rounded-2xl border border-amber-300/60 bg-white/95 text-gray-900 shadow-[0_20px_50px_rgba(0,0,0,0.3)] backdrop-blur-md max-h-[540px]">
+            <div className="auth-clear-glass-card flex w-full flex-col overflow-hidden rounded-3xl text-white max-h-[540px]">
                 {/* Header */}
-                <div className="border-b border-gray-200 bg-amber-50/90 px-4 py-3">
+                <div className="relative z-10 border-b border-white/20 bg-amber-400/15 px-4 py-3">
                     <div className="flex items-center justify-between gap-2">
                         <div className="flex items-center gap-2">
-                            <span className="inline-flex h-7 w-7 items-center justify-center rounded-lg bg-amber-500/15 text-amber-700 border border-amber-300">
+                            <span className="inline-flex h-7 w-7 items-center justify-center rounded-xl bg-amber-400/20 text-amber-200 border border-amber-300/35">
                                 <Bug className="h-4 w-4" />
                             </span>
                             <div>
-                                <h4 className="text-xs font-extrabold text-gray-900 tracking-tight">
+                                <h4 className="text-xs font-extrabold text-white tracking-tight">
                                     {isEn ? 'Debug Account Switcher' : 'Panel Debug Akun'}
                                 </h4>
-                                <p className="text-[10px] font-semibold text-amber-700">
+                                <p className="text-[10px] font-semibold text-amber-200/90">
                                     LOCAL + APP_DEBUG ONLY
                                 </p>
                             </div>
                         </div>
-                        <span className="rounded-full bg-amber-100 border border-amber-300 px-2 py-0.5 text-[10px] font-bold text-amber-800">
+                        <span className="rounded-full bg-amber-400/20 border border-amber-300/35 px-2 py-0.5 text-[10px] font-bold text-amber-100">
                             {filteredDebugAccounts.length}/{devDebugAccounts.length}
                         </span>
                     </div>
@@ -479,16 +479,16 @@ export default function Login({
                     {/* Search & Role Filter */}
                     <div className="mt-2.5 flex items-center gap-1.5">
                         <div className="relative flex-1">
-                            <Search className="pointer-events-none absolute left-2.5 top-1/2 h-3.5 w-3.5 -translate-y-1/2 text-gray-400" />
+                            <Search className="pointer-events-none absolute left-2.5 top-1/2 h-3.5 w-3.5 -translate-y-1/2 text-white/60" />
                             <input
                                 type="text"
                                 value={debugSearch}
                                 onChange={(e) => setDebugSearch(e.target.value)}
                                 placeholder={isEn ? 'Search name, email, dept...' : 'Cari nama, email, dept...'}
-                                className="w-full rounded-lg border border-gray-200 bg-white py-1.5 pl-8 pr-2.5 text-[11px] text-gray-800 placeholder-gray-400 focus:border-indigo-500 focus:outline-none focus:ring-1 focus:ring-indigo-500"
+                                className="w-full rounded-xl border border-white/25 bg-white/15 py-1.5 pl-8 pr-2.5 text-[11px] text-white placeholder-white/55 focus:border-white/70 focus:outline-none focus:ring-1 focus:ring-white/30"
                             />
                         </div>
-                        <div className="inline-flex rounded-lg border border-gray-200 bg-white p-0.5 text-[10px] font-bold">
+                        <div className="inline-flex rounded-xl border border-white/25 bg-white/10 p-0.5 text-[10px] font-bold backdrop-blur-sm">
                             {[
                                 { id: 'all', label: isEn ? 'All' : 'Semua' },
                                 { id: 'admin', label: 'Admin' },
@@ -498,10 +498,10 @@ export default function Login({
                                     key={tab.id}
                                     type="button"
                                     onClick={() => setDebugRoleFilter(tab.id)}
-                                    className={`rounded-md px-2 py-1 transition-all cursor-pointer ${
+                                    className={`rounded-lg px-2 py-1 transition-all cursor-pointer ${
                                         debugRoleFilter === tab.id
-                                            ? 'bg-indigo-600 text-white shadow-2xs'
-                                            : 'text-gray-500 hover:text-gray-900'
+                                            ? 'bg-white/90 text-slate-900 shadow-2xs'
+                                            : 'text-white/75 hover:text-white'
                                     }`}
                                 >
                                     {tab.label}
@@ -512,9 +512,9 @@ export default function Login({
                 </div>
 
                 {/* Scrollable Account List */}
-                <div className="flex-1 overflow-y-auto divide-y divide-gray-100 p-2 space-y-1.5">
+                <div className="relative z-10 flex-1 overflow-y-auto p-2 space-y-1.5">
                     {filteredDebugAccounts.length === 0 ? (
-                        <div className="py-10 text-center text-xs text-gray-400">
+                        <div className="py-10 text-center text-xs text-white/60">
                             {isEn ? 'No matching accounts found.' : 'Tidak ada akun yang cocok.'}
                         </div>
                     ) : (
@@ -526,25 +526,25 @@ export default function Login({
                             return (
                                 <div
                                     key={acc.id}
-                                    className={`rounded-xl border p-2.5 transition-all ${
+                                    className={`rounded-2xl border p-2.5 transition-all backdrop-blur-sm ${
                                         isSelectedInForm
-                                            ? 'border-indigo-400 bg-indigo-50/60 shadow-2xs'
-                                            : 'border-gray-200/90 bg-gray-50/60 hover:border-indigo-300 hover:bg-white'
+                                            ? 'border-indigo-300/80 bg-indigo-500/25 shadow-2xs'
+                                            : 'border-white/20 bg-white/10 hover:border-white/40 hover:bg-white/[0.18]'
                                     }`}
                                 >
                                     <div className="flex items-start justify-between gap-2">
                                         <div className="min-w-0 flex-1">
                                             <div className="flex items-center gap-1.5 flex-wrap">
-                                                <span className="truncate text-xs font-bold text-gray-900">
+                                                <span className="truncate text-xs font-bold text-white">
                                                     {acc.name}
                                                 </span>
                                                 {isAdmin ? (
-                                                    <span className="inline-flex items-center gap-0.5 rounded-full bg-rose-100 border border-rose-200 px-1.5 py-0.2 text-[9px] font-bold text-rose-700">
+                                                    <span className="inline-flex items-center gap-0.5 rounded-full bg-rose-500/25 border border-rose-300/40 px-1.5 py-0.2 text-[9px] font-bold text-rose-100">
                                                         <Shield className="h-2.5 w-2.5" />
                                                         Admin
                                                     </span>
                                                 ) : (
-                                                    <span className="inline-flex items-center gap-0.5 rounded-full bg-sky-100 border border-sky-200 px-1.5 py-0.2 text-[9px] font-bold text-sky-800">
+                                                    <span className="inline-flex items-center gap-0.5 rounded-full bg-sky-400/20 border border-sky-300/35 px-1.5 py-0.2 text-[9px] font-bold text-sky-100">
                                                         <Users className="h-2.5 w-2.5" />
                                                         {acc.department || acc.role || 'Staff'}
                                                         {acc.subdivision && acc.subdivision !== acc.department
@@ -553,29 +553,29 @@ export default function Login({
                                                     </span>
                                                 )}
                                                 {acc.is_hod && (
-                                                    <span className="rounded-full bg-amber-100 border border-amber-300 px-1.5 py-0.2 text-[9px] font-bold text-amber-800">
+                                                    <span className="rounded-full bg-amber-400/25 border border-amber-300/40 px-1.5 py-0.2 text-[9px] font-bold text-amber-100">
                                                         HOD
                                                     </span>
                                                 )}
                                                 {!acc.is_active && (
-                                                    <span className="rounded-full bg-gray-200 px-1.5 py-0.2 text-[9px] font-bold text-gray-600">
+                                                    <span className="rounded-full bg-white/15 border border-white/25 px-1.5 py-0.2 text-[9px] font-bold text-white/75">
                                                         Nonaktif
                                                     </span>
                                                 )}
                                             </div>
 
-                                            <p className="mt-0.5 truncate font-mono text-[10.5px] text-gray-600 select-all">
+                                            <p className="mt-0.5 truncate font-mono text-[10.5px] text-white/75 select-all">
                                                 {acc.email}
                                             </p>
 
                                             <div className="mt-1 flex items-center gap-1.5">
-                                                <KeyRound className="h-3 w-3 shrink-0 text-gray-400" />
+                                                <KeyRound className="h-3 w-3 shrink-0 text-white/55" />
                                                 {acc.dev_password ? (
-                                                    <span className="rounded bg-emerald-50 border border-emerald-200 px-1.5 py-0.2 font-mono text-[10px] font-bold text-emerald-700 select-all">
+                                                    <span className="rounded-md bg-emerald-400/20 border border-emerald-300/35 px-1.5 py-0.2 font-mono text-[10px] font-bold text-emerald-100 select-all">
                                                         {acc.dev_password}
                                                     </span>
                                                 ) : (
-                                                    <span className="text-[10px] italic text-gray-400">
+                                                    <span className="text-[10px] italic text-white/55">
                                                         {isEn ? 'Custom Password (Hashed)' : 'Password Pribadi (Hash)'}
                                                     </span>
                                                 )}
@@ -586,7 +586,7 @@ export default function Login({
                                             <button
                                                 type="button"
                                                 onClick={() => handleFillDebugAccount(acc)}
-                                                className="rounded-lg border border-gray-300 bg-white px-2 py-1 text-[10px] font-bold text-gray-700 hover:bg-gray-100 transition-colors cursor-pointer"
+                                                className="rounded-lg border border-white/30 bg-white/15 px-2 py-1 text-[10px] font-bold text-white hover:bg-white/25 transition-colors cursor-pointer"
                                                 title={isEn ? 'Fill email & default password into form' : 'Isi email & password ke form login'}
                                             >
                                                 {isEn ? 'Fill' : 'Isi'}
@@ -595,7 +595,7 @@ export default function Login({
                                                 type="button"
                                                 onClick={() => handleDevQuickLogin(acc)}
                                                 disabled={!acc.is_active || quickLoginUserId !== null}
-                                                className="inline-flex items-center justify-center gap-1 rounded-lg bg-indigo-600 px-2 py-1 text-[10px] font-bold text-white hover:bg-indigo-700 disabled:opacity-50 transition-colors cursor-pointer"
+                                                className="inline-flex items-center justify-center gap-1 rounded-lg border border-indigo-300/40 bg-indigo-500/80 px-2 py-1 text-[10px] font-bold text-white hover:bg-indigo-500 disabled:opacity-50 transition-colors cursor-pointer"
                                                 title={isEn ? '1-click local dev login (bypasses OTP)' : 'Login dev 1-klik (lewati OTP WA)'}
                                             >
                                                 {isLoggingIn ? (
@@ -614,7 +614,7 @@ export default function Login({
                 </div>
 
                 {/* Footer Hint */}
-                <div className="border-t border-gray-200 bg-gray-50 px-3 py-2 text-[10px] text-gray-500 leading-snug">
+                <div className="relative z-10 border-t border-white/15 bg-black/20 px-3 py-2 text-[10px] text-white/70 leading-snug">
                     {isEn
                         ? 'Auto-hidden in production (APP_ENV !== local or APP_DEBUG=false). "Login" bypasses WA OTP for local testing.'
                         : 'Otomatis hilang di production. Tombol "Masuk" langsung login tanpa OTP WA khusus untuk testing lokal.'}
@@ -652,14 +652,14 @@ export default function Login({
             </div>
 
             {status === 'registration-pending' && (
-                <div className="mb-5 rounded-lg bg-emerald-50 border border-emerald-200 p-3.5 text-xs text-emerald-800">
+                <div className="mb-5 rounded-xl bg-emerald-500/20 border border-emerald-300/40 p-3.5 text-xs text-emerald-100 backdrop-blur-sm">
                     <div className="flex items-start gap-2">
                         <span className="text-base">⏳</span>
                         <div>
-                            <p className="font-semibold text-emerald-900">
+                            <p className="font-semibold text-white">
                                 {isEn ? 'Registration Submitted!' : 'Pendaftaran Berhasil Dikirim!'}
                             </p>
-                            <p className="mt-0.5">
+                            <p className="mt-0.5 text-emerald-100/90">
                                 {isEn ? (
                                     <>Your account request is awaiting review by your <strong>Department HOD</strong> and <strong>Admin</strong>. You will receive a WhatsApp notification once activated.</>
                                 ) : (
@@ -672,20 +672,20 @@ export default function Login({
             )}
 
             {status && status !== 'registration-pending' && (
-                <div className="mb-4 text-xs font-medium text-emerald-600 bg-emerald-50 p-2.5 rounded border border-emerald-200">
+                <div className="mb-4 text-xs font-medium text-emerald-100 bg-emerald-500/20 p-2.5 rounded-xl border border-emerald-300/40 backdrop-blur-sm">
                     {status}
                 </div>
             )}
 
             {isPendingOrRejected && (
-                <div className="mb-5 rounded-lg bg-rose-50 border border-rose-200 p-3.5 text-xs text-rose-800">
+                <div className="mb-5 rounded-xl bg-rose-500/20 border border-rose-300/40 p-3.5 text-xs text-rose-100 backdrop-blur-sm">
                     <div className="flex items-start gap-2">
                         <span className="text-base">⚠️</span>
                         <div>
-                            <p className="font-semibold text-rose-900">
+                            <p className="font-semibold text-white">
                                 {isEn ? 'Account Status Notice' : 'Perhatian Status Akun'}
                             </p>
-                            <p className="mt-0.5">{errors.email}</p>
+                            <p className="mt-0.5 text-rose-100/90">{errors.email}</p>
                         </div>
                     </div>
                 </div>
@@ -693,26 +693,26 @@ export default function Login({
 
             {isAdminPortal && recoveryMessage && recoveryPhase !== 'idle' && (
                 <div
-                    className={`mb-4 rounded-xl border p-3.5 text-xs flex items-start gap-2.5 shadow-sm transition-all ${
+                    className={`mb-4 rounded-2xl border p-3.5 text-xs flex items-start gap-2.5 shadow-sm backdrop-blur-sm transition-all ${
                         recoveryPhase === 'otp_sent'
-                            ? 'bg-emerald-50 border-emerald-200 text-emerald-800'
+                            ? 'bg-emerald-500/20 border-emerald-300/40 text-emerald-100'
                             : recoveryPhase === 'booting'
-                            ? 'bg-indigo-50 border-indigo-200 text-indigo-800'
+                            ? 'bg-indigo-500/20 border-indigo-300/40 text-indigo-100'
                             : currentRawStatus === 'logged_out'
-                            ? 'bg-rose-50 border-rose-200 text-rose-900'
-                            : 'bg-amber-50 border-amber-200 text-amber-900'
+                            ? 'bg-rose-500/20 border-rose-300/40 text-rose-100'
+                            : 'bg-amber-500/20 border-amber-300/40 text-amber-100'
                     }`}
                 >
                     {recoveryPhase === 'otp_sent' ? (
-                        <CheckCircle2 className="h-4 w-4 shrink-0 text-emerald-600 mt-0.5" />
+                        <CheckCircle2 className="h-4 w-4 shrink-0 text-emerald-300 mt-0.5" />
                     ) : recoveryPhase === 'booting' ? (
-                        <Loader2 className="h-4 w-4 shrink-0 animate-spin text-indigo-600 mt-0.5" />
+                        <Loader2 className="h-4 w-4 shrink-0 animate-spin text-indigo-300 mt-0.5" />
                     ) : (
-                        <AlertTriangle className={`h-4 w-4 shrink-0 mt-0.5 ${currentRawStatus === 'logged_out' ? 'text-rose-600' : 'text-amber-600'}`} />
+                        <AlertTriangle className={`h-4 w-4 shrink-0 mt-0.5 ${currentRawStatus === 'logged_out' ? 'text-rose-300' : 'text-amber-300'}`} />
                     )}
                     <div className="flex-1 min-w-0">
                         <div className="flex flex-wrap items-center gap-1.5 mb-1">
-                            <span className="font-semibold text-[13px]">
+                            <span className="font-semibold text-[13px] text-white">
                                 {recoveryPhase === 'booting'
                                     ? (isEn ? 'Admin Bot Recovery' : 'Pemulihan Bot Admin')
                                     : recoveryPhase === 'otp_sent'
@@ -720,27 +720,27 @@ export default function Login({
                                     : (isEn ? 'WhatsApp Bot Status' : 'Status Bot WhatsApp')}
                             </span>
                             {currentRawStatus === 'logged_out' && (
-                                <span className="inline-flex items-center px-1.5 py-0.5 rounded text-[10px] font-bold bg-rose-200/90 text-rose-800 border border-rose-300">
+                                <span className="inline-flex items-center px-1.5 py-0.5 rounded text-[10px] font-bold bg-rose-500/35 text-rose-100 border border-rose-300/40">
                                     {isEn ? 'Session Logged Out (401)' : 'Sesi Terputus / Logged Out (401)'}
                                 </span>
                             )}
                             {currentRawStatus === 'qr_ready' && (
-                                <span className="inline-flex items-center px-1.5 py-0.5 rounded text-[10px] font-bold bg-amber-200/90 text-amber-800 border border-amber-300">
+                                <span className="inline-flex items-center px-1.5 py-0.5 rounded text-[10px] font-bold bg-amber-500/35 text-amber-100 border border-amber-300/40">
                                     {isEn ? 'Scan QR Required' : 'Menunggu Scan QR Code'}
                                 </span>
                             )}
                             {currentRawStatus === 'pairing_ready' && (
-                                <span className="inline-flex items-center px-1.5 py-0.5 rounded text-[10px] font-bold bg-blue-200/90 text-blue-800 border border-blue-300">
+                                <span className="inline-flex items-center px-1.5 py-0.5 rounded text-[10px] font-bold bg-blue-500/35 text-blue-100 border border-blue-300/40">
                                     {isEn ? 'Pairing Code Waiting' : 'Menunggu Kode Pairing'}
                                 </span>
                             )}
                             {currentRawStatus === 'offline' && (
-                                <span className="inline-flex items-center px-1.5 py-0.5 rounded text-[10px] font-bold bg-slate-200 text-slate-700 border border-slate-300">
+                                <span className="inline-flex items-center px-1.5 py-0.5 rounded text-[10px] font-bold bg-white/15 text-white/90 border border-white/25">
                                     {isEn ? 'Bot Offline' : 'Bot Offline'}
                                 </span>
                             )}
                             {cooldownSeconds > 0 && (
-                                <span className="inline-flex items-center px-1.5 py-0.5 rounded text-[10px] font-medium bg-amber-200/80 text-amber-900 border border-amber-300">
+                                <span className="inline-flex items-center px-1.5 py-0.5 rounded text-[10px] font-medium bg-amber-500/35 text-amber-100 border border-amber-300/40">
                                     {isEn ? `Cooldown: ${cooldownSeconds}s` : `Jeda: ${cooldownSeconds}d`}
                                 </span>
                             )}
@@ -748,8 +748,8 @@ export default function Login({
                         <p className="mt-0.5 leading-relaxed">{recoveryMessage}</p>
 
                         {(currentRawStatus === 'logged_out' || currentRawStatus === 'qr_ready') && (
-                            <div className="mt-2.5 pt-2 border-t border-rose-200/70 text-[11px] space-y-1 text-rose-800">
-                                <p className="font-semibold text-rose-900">{isEn ? 'Options to proceed:' : 'Opsi untuk melanjutkan:'}</p>
+                            <div className="mt-2.5 pt-2 border-t border-rose-300/30 text-[11px] space-y-1 text-rose-100">
+                                <p className="font-semibold text-white">{isEn ? 'Options to proceed:' : 'Opsi untuk melanjutkan:'}</p>
                                 <p>1. {isEn ? 'Pair WhatsApp again: open terminal ' : 'Tautkan WhatsApp: buka terminal '}<code>node bot-v2.js</code> {isEn ? 'and scan QR code via WhatsApp > Linked Devices.' : 'dan scan QR di menu Perangkat Tertaut WA.'}</p>
                                 {devDebugAuthEnabled && (
                                     <p>2. {isEn ? 'Debug bypass: click blue ' : 'Bypass dev: klik tombol biru '}<strong>[➔ Masuk]</strong> {isEn ? 'button on the right panel to login directly without OTP.' : 'pada panel akun debug di kanan untuk langsung masuk tanpa OTP.'}</p>
@@ -823,7 +823,7 @@ export default function Login({
                 </div>
 
                 <div className="pt-2">
-                    <PrimaryButton className="w-full justify-center py-2.5 bg-indigo-600 hover:bg-indigo-700 shadow-sm" disabled={processing}>
+                    <PrimaryButton className="w-full justify-center rounded-xl py-2.5 bg-indigo-500/85 hover:bg-indigo-500 border border-white/30 text-white shadow-[0_10px_28px_rgba(79,70,229,0.45),inset_0_1px_0_rgba(255,255,255,0.35)] backdrop-blur-md" disabled={processing}>
                         {processing
                             ? (isEn ? 'Verifying...' : 'Memverifikasi...')
                             : (isEn ? 'Sign In to Dashboard' : 'Masuk ke Dashboard')}

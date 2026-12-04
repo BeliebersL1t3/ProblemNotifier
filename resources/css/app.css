@@ -1300,5 +1300,135 @@ html[data-text-size] .lean-slash-overlay .text-\[11px\] {
   }
 }
 
+/* ─── Auth Clear Liquid Glass (iOS 26 Style) ─── */
+.auth-clear-glass-card {
+  position: relative;
+  background: linear-gradient(
+    145deg,
+    rgba(255, 255, 255, 0.21) 0%,
+    rgba(255, 255, 255, 0.08) 48%,
+    rgba(255, 255, 255, 0.14) 100%
+  );
+  backdrop-filter: blur(28px) saturate(190%);
+  -webkit-backdrop-filter: blur(28px) saturate(190%);
+  border: 1px solid rgba(255, 255, 255, 0.34);
+  box-shadow:
+    0 28px 64px rgba(0, 0, 0, 0.42),
+    inset 0 1px 0 rgba(255, 255, 255, 0.58),
+    inset 0 -1px 0 rgba(255, 255, 255, 0.12),
+    inset 1px 0 0 rgba(255, 255, 255, 0.24);
+}
+
+.auth-clear-glass-card::before {
+  content: '';
+  position: absolute;
+  inset: 0;
+  border-radius: inherit;
+  background: linear-gradient(
+    180deg,
+    rgba(255, 255, 255, 0.24) 0%,
+    rgba(255, 255, 255, 0.04) 26%,
+    transparent 55%
+  );
+  pointer-events: none;
+  z-index: 1;
+}
+
+.auth-logo-pearl-pill {
+  background: rgba(255, 255, 255, 0.88);
+  backdrop-filter: blur(12px);
+  -webkit-backdrop-filter: blur(12px);
+  border: 1px solid rgba(255, 255, 255, 0.88);
+  box-shadow:
+    0 12px 32px rgba(0, 0, 0, 0.22),
+    inset 0 1px 0 rgba(255, 255, 255, 0.96);
+}
+
+/* Scoped clear-glass inputs, checkboxes, and high-contrast text on Auth cards */
+.auth-clear-glass-card input:not([type="checkbox"]):not([type="radio"]),
+.auth-clear-glass-card select,
+.auth-clear-glass-card textarea {
+  background-color: rgba(255, 255, 255, 0.14) !important;
+  border-color: rgba(255, 255, 255, 0.30) !important;
+  color: #ffffff !important;
+  border-radius: 0.75rem;
+  backdrop-filter: blur(12px);
+  -webkit-backdrop-filter: blur(12px);
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.22);
+}
+
+.auth-clear-glass-card input:not([type="checkbox"]):not([type="radio"])::placeholder,
+.auth-clear-glass-card textarea::placeholder {
+  color: rgba(255, 255, 255, 0.56) !important;
+}
+
+.auth-clear-glass-card input:not([type="checkbox"]):not([type="radio"]):focus,
+.auth-clear-glass-card select:focus,
+.auth-clear-glass-card textarea:focus {
+  background-color: rgba(255, 255, 255, 0.20) !important;
+  border-color: rgba(255, 255, 255, 0.72) !important;
+  box-shadow:
+    0 0 0 3px rgba(255, 255, 255, 0.16),
+    inset 0 1px 0 rgba(255, 255, 255, 0.32) !important;
+  outline: none;
+}
+
+.auth-clear-glass-card input:-webkit-autofill,
+.auth-clear-glass-card input:-webkit-autofill:hover,
+.auth-clear-glass-card input:-webkit-autofill:focus {
+  -webkit-text-fill-color: #ffffff !important;
+  -webkit-box-shadow: 0 0 0 1000px rgba(255, 255, 255, 0.14) inset !important;
+  transition: background-color 5000s ease-in-out 0s;
+  caret-color: #ffffff;
+}
+
+.auth-clear-glass-card input[type="checkbox"] {
+  background-color: rgba(255, 255, 255, 0.16);
+  border-color: rgba(255, 255, 255, 0.45);
+}
+
+.auth-clear-glass-card input[type="checkbox"]:checked {
+  background-color: #6366f1;
+  border-color: rgba(255, 255, 255, 0.65);
+}
+
+.auth-clear-glass-card .text-gray-900,
+.auth-clear-glass-card .text-gray-800 {
+  color: rgba(255, 255, 255, 0.96);
+}
+
+.auth-clear-glass-card .text-gray-700 {
+  color: rgba(255, 255, 255, 0.88);
+}
+
+.auth-clear-glass-card .text-gray-600,
+.auth-clear-glass-card .text-gray-500 {
+  color: rgba(255, 255, 255, 0.74);
+}
+
+.auth-clear-glass-card .text-gray-400 {
+  color: rgba(255, 255, 255, 0.56);
+}
+
+.auth-clear-glass-card .text-indigo-600 {
+  color: #a5b4fc;
+}
+
+.auth-clear-glass-card .text-indigo-600:hover,
+.auth-clear-glass-card .hover\:text-indigo-600:hover,
+.auth-clear-glass-card .hover\:text-indigo-800:hover {
+  color: #e0e7ff;
+}
+
+.auth-clear-glass-card .text-red-600 {
+  color: #fecdd3;
+}
+
+.auth-clear-glass-card .border-gray-100,
+.auth-clear-glass-card .border-gray-200 {
+  border-color: rgba(255, 255, 255, 0.18);
+}
+
+
 
 
