@@ -755,7 +755,7 @@ class LeanController extends Controller
         ]);
 
         if ($startInProgress) {
-            $meta = ['workers' => $workersList, 'active_workers' => $workersList];
+            $meta = ['workers' => $workersList, 'active_workers' => $workersList, 'created_on_report' => true];
             $issue->addProgressLog(
                 'claim',
                 $receiverName,

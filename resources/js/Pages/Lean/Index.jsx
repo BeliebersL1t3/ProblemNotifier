@@ -6915,13 +6915,22 @@ export default function LeanIndex({
                                         <div className="space-y-1.5 pl-2.5 border-l-2 border-sky-500/40">
                                             {activityLogs.map((log, idx) => {
                                                 const prevLog = idx > 0 ? activityLogs[idx - 1] : null;
-                                                const isResumedFromPendingLog = log.type === 'claim' && (
+                                                const isInitialCreatedLog = log.type === 'created' || (
+                                                    log.type === 'claim' && (
+                                                        Boolean(log.created_on_report) ||
+                                                        String(log.message || '').toLowerCase().includes('saat laporan dicatat')
+                                                    )
+                                                );
+                                                const isResumedFromPendingLog = log.type === 'claim' && !isInitialCreatedLog && (
                                                     prevLog?.type === 'pending' ||
                                                     String(log.message || '').toLowerCase().includes('dari status pending')
                                                 );
-                                                const effectiveLogType = isResumedFromPendingLog ? 'progress' : log.type;
+                                                const effectiveLogType = isInitialCreatedLog
+                                                    ? 'created'
+                                                    : (isResumedFromPendingLog ? 'progress' : log.type);
 
                                                 const badgeStyles = isDark ? ({
+                                                    created: 'bg-amber-500/20 text-amber-300 border-amber-500/30',
                                                     assignment: 'bg-indigo-500/20 text-indigo-300 border-indigo-500/30',
                                                     claim: 'bg-amber-500/20 text-amber-300 border-amber-500/30',
                                                     progress: 'bg-sky-500/20 text-sky-300 border-sky-500/30',
@@ -6933,6 +6942,7 @@ export default function LeanIndex({
                                                     pin_moved: 'bg-cyan-500/20 text-cyan-300 border-cyan-500/30',
                                                     pin_removed: 'bg-slate-500/20 text-slate-300 border-slate-500/30',
                                                 }[effectiveLogType] || 'bg-slate-500/20 text-slate-300 border-slate-500/30') : ({
+                                                    created: 'bg-amber-100 text-amber-800 border-amber-300',
                                                     assignment: 'bg-indigo-100 text-indigo-800 border-indigo-300',
                                                     claim: 'bg-amber-100 text-amber-800 border-amber-300',
                                                     progress: 'bg-sky-100 text-sky-800 border-sky-300',
@@ -6946,6 +6956,7 @@ export default function LeanIndex({
                                                 }[effectiveLogType] || 'bg-slate-100 text-slate-700 border-slate-300');
 
                                                 const typeText = {
+                                                    created: isEn ? 'Created By' : 'Isu Dibuat Oleh',
                                                     assignment: isEn ? 'Assignment' : 'Penugasan',
                                                     claim: isEn ? 'Claim / Start' : 'Claim / Kerja',
                                                     progress: 'Progress',
