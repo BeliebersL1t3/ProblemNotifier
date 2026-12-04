@@ -18,6 +18,11 @@ Schedule::command('lean:check-escalations')
     ->withoutOverlapping()
     ->runInBackground();
 
+Schedule::command('lean:flush-wa-notifications')
+    ->everyMinute()
+    ->withoutOverlapping()
+    ->runInBackground();
+
 // Automatically prune expired sessions and finished queue batches to keep the database slim
 Schedule::command('session:prune')
     ->daily()

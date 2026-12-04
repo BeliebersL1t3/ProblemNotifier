@@ -3,9 +3,11 @@
 namespace App\Http\Controllers;
 
 use App\Models\LeanIssue;
+use App\Models\PendingWhatsappNotification;
 use App\Models\User;
 use App\Models\UserAuditLog;
 use App\Services\GoogleSheetsSyncService;
+use App\Services\ReporterWhatsAppOutboxService;
 use App\Services\TicketNotificationService;
 use Carbon\Carbon;
 use Illuminate\Database\UniqueConstraintViolationException;
@@ -754,9 +756,10 @@ class LeanController extends Controller
             'contributors'            => !empty($workersList) ? $workersList : [],
         ]);
 
+        $createdLogId = null;
         if ($startInProgress) {
             $meta = ['workers' => $workersList, 'active_workers' => $workersList, 'created_on_report' => true];
-            $issue->addProgressLog(
+            $createdLogId = $issue->addProgressLog(
                 'claim',
                 $receiverName,
                 $receiverDept,
@@ -766,12 +769,20 @@ class LeanController extends Controller
         } elseif (!empty($workersList)) {
             $nowTs = Carbon::now('Asia/Jakarta')->format('d/m/Y H:i');
             $meta = ['workers' => $workersList, 'active_workers' => $workersList, 'initial_workers' => $workersList];
-            $issue->addProgressLog(
+            $createdLogId = $issue->addProgressLog(
                 'assignment',
                 $receiverName,
                 $receiverDept,
                 'Ditugaskan sejak awal: ' . $workerNames . " ({$nowTs})",
                 $meta
+            );
+        } else {
+            $createdLogId = $issue->addProgressLog(
+                'created',
+                $receiverName,
+                $receiverDept,
+                'Laporan dicatat ke sistem.',
+                ['created_on_report' => true]
             );
         }
 
@@ -797,9 +808,9 @@ class LeanController extends Controller
         }
 
         // Dispatch automated WhatsApp notifications and Google Sheets sync in background after HTTP response is returned
-        dispatch(function () use ($issue, $receiverName, $receiverDept, $workerNames) {
+        dispatch(function () use ($issue, $receiverName, $receiverDept, $workerNames, $createdLogId) {
             try {
-                $this->notifyReporterCreated($issue, $receiverName, $receiverDept, $workerNames);
+                $this->notifyReporterCreated($issue, $receiverName, $receiverDept, $workerNames, $createdLogId);
                 $this->notifyGroupsCreated($issue, $receiverName, $receiverDept, $workerNames);
             } catch (\Throwable $e) {
                 Log::error('Background notification error on store: ' . $e->getMessage());
@@ -932,8 +943,9 @@ class LeanController extends Controller
         $wasPending = false;
         $workersStr = '';
         $dept = '';
+        $claimLogId = null;
 
-        $issue = DB::transaction(function () use ($request, $issue, $user, $actorName, $note, &$errorResp, &$wasPending, &$workersStr, &$dept) {
+        $issue = DB::transaction(function () use ($request, $issue, $user, $actorName, $note, &$errorResp, &$wasPending, &$workersStr, &$dept, &$claimLogId) {
             $locked = LeanIssue::whereKey($issue->id)->lockForUpdate()->firstOrFail();
 
             if ($locked->status === 'resolved') {
@@ -1035,7 +1047,7 @@ class LeanController extends Controller
                 'notified_wa'     => false,
             ];
 
-            $locked->addProgressLog($logType, $actorName, $dept, $logMsg, $logMeta);
+            $claimLogId = $locked->addProgressLog($logType, $actorName, $dept, $logMsg, $logMeta);
             $locked->save();
 
             return $locked;
@@ -1045,23 +1057,8 @@ class LeanController extends Controller
             return $errorResp;
         }
 
-        $waSent = false;
         if (!$wasPending || $notifyReporter) {
-            $waSent = $this->notifyReporterClaimed($issue, $workersStr, $dept, $wasPending, $note);
-        }
-
-        if ($wasPending && $waSent) {
-            DB::transaction(function () use ($issue) {
-                $locked = LeanIssue::whereKey($issue->id)->lockForUpdate()->first();
-                if ($locked) {
-                    $logs = $locked->progress_logs ?? [];
-                    if (!empty($logs)) {
-                        $logs[count($logs) - 1]['notified_wa'] = true;
-                        $locked->progress_logs = $logs;
-                        $locked->save();
-                    }
-                }
-            });
+            $this->notifyReporterClaimed($issue, $workersStr, $dept, $wasPending, $note, $claimLogId);
             $issue->refresh();
         }
 
@@ -1107,8 +1104,9 @@ class LeanController extends Controller
         $newWorkers = [];
         $addedWorkers = [];
         $removedWorkers = [];
+        $progressLogId = null;
 
-        $issue = DB::transaction(function () use ($request, $issue, $user, $comment, $notifyReporter, $actorName, &$errorResp, &$actorDept, &$newWorkers, &$addedWorkers, &$removedWorkers) {
+        $issue = DB::transaction(function () use ($request, $issue, $user, $comment, $actorName, &$errorResp, &$actorDept, &$newWorkers, &$addedWorkers, &$removedWorkers, &$progressLogId) {
             $locked = LeanIssue::whereKey($issue->id)->lockForUpdate()->firstOrFail();
 
             if ($locked->status !== 'in_progress') {
@@ -1176,10 +1174,10 @@ class LeanController extends Controller
                 'added_workers'   => $addedWorkers,
                 'removed_workers' => $removedWorkers,
                 'timestamp'       => $tsStr,
-                'notified_wa'     => $notifyReporter,
+                'notified_wa'     => false,
             ];
 
-            $locked->addProgressLog('progress', $actorName, $actorDept, $fullMessage, $progressMeta);
+            $progressLogId = $locked->addProgressLog('progress', $actorName, $actorDept, $fullMessage, $progressMeta);
             $locked->save();
 
             return $locked;
@@ -1190,7 +1188,8 @@ class LeanController extends Controller
         }
 
         if ($notifyReporter) {
-            $this->notifyReporterProgress($issue, $actorName, $actorDept, $comment, $newWorkers, $addedWorkers, $removedWorkers);
+            $this->notifyReporterProgress($issue, $actorName, $actorDept, $comment, $newWorkers, $addedWorkers, $removedWorkers, $progressLogId);
+            $issue->refresh();
         }
         $this->notifyGroupsProgress($issue, $actorName, $actorDept, $comment, $newWorkers, $addedWorkers, $removedWorkers);
 
@@ -1231,8 +1230,9 @@ class LeanController extends Controller
         $errorResp = null;
         $actorDept = '';
         $isUpdatePending = false;
+        $pendingLogId = null;
 
-        $issue = DB::transaction(function () use ($issue, $user, $reason, $actorName, $request, &$errorResp, &$actorDept, &$isUpdatePending) {
+        $issue = DB::transaction(function () use ($issue, $user, $reason, $actorName, $request, &$errorResp, &$actorDept, &$isUpdatePending, &$pendingLogId) {
             $locked = LeanIssue::whereKey($issue->id)->lockForUpdate()->firstOrFail();
 
             if ($locked->status === 'resolved') {
@@ -1258,7 +1258,7 @@ class LeanController extends Controller
 
             $pendingMeta = ['pending_reason' => $reason];
 
-            $locked->addProgressLog(
+            $pendingLogId = $locked->addProgressLog(
                 'pending',
                 $actorName,
                 $actorDept,
@@ -1274,7 +1274,8 @@ class LeanController extends Controller
             return $errorResp;
         }
 
-        $this->notifyReporterPending($issue, $actorName, $actorDept, $reason, $isUpdatePending);
+        $this->notifyReporterPending($issue, $actorName, $actorDept, $reason, $isUpdatePending, $pendingLogId);
+        $issue->refresh();
         $this->notifyGroupsPending($issue, $actorName, $actorDept, $reason, $isUpdatePending);
         $this->syncIssueToSheets($issue, 'pending');
 
@@ -1324,9 +1325,10 @@ class LeanController extends Controller
         $errorResp = null;
         $finalWorkersStr = '';
         $dept = '';
+        $resolvedLogId = null;
 
         try {
-            $issue = DB::transaction(function () use ($request, $issue, $user, $note, $resolutionImageUrl, $actorName, &$errorResp, &$finalWorkersStr, &$dept) {
+            $issue = DB::transaction(function () use ($request, $issue, $user, $note, $resolutionImageUrl, $actorName, &$errorResp, &$finalWorkersStr, &$dept, &$resolvedLogId) {
                 $locked = LeanIssue::whereKey($issue->id)->lockForUpdate()->firstOrFail();
 
                 if ($locked->status === 'resolved') {
@@ -1430,7 +1432,7 @@ class LeanController extends Controller
                     'has_photo'             => (bool) $resolutionImageUrl,
                 ];
 
-                $locked->addProgressLog('resolved', $actorName, $dept, $fullNote, $resolvedMeta);
+                $resolvedLogId = $locked->addProgressLog('resolved', $actorName, $dept, $fullNote, $resolvedMeta);
                 $locked->save();
 
                 return $locked;
@@ -1445,7 +1447,8 @@ class LeanController extends Controller
             return $errorResp;
         }
 
-        $this->notifyReporterResolved($issue, $finalWorkersStr, $dept, $note);
+        $this->notifyReporterResolved($issue, $finalWorkersStr, $dept, $note, $resolvedLogId);
+        $issue->refresh();
         $this->notifyGroupsResolved($issue, $finalWorkersStr, $dept, $note);
         $this->syncIssueToSheets($issue, 'resolve');
 
@@ -1600,8 +1603,9 @@ class LeanController extends Controller
         $errorResp = null;
         $oldDepts = [];
         $oldDept = 'Umum';
+        $transferLogId = uniqid('log_', true);
 
-        $issue = DB::transaction(function () use ($issue, $user, $toDept, $reason, $actorName, $request, &$errorResp, &$oldDepts, &$oldDept) {
+        $issue = DB::transaction(function () use ($issue, $user, $toDept, $reason, $actorName, $request, $transferLogId, &$errorResp, &$oldDepts, &$oldDept) {
             $locked = LeanIssue::whereKey($issue->id)->lockForUpdate()->firstOrFail();
 
             if ($locked->status === 'resolved') {
@@ -1625,6 +1629,7 @@ class LeanController extends Controller
 
             $history = $locked->transfer_history ?? [];
             $history[] = array_merge([
+                'log_id'               => $transferLogId,
                 'from_department'      => implode(', ', $oldDepts) ?: $oldDept,
                 'to_department'        => $toDept,
                 'reason'               => $reason,
@@ -1657,6 +1662,7 @@ class LeanController extends Controller
             $locked->transfer_history = $history;
 
             $transferMeta = [
+                'id'               => $transferLogId,
                 'from_department'  => $oldDept,
                 'to_department'    => $toDept,
                 'reason'           => $reason,
@@ -1681,7 +1687,8 @@ class LeanController extends Controller
             return $errorResp;
         }
 
-        $this->notifyReporterTransferred($issue, $oldDept, $toDept, $actorName, $reason);
+        $this->notifyReporterTransferred($issue, $oldDept, $toDept, $actorName, $reason, $transferLogId);
+        $issue->refresh();
         $this->notifyGroupsTransferred($issue, $oldDepts, $oldDept, $toDept, $actorName, $reason);
         $this->syncIssueTransferToSheets($issue, $oldDept, $toDept, $actorName, $reason);
 
@@ -2344,11 +2351,23 @@ class LeanController extends Controller
         }
 
         $source = $validated['source'] ?? '';
-        dispatch(function () use ($issue, $targetDept, $source) {
+        $apiCreatedLogId = null;
+        if ($source !== 'whatsapp_bot') {
+            $apiCreatedLogId = $issue->addProgressLog(
+                'created',
+                $validated['reporter'],
+                $validated['reporter_dept'] ?? 'Umum',
+                'Laporan dicatat ke sistem.',
+                ['created_on_report' => true]
+            );
+            $issue->save();
+        }
+
+        dispatch(function () use ($issue, $targetDept, $source, $apiCreatedLogId) {
             // Skip DM confirmation when submitted directly from WhatsApp Bot V2 (bot replies immediately in DM chat)
             if ($source !== 'whatsapp_bot') {
                 try {
-                    $this->notifyReporterCreated($issue, 'WhatsApp Bot', $targetDept);
+                    $this->notifyReporterCreated($issue, 'WhatsApp Bot', $targetDept, null, $apiCreatedLogId);
                 } catch (\Throwable $e) {
                     Log::error('Background notifyReporterCreated error on apiStore: ' . $e->getMessage());
                 }
@@ -2508,9 +2527,10 @@ class LeanController extends Controller
             : ($matchedUser ? ($matchedUser->staff_name ?: $matchedUser->name) : 'Staf WhatsApp');
         $wasPending = false;
         $dept = '';
+        $apiClaimLogId = null;
 
         $errorResp = null;
-        $issue = DB::transaction(function () use ($issue, $validated, $taker, $matchedUser, &$wasPending, &$dept, &$errorResp) {
+        $issue = DB::transaction(function () use ($issue, $validated, $taker, $matchedUser, &$wasPending, &$dept, &$errorResp, &$apiClaimLogId) {
             $locked = LeanIssue::whereKey($issue->id)->lockForUpdate()->firstOrFail();
 
             if ($locked->status === 'resolved') {
@@ -2570,7 +2590,7 @@ class LeanController extends Controller
             if ($matchedUser) {
                 $apiClaimMeta['actor_user_id'] = $matchedUser->id;
             }
-            $locked->addProgressLog($logType, $taker, $dept, $logMsg, $apiClaimMeta);
+            $apiClaimLogId = $locked->addProgressLog($logType, $taker, $dept, $logMsg, $apiClaimMeta);
             $locked->save();
 
             return $locked;
@@ -2582,7 +2602,8 @@ class LeanController extends Controller
 
         // Notify reporting staff DM centrally (bot replies directly in originating group)
         $targetDeptDisplay = !empty($issue->target_departments) ? $issue->target_departments[0] : ($dept ?: 'Resort');
-        $this->notifyReporterClaimed($issue, $taker, $targetDeptDisplay, $wasPending);
+        $this->notifyReporterClaimed($issue, $taker, $targetDeptDisplay, $wasPending, '', $apiClaimLogId);
+        $issue->refresh();
 
         try {
             app(GoogleSheetsSyncService::class)->syncIssue($issue);
@@ -2635,8 +2656,9 @@ class LeanController extends Controller
         $fixDesc = trim((string) ($validated['fixDescription'] ?? 'Diselesaikan via WhatsApp Bot V2')) ?: 'Diselesaikan via WhatsApp Bot V2';
         $targetDept = 'Resort';
         $errorResp = null;
+        $apiResolveLogId = null;
 
-        $issue = DB::transaction(function () use ($issue, $solver, $fixDesc, $matchedUser, &$targetDept, &$errorResp) {
+        $issue = DB::transaction(function () use ($issue, $solver, $fixDesc, $matchedUser, &$targetDept, &$errorResp, &$apiResolveLogId) {
             $locked = LeanIssue::whereKey($issue->id)->lockForUpdate()->firstOrFail();
 
             if ($locked->status === 'resolved') {
@@ -2661,7 +2683,7 @@ class LeanController extends Controller
             if ($matchedUser) {
                 $apiResolveMeta['actor_user_id'] = $matchedUser->id;
             }
-            $locked->addProgressLog('resolved', $solver, $targetDept, $fixDesc, $apiResolveMeta);
+            $apiResolveLogId = $locked->addProgressLog('resolved', $solver, $targetDept, $fixDesc, $apiResolveMeta);
             $locked->save();
 
             return $locked;
@@ -2672,7 +2694,8 @@ class LeanController extends Controller
         }
 
         // Dispatch automated WhatsApp completion notification to the reporting staff
-        $this->notifyReporterResolved($issue, $solver, $targetDept, $fixDesc);
+        $this->notifyReporterResolved($issue, $solver, $targetDept, $fixDesc, $apiResolveLogId);
+        $issue->refresh();
 
         try {
             app(GoogleSheetsSyncService::class)->syncIssue($issue);
@@ -2725,8 +2748,9 @@ class LeanController extends Controller
         $oldDept = 'General';
         $history = [];
         $errorResp = null;
+        $apiTransferLogId = uniqid('log_', true);
 
-        $issue = DB::transaction(function () use ($issue, $newDept, $reason, $transferredBy, $transferredByPhone, $matchedUser, &$oldDept, &$history, &$errorResp) {
+        $issue = DB::transaction(function () use ($issue, $newDept, $reason, $transferredBy, $transferredByPhone, $matchedUser, $apiTransferLogId, &$oldDept, &$history, &$errorResp) {
             $locked = LeanIssue::whereKey($issue->id)->lockForUpdate()->firstOrFail();
 
             if ($locked->status === 'resolved') {
@@ -2750,6 +2774,7 @@ class LeanController extends Controller
 
             $history = $locked->transfer_history ?? [];
             $history[] = array_merge([
+                'log_id'               => $apiTransferLogId,
                 'from_department'      => implode(', ', $oldDepts) ?: $oldDept,
                 'to_department'        => $newDept,
                 'reason'               => $reason,
@@ -2785,6 +2810,7 @@ class LeanController extends Controller
                 $oldDept,
                 "Dialihkan dari {$oldDept} ke {$newDept}: {$reason}",
                 [
+                    'id'               => $apiTransferLogId,
                     'from_department'  => $oldDept,
                     'to_department'    => $newDept,
                     'reason'           => $reason,
@@ -2804,7 +2830,8 @@ class LeanController extends Controller
         }
 
         // Dispatch centralized reporter DM notification (bot handles group replies directly)
-        $this->notifyReporterTransferred($issue, $oldDept, $newDept, $transferredBy, $reason);
+        $this->notifyReporterTransferred($issue, $oldDept, $newDept, $transferredBy, $reason, $apiTransferLogId);
+        $issue->refresh();
 
         try {
             app(\App\Services\LeanSheetDirectService::class)->syncIssueTransfer($issue, $oldDept, $newDept, $transferredBy, $reason);
@@ -2868,8 +2895,9 @@ class LeanController extends Controller
         $dept = 'Umum';
         $wasPending = false;
         $errorResp = null;
+        $apiPendingLogId = null;
 
-        $issue = DB::transaction(function () use ($issue, $reason, $actor, $matchedUser, &$dept, &$wasPending, &$errorResp) {
+        $issue = DB::transaction(function () use ($issue, $reason, $actor, $matchedUser, &$dept, &$wasPending, &$errorResp, &$apiPendingLogId) {
             $locked = LeanIssue::whereKey($issue->id)->lockForUpdate()->firstOrFail();
 
             if ($locked->status === 'resolved') {
@@ -2895,7 +2923,7 @@ class LeanController extends Controller
             if ($matchedUser) {
                 $apiPendingMeta['actor_user_id'] = $matchedUser->id;
             }
-            $locked->addProgressLog('pending', $actor, $dept, "Ditunda (Pending): {$reason}", $apiPendingMeta);
+            $apiPendingLogId = $locked->addProgressLog('pending', $actor, $dept, "Ditunda (Pending): {$reason}", $apiPendingMeta);
             $locked->save();
 
             return $locked;
@@ -2906,7 +2934,8 @@ class LeanController extends Controller
         }
 
         // Dispatch centralized reporter DM notification (bot handles group replies directly)
-        $this->notifyReporterPending($issue, $actor, $dept, $reason, $wasPending);
+        $this->notifyReporterPending($issue, $actor, $dept, $reason, $wasPending, $apiPendingLogId);
+        $issue->refresh();
 
         try {
             app(GoogleSheetsSyncService::class)->syncIssue($issue);
@@ -2939,13 +2968,100 @@ class LeanController extends Controller
     }
 
     /**
+     * Send reporter WhatsApp notification or persist into the FIFO pending outbox, synchronizing timeline log status.
+     */
+    protected function sendOrQueueReporterNotification(
+        LeanIssue $issue,
+        ?string $progressLogId,
+        string $eventType,
+        string $message
+    ): bool {
+        $reporterPhone = $this->resolveIssueReporterPhone($issue);
+        if (empty($reporterPhone)) {
+            return false;
+        }
+
+        try {
+            $result = app(ReporterWhatsAppOutboxService::class)->dispatchOrQueue(
+                $issue,
+                $progressLogId,
+                $eventType,
+                $reporterPhone,
+                $message,
+                Carbon::now('Asia/Jakarta')
+            );
+
+            return (bool) ($result['sent'] ?? false);
+        } catch (\Throwable $t) {
+            Log::warning("Failed to dispatch/queue WhatsApp {$eventType} notice: " . $t->getMessage());
+            return false;
+        }
+    }
+
+    /**
+     * API: Flush pending reporter WhatsApp notifications when bot reconnects.
+     */
+    public function apiFlushPendingNotifications(Request $request, ReporterWhatsAppOutboxService $outbox)
+    {
+        $limit = max(1, min((int) $request->input('limit', 50), 200));
+        $result = $outbox->flushPending($limit);
+
+        return response()->json([
+            'success' => true,
+            'data'    => $result,
+        ]);
+    }
+
+    /**
+     * Manually retry a single pending or failed reporter WhatsApp notification.
+     */
+    public function retryReporterNotification(
+        Request $request,
+        LeanIssue $issue,
+        PendingWhatsappNotification $notification,
+        ReporterWhatsAppOutboxService $outbox
+    ) {
+        $this->authorizeDepartmentAction($issue);
+
+        if ((int) $notification->lean_issue_id !== (int) $issue->id) {
+            abort(404, 'Notifikasi WhatsApp tidak ditemukan untuk isu ini.');
+        }
+
+        $result = $outbox->retrySingle($issue, $notification);
+        $issue->refresh();
+
+        $isEn = app()->getLocale() === 'en';
+        if ($result['sent']) {
+            $msg = !empty($result['already_sent'])
+                ? ($isEn ? 'Reporter WhatsApp notification was already sent.' : 'Notifikasi WhatsApp pelapor sudah terkirim sebelumnya.')
+                : ($isEn ? 'Reporter WhatsApp notification has been resent.' : 'Notifikasi WhatsApp pelapor berhasil dikirim ulang.');
+            return $this->actionSuccessResponse($request, $issue, $msg);
+        }
+
+        $err = $result['error'] ?: ($isEn ? 'WhatsApp bot is still offline.' : 'Bot WhatsApp masih offline atau gagal mengirim.');
+        $msg = $isEn
+            ? "Resend failed ({$err}). Status remains queued/failed."
+            : "Gagal mengirim ulang ({$err}). Status dicatat pada log.";
+
+        if (!$request->header('X-Inertia') && ($request->wantsJson() || $request->ajax())) {
+            return response()->json([
+                'success' => false,
+                'message' => $msg,
+                'issue'   => $issue->fresh(),
+            ], 200);
+        }
+
+        return redirect()->back()->with('warning', $msg);
+    }
+
+    /**
      * Dispatch WhatsApp notification to the reporting staff upon issue registration.
      */
-    protected function notifyReporterCreated(LeanIssue $issue, string $receiverName, string $receiverDept, ?string $assignedWorkers = null): void
+    protected function notifyReporterCreated(LeanIssue $issue, string $receiverName, string $receiverDept, ?string $assignedWorkers = null, ?string $progressLogId = null): bool
     {
         $reporterPhone = $this->resolveIssueReporterPhone($issue);
         if (empty($reporterPhone)) {
-            return;
+            return false;
         }
 
         $issueCode = self::formatIssueCode($issue);
@@ -2972,21 +3088,17 @@ class LeanController extends Controller
                  . "Kami akan terus mengabari perkembangan status laporan Anda (*dikerjakan, progress, pending, pengalihan,* hingga *selesai*) melalui WhatsApp ini. Terima kasih!\n\n"
                  . "🔗 *Pantau Laporan:* {$tailscaleLink}{$mapLine}";
 
-        try {
-            TicketNotificationService::sendWhatsApp($reporterPhone, $message);
-        } catch (\Throwable $t) {
-            Log::warning("Failed to send WhatsApp creation notice: " . $t->getMessage());
-        }
+        return $this->sendOrQueueReporterNotification($issue, $progressLogId, 'created', $message);
     }
 
     /**
      * Dispatch WhatsApp notification to the reporting staff upon issue resolution.
      */
-    protected function notifyReporterResolved(LeanIssue $issue, ?string $solverName, ?string $solverDept, ?string $note = null): void
+    protected function notifyReporterResolved(LeanIssue $issue, ?string $solverName, ?string $solverDept, ?string $note = null, ?string $progressLogId = null): bool
     {
         $reporterPhone = $this->resolveIssueReporterPhone($issue);
         if (empty($reporterPhone)) {
-            return;
+            return false;
         }
 
         $issueCode = self::formatIssueCode($issue);
@@ -3006,17 +3118,13 @@ class LeanController extends Controller
                  . "Terima kasih atas bantuan Anda dalam menjaga kenyamanan Telunas Resorts!\n\n"
                  . "🔗 *Lihat Bukti Selesai:* {$tailscaleLink}{$mapLine}";
 
-        try {
-            TicketNotificationService::sendWhatsApp($reporterPhone, $message);
-        } catch (\Throwable $t) {
-            Log::warning("Failed to send WhatsApp resolution notice: " . $t->getMessage());
-        }
+        return $this->sendOrQueueReporterNotification($issue, $progressLogId, 'resolved', $message);
     }
 
     /**
      * Dispatch WhatsApp notification when an issue is claimed / started (or resumed to Progress from pending).
      */
-    protected function notifyReporterClaimed(LeanIssue $issue, string $workersStr, string $dept, bool $wasPending = false, string $note = ''): bool
+    protected function notifyReporterClaimed(LeanIssue $issue, string $workersStr, string $dept, bool $wasPending = false, string $note = '', ?string $progressLogId = null): bool
     {
         $reporterPhone = $this->resolveIssueReporterPhone($issue);
         if (empty($reporterPhone)) {
@@ -3045,12 +3153,7 @@ class LeanController extends Controller
                  . "Kami akan terus mengabari perkembangan penanganannya melalui WhatsApp ini.\n\n"
                  . "🔗 *Pantau Progres:* {$tailscaleLink}{$mapLine}";
 
-        try {
-            return TicketNotificationService::sendWhatsApp($reporterPhone, $message);
-        } catch (\Throwable $t) {
-            Log::warning("Failed to send WhatsApp claim notice: " . $t->getMessage());
-            return false;
-        }
+        return $this->sendOrQueueReporterNotification($issue, $progressLogId, $wasPending ? 'progress' : 'claim', $message);
     }
 
     /**
@@ -3063,11 +3166,12 @@ class LeanController extends Controller
         string $comment,
         array $activeWorkers,
         array $addedWorkers = [],
-        array $removedWorkers = []
-    ): void {
+        array $removedWorkers = [],
+        ?string $progressLogId = null
+    ): bool {
         $reporterPhone = $this->resolveIssueReporterPhone($issue);
         if (empty($reporterPhone)) {
-            return;
+            return false;
         }
 
         $issueCode = self::formatIssueCode($issue);
@@ -3096,21 +3200,17 @@ class LeanController extends Controller
                  . "👤 *Diperbarui Oleh:* {$actorName}\n\n"
                  . "🔗 *Lihat Progres:* {$tailscaleLink}{$mapLine}";
 
-        try {
-            TicketNotificationService::sendWhatsApp($reporterPhone, $message);
-        } catch (\Throwable $t) {
-            Log::warning("Failed to send WhatsApp progress notice: " . $t->getMessage());
-        }
+        return $this->sendOrQueueReporterNotification($issue, $progressLogId, 'progress', $message);
     }
 
     /**
      * Dispatch WhatsApp notification when an issue is marked Pending.
      */
-    protected function notifyReporterPending(LeanIssue $issue, string $actorName, string $dept, string $reason, bool $isUpdatePending = false): void
+    protected function notifyReporterPending(LeanIssue $issue, string $actorName, string $dept, string $reason, bool $isUpdatePending = false, ?string $progressLogId = null): bool
     {
         $reporterPhone = $this->resolveIssueReporterPhone($issue);
         if (empty($reporterPhone)) {
-            return;
+            return false;
         }
 
         $issueCode = self::formatIssueCode($issue);
@@ -3132,21 +3232,17 @@ class LeanController extends Controller
                  . "Tim akan kembali melanjutkan pengerjaan begitu kendala di atas teratasi.\n\n"
                  . "🔗 *Lihat Status:* {$tailscaleLink}{$mapLine}";
 
-        try {
-            TicketNotificationService::sendWhatsApp($reporterPhone, $message);
-        } catch (\Throwable $t) {
-            Log::warning("Failed to send WhatsApp pending notice: " . $t->getMessage());
-        }
+        return $this->sendOrQueueReporterNotification($issue, $progressLogId, 'pending', $message);
     }
 
     /**
      * Dispatch WhatsApp notification when an issue is transferred to another department.
      */
-    protected function notifyReporterTransferred(LeanIssue $issue, string $fromDept, string $toDept, string $actorName, string $reason): void
+    protected function notifyReporterTransferred(LeanIssue $issue, string $fromDept, string $toDept, string $actorName, string $reason, ?string $progressLogId = null): bool
     {
         $reporterPhone = $this->resolveIssueReporterPhone($issue);
         if (empty($reporterPhone)) {
-            return;
+            return false;
         }
 
         $issueCode = self::formatIssueCode($issue);
@@ -3165,11 +3261,7 @@ class LeanController extends Controller
                  . "Status tiket kembali *Open* untuk departemen *{$toDept}*.\n\n"
                  . "🔗 *Lihat Laporan:* {$tailscaleLink}{$mapLine}";
 
-        try {
-            TicketNotificationService::sendWhatsApp($reporterPhone, $message);
-        } catch (\Throwable $t) {
-            Log::warning("Failed to send WhatsApp transfer notice: " . $t->getMessage());
-        }
+        return $this->sendOrQueueReporterNotification($issue, $progressLogId, 'transfer', $message);
     }
 
     // ─── Group Notifications (Triggered ONLY on Dashboard /lapangan actions) ─

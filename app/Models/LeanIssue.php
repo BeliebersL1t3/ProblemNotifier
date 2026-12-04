@@ -220,19 +220,25 @@ class LeanIssue extends Model
     /**
      * Append a structured entry to the issue's activity & progress timeline.
      */
-    public function addProgressLog(string $type, string $actor, ?string $actorDept = null, ?string $message = null, array $meta = []): void
+    public function addProgressLog(string $type, string $actor, ?string $actorDept = null, ?string $message = null, array $meta = []): string
     {
+        $logId = isset($meta['id']) && is_string($meta['id']) && $meta['id'] !== ''
+            ? $meta['id']
+            : uniqid('log_', true);
+
         $logs = $this->progress_logs ?? [];
         $logs[] = array_merge([
-            'id'         => uniqid('log_', true),
-            'type'       => $type, // claim | progress | pending | transfer | resolved | escalation_group | escalation_owner
+            'id'         => $logId,
+            'type'       => $type, // created | claim | progress | pending | transfer | resolved | escalation_group | escalation_owner
             'actor'      => $actor,
             'actor_dept' => $actorDept,
             'message'    => $message,
             'created_at' => now('Asia/Jakarta')->toIso8601String(),
-        ], $meta);
+        ], $meta, ['id' => $logId]);
 
         $this->progress_logs = $logs;
+
+        return $logId;
     }
 
     /**

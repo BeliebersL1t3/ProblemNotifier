@@ -139,6 +139,9 @@ Route::middleware(['auth', 'active'])->group(function () {
     Route::post('/lapangan/issues/{issue}/resolve', [LeanController::class, 'resolve'])->name('lean.resolve');
     Route::post('/lapangan/issues/{issue}/reopen', [LeanController::class, 'reopen'])->name('lean.reopen');
     Route::post('/lapangan/issues/{issue}/transfer', [LeanController::class, 'transfer'])->name('lean.transfer');
+    Route::post('/lapangan/issues/{issue}/notifications/{notification}/retry', [LeanController::class, 'retryReporterNotification'])
+        ->middleware('throttle:30,1')
+        ->name('lean.notifications.retry');
     Route::post('/lapangan/issues/{issue}/pin', [LeanController::class, 'updateLocationPin'])->name('lean.pin');
     Route::delete('/lapangan/issues/{issue}', [LeanController::class, 'destroy'])->name('lean.destroy');
     Route::post('/lapangan/sync-sheets', [LeanController::class, 'syncGoogleSheets'])
@@ -157,6 +160,7 @@ Route::middleware('bot.key')->group(function () {
     Route::post('/api/lean/issues/{id}/resolve', [LeanController::class, 'apiResolve'])->name('lean.api.resolve');
     Route::post('/api/lean/issues/{id}/transfer', [LeanController::class, 'apiTransfer'])->name('lean.api.transfer');
     Route::post('/api/lean/issues/{id}/pending', [LeanController::class, 'apiPending'])->name('lean.api.pending');
+    Route::post('/api/lean/notifications/flush-pending', [LeanController::class, 'apiFlushPendingNotifications'])->name('lean.api.notifications.flush');
 });
 
 require __DIR__.'/auth.php';

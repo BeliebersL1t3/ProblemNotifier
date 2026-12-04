@@ -644,6 +644,20 @@ async function startSock() {
             activePairingPhone = null;
             console.log('✅ [WhatsApp Bot V2] Connected successfully to WhatsApp!');
 
+            setTimeout(async () => {
+                try {
+                    const flushRes = await axios.post(`${BASE_URL}/api/lean/notifications/flush-pending`, {
+                        limit: 50,
+                    }, { timeout: 15000 });
+                    const stats = flushRes?.data?.data || {};
+                    if ((stats.sent || 0) > 0 || (stats.failed || 0) > 0 || (stats.still_pending || 0) > 0) {
+                        console.log(`[WA Outbox Flush] sent=${stats.sent || 0}, failed=${stats.failed || 0}, still_pending=${stats.still_pending || 0}`);
+                    }
+                } catch (flushErr) {
+                    console.warn('[WA Outbox Flush Error]', flushErr.message);
+                }
+            }, 2000);
+
             if (!housekeepingScheduled) {
                 housekeepingScheduled = true;
                 setupHousekeepingSchedule({

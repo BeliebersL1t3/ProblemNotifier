@@ -350,6 +350,47 @@ export default function LeanMap({
                                                                 {log.message}
                                                             </p>
                                                         )}
+                                                        {(() => {
+                                                            const waStatus = log?.wa_status || (log?.notified_wa ? 'sent' : null);
+                                                            if (!waStatus) return null;
+                                                            const sentTimeLabel = log?.wa_sent_at ? formatDateTimeId(log.wa_sent_at) : '';
+                                                            if (waStatus === 'sent') {
+                                                                return (
+                                                                    <div className="flex justify-end">
+                                                                        <span className="text-[9.5px] text-emerald-400 font-semibold">
+                                                                            {isEn ? 'Reporter WA Sent ✓' : 'WA Pelapor Terkirim ✓'}
+                                                                            {log?.wa_was_delayed && sentTimeLabel ? ` (${sentTimeLabel})` : ''}
+                                                                        </span>
+                                                                    </div>
+                                                                );
+                                                            }
+                                                            if (waStatus === 'pending') {
+                                                                return (
+                                                                    <div className="flex justify-end">
+                                                                        <span className={`text-[9.5px] font-semibold px-1.5 py-0.2 rounded border ${
+                                                                            isDark ? 'bg-amber-500/15 text-amber-300 border-amber-500/35' : 'bg-amber-50 text-amber-700 border-amber-300'
+                                                                        }`}>
+                                                                            {isEn ? 'Reporter WA Pending ⏳' : 'WA Pelapor Pending ⏳'}
+                                                                        </span>
+                                                                    </div>
+                                                                );
+                                                            }
+                                                            if (waStatus === 'failed') {
+                                                                return (
+                                                                    <div className="flex justify-end">
+                                                                        <span
+                                                                            className={`text-[9.5px] font-semibold px-1.5 py-0.2 rounded border ${
+                                                                                isDark ? 'bg-rose-500/15 text-rose-300 border-rose-500/35' : 'bg-rose-50 text-rose-700 border-rose-300'
+                                                                            }`}
+                                                                            title={log?.wa_error || ''}
+                                                                        >
+                                                                            {isEn ? 'Reporter WA Failed' : 'WA Pelapor Gagal'}
+                                                                        </span>
+                                                                    </div>
+                                                                );
+                                                            }
+                                                            return null;
+                                                        })()}
                                                     </div>
                                                 );
                                             })}

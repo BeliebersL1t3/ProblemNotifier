@@ -39,13 +39,20 @@ class TicketNotificationService
     }
 
     /**
-     * Send direct WhatsApp message via bot
+     * Send direct WhatsApp message via bot with structured delivery result.
+     *
+     * @return array{ok: bool, permanent: bool, error: ?string, status: ?int}
      */
-    public static function sendWhatsApp(string $phone, string $message): bool
+    public static function sendWhatsAppDetailed(string $phone, string $message): array
     {
         $cleanPhone = preg_replace('/[^0-9]/', '', $phone);
-        if (empty($cleanPhone)) {
-            return false;
+        if (empty($cleanPhone) || strlen($cleanPhone) < 8) {
+            return [
+                'ok'        => false,
+                'permanent' => true,
+                'error'     => 'Nomor WhatsApp pelapor kosong atau tidak valid.',
+                'status'    => null,
+            ];
         }
 
         if (str_starts_with($cleanPhone, '0')) {
@@ -62,16 +69,46 @@ class TicketNotificationService
                 'message' => $message,
             ]);
 
-            if (!$response->successful()) {
-                Log::warning("WhatsApp direct notification failed (HTTP {$response->status()}): " . mb_substr($response->body(), 0, 300));
-                return false;
+            if ($response->successful()) {
+                return [
+                    'ok'        => true,
+                    'permanent' => false,
+                    'error'     => null,
+                    'status'    => $response->status(),
+                ];
             }
 
-            return true;
+            $status = $response->status();
+            $bodySnippet = trim(mb_substr($response->body(), 0, 200));
+            $isPermanent = $status === 400;
+
+            Log::warning("WhatsApp direct notification failed (HTTP {$status}): {$bodySnippet}");
+
+            return [
+                'ok'        => false,
+                'permanent' => $isPermanent,
+                'error'     => $bodySnippet !== '' ? "HTTP {$status}: {$bodySnippet}" : "HTTP {$status}",
+                'status'    => $status,
+            ];
         } catch (\Throwable $e) {
-            Log::warning("WhatsApp direct notification skipped (bot offline / unreachable): " . $e->getMessage());
-            return false;
+            $errMsg = mb_substr($e->getMessage(), 0, 200);
+            Log::warning("WhatsApp direct notification skipped (bot offline / unreachable): " . $errMsg);
+
+            return [
+                'ok'        => false,
+                'permanent' => false,
+                'error'     => $errMsg !== '' ? $errMsg : 'Bot WhatsApp offline atau tidak dapat dijangkau.',
+                'status'    => null,
+            ];
         }
+    }
+
+    /**
+     * Send direct WhatsApp message via bot
+     */
+    public static function sendWhatsApp(string $phone, string $message): bool
+    {
+        return self::sendWhatsAppDetailed($phone, $message)['ok'];
     }
 
     /**

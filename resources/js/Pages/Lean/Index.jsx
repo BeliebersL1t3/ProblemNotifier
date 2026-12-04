@@ -1741,6 +1741,7 @@ export default function LeanIndex({
 
     const [transferTargetDept, setTransferTargetDept] = useState('');
     const [transferReason, setTransferReason] = useState('');
+    const [retryingNotificationId, setRetryingNotificationId] = useState(null);
 
     // Safe preview URL helper & unmount cleanup to avoid blob URL memory leaks on mobile
     const formImagePreviewRef = useRef(null);
@@ -2243,6 +2244,116 @@ export default function LeanIndex({
                 );
             },
         }));
+    };
+
+    const handleRetryReporterWa = async (issueId, notificationId) => {
+        if (!issueId || !notificationId || retryingNotificationId) return;
+        setRetryingNotificationId(notificationId);
+        try {
+            const res = await axios.post(`/lapangan/issues/${issueId}/notifications/${notificationId}/retry`);
+            router.reload({ only: ['issues'], preserveScroll: true, preserveState: true });
+            if (res.data?.success) {
+                showNotice('success', res.data?.message || (isEn ? 'Reporter WhatsApp notification resent.' : 'Notifikasi WhatsApp pelapor berhasil dikirim ulang.'));
+            } else {
+                showNotice('warning', res.data?.message || (isEn ? 'Failed to resend WhatsApp notification.' : 'Gagal mengirim ulang pesan WhatsApp.'));
+            }
+        } catch (err) {
+            const errMsg = err?.response?.data?.message || (isEn ? 'Failed to resend WhatsApp notification.' : 'Gagal mengirim ulang pesan WhatsApp.');
+            showNotice('error', errMsg);
+        } finally {
+            setRetryingNotificationId(null);
+        }
+    };
+
+    const renderReporterWaBadge = (entry, issue) => {
+        const waStatus = entry?.wa_status || (entry?.notified_wa ? 'sent' : null);
+        if (!waStatus) return null;
+
+        const sentTimeLabel = entry?.wa_sent_at ? formatDateTimeId(entry.wa_sent_at) : '';
+        const delayedTag = entry?.wa_was_delayed
+            ? (isEn ? ' (delayed)' : ' (tertunda)')
+            : '';
+
+        if (waStatus === 'sent') {
+            return (
+                <span
+                    className="text-[9.5px] text-emerald-400 font-semibold ml-auto inline-flex items-center gap-1"
+                    title={sentTimeLabel ? `${isEn ? 'Sent at' : 'Terkirim pada'} ${sentTimeLabel}${delayedTag}` : ''}
+                >
+                    {isEn ? 'Reporter WA Sent ✓' : 'WA Pelapor Terkirim ✓'}
+                    {entry?.wa_was_delayed && sentTimeLabel && (
+                        <span className="opacity-80 font-normal">({sentTimeLabel})</span>
+                    )}
+                </span>
+            );
+        }
+
+        const canRetry = Boolean(entry?.wa_notification_id) && canManageIssue(issue);
+        const isRetrying = retryingNotificationId === entry?.wa_notification_id;
+
+        if (waStatus === 'pending') {
+            return (
+                <span className="ml-auto inline-flex items-center gap-1.5 flex-wrap">
+                    <span
+                        className={`text-[9.5px] font-semibold inline-flex items-center gap-1 px-1.5 py-0.2 rounded border ${
+                            isDark
+                                ? 'bg-amber-500/15 text-amber-300 border-amber-500/35'
+                                : 'bg-amber-50 text-amber-700 border-amber-300'
+                        }`}
+                        title={isEn ? 'Queued for automatic delivery when WhatsApp reconnects' : 'Menunggu antrean kirim otomatis saat WhatsApp kembali aktif'}
+                    >
+                        {isEn ? 'Reporter WA Pending ⏳' : 'WA Pelapor Pending ⏳'}
+                    </span>
+                    {canRetry && (
+                        <button
+                            type="button"
+                            disabled={isRetrying}
+                            onClick={() => handleRetryReporterWa(issue.id, entry.wa_notification_id)}
+                            className={`text-[9.5px] font-bold px-1.5 py-0.2 rounded border transition cursor-pointer disabled:opacity-50 ${
+                                isDark
+                                    ? 'bg-slate-800 hover:bg-slate-700 text-sky-300 border-slate-700'
+                                    : 'bg-white hover:bg-sky-50 text-sky-700 border-sky-300'
+                            }`}
+                        >
+                            {isRetrying ? (isEn ? 'Sending...' : 'Mengirim...') : (isEn ? 'Retry' : 'Kirim Ulang')}
+                        </button>
+                    )}
+                </span>
+            );
+        }
+
+        if (waStatus === 'failed') {
+            return (
+                <span className="ml-auto inline-flex items-center gap-1.5 flex-wrap">
+                    <span
+                        className={`text-[9.5px] font-semibold inline-flex items-center gap-1 px-1.5 py-0.2 rounded border ${
+                            isDark
+                                ? 'bg-rose-500/15 text-rose-300 border-rose-500/35'
+                                : 'bg-rose-50 text-rose-700 border-rose-300'
+                        }`}
+                        title={entry?.wa_error || (isEn ? 'Failed to deliver WhatsApp message' : 'Gagal mengirim pesan WhatsApp')}
+                    >
+                        {isEn ? 'Reporter WA Failed' : 'WA Pelapor Gagal'}
+                    </span>
+                    {canRetry && (
+                        <button
+                            type="button"
+                            disabled={isRetrying}
+                            onClick={() => handleRetryReporterWa(issue.id, entry.wa_notification_id)}
+                            className={`text-[9.5px] font-bold px-1.5 py-0.2 rounded border transition cursor-pointer disabled:opacity-50 ${
+                                isDark
+                                    ? 'bg-slate-800 hover:bg-slate-700 text-rose-200 border-slate-700'
+                                    : 'bg-white hover:bg-rose-50 text-rose-700 border-rose-300'
+                            }`}
+                        >
+                            {isRetrying ? (isEn ? 'Sending...' : 'Mengirim...') : (isEn ? 'Retry' : 'Kirim Ulang')}
+                        </button>
+                    )}
+                </span>
+            );
+        }
+
+        return null;
     };
 
     // Open & Submit Progress Comment + Team Update Modal
@@ -7038,11 +7149,7 @@ export default function LeanIndex({
                                                                     {isEn ? 'Team:' : 'Tim:'} <strong className={isDark ? 'text-slate-300' : 'text-slate-700'}>{log.workers.join(', ')}</strong>
                                                                 </span>
                                                             )}
-                                                            {log.notified_wa && (
-                                                                <span className="text-[9.5px] text-emerald-400 font-semibold ml-auto">
-                                                                    {isEn ? 'Reporter WA Sent ✓' : 'WA Pelapor Terkirim ✓'}
-                                                                </span>
-                                                            )}
+                                                            {renderReporterWaBadge(log, activeDetailIssue)}
                                                         </div>
                                                     </div>
                                                 );
@@ -7083,9 +7190,12 @@ export default function LeanIndex({
                                                     <p className={`text-[11px] italic ${isDark ? 'text-slate-300' : 'text-slate-600'}`}>
                                                         "{hist.reason}"
                                                     </p>
-                                                    <p className={`text-[10px] ${isDark ? 'text-slate-500' : 'text-slate-400'}`}>
-                                                        {isEn ? 'By:' : 'Oleh:'} <strong className={isDark ? 'text-slate-400' : 'text-slate-600'}>{hist.transferred_by}</strong>
-                                                    </p>
+                                                    <div className="flex items-center justify-between gap-2 flex-wrap">
+                                                        <p className={`text-[10px] ${isDark ? 'text-slate-500' : 'text-slate-400'}`}>
+                                                            {isEn ? 'By:' : 'Oleh:'} <strong className={isDark ? 'text-slate-400' : 'text-slate-600'}>{hist.transferred_by}</strong>
+                                                        </p>
+                                                        {renderReporterWaBadge(hist, activeDetailIssue)}
+                                                    </div>
                                                     {hasSnapshot && (
                                                         <div className={`pt-1 mt-1 border-t flex flex-wrap gap-1 text-[9.5px] ${
                                                             isDark ? 'border-slate-800/80' : 'border-amber-100'
