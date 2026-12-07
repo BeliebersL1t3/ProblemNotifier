@@ -59,6 +59,7 @@ import {
 import axios from 'axios';
 import { LeanHeader } from '@/Components/CampusFix/LeanHeader';
 import LeanBottomNav from '@/Components/CampusFix/LeanBottomNav';
+import IssueActivityTimeline from '@/Components/CampusFix/IssueActivityTimeline';
 import { useLeanTheme } from '@/hooks/useLeanTheme';
 import {
     EtaPickerField,
@@ -7277,166 +7278,16 @@ export default function LeanIndex({
                                 );
                             })()}
 
-                            {/* Timeline Komentar Progress & Aktivitas (Eksklusif progres teknis & komentar, tidak menduplikasi pengalihan departemen) */}
-                            {(() => {
-                                const activityLogs = (activeDetailIssue.progress_logs || []).filter(log => log.type !== 'transfer');
-                                if (activityLogs.length === 0) return null;
-
-                                return (
-                                    <div className={`p-3 rounded-xl border space-y-2 text-xs ${
-                                        isDark ? 'bg-slate-900/90 border-sky-900/50' : 'bg-sky-50/60 border-sky-200'
-                                    }`}>
-                                        <div className={`flex items-center gap-1.5 font-bold ${isDark ? 'text-sky-400' : 'text-sky-800'}`}>
-                                            <History className="w-3.5 h-3.5" />
-                                            <span>{isEn ? `Comments & Activity Timeline (${activityLogs.length})` : `Timeline Komentar & Aktivitas (${activityLogs.length})`}</span>
-                                        </div>
-                                        <div className="space-y-1.5 pl-2.5 border-l-2 border-sky-500/40">
-                                            {activityLogs.map((log, idx) => {
-                                                const prevLog = idx > 0 ? activityLogs[idx - 1] : null;
-                                                const isInitialCreatedLog = log.type === 'created' || (
-                                                    log.type === 'claim' && (
-                                                        Boolean(log.created_on_report) ||
-                                                        String(log.message || '').toLowerCase().includes('saat laporan dicatat')
-                                                    )
-                                                );
-                                                const isResumedFromPendingLog = log.type === 'claim' && !isInitialCreatedLog && (
-                                                    prevLog?.type === 'pending' ||
-                                                    String(log.message || '').toLowerCase().includes('dari status pending')
-                                                );
-                                                const effectiveLogType = isInitialCreatedLog
-                                                    ? 'created'
-                                                    : (isResumedFromPendingLog ? 'progress' : log.type);
-
-                                                const badgeStyles = isDark ? ({
-                                                    created: 'bg-amber-500/20 text-amber-300 border-amber-500/30',
-                                                    assignment: 'bg-indigo-500/20 text-indigo-300 border-indigo-500/30',
-                                                    claim: 'bg-amber-500/20 text-amber-300 border-amber-500/30',
-                                                    progress: 'bg-sky-500/20 text-sky-300 border-sky-500/30',
-                                                    pending: 'bg-orange-500/20 text-orange-300 border-orange-500/30',
-                                                    resolved: 'bg-emerald-500/20 text-emerald-300 border-emerald-500/30',
-                                                    transfer_request: 'bg-amber-500/20 text-amber-300 border-amber-500/35',
-                                                    transfer_accepted: 'bg-emerald-500/20 text-emerald-300 border-emerald-500/35',
-                                                    transfer_rejected: 'bg-rose-500/20 text-rose-300 border-rose-500/40',
-                                                    transfer_cancelled: 'bg-slate-500/20 text-slate-300 border-slate-500/35',
-                                                    escalation_group: 'bg-amber-500/25 text-amber-300 border-amber-500/40',
-                                                    escalation_owner: 'bg-rose-500/25 text-rose-300 border-rose-500/40',
-                                                    pin_placed: 'bg-teal-500/20 text-teal-300 border-teal-500/30',
-                                                    pin_moved: 'bg-cyan-500/20 text-cyan-300 border-cyan-500/30',
-                                                    pin_removed: 'bg-slate-500/20 text-slate-300 border-slate-500/30',
-                                                }[effectiveLogType] || 'bg-slate-500/20 text-slate-300 border-slate-500/30') : ({
-                                                    created: 'bg-amber-100 text-amber-800 border-amber-300',
-                                                    assignment: 'bg-indigo-100 text-indigo-800 border-indigo-300',
-                                                    claim: 'bg-amber-100 text-amber-800 border-amber-300',
-                                                    progress: 'bg-sky-100 text-sky-800 border-sky-300',
-                                                    pending: 'bg-orange-100 text-orange-800 border-orange-300',
-                                                    resolved: 'bg-emerald-100 text-emerald-800 border-emerald-300',
-                                                    transfer_request: 'bg-amber-100 text-amber-800 border-amber-300',
-                                                    transfer_accepted: 'bg-emerald-100 text-emerald-800 border-emerald-300',
-                                                    transfer_rejected: 'bg-rose-100 text-rose-800 border-rose-300',
-                                                    transfer_cancelled: 'bg-slate-100 text-slate-700 border-slate-300',
-                                                    escalation_group: 'bg-amber-100 text-amber-900 border-amber-400',
-                                                    escalation_owner: 'bg-rose-100 text-rose-800 border-rose-400',
-                                                    pin_placed: 'bg-teal-100 text-teal-800 border-teal-300',
-                                                    pin_moved: 'bg-cyan-100 text-cyan-800 border-cyan-300',
-                                                    pin_removed: 'bg-slate-100 text-slate-700 border-slate-300',
-                                                }[effectiveLogType] || 'bg-slate-100 text-slate-700 border-slate-300');
-
-                                                const typeText = {
-                                                    created: isEn ? 'Created By' : 'Isu Dibuat Oleh',
-                                                    assignment: isEn ? 'Assignment' : 'Penugasan',
-                                                    claim: isEn ? 'Claim / Start' : 'Claim / Kerja',
-                                                    progress: 'Progress',
-                                                    pending: 'Pending',
-                                                    resolved: isEn ? 'Resolved' : 'Selesai',
-                                                    transfer_request: isEn ? 'Transfer Requested' : 'Ajukan Alihkan',
-                                                    transfer_accepted: isEn ? 'Transfer Accepted' : 'Alihkan Di-ACC',
-                                                    transfer_rejected: isEn ? 'Transfer Rejected' : 'Alihkan Ditolak',
-                                                    transfer_cancelled: isEn ? 'Transfer Cancelled' : 'Alihkan Dibatalkan',
-                                                    escalation_group: isEn ? '1h Group Reminder' : 'Reminder Grup 1j',
-                                                    escalation_owner: isEn ? '3h Owner Escalation' : 'Eskalasi Owner 3j',
-                                                    pin_placed: isEn ? 'Pin Placed' : 'Pin Dipasang',
-                                                    pin_moved: isEn ? 'Pin Moved' : 'Pin Dipindah',
-                                                    pin_removed: isEn ? 'Pin Removed' : 'Pin Dilepas',
-                                                }[effectiveLogType] || effectiveLogType;
-
-                                                return (
-                                                    <div key={log.id || idx} className={`p-2 rounded-lg border space-y-1 ${
-                                                        isDark ? 'bg-slate-950/60 border-slate-800' : 'bg-white border-sky-200 shadow-2xs'
-                                                    }`}>
-                                                        <div className="flex items-center justify-between gap-2 flex-wrap">
-                                                            <div className="flex items-center gap-1.5">
-                                                                <span className={`px-1.5 py-0.2 rounded text-[9.5px] font-bold border ${badgeStyles}`}>
-                                                                    {typeText}
-                                                                </span>
-                                                                <span className={`font-bold text-[11px] ${isDark ? 'text-slate-200' : 'text-slate-800'}`}>
-                                                                    {log.actor}
-                                                                </span>
-                                                                {log.actor_dept && (
-                                                                    <span className={`text-[10px] ${isDark ? 'text-slate-500' : 'text-slate-400'}`}>
-                                                                        ({formatDeptDisplay(log.actor_dept)})
-                                                                    </span>
-                                                                )}
-                                                            </div>
-                                                            <span className={`text-[10px] ${isDark ? 'text-slate-500' : 'text-slate-400'}`}>
-                                                                {formatDateTimeId(log.created_at)}
-                                                            </span>
-                                                        </div>
-                                                        {log.message && (
-                                                            <p className={`text-[11px] leading-snug ${isDark ? 'text-slate-300' : 'text-slate-700'}`}>
-                                                                {log.message}
-                                                            </p>
-                                                        )}
-                                                        {(log.estimated_completion_at || log.eta_cleared || log.cleared_eta || log.sla_status) && (
-                                                            <div className="flex flex-wrap items-center gap-1.5 pt-0.5">
-                                                                {log.estimated_completion_at && (
-                                                                    <span className={`inline-flex items-center gap-1 px-1.5 py-0.5 rounded text-[10px] font-semibold border ${
-                                                                        isDark ? 'bg-sky-950/70 text-sky-300 border-sky-700/60' : 'bg-sky-50 text-sky-800 border-sky-200'
-                                                                    }`}>
-                                                                        <CalendarClock className="w-2.5 h-2.5 shrink-0" />
-                                                                        <span>
-                                                                            {isEn ? 'Target:' : 'Target:'}{' '}
-                                                                            {formatEtaDisplayWib(log.estimated_completion_at, isEn, false)}
-                                                                        </span>
-                                                                    </span>
-                                                                )}
-                                                                {(log.eta_cleared || log.cleared_eta) && (
-                                                                    <span className={`inline-flex items-center gap-1 px-1.5 py-0.5 rounded text-[10px] font-semibold border ${
-                                                                        isDark ? 'bg-slate-800 text-slate-300 border-slate-700' : 'bg-slate-100 text-slate-700 border-slate-300'
-                                                                    }`}>
-                                                                        <RotateCcw className="w-2.5 h-2.5 shrink-0" />
-                                                                        <span>{isEn ? 'ETA target cleared' : 'Target selesai dikosongkan'}</span>
-                                                                    </span>
-                                                                )}
-                                                                {log.sla_status && (
-                                                                    <span className={`inline-flex items-center gap-1 px-1.5 py-0.5 rounded text-[10px] font-bold border ${
-                                                                        log.sla_status === 'on_time'
-                                                                            ? (isDark ? 'bg-emerald-950/70 text-emerald-300 border-emerald-700/60' : 'bg-emerald-50 text-emerald-800 border-emerald-200')
-                                                                            : (isDark ? 'bg-amber-950/70 text-amber-300 border-amber-700/60' : 'bg-amber-50 text-amber-800 border-amber-200')
-                                                                    }`}>
-                                                                        <span>
-                                                                            {log.sla_status === 'on_time'
-                                                                                ? (isEn ? 'SLA: On Time' : 'SLA: Tepat Waktu')
-                                                                                : (isEn ? 'SLA: Overdue' : 'SLA: Melewati Target')}
-                                                                        </span>
-                                                                    </span>
-                                                                )}
-                                                            </div>
-                                                        )}
-                                                        <div className="flex items-center justify-between gap-2 flex-wrap">
-                                                            {Array.isArray(log.workers) && log.workers.length > 0 && (
-                                                                <span className={`text-[10px] ${isDark ? 'text-slate-400' : 'text-slate-500'}`}>
-                                                                    {isEn ? 'Team:' : 'Tim:'} <strong className={isDark ? 'text-slate-300' : 'text-slate-700'}>{log.workers.join(', ')}</strong>
-                                                                </span>
-                                                            )}
-                                                            {renderReporterWaBadge(log, activeDetailIssue)}
-                                                        </div>
-                                                    </div>
-                                                );
-                                            })}
-                                        </div>
-                                    </div>
-                                );
-                            })()}
+                            {/* Timeline Komentar Progress & Aktivitas (Per-Fase Departemen jika pernah dialihkan) */}
+                            <IssueActivityTimeline
+                                issue={activeDetailIssue}
+                                isDark={isDark}
+                                isEn={isEn}
+                                formatDateTimeId={formatDateTimeId}
+                                formatDeptDisplay={formatDeptDisplay}
+                                formatEtaDisplayWib={formatEtaDisplayWib}
+                                renderReporterWaBadge={renderReporterWaBadge}
+                            />
 
                             {/* Riwayat Pengalihan Departemen (Transfer History) */}
                             {activeDetailIssue.transfer_history && activeDetailIssue.transfer_history.length > 0 && (
