@@ -5,6 +5,8 @@ namespace Tests\Feature;
 use App\Models\LeanIssue;
 use App\Models\PendingWhatsappNotification;
 use App\Models\User;
+use App\Services\GoogleSheetsSyncService;
+use App\Services\LeanSheetDirectService;
 use App\Services\ReporterWhatsAppOutboxService;
 use Carbon\Carbon;
 use Illuminate\Foundation\Testing\RefreshDatabase;
@@ -28,6 +30,17 @@ class ReporterWhatsAppOutboxTest extends TestCase
             'http://localhost:3000/*' => Http::response(['success' => true], 200),
             '*'                       => Http::response(['success' => true], 200),
         ]);
+
+        $sheetMock = $this->createMock(LeanSheetDirectService::class);
+        $sheetMock->method('syncSingleIssue')->willReturn(true);
+        $sheetMock->method('syncIssueTransfer')->willReturn(true);
+        $sheetMock->method('deleteSingleIssue')->willReturn(true);
+        $this->app->instance(LeanSheetDirectService::class, $sheetMock);
+
+        $gasMock = $this->createMock(GoogleSheetsSyncService::class);
+        $gasMock->method('syncIssue')->willReturn(true);
+        $gasMock->method('syncAll')->willReturn(['success' => true]);
+        $this->app->instance(GoogleSheetsSyncService::class, $gasMock);
     }
 
     private function makeStaffUser(string $role = 'department', string $department = 'Engineer', string $name = 'Spv Budi'): User

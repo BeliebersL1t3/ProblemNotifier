@@ -4,6 +4,8 @@ namespace Tests\Feature;
 
 use App\Models\LeanIssue;
 use App\Models\User;
+use App\Services\GoogleSheetsSyncService;
+use App\Services\LeanSheetDirectService;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Support\Facades\Http;
 use Tests\TestCase;
@@ -22,6 +24,17 @@ class LeanWorkerLifecycleTest extends TestCase
             '*/notify-media' => Http::response(['success' => true], 200),
             '*' => Http::response(['status' => 'success'], 200),
         ]);
+
+        $sheetMock = $this->createMock(LeanSheetDirectService::class);
+        $sheetMock->method('syncSingleIssue')->willReturn(true);
+        $sheetMock->method('syncIssueTransfer')->willReturn(true);
+        $sheetMock->method('deleteSingleIssue')->willReturn(true);
+        $this->app->instance(LeanSheetDirectService::class, $sheetMock);
+
+        $gasMock = $this->createMock(GoogleSheetsSyncService::class);
+        $gasMock->method('syncIssue')->willReturn(true);
+        $gasMock->method('syncAll')->willReturn(['success' => true]);
+        $this->app->instance(GoogleSheetsSyncService::class, $gasMock);
     }
 
     public function test_open_issue_creation_persists_initial_and_active_workers_and_logs_assignment(): void
