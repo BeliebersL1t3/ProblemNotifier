@@ -788,7 +788,7 @@ const translations = {
         department: 'Departemen',
         all: 'Semua',
         open: 'Terbuka',
-        pending: 'Tertunda',
+        pending: 'Pending',
         solved: 'Selesai',
         all_categories: 'Semua Kategori',
         all_departments: 'Semua Departemen',
@@ -1241,7 +1241,7 @@ const translations = {
         // Status Badges
         status_badge_open: 'Perlu Perbaikan',
         status_badge_progress: 'Sedang Dikerjakan',
-        status_badge_pending: 'Tertunda',
+        status_badge_pending: 'Pending',
         status_badge_solved: 'Selesai',
         status_badge_archived: 'Arsip',
 

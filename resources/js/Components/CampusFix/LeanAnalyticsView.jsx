@@ -507,7 +507,7 @@ export function exportTelunasPdfReport({
             i.status === 'open'
                 ? 'Open'
                 : i.status === 'pending'
-                ? (isEn ? 'Pending' : 'Tertunda')
+                ? 'Pending'
                 : (isEn ? 'In Progress' : 'Progress'),
             (() => {
                 const tb = getEtaBadgeInfo(i, nowMs, isEn);
@@ -565,7 +565,7 @@ export function LeanAnalyticsView({
     const getStatusLabel = (status) => {
         if (status === 'open') return 'Open';
         if (status === 'in_progress') return isEn ? 'In Progress' : 'Progress';
-        if (status === 'pending') return isEn ? 'Pending' : 'Tertunda';
+        if (status === 'pending') return 'Pending';
         if (status === 'resolved') return isEn ? 'Resolved' : 'Selesai';
         return status;
     };
@@ -2353,7 +2353,7 @@ export function LeanAnalyticsView({
                                         O:<strong className={isDark ? 'text-rose-400' : 'text-rose-600'}>{stats.openCount}</strong> · P:<strong className={isDark ? 'text-sky-400' : 'text-sky-600'}>{stats.inProgressCount}</strong> · T:<strong className={isDark ? 'text-amber-400' : 'text-amber-600'}>{stats.pendingCount}</strong>
                                     </span>
                                     <span className="hidden sm:inline">
-                                        Open: <strong className={isDark ? 'text-rose-400' : 'text-rose-600'}>{stats.openCount}</strong> • Progress: <strong className={isDark ? 'text-sky-400' : 'text-sky-600'}>{stats.inProgressCount}</strong> • {isEn ? 'Pending' : 'Tertunda'}: <strong className={isDark ? 'text-amber-400' : 'text-amber-600'}>{stats.pendingCount}</strong>
+                                        Open: <strong className={isDark ? 'text-rose-400' : 'text-rose-600'}>{stats.openCount}</strong> • Progress: <strong className={isDark ? 'text-sky-400' : 'text-sky-600'}>{stats.inProgressCount}</strong> • Pending: <strong className={isDark ? 'text-amber-400' : 'text-amber-600'}>{stats.pendingCount}</strong>
                                     </span>
                                 </span>
                                 {canOpenActiveModal && (

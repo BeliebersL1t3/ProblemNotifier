@@ -3593,8 +3593,8 @@ export default function LeanIndex({
                             }`}>
                                 {selectedStatuses.pending && '✓'}
                             </span>
-                            <span className="truncate hidden xs:inline">{isEn ? 'Pending' : 'Tertunda'}</span>
-                            <span className="truncate xs:hidden">{isEn ? 'Hold' : 'Tunda'}</span>
+                            <span className="truncate hidden xs:inline">Pending</span>
+                            <span className="truncate xs:hidden">Pending</span>
                             <span className={`text-[9px] sm:text-[10px] px-1 sm:px-1.5 py-0.2 rounded-full font-bold shrink-0 ${
                                 isDark ? 'bg-slate-900/80 text-white' : 'bg-orange-100 text-orange-800 border border-orange-200'
                             }`}>
@@ -3926,7 +3926,7 @@ export default function LeanIndex({
                                                                                 isDark ? 'bg-orange-500/20 text-orange-300 border-orange-500/40' : 'bg-orange-100 text-orange-800 border-orange-300'
                                                                             }`}>
                                                                                 <span className="w-1.5 h-1.5 rounded-full bg-orange-500" />
-                                                                                {isEn ? 'Pending' : 'Tunda'}
+                                                                                Pending
                                                                             </span>
                                                                         )}
                                                                         {issue.status === 'resolved' && (
@@ -4213,7 +4213,7 @@ export default function LeanIndex({
                                                                             isDark ? 'bg-orange-500/20 text-orange-300 border-orange-500/40' : 'bg-orange-100 text-orange-800 border-orange-300'
                                                                         }`}>
                                                                             <span className="w-1.5 h-1.5 rounded-full bg-orange-500" />
-                                                                            {isEn ? 'Pending' : 'Tertunda'}
+                                                                            Pending
                                                                         </span>
                                                                     )}
                                                                     {issue.status === 'resolved' && (
@@ -4506,7 +4506,7 @@ export default function LeanIndex({
                                                                 isDark ? 'bg-orange-500/20 text-orange-300 border-orange-500/40' : 'bg-orange-100 text-orange-800 border-orange-300'
                                                             }`}>
                                                                 <span className="w-1.5 h-1.5 rounded-full bg-orange-500" />
-                                                                {isEn ? 'Pending' : 'Tertunda'}
+                                                                Pending
                                                             </span>
                                                         )}
                                                         {issue.status === 'resolved' && (
@@ -4700,7 +4700,7 @@ export default function LeanIndex({
                                                             {issue.status === 'pending' && (
                                                                 <span className="px-2 py-0.5 rounded-full bg-amber-500/15 text-amber-600 dark:text-amber-300 border border-amber-500/30 text-[10px] font-bold flex items-center gap-1">
                                                                     <span className="w-1.5 h-1.5 rounded-full bg-amber-500" />
-                                                                    {isEn ? 'Pending' : 'Tertunda'}
+                                                                    Pending
                                                                 </span>
                                                             )}
                                                             {issue.status === 'resolved' && (
@@ -6013,7 +6013,7 @@ export default function LeanIndex({
                                     <PauseCircle className="w-4 h-4 text-orange-400" />
                                     {showPendingModal.status === 'pending'
                                         ? (isEn ? 'Update Pending Reason' : 'Update Alasan Pending')
-                                        : (isEn ? 'Put Issue on Hold (Pending)' : 'Tunda Isu (Pending)')}
+                                        : (isEn ? 'Mark Issue as Pending' : 'Pending Isu')}
                                 </h3>
                                 <p className="text-xs text-slate-400 mt-0.5">
                                     #{showPendingModal.issue_code || showPendingModal.id} &bull; {showPendingModal.title}
@@ -6295,7 +6295,7 @@ export default function LeanIndex({
                                                 <span className={`px-2 py-0.5 rounded-full inline-flex items-center gap-1 border ${
                                                     isDark ? 'bg-orange-500/20 text-orange-300 border-orange-500/40' : 'bg-orange-100 text-orange-800 border-orange-300'
                                                 }`}>
-                                                    <span className="w-1.5 h-1.5 rounded-full bg-orange-500" /> {isEn ? 'Pending' : 'Tertunda'}
+                                                    <span className="w-1.5 h-1.5 rounded-full bg-orange-500" /> Pending
                                                 </span>
                                             )}
                                             {activeDetailIssue.status === 'resolved' && (
@@ -6577,7 +6577,7 @@ export default function LeanIndex({
                                             {(() => {
                                                 const pendingTitle = activeDetailIssue.status === 'pending'
                                                     ? (isEn ? 'Update Pending Reason' : 'Update Alasan Pending')
-                                                    : (isEn ? 'Put on Hold / Pending' : 'Tunda / Pending');
+                                                    : 'Pending';
                                                 return (
                                                     <button
                                                         type="button"
@@ -6725,7 +6725,7 @@ export default function LeanIndex({
                                     <div className="flex items-center justify-between gap-2 font-bold">
                                         <span className="flex items-center gap-1.5">
                                             <PauseCircle className="w-4 h-4 text-orange-500" />
-                                            {isEn ? 'Pending / On Hold Status' : 'Status Pending / Tertunda'}
+                                            {isEn ? 'Pending Status' : 'Status Pending'}
                                         </span>
                                         {activeDetailIssue.pending_since && (
                                             <span className="text-[10px] font-medium opacity-80">
