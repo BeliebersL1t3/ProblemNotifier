@@ -278,7 +278,7 @@ class LocaleTranslationTest extends TestCase
     public function test_lean_workflow_responses_translate_to_english_while_keeping_indonesian_whatsapp_notifications(): void
     {
         Http::fake([
-            'http://localhost:3000/*' => Http::response(['success' => true], 200),
+            'http://127.0.0.1:3000/*' => Http::response(['success' => true], 200),
             '*'                       => Http::response(['success' => true], 200),
         ]);
 

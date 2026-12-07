@@ -35,7 +35,74 @@ class TicketNotificationService
             $port = 3000;
         }
 
-        return "http://localhost:{$port}";
+        return "http://127.0.0.1:{$port}";
+    }
+
+    /**
+     * Translate raw transport / HTTP / Baileys delivery errors into concise user-facing text
+     * without leaking cURL URLs or technical stack strings to the toast UI.
+     */
+    public static function humanizeDeliveryError(?string $rawError, ?int $status = null, bool $isEn = false): string
+    {
+        $rawLower = strtolower(trim((string) ($rawError ?? '')));
+
+        if (
+            str_contains($rawLower, 'curl error 7')
+            || str_contains($rawLower, 'could not connect')
+            || str_contains($rawLower, 'connection refused')
+            || str_contains($rawLower, 'failed to connect')
+        ) {
+            return $isEn
+                ? 'WhatsApp bot is offline or not running'
+                : 'Bot WhatsApp sedang mati atau tidak aktif';
+        }
+
+        if (
+            str_contains($rawLower, 'curl error 28')
+            || str_contains($rawLower, 'timed out')
+            || str_contains($rawLower, 'timeout')
+        ) {
+            return $isEn
+                ? 'WhatsApp bot timed out while sending'
+                : 'Bot WhatsApp timeout saat mengirim pesan';
+        }
+
+        if (
+            $status === 503
+            || str_contains($rawLower, 'http 503')
+            || str_contains($rawLower, 'socket not connected')
+            || str_contains($rawLower, 'socket closed')
+            || str_contains($rawLower, 'not connected')
+        ) {
+            return $isEn
+                ? 'WhatsApp bot is not connected to WhatsApp'
+                : 'Bot WhatsApp belum tersambung ke WhatsApp';
+        }
+
+        if (
+            $status === 401
+            || str_contains($rawLower, 'http 401')
+            || str_contains($rawLower, 'unauthorized')
+        ) {
+            return $isEn
+                ? 'WhatsApp bot authentication failed'
+                : 'Autentikasi bot WhatsApp gagal';
+        }
+
+        if (
+            $status === 400
+            || str_contains($rawLower, 'http 400')
+            || str_contains($rawLower, 'invalid phone')
+            || str_contains($rawLower, 'kosong atau tidak valid')
+        ) {
+            return $isEn
+                ? 'Invalid reporter WhatsApp number'
+                : 'Nomor WhatsApp pelapor tidak valid';
+        }
+
+        return $isEn
+            ? 'WhatsApp bot could not deliver the message'
+            : 'Bot WhatsApp gagal mengirim pesan';
     }
 
     /**
@@ -64,7 +131,7 @@ class TicketNotificationService
         try {
             $response = Http::withHeaders([
                 'X-Bot-Key' => config('services.bot.api_key'),
-            ])->connectTimeout(2)->timeout(3)->post(self::botBaseUrl() . '/notify-direct', [
+            ])->connectTimeout(2)->timeout(8)->post(self::botBaseUrl() . '/notify-direct', [
                 'phone'   => $cleanPhone,
                 'message' => $message,
             ]);
@@ -125,7 +192,7 @@ class TicketNotificationService
         try {
             $response = Http::withHeaders([
                 'X-Bot-Key' => config('services.bot.api_key'),
-            ])->connectTimeout(2)->timeout(4)->post(self::botBaseUrl() . '/notify', $payload);
+            ])->connectTimeout(2)->timeout(8)->post(self::botBaseUrl() . '/notify', $payload);
 
             if (!$response->successful()) {
                 Log::warning("WhatsApp group notification failed (HTTP {$response->status()}): " . mb_substr($response->body(), 0, 300));

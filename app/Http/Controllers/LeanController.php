@@ -3419,10 +3419,10 @@ class LeanController extends Controller
             return $this->actionSuccessResponse($request, $issue, $msg);
         }
 
-        $err = $result['error'] ?: ($isEn ? 'WhatsApp bot is still offline.' : 'Bot WhatsApp masih offline atau gagal mengirim.');
+        $friendlyErr = TicketNotificationService::humanizeDeliveryError($result['error'] ?? null, null, $isEn);
         $msg = $isEn
-            ? "Resend failed ({$err}). Status remains queued/failed."
-            : "Gagal mengirim ulang ({$err}). Status dicatat pada log.";
+            ? "Resend failed: {$friendlyErr}. Message stays in queue and will send automatically once the bot is online."
+            : "Gagal mengirim ulang: {$friendlyErr}. Pesan tetap di antrean dan akan terkirim otomatis saat bot aktif.";
 
         if (!$request->header('X-Inertia') && ($request->wantsJson() || $request->ajax())) {
             return response()->json([

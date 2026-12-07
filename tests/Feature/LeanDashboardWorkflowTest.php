@@ -37,7 +37,7 @@ class LeanDashboardWorkflowTest extends TestCase
         $this->app->instance(GoogleSheetsSyncService::class, $gasMock);
 
         Http::fake([
-            'http://localhost:3000/*' => Http::response(['success' => true], 200),
+            'http://127.0.0.1:3000/*' => Http::response(['success' => true], 200),
             '*'                       => Http::response(['success' => true], 200),
         ]);
     }
@@ -639,7 +639,7 @@ class LeanDashboardWorkflowTest extends TestCase
 
         // Reset fake recorder between steps by re-faking Http cleanly
         Http::fake([
-            'http://localhost:3000/*' => Http::response(['success' => true], 200),
+            'http://127.0.0.1:3000/*' => Http::response(['success' => true], 200),
             '*'                       => Http::response(['success' => true], 200),
         ]);
 
@@ -704,7 +704,7 @@ class LeanDashboardWorkflowTest extends TestCase
         // Reset HTTP fake after web ACC so apiResolve asserts zero /notify group spam cleanly
         Http::swap(new \Illuminate\Http\Client\Factory());
         Http::fake([
-            'http://localhost:3000/*' => Http::response(['success' => true], 200),
+            'http://127.0.0.1:3000/*' => Http::response(['success' => true], 200),
             '*'                       => Http::response(['success' => true], 200),
         ]);
 
@@ -767,7 +767,7 @@ class LeanDashboardWorkflowTest extends TestCase
             ->assertStatus(200);
 
         Http::fake([
-            'http://localhost:3000/*' => Http::response(['success' => true], 200),
+            'http://127.0.0.1:3000/*' => Http::response(['success' => true], 200),
             '*'                       => Http::response(['success' => true], 200),
         ]);
 
@@ -802,8 +802,8 @@ class LeanDashboardWorkflowTest extends TestCase
 
         Http::swap(new \Illuminate\Http\Client\Factory());
         Http::fake([
-            'http://localhost:3000/notify-direct' => Http::response(['success' => false], 503),
-            'http://localhost:3000/notify'        => Http::response(['success' => true], 200),
+            'http://127.0.0.1:3000/notify-direct' => Http::response(['success' => false], 503),
+            'http://127.0.0.1:3000/notify'        => Http::response(['success' => true], 200),
             '*'                                   => Http::response(['success' => true], 200),
         ]);
 
@@ -825,7 +825,7 @@ class LeanDashboardWorkflowTest extends TestCase
         $issue->update(['status' => 'pending', 'pending_reason' => 'Cek via API']);
         Http::swap(new \Illuminate\Http\Client\Factory());
         Http::fake([
-            'http://localhost:3000/*' => Http::response(['success' => true], 200),
+            'http://127.0.0.1:3000/*' => Http::response(['success' => true], 200),
             '*'                       => Http::response(['success' => true], 200),
         ]);
 

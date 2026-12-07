@@ -7515,10 +7515,18 @@ export default function LeanIndex({
                     <div className={`px-4 py-3 rounded-xl border shadow-2xl flex items-start gap-2.5 text-xs backdrop-blur-md ${
                         actionNotice.type === 'error'
                             ? 'bg-rose-950/95 border-rose-500/60 text-rose-200'
+                            : actionNotice.type === 'warning'
+                            ? 'bg-amber-950/95 border-amber-500/60 text-amber-200'
+                            : actionNotice.type === 'info'
+                            ? 'bg-sky-950/95 border-sky-500/60 text-sky-200'
                             : 'bg-emerald-950/95 border-emerald-500/60 text-emerald-200'
                     }`}>
                         {actionNotice.type === 'error' ? (
                             <AlertCircle className="w-4 h-4 text-rose-400 shrink-0 mt-0.5" />
+                        ) : actionNotice.type === 'warning' ? (
+                            <AlertTriangle className="w-4 h-4 text-amber-400 shrink-0 mt-0.5" />
+                        ) : actionNotice.type === 'info' ? (
+                            <AlertCircle className="w-4 h-4 text-sky-400 shrink-0 mt-0.5" />
                         ) : (
                             <CheckCircle2 className="w-4 h-4 text-emerald-400 shrink-0 mt-0.5" />
                         )}

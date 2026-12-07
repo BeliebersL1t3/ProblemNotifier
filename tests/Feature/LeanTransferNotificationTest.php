@@ -44,7 +44,7 @@ class LeanTransferNotificationTest extends TestCase
     public function test_transfer_notifies_main_group_destination_group_source_group_and_reporter(): void
     {
         Http::fake([
-            'http://localhost:3000/*' => Http::response(['success' => true], 200),
+            'http://127.0.0.1:3000/*' => Http::response(['success' => true], 200),
             '*'                       => Http::response(['success' => true], 200),
         ]);
 
@@ -87,7 +87,7 @@ class LeanTransferNotificationTest extends TestCase
         $response->assertStatus(200);
 
         Http::assertSent(function (Request $request) {
-            if ($request->url() === 'http://localhost:3000/notify') {
+            if ($request->url() === 'http://127.0.0.1:3000/notify') {
                 $body = $request->data();
                 $depts = $body['departments'] ?? [];
                 return in_array('HK', $depts)
@@ -99,7 +99,7 @@ class LeanTransferNotificationTest extends TestCase
         // Step 2: HK ACCs transfer -> notifies reporter DM + Old Dept + New Dept + General Group
         Http::swap(new \Illuminate\Http\Client\Factory());
         Http::fake([
-            'http://localhost:3000/*' => Http::response(['success' => true], 200),
+            'http://127.0.0.1:3000/*' => Http::response(['success' => true], 200),
             '*'                       => Http::response(['success' => true], 200),
         ]);
 
@@ -110,7 +110,7 @@ class LeanTransferNotificationTest extends TestCase
 
         // 1. Verify reporter received DM with Tailscale link
         Http::assertSent(function (Request $request) {
-            if ($request->url() === 'http://localhost:3000/notify-direct') {
+            if ($request->url() === 'http://127.0.0.1:3000/notify-direct') {
                 $body = $request->data();
                 return str_contains($body['phone'] ?? '', '81299998888')
                     && str_contains($body['message'] ?? '', 'Pengalihan Departemen Penangan (Resmi Diterima)')
@@ -121,7 +121,7 @@ class LeanTransferNotificationTest extends TestCase
 
         // 2. Verify Old Department Group received release notice with Tailscale link
         Http::assertSent(function (Request $request) {
-            if ($request->url() === 'http://localhost:3000/notify') {
+            if ($request->url() === 'http://127.0.0.1:3000/notify') {
                 $body = $request->data();
                 $depts = $body['departments'] ?? [];
                 return in_array('Engineer', $depts)
@@ -133,7 +133,7 @@ class LeanTransferNotificationTest extends TestCase
 
         // 3. Verify Destination Department Group received incoming notice with photo & Tailscale link
         Http::assertSent(function (Request $request) {
-            if ($request->url() === 'http://localhost:3000/notify') {
+            if ($request->url() === 'http://127.0.0.1:3000/notify') {
                 $body = $request->data();
                 $depts = $body['departments'] ?? [];
                 return in_array('HK', $depts)
@@ -146,7 +146,7 @@ class LeanTransferNotificationTest extends TestCase
 
         // 4. Verify Main / General Group received operational update with photo & Tailscale link
         Http::assertSent(function (Request $request) {
-            if ($request->url() === 'http://localhost:3000/notify') {
+            if ($request->url() === 'http://127.0.0.1:3000/notify') {
                 $body = $request->data();
                 return !empty($body['generalOnly'])
                     && str_contains($body['message'] ?? '', 'PENGALIHAN TIKET (UPDATE OPERASIONAL)')
@@ -160,7 +160,7 @@ class LeanTransferNotificationTest extends TestCase
     public function test_transfer_preserves_pre_transfer_snapshot_and_requires_receiver_acc(): void
     {
         Http::fake([
-            'http://localhost:3000/*' => Http::response(['success' => true], 200),
+            'http://127.0.0.1:3000/*' => Http::response(['success' => true], 200),
             '*'                       => Http::response(['success' => true], 200),
         ]);
 
@@ -332,7 +332,7 @@ class LeanTransferNotificationTest extends TestCase
     public function test_transfer_clears_initial_and_progress_workers_so_receiver_gets_clean_credit(): void
     {
         Http::fake([
-            'http://localhost:3000/*' => Http::response(['success' => true], 200),
+            'http://127.0.0.1:3000/*' => Http::response(['success' => true], 200),
             '*'                       => Http::response(['success' => true], 200),
         ]);
 
@@ -408,7 +408,7 @@ class LeanTransferNotificationTest extends TestCase
     public function test_transfer_rejection_keeps_source_ownership_notifies_source_group_and_reporter_only_and_cancels(): void
     {
         Http::fake([
-            'http://localhost:3000/*' => Http::response(['success' => true], 200),
+            'http://127.0.0.1:3000/*' => Http::response(['success' => true], 200),
             '*'                       => Http::response(['success' => true], 200),
         ]);
 
@@ -463,7 +463,7 @@ class LeanTransferNotificationTest extends TestCase
         // 3. Reset HTTP fake before HK rejects so we can strictly assert notification targets
         Http::swap(new \Illuminate\Http\Client\Factory());
         Http::fake([
-            'http://localhost:3000/*' => Http::response(['success' => true], 200),
+            'http://127.0.0.1:3000/*' => Http::response(['success' => true], 200),
             '*'                       => Http::response(['success' => true], 200),
         ]);
 
@@ -482,19 +482,19 @@ class LeanTransferNotificationTest extends TestCase
         $this->assertSame('Sari HK', $issue->transfer_history[0]['decided_by']);
 
         // Reporter DM sent
-        Http::assertSent(fn (Request $req) => $req->url() === 'http://localhost:3000/notify-direct'
+        Http::assertSent(fn (Request $req) => $req->url() === 'http://127.0.0.1:3000/notify-direct'
             && str_contains($req['phone'] ?? '', '81299997777')
             && str_contains($req['message'] ?? '', 'ditolak oleh *Sari HK*')
             && str_contains($req['message'] ?? '', 'Sumber kebocoran pipa di dalam tembok'));
 
         // Source Dept Group (Engineer) notified
-        Http::assertSent(fn (Request $req) => $req->url() === 'http://localhost:3000/notify'
+        Http::assertSent(fn (Request $req) => $req->url() === 'http://127.0.0.1:3000/notify'
             && in_array('Engineer', $req['departments'] ?? [])
             && !empty($req['departmentOnly'])
             && str_contains($req['message'] ?? '', 'PENGALIHAN ISU DITOLAK DEPARTEMEN'));
 
         // General Group MUST NOT receive rejection notification
-        Http::assertNotSent(fn (Request $req) => $req->url() === 'http://localhost:3000/notify'
+        Http::assertNotSent(fn (Request $req) => $req->url() === 'http://127.0.0.1:3000/notify'
             && !empty($req['generalOnly']));
 
         // 4. Request transfer again then cancel from source department

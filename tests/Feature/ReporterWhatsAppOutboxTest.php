@@ -8,8 +8,10 @@ use App\Models\User;
 use App\Services\GoogleSheetsSyncService;
 use App\Services\LeanSheetDirectService;
 use App\Services\ReporterWhatsAppOutboxService;
+use App\Services\TicketNotificationService;
 use Carbon\Carbon;
 use Illuminate\Foundation\Testing\RefreshDatabase;
+use Illuminate\Http\Client\ConnectionException;
 use Illuminate\Support\Facades\Http;
 use Tests\TestCase;
 
@@ -27,7 +29,7 @@ class ReporterWhatsAppOutboxTest extends TestCase
         ]);
 
         Http::fake([
-            'http://localhost:3000/*' => Http::response(['success' => true], 200),
+            'http://127.0.0.1:3000/*' => Http::response(['success' => true], 200),
             '*'                       => Http::response(['success' => true], 200),
         ]);
 
@@ -73,7 +75,7 @@ class ReporterWhatsAppOutboxTest extends TestCase
     {
         Http::swap(new \Illuminate\Http\Client\Factory());
         Http::fake([
-            'http://localhost:3000/notify-direct' => Http::response(['success' => false, 'error' => 'Socket closed'], 503),
+            'http://127.0.0.1:3000/notify-direct' => Http::response(['success' => false, 'error' => 'Socket closed'], 503),
             '*'                                   => Http::response(['success' => true], 200),
         ]);
 
@@ -109,7 +111,7 @@ class ReporterWhatsAppOutboxTest extends TestCase
         // Bot offline while 3 separate actions happen
         Http::swap(new \Illuminate\Http\Client\Factory());
         Http::fake([
-            'http://localhost:3000/notify-direct' => Http::response(['success' => false], 503),
+            'http://127.0.0.1:3000/notify-direct' => Http::response(['success' => false], 503),
             '*'                                   => Http::response(['success' => true], 200),
         ]);
 
@@ -201,7 +203,7 @@ class ReporterWhatsAppOutboxTest extends TestCase
 
         Http::swap(new \Illuminate\Http\Client\Factory());
         Http::fake([
-            'http://localhost:3000/notify-direct' => Http::response(['success' => false], 503),
+            'http://127.0.0.1:3000/notify-direct' => Http::response(['success' => false], 503),
             '*'                                   => Http::response(['success' => true], 200),
         ]);
 
@@ -275,7 +277,7 @@ class ReporterWhatsAppOutboxTest extends TestCase
     {
         Http::swap(new \Illuminate\Http\Client\Factory());
         Http::fake([
-            'http://localhost:3000/notify-direct' => Http::response(['success' => false], 503),
+            'http://127.0.0.1:3000/notify-direct' => Http::response(['success' => false], 503),
             '*'                                   => Http::response(['success' => true], 200),
         ]);
 
@@ -294,7 +296,7 @@ class ReporterWhatsAppOutboxTest extends TestCase
 
         Http::swap(new \Illuminate\Http\Client\Factory());
         Http::fake([
-            'http://localhost:3000/*' => Http::response(['success' => true], 200),
+            'http://127.0.0.1:3000/*' => Http::response(['success' => true], 200),
             '*'                       => Http::response(['success' => true], 200),
         ]);
 
@@ -306,5 +308,87 @@ class ReporterWhatsAppOutboxTest extends TestCase
         $this->assertTrue($issue->progress_logs[0]['notified_wa']);
         $this->assertEquals('sent', $issue->transfer_history[0]['wa_status']);
         $this->assertTrue($issue->transfer_history[0]['notified_wa']);
+    }
+
+    public function test_retry_timeout_returns_friendly_message_without_raw_curl_leak(): void
+    {
+        $engUser = $this->makeStaffUser('department', 'Engineer', 'Spv Budi');
+        $issue = $this->makeEngineerIssue();
+
+        $notification = PendingWhatsappNotification::create([
+            'lean_issue_id'     => $issue->id,
+            'progress_log_id'   => 'log-timeout-test',
+            'event_type'        => 'claim',
+            'phone'             => '6281234567890',
+            'message'           => 'Test reporter alert',
+            'event_occurred_at' => now()->subMinutes(5),
+            'status'            => 'pending',
+            'attempts'          => 1,
+            'last_error'        => 'HTTP 503',
+            'expires_at'        => now()->addHours(23),
+        ]);
+
+        Http::swap(new \Illuminate\Http\Client\Factory());
+        Http::fake(function ($request) {
+            if (str_ends_with($request->url(), '/notify-direct')) {
+                throw new ConnectionException(
+                    'cURL error 28: Operation timed out after 3005 milliseconds with 0 bytes received (see https://curl.se/libcurl/c/libcurl-errors.html) for http://127.0.0.1:3000/notify-direct'
+                );
+            }
+            return Http::response(['success' => true], 200);
+        });
+
+        $res = $this->actingAs($engUser)
+            ->withHeaders(['X-Telunas-Locale' => 'en'])
+            ->postJson("/lapangan/issues/{$issue->id}/notifications/{$notification->id}/retry");
+
+        $res->assertStatus(200)
+            ->assertJsonPath('success', false);
+
+        $msg = (string) $res->json('message');
+        $this->assertStringContainsString('timed out', strtolower($msg));
+        $this->assertStringNotContainsStringIgnoringCase('cURL', $msg);
+        $this->assertStringNotContainsString('curl.se', $msg);
+        $this->assertStringNotContainsString('127.0.0.1', $msg);
+
+        $notification->refresh();
+        $this->assertSame('pending', $notification->status);
+        $this->assertSame(2, $notification->attempts);
+    }
+
+    public function test_humanize_delivery_error_maps_offline_timeout_and_socket_errors(): void
+    {
+        $this->assertSame(
+            'WhatsApp bot is offline or not running',
+            TicketNotificationService::humanizeDeliveryError('cURL error 7: Failed to connect to 127.0.0.1 port 3000', null, true)
+        );
+        $this->assertSame(
+            'Bot WhatsApp sedang mati atau tidak aktif',
+            TicketNotificationService::humanizeDeliveryError('cURL error 7: Could not connect to server', null, false)
+        );
+        $this->assertSame(
+            'WhatsApp bot timed out while sending',
+            TicketNotificationService::humanizeDeliveryError('cURL error 28: Operation timed out after 8000 ms', null, true)
+        );
+        $this->assertSame(
+            'Bot WhatsApp timeout saat mengirim pesan',
+            TicketNotificationService::humanizeDeliveryError('cURL error 28: Operation timed out', null, false)
+        );
+        $this->assertSame(
+            'WhatsApp bot is not connected to WhatsApp',
+            TicketNotificationService::humanizeDeliveryError('HTTP 503: {"success":false,"error":"Socket closed"}', 503, true)
+        );
+        $this->assertSame(
+            'Bot WhatsApp belum tersambung ke WhatsApp',
+            TicketNotificationService::humanizeDeliveryError('WhatsApp socket not connected.', 503, false)
+        );
+        $this->assertSame(
+            'WhatsApp bot authentication failed',
+            TicketNotificationService::humanizeDeliveryError('HTTP 401: Unauthorized', 401, true)
+        );
+        $this->assertSame(
+            'Autentikasi bot WhatsApp gagal',
+            TicketNotificationService::humanizeDeliveryError('HTTP 401', 401, false)
+        );
     }
 }

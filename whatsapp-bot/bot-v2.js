@@ -794,8 +794,30 @@ const authenticateInbound = (req, res, next) => {
 };
 
 // ─── Express HTTP Server (Registered Once Outside startSock) ───────────────────
+function isWhatsAppConnected() {
+    return Boolean(botConnectionStatus === 'connected' && globalSock && globalSock.user);
+}
+
+async function sendMessageWithTimeout(jid, content, timeoutMs = 6000) {
+    let timer = null;
+    try {
+        return await Promise.race([
+            globalSock.sendMessage(jid, content),
+            new Promise((_, reject) => {
+                timer = setTimeout(() => {
+                    reject(new Error('WhatsApp send timeout'));
+                }, timeoutMs);
+            }),
+        ]);
+    } finally {
+        if (timer) {
+            clearTimeout(timer);
+        }
+    }
+}
+
 app.get(['/status', '/health', '/api/status'], (req, res) => {
-    const isConnected = Boolean(globalSock && globalSock.user);
+    const isConnected = isWhatsAppConnected();
     const phone = globalSock?.user?.id ? globalSock.user.id.split(':')[0] : (botConfig.lastKnownBotPhone || null);
     res.json({
         success: true,
@@ -823,7 +845,7 @@ app.use([
 ], authenticateInbound);
 
 app.get(['/auth-state', '/api/auth-state'], (req, res) => {
-    const isConnected = Boolean(globalSock && globalSock.user);
+    const isConnected = isWhatsAppConnected();
     const phone = globalSock?.user?.id ? globalSock.user.id.split(':')[0] : (botConfig.lastKnownBotPhone || null);
     res.json({
         success: true,
@@ -985,7 +1007,7 @@ app.post(['/check-number', '/api/check-number'], async (req, res) => {
 app.post(['/notify-direct', '/api/notify-direct'], async (req, res) => {
     try {
         const { phone, message } = req.body || {};
-        if (!globalSock || !globalSock.user) {
+        if (!isWhatsAppConnected()) {
             return res.status(503).json({ success: false, error: 'WhatsApp socket not connected.' });
         }
         if (!phone || !message) {
@@ -998,11 +1020,14 @@ app.post(['/notify-direct', '/api/notify-direct'], async (req, res) => {
         }
 
         const jid = `${cleanPhone}@s.whatsapp.net`;
-        await globalSock.sendMessage(jid, { text: String(message) });
+        await sendMessageWithTimeout(jid, { text: String(message) }, 6000);
         console.log(`[Notify-Direct V2] Terkirim ke +${cleanPhone}`);
         return res.json({ success: true });
     } catch (err) {
         console.error('[Notify-Direct V2 Error]', err.message);
+        if (err && /timeout/i.test(String(err.message || ''))) {
+            return res.status(503).json({ success: false, error: 'WhatsApp delivery timed out.' });
+        }
         return res.status(500).json({ success: false, error: err.message });
     }
 });
@@ -1022,7 +1047,7 @@ app.post(['/notify', '/api/notify'], async (req, res) => {
             departmentOnly
         } = req.body || {};
 
-        if (!globalSock || !globalSock.user) {
+        if (!isWhatsAppConnected()) {
             return res.status(503).json({ success: false, error: 'WhatsApp socket not connected.' });
         }
         if (!message || String(message).trim() === '') {
