@@ -41,6 +41,10 @@ const {
     getAuthDbPath,
 } = require('./sqliteAuthState');
 const { findNearestTelunasFacility } = require('./services/telunasGeofence');
+const {
+    createOutboundSendQueue,
+    createSlidingWindowLimiter,
+} = require('./services/outboundRateLimiter');
 
 const AUTH_DIR = path.resolve(__dirname, 'auth_info_baileys');
 const authCacheLogger = pino({ level: 'silent' });
@@ -597,7 +601,7 @@ async function broadcastNewBotNumber(newPhone, previousPhone) {
 
     for (const gid of targets) {
         try {
-            await globalSock.sendMessage(gid, { text: textMsg });
+            await sendMessageWithTimeout(gid, { text: textMsg }, 6000);
         } catch (err) {
             console.warn(`[Bot Migration] Gagal broadcast nomor baru ke ${gid}:`, err.message);
         }
@@ -861,26 +865,36 @@ const authenticateInbound = (req, res, next) => {
 };
 
 // ─── Express HTTP Server (Registered Once Outside startSock) ───────────────────
+const outboundSendQueue = createOutboundSendQueue({ minIntervalMs: 400, maxQueueSize: 50 });
+const notifyRateLimiter = createSlidingWindowLimiter({ maxRequests: 60, windowMs: 60_000 });
+const pairingRateLimiter = createSlidingWindowLimiter({ maxRequests: 10, windowMs: 60_000 });
+
 function isWhatsAppConnected() {
     return Boolean(botConnectionStatus === 'connected' && globalSock && globalSock.user);
 }
 
 async function sendMessageWithTimeout(jid, content, timeoutMs = 6000) {
-    let timer = null;
-    try {
-        return await Promise.race([
-            globalSock.sendMessage(jid, content),
-            new Promise((_, reject) => {
-                timer = setTimeout(() => {
-                    reject(new Error('WhatsApp send timeout'));
-                }, timeoutMs);
-            }),
-        ]);
-    } finally {
-        if (timer) {
-            clearTimeout(timer);
+    return outboundSendQueue.enqueue(async () => {
+        if (!isWhatsAppConnected()) {
+            throw new Error('WhatsApp socket not connected.');
         }
-    }
+
+        let timer = null;
+        try {
+            return await Promise.race([
+                globalSock.sendMessage(jid, content),
+                new Promise((_, reject) => {
+                    timer = setTimeout(() => {
+                        reject(new Error('WhatsApp send timeout'));
+                    }, timeoutMs);
+                }),
+            ]);
+        } finally {
+            if (timer) {
+                clearTimeout(timer);
+            }
+        }
+    });
 }
 
 app.get(['/status', '/health', '/api/status'], (req, res) => {
@@ -893,7 +907,8 @@ app.get(['/status', '/health', '/api/status'], (req, res) => {
         status: isConnected ? 'connected' : (activePairingCode ? 'pairing_ready' : (latestQrDataUrl ? 'qr_ready' : botConnectionStatus)),
         phone: phone,
         name: globalSock?.user?.name || null,
-        uptime: Math.floor(process.uptime())
+        uptime: Math.floor(process.uptime()),
+        outboundQueue: outboundSendQueue.getStats(),
     });
 });
 
@@ -910,6 +925,9 @@ app.use([
     '/cleanup-stats', '/api/cleanup-stats',
     '/cleanup-auth', '/api/cleanup-auth'
 ], authenticateInbound);
+
+app.use(['/notify-direct', '/api/notify-direct', '/notify', '/api/notify'], notifyRateLimiter.middleware((req) => `notify:${req.ip || 'local'}`));
+app.use(['/request-pairing-code', '/api/request-pairing-code', '/unlink', '/api/unlink'], pairingRateLimiter.middleware((req) => `pairing:${req.ip || 'local'}`));
 
 app.get(['/auth-state', '/api/auth-state'], (req, res) => {
     const isConnected = isWhatsAppConnected();
@@ -1092,8 +1110,11 @@ app.post(['/notify-direct', '/api/notify-direct'], async (req, res) => {
         return res.json({ success: true });
     } catch (err) {
         console.error('[Notify-Direct V2 Error]', err.message);
-        if (err && /timeout/i.test(String(err.message || ''))) {
-            return res.status(503).json({ success: false, error: 'WhatsApp delivery timed out.' });
+        if (err?.code === 'OUTBOUND_QUEUE_FULL') {
+            return res.status(429).json({ success: false, error: err.message });
+        }
+        if (err && /timeout|not connected/i.test(String(err.message || ''))) {
+            return res.status(503).json({ success: false, error: err.message });
         }
         return res.status(500).json({ success: false, error: err.message });
     }
@@ -1189,27 +1210,37 @@ app.post(['/notify', '/api/notify'], async (req, res) => {
             try {
                 if (mediaPayload) {
                     try {
-                        await globalSock.sendMessage(gid, { ...mediaPayload, caption: String(message) });
+                        await sendMessageWithTimeout(gid, { ...mediaPayload, caption: String(message) }, 6000);
                     } catch (mediaErr) {
+                        if (mediaErr?.code === 'OUTBOUND_QUEUE_FULL' || /timeout|not connected/i.test(String(mediaErr?.message || ''))) {
+                            throw mediaErr;
+                        }
                         console.error(`[Notify V2 Media Fallback] Gagal kirim foto ke ${gid}, mengirim teks saja:`, mediaErr.message);
-                        await globalSock.sendMessage(gid, { text: String(message) });
+                        await sendMessageWithTimeout(gid, { text: String(message) }, 6000);
                     }
                 } else {
-                    await globalSock.sendMessage(gid, { text: String(message) });
+                    await sendMessageWithTimeout(gid, { text: String(message) }, 6000);
                 }
                 sentCount++;
             } catch (sendErr) {
                 console.error(`[Notify V2 Error] Gagal kirim ke grup ${gid}:`, sendErr.message);
-                failures.push({ gid, error: sendErr.message });
+                failures.push({ gid, error: sendErr.message, code: sendErr.code });
+                if (sendErr?.code === 'OUTBOUND_QUEUE_FULL') {
+                    break;
+                }
             }
         }
 
         if (sentCount === 0 && failures.length > 0) {
-            return res.status(500).json({
+            const first = failures[0];
+            const httpCode = first.code === 'OUTBOUND_QUEUE_FULL'
+                ? 429
+                : (/timeout|not connected/i.test(String(first.error || '')) ? 503 : 500);
+            return res.status(httpCode).json({
                 success: false,
                 sentToCount: 0,
                 failures,
-                error: failures[0].error
+                error: first.error
             });
         }
 

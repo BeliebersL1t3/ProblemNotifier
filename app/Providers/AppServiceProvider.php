@@ -2,6 +2,9 @@
 
 namespace App\Providers;
 
+use Illuminate\Cache\RateLimiting\Limit;
+use Illuminate\Http\Request;
+use Illuminate\Support\Facades\RateLimiter;
 use Illuminate\Support\Facades\URL;
 use Illuminate\Support\Facades\Vite;
 use Illuminate\Support\ServiceProvider;
@@ -16,6 +19,8 @@ class AppServiceProvider extends ServiceProvider
 
     public function boot(): void
     {
+        $this->configureRateLimiters();
+
         // Force HTTPS URL generation when request is forwarded over HTTPS (tunnels, proxies, cloudflare)
         if (request()->isSecure() || (isset($_SERVER['HTTP_X_FORWARDED_PROTO']) && $_SERVER['HTTP_X_FORWARDED_PROTO'] === 'https')) {
             URL::forceScheme('https');
@@ -59,5 +64,58 @@ class AppServiceProvider extends ServiceProvider
                 ];
             },
         ]);
+    }
+
+    /**
+     * Configure named application rate limiters tuned for Telunas shared Wi-Fi,
+     * Google Sheets quotas, and WhatsApp anti-ban protection.
+     */
+    protected function configureRateLimiters(): void
+    {
+        RateLimiter::for('login-shared-wifi', function (Request $request) {
+            $email = mb_strtolower(trim((string) $request->input('email')));
+
+            return [
+                Limit::perMinute(10)->by("login-acct:{$email}|" . $request->ip()),
+                Limit::perMinute(60)->by('login-ip:' . $request->ip()),
+            ];
+        });
+
+        RateLimiter::for('auth-sensitive', function (Request $request) {
+            if ($request->user()) {
+                return Limit::perMinute(6)->by('auth-user:' . $request->user()->id);
+            }
+
+            $email = mb_strtolower(trim((string) $request->input('email')));
+
+            return [
+                Limit::perMinute(6)->by("auth-guest:{$email}|" . $request->ip()),
+                Limit::perMinute(20)->by('auth-guest-ip:' . $request->ip()),
+            ];
+        });
+
+        RateLimiter::for('sheets-sync', function (Request $request) {
+            return Limit::perMinute(6)->by('sheets:' . ($request->user()?->id ?: $request->ip()));
+        });
+
+        RateLimiter::for('sheets-auto', function (Request $request) {
+            return Limit::perMinute(12)->by('sheets-auto:' . ($request->user()?->id ?: $request->ip()));
+        });
+
+        RateLimiter::for('issue-mutations', function (Request $request) {
+            return Limit::perMinute(30)->by('issue-write:' . ($request->user()?->id ?: $request->ip()));
+        });
+
+        RateLimiter::for('notification-actions', function (Request $request) {
+            return Limit::perMinute(15)->by('notif-action:' . ($request->user()?->id ?: $request->ip()));
+        });
+
+        RateLimiter::for('bot-api', function (Request $request) {
+            return Limit::perMinute(120)->by('bot-api:' . $request->ip());
+        });
+
+        RateLimiter::for('csrf-refresh', function (Request $request) {
+            return Limit::perMinute(60)->by('csrf:' . ($request->user()?->id ?: $request->ip()));
+        });
     }
 }

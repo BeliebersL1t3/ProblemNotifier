@@ -20,7 +20,7 @@ Route::get('/csrf-token', function () {
     return response()->json([
         'csrf_token' => csrf_token(),
     ]);
-})->name('csrf.token');
+})->middleware('throttle:csrf-refresh')->name('csrf.token');
 
 // Legacy /dashboard deep links (Web Push / old bookmarks) redirect seamlessly to official '/' tracker
 Route::get('/dashboard', function (Request $request) {
@@ -31,29 +31,45 @@ Route::get('/dashboard', function (Request $request) {
 Route::middleware(['auth', 'active'])->group(function () {
     Route::get('/profile', [ProfileController::class, 'edit'])->name('profile.edit');
     Route::patch('/profile', [ProfileController::class, 'update'])->name('profile.update');
-    Route::patch('/profile/whatsapp', [ProfileController::class, 'updateWhatsApp'])->name('profile.whatsapp');
+    Route::patch('/profile/whatsapp', [ProfileController::class, 'updateWhatsApp'])
+        ->middleware('throttle:notification-actions')
+        ->name('profile.whatsapp');
     Route::patch('/profile/notification-preferences', [ProfileController::class, 'updateNotificationPreferences'])->name('profile.notificationPreferences');
-    Route::post('/profile/avatar', [ProfileController::class, 'updateAvatar'])->name('profile.avatar.update');
+    Route::post('/profile/avatar', [ProfileController::class, 'updateAvatar'])
+        ->middleware('throttle:notification-actions')
+        ->name('profile.avatar.update');
     Route::delete('/profile/avatar', [ProfileController::class, 'destroyAvatar'])->name('profile.avatar.destroy');
     Route::delete('/profile', [ProfileController::class, 'destroy'])->name('profile.destroy');
     Route::get('/users', [UserController::class, 'index'])->name('users.index');
     Route::get('/users/employee-sheet-config', [UserController::class, 'getEmployeeSheetConfig']);
     Route::post('/users/employee-sheet-config', [UserController::class, 'updateEmployeeSheetConfig']);
-    Route::post('/users/sync-sheet', [UserController::class, 'syncEmployeeSheet']);
-    Route::post('/users/export-sheet', [UserController::class, 'exportEmployeeSheet']);
+    Route::post('/users/sync-sheet', [UserController::class, 'syncEmployeeSheet'])->middleware('throttle:sheets-sync');
+    Route::post('/users/export-sheet', [UserController::class, 'exportEmployeeSheet'])->middleware('throttle:sheets-sync');
 
     // Approval Tickets - Disabled and Redirected to Dashboard
     Route::redirect('/tickets', '/')->name('tickets.index');
     Route::redirect('/approvals', '/');
     Route::get('/tickets/export-data', [ApprovalTicketController::class, 'exportData'])->name('tickets.exportData');
-    Route::post('/tickets/sync-sheet', [ApprovalTicketController::class, 'syncSheet'])->name('tickets.syncSheet');
-    Route::post('/tickets/whatsapp', [ApprovalTicketController::class, 'storeWhatsappTicket'])->name('tickets.whatsapp');
-    Route::post('/tickets/password', [ApprovalTicketController::class, 'storePasswordResetTicket'])->name('tickets.password');
-    Route::post('/tickets/department-transfer', [ApprovalTicketController::class, 'storeDepartmentTransferTicket'])->name('tickets.departmentTransfer');
-    Route::post('/tickets/name-change', [ApprovalTicketController::class, 'storeNameChangeTicket'])->name('tickets.nameChange');
+    Route::post('/tickets/sync-sheet', [ApprovalTicketController::class, 'syncSheet'])
+        ->middleware('throttle:sheets-sync')
+        ->name('tickets.syncSheet');
+    Route::post('/tickets/whatsapp', [ApprovalTicketController::class, 'storeWhatsappTicket'])
+        ->middleware('throttle:notification-actions')
+        ->name('tickets.whatsapp');
+    Route::post('/tickets/password', [ApprovalTicketController::class, 'storePasswordResetTicket'])
+        ->middleware('throttle:notification-actions')
+        ->name('tickets.password');
+    Route::post('/tickets/department-transfer', [ApprovalTicketController::class, 'storeDepartmentTransferTicket'])
+        ->middleware('throttle:notification-actions')
+        ->name('tickets.departmentTransfer');
+    Route::post('/tickets/name-change', [ApprovalTicketController::class, 'storeNameChangeTicket'])
+        ->middleware('throttle:notification-actions')
+        ->name('tickets.nameChange');
     Route::post('/tickets/{id}/hod-action', [ApprovalTicketController::class, 'hodAction'])->name('tickets.hodAction');
     Route::post('/tickets/{id}/admin-action', [ApprovalTicketController::class, 'adminAction'])->name('tickets.adminAction');
-    Route::post('/tickets/check-whatsapp', [ApprovalTicketController::class, 'checkWhatsAppNumber'])->name('tickets.checkWhatsApp');
+    Route::post('/tickets/check-whatsapp', [ApprovalTicketController::class, 'checkWhatsAppNumber'])
+        ->middleware('throttle:notification-actions')
+        ->name('tickets.checkWhatsApp');
 
     // Dashboard Notifications Center
     Route::get('/notifications', [NotificationController::class, 'getNotifications'])->name('notifications.index');
@@ -98,12 +114,12 @@ Route::prefix('api')->group(function () {
         // Employee Google Spreadsheet Master Sync (Option B) - Static routes first!
         Route::get('/users/employee-sheet-config', [UserController::class, 'getEmployeeSheetConfig']);
         Route::post('/users/employee-sheet-config', [UserController::class, 'updateEmployeeSheetConfig']);
-        Route::post('/users/sync-sheet', [UserController::class, 'syncEmployeeSheet']);
-        Route::post('/users/export-sheet', [UserController::class, 'exportEmployeeSheet']);
+        Route::post('/users/sync-sheet', [UserController::class, 'syncEmployeeSheet'])->middleware('throttle:sheets-sync');
+        Route::post('/users/export-sheet', [UserController::class, 'exportEmployeeSheet'])->middleware('throttle:sheets-sync');
 
         Route::get('/user-audit-logs', [UserController::class, 'auditLogs']);
-        Route::post('/user-audit-logs/sync-sheet', [UserController::class, 'syncAuditSheet']);
-        Route::post('/user-audit-logs/reconcile-sheet', [UserController::class, 'reconcileAuditSheet']);
+        Route::post('/user-audit-logs/sync-sheet', [UserController::class, 'syncAuditSheet'])->middleware('throttle:sheets-sync');
+        Route::post('/user-audit-logs/reconcile-sheet', [UserController::class, 'reconcileAuditSheet'])->middleware('throttle:sheets-auto');
 
         // Wildcard numeric ID routes
         Route::match(['put', 'patch', 'post'], '/users/{id}', [UserController::class, 'update'])->whereNumber('id');
@@ -116,7 +132,7 @@ Route::prefix('api')->group(function () {
         Route::get('/push-subscriptions/vapid-public-key', [PushSubscriptionController::class, 'getVapidPublicKey']);
         Route::post('/push-subscriptions', [PushSubscriptionController::class, 'subscribe']);
         Route::post('/push-subscriptions/delete', [PushSubscriptionController::class, 'unsubscribe']);
-        Route::post('/push-subscriptions/test', [PushSubscriptionController::class, 'sendTest']);
+        Route::post('/push-subscriptions/test', [PushSubscriptionController::class, 'sendTest'])->middleware('throttle:notification-actions');
     });
 });
 
@@ -131,32 +147,38 @@ Route::middleware(['auth', 'active'])->group(function () {
     Route::get('/lapangan/analisis', [LeanController::class, 'analytics'])->name('lean.analytics');
     Route::redirect('/peta', '/lapangan/peta');
     Route::redirect('/analisis', '/lapangan/analisis');
-    Route::post('/lapangan/issues', [LeanController::class, 'store'])->name('lean.store');
-    Route::post('/lapangan/issues/{issue}/acc', [LeanController::class, 'acc'])->name('lean.acc');
-    Route::post('/lapangan/issues/{issue}/claim', [LeanController::class, 'claim'])->name('lean.claim');
-    Route::post('/lapangan/issues/{issue}/progress', [LeanController::class, 'updateProgress'])->name('lean.progress');
-    Route::post('/lapangan/issues/{issue}/pending', [LeanController::class, 'pending'])->name('lean.pending');
-    Route::post('/lapangan/issues/{issue}/resolve', [LeanController::class, 'resolve'])->name('lean.resolve');
-    Route::post('/lapangan/issues/{issue}/reopen', [LeanController::class, 'reopen'])->name('lean.reopen');
-    Route::post('/lapangan/issues/{issue}/transfer', [LeanController::class, 'transfer'])->name('lean.transfer');
-    Route::post('/lapangan/issues/{issue}/transfer/accept', [LeanController::class, 'acceptTransfer'])->name('lean.transfer.accept');
-    Route::post('/lapangan/issues/{issue}/transfer/reject', [LeanController::class, 'rejectTransfer'])->name('lean.transfer.reject');
-    Route::post('/lapangan/issues/{issue}/transfer/cancel', [LeanController::class, 'cancelTransfer'])->name('lean.transfer.cancel');
+    Route::middleware('throttle:issue-mutations')->group(function () {
+        Route::post('/lapangan/issues', [LeanController::class, 'store'])->name('lean.store');
+        Route::post('/lapangan/issues/{issue}/acc', [LeanController::class, 'acc'])->name('lean.acc');
+        Route::post('/lapangan/issues/{issue}/claim', [LeanController::class, 'claim'])->name('lean.claim');
+        Route::post('/lapangan/issues/{issue}/progress', [LeanController::class, 'updateProgress'])->name('lean.progress');
+        Route::post('/lapangan/issues/{issue}/pending', [LeanController::class, 'pending'])->name('lean.pending');
+        Route::post('/lapangan/issues/{issue}/resolve', [LeanController::class, 'resolve'])->name('lean.resolve');
+        Route::post('/lapangan/issues/{issue}/reopen', [LeanController::class, 'reopen'])->name('lean.reopen');
+        Route::post('/lapangan/issues/{issue}/transfer', [LeanController::class, 'transfer'])->name('lean.transfer');
+        Route::post('/lapangan/issues/{issue}/transfer/accept', [LeanController::class, 'acceptTransfer'])->name('lean.transfer.accept');
+        Route::post('/lapangan/issues/{issue}/transfer/reject', [LeanController::class, 'rejectTransfer'])->name('lean.transfer.reject');
+        Route::post('/lapangan/issues/{issue}/transfer/cancel', [LeanController::class, 'cancelTransfer'])->name('lean.transfer.cancel');
+        Route::post('/lapangan/issues/{issue}/pin', [LeanController::class, 'updateLocationPin'])->name('lean.pin');
+        Route::delete('/lapangan/issues/{issue}', [LeanController::class, 'destroy'])->name('lean.destroy');
+    });
     Route::post('/lapangan/issues/{issue}/notifications/{notification}/retry', [LeanController::class, 'retryReporterNotification'])
         ->middleware('throttle:30,1')
         ->name('lean.notifications.retry');
-    Route::post('/lapangan/issues/{issue}/pin', [LeanController::class, 'updateLocationPin'])->name('lean.pin');
-    Route::delete('/lapangan/issues/{issue}', [LeanController::class, 'destroy'])->name('lean.destroy');
     Route::post('/lapangan/sync-sheets', [LeanController::class, 'syncGoogleSheets'])
-        ->middleware('throttle:6,1')
+        ->middleware('throttle:sheets-sync')
         ->name('lean.sync.sheets');
-    Route::post('/lapangan/auto-sync', [LeanController::class, 'autoSyncSheets'])->name('lean.auto.sync');
+    Route::post('/lapangan/auto-sync', [LeanController::class, 'autoSyncSheets'])
+        ->middleware('throttle:sheets-auto')
+        ->name('lean.auto.sync');
     Route::get('/lapangan/spreadsheets', [LeanController::class, 'getSpreadsheetsConfig'])->name('lean.spreadsheets.index');
-    Route::post('/lapangan/spreadsheets/connect', [LeanController::class, 'connectSpreadsheet'])->name('lean.spreadsheets.connect');
+    Route::post('/lapangan/spreadsheets/connect', [LeanController::class, 'connectSpreadsheet'])
+        ->middleware('throttle:sheets-sync')
+        ->name('lean.spreadsheets.connect');
 });
 
 // Dedicated API endpoints for WhatsApp Bot V2 (Strictly protected by X-Bot-Key)
-Route::middleware('bot.key')->group(function () {
+Route::middleware(['bot.key', 'throttle:bot-api'])->group(function () {
     Route::get('/api/lean/issues', [LeanController::class, 'apiIndex'])->name('lean.api.index');
     Route::post('/api/lean/issues', [LeanController::class, 'apiStore'])->name('lean.api.store');
     Route::post('/api/lean/issues/{id}/claim', [LeanController::class, 'apiClaim'])->name('lean.api.claim');
