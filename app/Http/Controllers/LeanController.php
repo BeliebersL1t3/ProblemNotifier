@@ -2162,9 +2162,9 @@ class LeanController extends Controller
     }
 
     /**
-     * Helper to format human-readable issue codes like ENG-221026-1 for a specific department
+     * Format human-readable issue codes using a configurable Carbon date format.
      */
-    public static function formatIssueCodeWithDept($issue, ?string $dept = null)
+    private static function buildIssueCodeWithDateFormat($issue, ?string $dept, string $dateFormat): string
     {
         $deptName = !empty($dept)
             ? $dept
@@ -2175,13 +2175,29 @@ class LeanController extends Controller
             $deptCode = 'HK';
         }
         $dateStr = $issue->created_at
-            ? $issue->created_at->copy()->setTimezone('Asia/Jakarta')->format('dmy')
-            : Carbon::now('Asia/Jakarta')->format('dmy');
+            ? $issue->created_at->copy()->setTimezone('Asia/Jakarta')->format($dateFormat)
+            : Carbon::now('Asia/Jakarta')->format($dateFormat);
         return "{$deptCode}-{$dateStr}-{$issue->id}";
     }
 
     /**
-     * Helper to format human-readable issue codes like ENG-221026-1
+     * Helper to format human-readable issue codes like ENG-261202-395 (YYMMDD) for a specific department
+     */
+    public static function formatIssueCodeWithDept($issue, ?string $dept = null)
+    {
+        return self::buildIssueCodeWithDateFormat($issue, $dept, 'ymd');
+    }
+
+    /**
+     * Legacy DDMMYY formatter preserved solely for in-place matching of pre-existing Google Sheet rows.
+     */
+    public static function formatLegacyIssueCodeWithDept($issue, ?string $dept = null): string
+    {
+        return self::buildIssueCodeWithDateFormat($issue, $dept, 'dmy');
+    }
+
+    /**
+     * Helper to format human-readable issue codes like ENG-261202-395
      */
     public static function formatIssueCode($issue)
     {

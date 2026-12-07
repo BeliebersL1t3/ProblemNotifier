@@ -584,7 +584,7 @@ class LeanSheetDirectService
 
         return self::sanitizeSheetRow([
             $code,
-            $issue->created_at ? $issue->created_at->setTimezone('Asia/Jakarta')->format('Y-m-d H:i') : '',
+            $issue->created_at ? $issue->created_at->copy()->setTimezone('Asia/Jakarta')->format('Y-m-d H:i') : '',
             $issue->reporter_name ?: '-',
             $issue->reporter_dept ?: '-',
             $issue->location ?: '-',
@@ -991,6 +991,8 @@ class LeanSheetDirectService
 
             $oldCode = \App\Http\Controllers\LeanController::formatIssueCodeWithDept($issue, $oldDept);
             $newCode = \App\Http\Controllers\LeanController::formatIssueCodeWithDept($issue, $newDept);
+            $oldLegacyCode = \App\Http\Controllers\LeanController::formatLegacyIssueCodeWithDept($issue, $oldDept);
+            $newLegacyCode = \App\Http\Controllers\LeanController::formatLegacyIssueCodeWithDept($issue, $newDept);
 
             $existing = $service->spreadsheets_values->get($targetSpreadsheetId, "{$monthName}!A:A");
             $values = $existing->getValues() ?: [];
@@ -1013,14 +1015,25 @@ class LeanSheetDirectService
 
             // 1. Locate and finalize the OLD department row
             $oldRowIndex = null;
+            $matchedOldViaLegacy = false;
             foreach ($values as $idx => $r) {
-                if (!empty($r[0]) && trim($r[0]) === $oldCode) {
+                if (!empty($r[0]) && self::matchesIssueCode((string) $r[0], $oldCode, $oldLegacyCode)) {
                     $oldRowIndex = $idx + 1; // 1-based index
+                    $matchedOldViaLegacy = trim((string) $r[0]) !== $oldCode;
                     break;
                 }
             }
 
             if ($oldRowIndex !== null) {
+                if ($matchedOldViaLegacy) {
+                    $bodyOldCode = new ValueRange(['values' => [self::sanitizeSheetRow([$oldCode])]]);
+                    $service->spreadsheets_values->update(
+                        $targetSpreadsheetId,
+                        "{$monthName}!A{$oldRowIndex}",
+                        $bodyOldCode,
+                        ['valueInputOption' => 'RAW']
+                    );
+                }
                 // Merge pre-transfer workers, historical issue contributors, and transfer actor for Column Q
                 $historyList = is_array($issue->transfer_history) ? $issue->transfer_history : [];
                 $latestTransfer = count($historyList) > 0 ? end($historyList) : null;
@@ -1069,7 +1082,7 @@ class LeanSheetDirectService
 
             $newRow = [
                 $newCode,                                                                             // A: Kode Tiket
-                $issue->created_at ? $issue->created_at->setTimezone('Asia/Jakarta')->format('Y-m-d H:i') : $transferredWib, // B: Waktu Lapor
+                $issue->created_at ? $issue->created_at->copy()->setTimezone('Asia/Jakarta')->format('Y-m-d H:i') : $transferredWib, // B: Waktu Lapor
                 $issue->reporter_name ?: '-',                                                         // C: Pelapor
                 $issue->reporter_dept ?: '-',                                                         // D: Dept Pelapor
                 $issue->location ?: '-',                                                              // E: Lokasi
@@ -1094,7 +1107,7 @@ class LeanSheetDirectService
             // Check if $newCode already exists in sheet (avoid duplicate appends if re-syncing)
             $newRowIndex = null;
             foreach ($values as $idx => $r) {
-                if (!empty($r[0]) && trim($r[0]) === $newCode) {
+                if (!empty($r[0]) && self::matchesIssueCode((string) $r[0], $newCode, $newLegacyCode)) {
                     $newRowIndex = $idx + 1;
                     break;
                 }
@@ -1148,6 +1161,7 @@ class LeanSheetDirectService
 
             $row = $this->formatIssueRow($issue);
             $code = $row[0];
+            $legacyCode = \App\Http\Controllers\LeanController::formatLegacyIssueCodeWithDept($issue, null);
 
             // Check if row already exists in month tab
             $existing = $service->spreadsheets_values->get($targetSpreadsheetId, "{$monthName}!A:A");
@@ -1155,7 +1169,7 @@ class LeanSheetDirectService
 
             $foundRowIndex = null;
             foreach ($values as $idx => $r) {
-                if (!empty($r[0]) && trim($r[0]) === $code) {
+                if (!empty($r[0]) && self::matchesIssueCode((string) $r[0], $code, $legacyCode)) {
                     $foundRowIndex = $idx + 1; // 1-based index
                     break;
                 }
@@ -1356,5 +1370,18 @@ class LeanSheetDirectService
         } finally {
             $lock->release();
         }
+    }
+
+    /**
+     * Match a sheet Column A ticket code against either the canonical YYMMDD code or its legacy DDMMYY code.
+     */
+    protected static function matchesIssueCode(string $cellValue, string $canonicalCode, ?string $legacyCode = null): bool
+    {
+        $trimmed = trim($cellValue);
+        if ($trimmed === $canonicalCode) {
+            return true;
+        }
+
+        return $legacyCode !== null && $trimmed === $legacyCode;
     }
 }

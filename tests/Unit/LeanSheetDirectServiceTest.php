@@ -179,4 +179,32 @@ class LeanSheetDirectServiceTest extends TestCase
         $this->assertSame('Sari HK', $histRows[1][10]);
         $this->assertSame('Sari HK (Pengalihan)', $histRows[1][13]);
     }
+
+    public function test_issue_code_uses_yymmdd_aligned_with_sheet_date_and_preserves_legacy_lookup(): void
+    {
+        $service = app(LeanSheetDirectService::class);
+
+        $issue = new LeanIssue([
+            'location'           => 'Kantor',
+            'title'              => 'Tes konsistensi tanggal kode tiket',
+            'description'        => 'Cek YYMMDD vs YYYY-MM-DD',
+            'target_departments' => ['Engineer'],
+            'reporter_name'      => 'Admin',
+            'reporter_dept'      => 'ADMIN',
+            'status'             => 'open',
+        ]);
+        $issue->id = 395;
+        $issue->created_at = \Carbon\Carbon::create(2026, 12, 2, 2, 57, 0, 'UTC'); // 2026-12-02 09:57 WIB
+
+        $canonicalCode = \App\Http\Controllers\LeanController::formatIssueCode($issue);
+        $legacyCode = \App\Http\Controllers\LeanController::formatLegacyIssueCodeWithDept($issue, null);
+        $row = $service->formatIssueRow($issue);
+
+        $this->assertSame('ENG-261202-395', $canonicalCode);
+        $this->assertSame('ENG-021226-395', $legacyCode);
+        $this->assertSame('ENG-261202-395', $row[0]);
+        $this->assertSame('2026-12-02 09:57', $row[1]);
+        $this->assertEquals(1, preg_match('/^(?:[A-Z0-9]{2,6}-\d{6}|LEAN)-(\d+)$/i', $legacyCode));
+        $this->assertEquals(1, preg_match('/^(?:[A-Z0-9]{2,6}-\d{6}|LEAN)-(\d+)$/i', $canonicalCode));
+    }
 }
