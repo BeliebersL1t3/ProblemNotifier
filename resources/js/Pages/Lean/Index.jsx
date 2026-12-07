@@ -4919,26 +4919,23 @@ export default function LeanIndex({
                                                 </div>
                                             )}
 
-                                            {/* Target Departments & ACC Badges */}
+                                            {/* Creator Department (Dept Pembuat) */}
                                             {visibleColumns.dept && (
                                                 <div className={`mt-auto pt-2 border-t flex flex-wrap items-center gap-1.5 ${
                                                     isDark ? 'border-slate-700/60' : 'border-slate-200'
                                                 }`}>
                                                     <span className={`text-[10px] font-semibold ${isDark ? 'text-slate-400' : 'text-slate-500'}`}>
-                                                        {isEn ? 'Target:' : 'Tujuan:'}
+                                                        {isEn ? 'Creator Dept:' : 'Dept Pembuat:'}
                                                     </span>
-                                                    {(issue.target_departments || []).map((dept) => (
-                                                        <div
-                                                            key={dept}
-                                                            className={`inline-flex items-center gap-1 px-1.5 py-0.5 rounded text-[10px] font-semibold border transition-colors shadow-2xs ${
-                                                                isDark
-                                                                    ? 'bg-slate-800/80 border-slate-700/80 text-slate-200'
-                                                                    : 'bg-slate-100 border-slate-300 text-slate-800'
-                                                            }`}
-                                                        >
-                                                            <span>{formatDeptDisplay(dept)}</span>
-                                                        </div>
-                                                    ))}
+                                                    <div
+                                                        className={`inline-flex items-center gap-1 px-1.5 py-0.5 rounded text-[10px] font-semibold border transition-colors shadow-2xs ${
+                                                            isDark
+                                                                ? 'bg-slate-800/80 border-slate-700/80 text-slate-200'
+                                                                : 'bg-slate-100 border-slate-300 text-slate-800'
+                                                        }`}
+                                                    >
+                                                        <span>{issue.reporter_dept ? formatDeptDisplay(issue.reporter_dept) : (isEn ? 'Staff' : 'Staf')}</span>
+                                                    </div>
                                                 </div>
                                             )}
                                         </div>
@@ -4958,9 +4955,6 @@ export default function LeanIndex({
                                                 </div>
                                                 <span className={`text-[11px] truncate ${isDark ? 'text-slate-300' : 'text-slate-700'}`}>
                                                     <strong className={isDark ? 'text-white' : 'text-slate-900'}>{issue.reporter_name}</strong>
-                                                    {issue.reporter_dept && !isCompactCard && (
-                                                        <span className={`text-[10px] ml-1 ${isDark ? 'text-slate-500' : 'text-slate-400'}`}>({formatDeptDisplay(issue.reporter_dept)})</span>
-                                                    )}
                                                 </span>
                                             </div>
                                         ) : <div />}
