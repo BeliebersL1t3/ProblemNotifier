@@ -305,13 +305,19 @@ class LeanDashboardWorkflowTest extends TestCase
             ])
             ->assertStatus(422);
 
-        // Transfer from Engineer -> IT
+        // Transfer Step 1: Request from Engineer -> IT (pending ACC)
         $this->actingAs($engUser)
             ->withServerVariables(['REMOTE_ADDR' => '127.0.0.1'])
             ->postJson("/lapangan/issues/{$issue->id}/transfer", [
                 'to_department' => 'IT',
                 'reason'        => 'Kendala ternyata pada kabel router Wi-Fi',
             ])
+            ->assertStatus(200);
+
+        // Transfer Step 2: IT ACCs -> officially moved to IT
+        $this->actingAs($itUser)
+            ->withServerVariables(['REMOTE_ADDR' => '127.0.0.1'])
+            ->postJson("/lapangan/issues/{$issue->id}/transfer/accept")
             ->assertStatus(200);
 
         $issue->refresh();
@@ -470,12 +476,19 @@ class LeanDashboardWorkflowTest extends TestCase
             'title' => 'Panel kontrol router hang',
         ]);
 
+        $itUser = $this->makeUser('department', 'IT', 'Joko IT');
+
         $this->actingAs($engUser)
             ->withServerVariables(['REMOTE_ADDR' => '127.0.0.1'])
             ->postJson("/lapangan/issues/{$transferIssue->id}/transfer", [
                 'to_department' => 'IT',
                 'reason'        => 'Perlu konfigurasi IP router oleh tim IT',
             ])
+            ->assertStatus(200);
+
+        $this->actingAs($itUser)
+            ->withServerVariables(['REMOTE_ADDR' => '127.0.0.1'])
+            ->postJson("/lapangan/issues/{$transferIssue->id}/transfer/accept")
             ->assertStatus(200);
 
         Http::assertSent(fn ($req) => str_ends_with($req->url(), '/notify-direct')
@@ -656,7 +669,7 @@ class LeanDashboardWorkflowTest extends TestCase
             && str_contains($req['message'] ?? '', 'Spv Rina'));
         Http::assertNotSent(fn ($req) => str_ends_with($req->url(), '/notify'));
 
-        // 4. apiTransfer normalizes 'Engineering' -> 'Engineer', resets ACCs, returns reporter_phone, sends DM only
+        // 4. apiTransfer submits pending ACC request (status remains pending until destination ACCs), returns reporter_phone, sends DM only
         $transferRes = $this->postJson("/api/lean/issues/{$issueCode}/transfer", [
             'to_department'  => 'Engineering',
             'reason'         => 'Mesin pemanas kamar mandi juga bermasalah',
@@ -665,17 +678,35 @@ class LeanDashboardWorkflowTest extends TestCase
 
         $transferRes->assertStatus(200)
             ->assertJsonPath('data.to_department', 'Engineer')
+            ->assertJsonPath('data.pending_acc', true)
             ->assertJsonPath('data.reporter_phone', '6281377788899');
+
+        $issue->refresh();
+        $this->assertEquals(['HK'], $issue->target_departments);
+        $this->assertNotEmpty($issue->pending_transfer);
+
+        Http::assertSent(fn ($req) => str_ends_with($req->url(), '/notify-direct')
+            && ($req['phone'] ?? '') === '6281377788899'
+            && str_contains($req['message'] ?? '', 'Menunggu ACC'));
+        Http::assertNotSent(fn ($req) => str_ends_with($req->url(), '/notify'));
+
+        // Destination department Engineer accepts transfer -> ownership & ACC move to Engineer
+        $engAccUser = $this->makeUser('department', 'Engineer', 'Andi Eng');
+        $this->actingAs($engAccUser)
+            ->postJson("/lapangan/issues/{$issue->id}/transfer/accept")
+            ->assertStatus(200);
 
         $issue->refresh();
         $this->assertEquals(['Engineer'], $issue->target_departments);
         $this->assertArrayHasKey('Engineer', $issue->department_accs);
         $this->assertArrayNotHasKey('HK', $issue->department_accs);
 
-        Http::assertSent(fn ($req) => str_ends_with($req->url(), '/notify-direct')
-            && ($req['phone'] ?? '') === '6281377788899'
-            && str_contains($req['message'] ?? '', 'Pengalihan Departemen Penangan'));
-        Http::assertNotSent(fn ($req) => str_ends_with($req->url(), '/notify'));
+        // Reset HTTP fake after web ACC so apiResolve asserts zero /notify group spam cleanly
+        Http::swap(new \Illuminate\Http\Client\Factory());
+        Http::fake([
+            'http://localhost:3000/*' => Http::response(['success' => true], 200),
+            '*'                       => Http::response(['success' => true], 200),
+        ]);
 
         // 5. apiResolve sends DM only, ZERO /notify group spam
         $this->postJson("/api/lean/issues/{$issueCode}/resolve", [

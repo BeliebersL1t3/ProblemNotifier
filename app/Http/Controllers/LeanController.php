@@ -230,6 +230,47 @@ class LeanController extends Controller
     }
 
     /**
+     * Check if a user can ACC or Reject a pending department transfer request.
+     * Restricted strictly to Admins or authorized staff of the destination department (to_department).
+     */
+    public static function canUserDecidePendingTransfer(?User $user, LeanIssue $issue): bool
+    {
+        if (!$user || $user->is_active === false) {
+            return false;
+        }
+
+        $pending = is_array($issue->pending_transfer) ? $issue->pending_transfer : null;
+        if (empty($pending['to_department'])) {
+            return false;
+        }
+
+        if ($user->isAdmin()) {
+            return true;
+        }
+
+        if (!$user->hasPermission('can_manage_issues')) {
+            return false;
+        }
+
+        $userDept = self::normalizeDepartment((string) $user->department);
+        $toDept = self::normalizeDepartment((string) $pending['to_department']) ?: trim((string) $pending['to_department']);
+
+        return $userDept !== '' && strcasecmp($userDept, $toDept) === 0;
+    }
+
+    /**
+     * Check if a user can cancel an active pending transfer request (Admin or current owning dept).
+     */
+    public static function canUserCancelPendingTransfer(?User $user, LeanIssue $issue): bool
+    {
+        if (!$user || $user->is_active === false || empty($issue->pending_transfer)) {
+            return false;
+        }
+
+        return $user->isAdmin() || self::canUserManageIssue($user, $issue);
+    }
+
+    /**
      * Enforce department ownership authorization on status-changing endpoints.
      */
     protected function authorizeDepartmentAction(LeanIssue $issue): User
@@ -490,6 +531,9 @@ class LeanController extends Controller
                 'reopen_history'       => $item->reopen_history ?? [],
                 'can_reopen'           => $authUser->isAdmin() || ((bool) $authUser->is_hod && self::canUserManageIssue($authUser, $item)),
                 'transfer_history'     => $item->transfer_history ?? [],
+                'pending_transfer'     => $item->pending_transfer,
+                'can_decide_transfer'  => self::canUserDecidePendingTransfer($authUser, $item),
+                'can_cancel_transfer'  => self::canUserCancelPendingTransfer($authUser, $item),
                 'can_manage'           => self::canUserManageIssue($authUser, $item),
                 'map_resort'           => $item->map_resort,
                 'map_x'                => $item->map_x !== null ? (float) $item->map_x : null,
@@ -1575,7 +1619,8 @@ class LeanController extends Controller
     }
 
     /**
-     * Transfer / redirect an issue to another department ("Alihkan ke Dept Lain") with mandatory reason.
+     * Stage 1 of Department Transfer: Request transfer to another department ("Alihkan ke Dept Lain") awaiting ACC or Rejection.
+     * Ticket remains owned by the source department until destination department ACCs.
      */
     public function transfer(Request $request, LeanIssue $issue)
     {
@@ -1583,6 +1628,10 @@ class LeanController extends Controller
 
         if ($issue->status === 'resolved') {
             return $this->actionErrorResponse($request, __('telunas.lean_transfer_resolved_err'), 422);
+        }
+
+        if (!empty($issue->pending_transfer)) {
+            return $this->actionErrorResponse($request, 'Tiket ini sudah memiliki pengajuan pengalihan yang sedang menunggu ACC departemen tujuan.', 422);
         }
 
         $validator = Validator::make($request->all(), [
@@ -1603,13 +1652,18 @@ class LeanController extends Controller
         $errorResp = null;
         $oldDepts = [];
         $oldDept = 'Umum';
-        $transferLogId = uniqid('log_', true);
+        $transferLogId = '';
 
-        $issue = DB::transaction(function () use ($issue, $user, $toDept, $reason, $actorName, $request, $transferLogId, &$errorResp, &$oldDepts, &$oldDept) {
+        $issue = DB::transaction(function () use ($issue, $user, $toDept, $reason, $actorName, $request, &$errorResp, &$oldDepts, &$oldDept, &$transferLogId) {
             $locked = LeanIssue::whereKey($issue->id)->lockForUpdate()->firstOrFail();
 
             if ($locked->status === 'resolved') {
                 $errorResp = $this->actionErrorResponse($request, __('telunas.lean_transfer_resolved_err'), 422);
+                return $locked;
+            }
+
+            if (!empty($locked->pending_transfer)) {
+                $errorResp = $this->actionErrorResponse($request, 'Tiket ini sudah memiliki pengajuan pengalihan yang sedang menunggu ACC departemen tujuan.', 422);
                 return $locked;
             }
 
@@ -1624,24 +1678,91 @@ class LeanController extends Controller
             }
 
             $actorDept = self::normalizeDepartment($user->department) ?: $oldDept;
+            $result = $this->recordPendingTransferRequest(
+                $locked,
+                $toDept,
+                $reason,
+                $actorName,
+                $actorDept,
+                $user->whatsapp_number ?? ''
+            );
+            $transferLogId = $result['log_id'];
+
+            return $locked;
+        });
+
+        if ($errorResp) {
+            return $errorResp;
+        }
+
+        $this->notifyReporterTransferRequested($issue, $oldDept, $toDept, $actorName, $reason, $transferLogId);
+        $issue->refresh();
+        $this->notifyGroupTransferRequested($issue, $oldDept, $toDept, $actorName, $reason);
+        $this->syncIssueToSheets($issue, 'transfer_request');
+
+        $isEn = app()->getLocale() === 'en';
+        $msg = $isEn
+            ? "Transfer request to {$toDept} submitted (awaiting {$toDept} ACC)."
+            : "Pengajuan pengalihan ke {$toDept} dikirim (Menunggu ACC departemen {$toDept}).";
+
+        return $this->actionSuccessResponse($request, $issue, $msg);
+    }
+
+    /**
+     * Stage 2A: Destination department (or Admin) accepts pending transfer — officially switches ownership & code.
+     */
+    public function acceptTransfer(Request $request, LeanIssue $issue)
+    {
+        $user = auth()->user();
+        if (!self::canUserDecidePendingTransfer($user, $issue)) {
+            abort(403, 'Hanya Admin atau staf departemen tujuan yang berhak menyetujui (ACC) pengalihan ini.');
+        }
+
+        $actorName = $user->staff_name ?: $user->name;
+        $actorDept = self::normalizeDepartment((string) $user->department) ?: ($issue->pending_transfer['to_department'] ?? 'Umum');
+        $errorResp = null;
+        $oldDepts = [];
+        $oldDept = 'Umum';
+        $toDept = '';
+        $reason = '-';
+        $requestedBy = $actorName;
+        $acceptLogId = uniqid('log_', true);
+
+        $issue = DB::transaction(function () use ($request, $issue, $actorName, $actorDept, $acceptLogId, &$errorResp, &$oldDepts, &$oldDept, &$toDept, &$reason, &$requestedBy) {
+            $locked = LeanIssue::whereKey($issue->id)->lockForUpdate()->firstOrFail();
+
+            if ($locked->status === 'resolved') {
+                $errorResp = $this->actionErrorResponse($request, __('telunas.lean_transfer_resolved_err'), 422);
+                return $locked;
+            }
+
+            $pending = is_array($locked->pending_transfer) ? $locked->pending_transfer : null;
+            if (empty($pending['to_department'])) {
+                $errorResp = $this->actionErrorResponse($request, 'Tidak ada pengajuan pengalihan aktif untuk di-ACC.', 422);
+                return $locked;
+            }
+
+            $oldDepts = is_array($locked->target_departments) ? $locked->target_departments : [];
+            $oldDept = trim((string) ($pending['from_department'] ?? ($oldDepts[0] ?? 'Umum'))) ?: 'Umum';
+            $toDept = self::normalizeDepartment((string) $pending['to_department']) ?: trim((string) $pending['to_department']);
+            $reason = trim((string) ($pending['reason'] ?? '-')) ?: '-';
+            $requestedBy = trim((string) ($pending['requested_by'] ?? $actorName)) ?: $actorName;
             $nowWib = Carbon::now('Asia/Jakarta');
-            $snapshot = $this->buildTransferSnapshot($locked, $nowWib);
 
-            $history = $locked->transfer_history ?? [];
-            $history[] = array_merge([
-                'log_id'               => $transferLogId,
-                'from_department'      => implode(', ', $oldDepts) ?: $oldDept,
-                'to_department'        => $toDept,
-                'reason'               => $reason,
-                'transferred_by'       => $actorName,
-                'transferred_by_dept'  => $actorDept,
-                'transferred_by_phone' => $user->whatsapp_number ?? '',
-                'transferred_at'       => $nowWib->toIso8601String(),
-            ], $snapshot);
+            $allContributors = LeanIssue::mergeUniqueNames(
+                is_array($locked->contributors) ? $locked->contributors : [],
+                array_merge(
+                    is_array($locked->initial_workers) ? $locked->initial_workers : [],
+                    is_array($locked->progress_workers) ? $locked->progress_workers : [],
+                    is_array($locked->active_workers) ? $locked->active_workers : [],
+                    is_array($pending['previous_workers'] ?? null) ? $pending['previous_workers'] : []
+                )
+            );
 
-            $locked->closeActivePendingWindow($actorName, 'transfer');
+            $locked->closeActivePendingWindow($actorName, 'transfer_accepted');
             $locked->target_departments = [$toDept];
             $locked->status = 'open';
+            $locked->contributors = $allContributors;
             $locked->active_workers = [];
             $locked->initial_workers = [];
             $locked->progress_workers = [];
@@ -1654,29 +1775,38 @@ class LeanController extends Controller
             $locked->resetProgressTimer();
             $locked->department_accs = [
                 $toDept => [
-                    'is_acc' => false,
-                    'acc_by' => null,
-                    'acc_at' => null,
+                    'is_acc' => true,
+                    'acc_by' => $actorName,
+                    'acc_at' => $nowWib->toIso8601String(),
                 ],
             ];
-            $locked->transfer_history = $history;
 
-            $transferMeta = [
-                'id'               => $transferLogId,
-                'from_department'  => $oldDept,
-                'to_department'    => $toDept,
-                'reason'           => $reason,
-                'previous_status'  => $snapshot['previous_status'],
-                'previous_workers' => $snapshot['previous_workers'],
-                'held_minutes'     => $snapshot['held_minutes'],
-            ];
+            $locked->transfer_history = $this->updateTransferHistoryDecision(
+                $locked->transfer_history ?? [],
+                $pending['transfer_id'] ?? null,
+                [
+                    'status'          => 'accepted',
+                    'decided_by'      => $actorName,
+                    'decided_by_dept' => $actorDept,
+                    'decided_at'      => $nowWib->toIso8601String(),
+                    'log_id'          => $acceptLogId,
+                ]
+            );
+            $locked->pending_transfer = null;
 
             $locked->addProgressLog(
-                'transfer',
+                'transfer_accepted',
                 $actorName,
                 $actorDept,
-                "Dialihkan dari {$oldDept} ke {$toDept}: {$reason}",
-                $transferMeta
+                "Pengalihan dari {$oldDept} ke {$toDept} di-ACC oleh {$actorName} ({$toDept}).",
+                [
+                    'id'              => $acceptLogId,
+                    'from_department' => $oldDept,
+                    'to_department'   => $toDept,
+                    'reason'          => $reason,
+                    'requested_by'    => $requestedBy,
+                    'contributors'    => $allContributors,
+                ]
             );
 
             $locked->save();
@@ -1687,12 +1817,282 @@ class LeanController extends Controller
             return $errorResp;
         }
 
-        $this->notifyReporterTransferred($issue, $oldDept, $toDept, $actorName, $reason, $transferLogId);
+        $this->notifyReporterTransferred($issue, $oldDept, $toDept, $requestedBy, $reason, $actorName, $acceptLogId);
         $issue->refresh();
         $this->notifyGroupsTransferred($issue, $oldDepts, $oldDept, $toDept, $actorName, $reason);
-        $this->syncIssueTransferToSheets($issue, $oldDept, $toDept, $actorName, $reason);
+        $this->syncIssueTransferToSheets($issue, $oldDept, $toDept, $requestedBy, $reason);
 
         return $this->actionSuccessResponse($request, $issue, __('telunas.lean_transfer_success', ['dept' => $toDept]));
+    }
+
+    /**
+     * Stage 2B: Destination department (or Admin) rejects pending transfer — keeps issue on source department.
+     */
+    public function rejectTransfer(Request $request, LeanIssue $issue)
+    {
+        $user = auth()->user();
+        if (!self::canUserDecidePendingTransfer($user, $issue)) {
+            abort(403, 'Hanya Admin atau staf departemen tujuan yang berhak menolak pengalihan ini.');
+        }
+
+        $validator = Validator::make($request->all(), [
+            'rejection_reason' => 'required|string|min:3|max:1000',
+        ], [
+            'rejection_reason.required' => 'Alasan penolakan pengalihan wajib diisi.',
+            'rejection_reason.min'      => 'Alasan penolakan minimal 3 karakter.',
+        ]);
+        if ($validator->fails()) {
+            return $this->actionErrorResponse($request, $validator->errors()->first(), 422, $validator->errors()->toArray());
+        }
+
+        $rejectReason = trim((string) $validator->validated()['rejection_reason']);
+        $actorName = $user->staff_name ?: $user->name;
+        $actorDept = self::normalizeDepartment((string) $user->department) ?: ($issue->pending_transfer['to_department'] ?? 'Umum');
+        $errorResp = null;
+        $oldDepts = [];
+        $oldDept = 'Umum';
+        $toDept = '';
+        $rejectLogId = uniqid('log_', true);
+
+        $issue = DB::transaction(function () use ($request, $issue, $rejectReason, $actorName, $actorDept, $rejectLogId, &$errorResp, &$oldDepts, &$oldDept, &$toDept) {
+            $locked = LeanIssue::whereKey($issue->id)->lockForUpdate()->firstOrFail();
+
+            $pending = is_array($locked->pending_transfer) ? $locked->pending_transfer : null;
+            if (empty($pending['to_department'])) {
+                $errorResp = $this->actionErrorResponse($request, 'Tidak ada pengajuan pengalihan aktif untuk ditolak.', 422);
+                return $locked;
+            }
+
+            $oldDepts = is_array($locked->target_departments) ? $locked->target_departments : [];
+            $oldDept = trim((string) ($pending['from_department'] ?? ($oldDepts[0] ?? 'Umum'))) ?: 'Umum';
+            $toDept = self::normalizeDepartment((string) $pending['to_department']) ?: trim((string) $pending['to_department']);
+            $nowWib = Carbon::now('Asia/Jakarta');
+
+            $locked->transfer_history = $this->updateTransferHistoryDecision(
+                $locked->transfer_history ?? [],
+                $pending['transfer_id'] ?? null,
+                [
+                    'status'           => 'rejected',
+                    'decided_by'       => $actorName,
+                    'decided_by_dept'  => $actorDept,
+                    'decided_at'       => $nowWib->toIso8601String(),
+                    'rejection_reason' => $rejectReason,
+                    'log_id'           => $rejectLogId,
+                ]
+            );
+            $locked->pending_transfer = null;
+
+            $locked->addProgressLog(
+                'transfer_rejected',
+                $actorName,
+                $actorDept,
+                "Pengalihan ke {$toDept} ditolak oleh {$actorName} ({$toDept}): {$rejectReason}",
+                [
+                    'id'               => $rejectLogId,
+                    'from_department'  => $oldDept,
+                    'to_department'    => $toDept,
+                    'rejection_reason' => $rejectReason,
+                ]
+            );
+
+            $locked->save();
+            return $locked;
+        });
+
+        if ($errorResp) {
+            return $errorResp;
+        }
+
+        $this->notifyReporterTransferRejected($issue, $oldDept, $toDept, $actorName, $rejectReason, $rejectLogId);
+        $issue->refresh();
+        $this->notifySourceGroupTransferRejected($issue, $oldDepts, $oldDept, $toDept, $actorName, $rejectReason);
+        $this->syncIssueToSheets($issue, 'transfer_rejected');
+
+        $isEn = app()->getLocale() === 'en';
+        $msg = $isEn
+            ? "Transfer to {$toDept} rejected. Issue remains with {$oldDept}."
+            : "Pengalihan ke {$toDept} ditolak. Isu tetap berada di departemen {$oldDept}.";
+
+        return $this->actionSuccessResponse($request, $issue, $msg);
+    }
+
+    /**
+     * Cancel an active pending transfer request (Admin or source owning department).
+     */
+    public function cancelTransfer(Request $request, LeanIssue $issue)
+    {
+        $user = auth()->user();
+        if (!self::canUserCancelPendingTransfer($user, $issue)) {
+            abort(403, 'Anda tidak berwenang membatalkan pengajuan pengalihan ini.');
+        }
+
+        $actorName = $user->staff_name ?: $user->name;
+        $actorDept = self::normalizeDepartment((string) $user->department) ?: ($issue->target_departments[0] ?? 'Umum');
+        $errorResp = null;
+        $toDept = '';
+
+        $issue = DB::transaction(function () use ($request, $issue, $actorName, $actorDept, &$errorResp, &$toDept) {
+            $locked = LeanIssue::whereKey($issue->id)->lockForUpdate()->firstOrFail();
+
+            $pending = is_array($locked->pending_transfer) ? $locked->pending_transfer : null;
+            if (empty($pending['to_department'])) {
+                $errorResp = $this->actionErrorResponse($request, 'Tidak ada pengajuan pengalihan aktif untuk dibatalkan.', 422);
+                return $locked;
+            }
+
+            $toDept = (string) $pending['to_department'];
+            $nowWib = Carbon::now('Asia/Jakarta');
+
+            $locked->transfer_history = $this->updateTransferHistoryDecision(
+                $locked->transfer_history ?? [],
+                $pending['transfer_id'] ?? null,
+                [
+                    'status'          => 'cancelled',
+                    'decided_by'      => $actorName,
+                    'decided_by_dept' => $actorDept,
+                    'decided_at'      => $nowWib->toIso8601String(),
+                ]
+            );
+            $locked->pending_transfer = null;
+
+            $locked->addProgressLog(
+                'transfer_cancelled',
+                $actorName,
+                $actorDept,
+                "Pengajuan pengalihan ke {$toDept} dibatalkan oleh {$actorName}."
+            );
+
+            $locked->save();
+            return $locked;
+        });
+
+        if ($errorResp) {
+            return $errorResp;
+        }
+
+        $this->syncIssueToSheets($issue, 'transfer_cancelled');
+        $issue->refresh();
+
+        $isEn = app()->getLocale() === 'en';
+        $msg = $isEn
+            ? "Pending transfer request to {$toDept} cancelled."
+            : "Pengajuan pengalihan ke {$toDept} telah dibatalkan.";
+
+        return $this->actionSuccessResponse($request, $issue, $msg);
+    }
+
+    /**
+     * Record a pending department transfer request inside a locked transaction without releasing source ownership yet.
+     *
+     * @return array{transfer_id: string, log_id: string, old_depts: array, old_dept: string, snapshot: array}
+     */
+    protected function recordPendingTransferRequest(
+        LeanIssue $locked,
+        string $toDept,
+        string $reason,
+        string $actorName,
+        string $actorDept,
+        ?string $actorPhone = null,
+        ?int $actorUserId = null
+    ): array {
+        $oldDepts = is_array($locked->target_departments) ? $locked->target_departments : [];
+        $oldDept = $oldDepts[0] ?? 'Umum';
+        $nowWib = Carbon::now('Asia/Jakarta');
+        $snapshot = $this->buildTransferSnapshot($locked, $nowWib);
+        $transferId = uniqid('tr_', true);
+        $transferLogId = uniqid('log_', true);
+        $fromCombined = implode(', ', $oldDepts) ?: $oldDept;
+
+        $pendingData = array_merge([
+            'transfer_id'        => $transferId,
+            'log_id'             => $transferLogId,
+            'from_department'    => $oldDept,
+            'from_departments'   => $oldDepts,
+            'to_department'      => $toDept,
+            'reason'             => $reason,
+            'requested_by'       => $actorName,
+            'requested_by_dept'  => $actorDept,
+            'requested_by_phone' => (string) ($actorPhone ?? ''),
+            'requested_at'       => $nowWib->toIso8601String(),
+        ], $snapshot);
+
+        $history = is_array($locked->transfer_history) ? $locked->transfer_history : [];
+        $history[] = array_merge([
+            'transfer_id'          => $transferId,
+            'log_id'               => $transferLogId,
+            'status'               => 'pending_acc',
+            'from_department'      => $fromCombined,
+            'to_department'        => $toDept,
+            'reason'               => $reason,
+            'transferred_by'       => $actorName,
+            'transferred_by_dept'  => $actorDept,
+            'transferred_by_phone' => (string) ($actorPhone ?? ''),
+            'transferred_at'       => $nowWib->toIso8601String(),
+        ], $snapshot);
+
+        $locked->pending_transfer = $pendingData;
+        $locked->transfer_history = $history;
+
+        $meta = [
+            'id'               => $transferLogId,
+            'transfer_id'      => $transferId,
+            'from_department'  => $oldDept,
+            'to_department'    => $toDept,
+            'reason'           => $reason,
+            'previous_status'  => $snapshot['previous_status'],
+            'previous_workers' => $snapshot['previous_workers'],
+            'held_minutes'     => $snapshot['held_minutes'],
+        ];
+        if ($actorUserId !== null) {
+            $meta['actor_user_id'] = $actorUserId;
+        }
+
+        $locked->addProgressLog(
+            'transfer_request',
+            $actorName,
+            $actorDept,
+            "Pengajuan pengalihan dari {$oldDept} ke {$toDept} (Menunggu ACC): {$reason}",
+            $meta
+        );
+
+        $locked->save();
+
+        return [
+            'transfer_id' => $transferId,
+            'log_id'      => $transferLogId,
+            'old_depts'   => $oldDepts,
+            'old_dept'    => $oldDept,
+            'snapshot'    => $snapshot,
+        ];
+    }
+
+    /**
+     * Update a matching transfer_history entry with acceptance, rejection, or cancellation decision metadata.
+     */
+    protected function updateTransferHistoryDecision(array $history, ?string $transferId, array $updates): array
+    {
+        $matchedIdx = null;
+        if (!empty($transferId)) {
+            foreach ($history as $idx => $entry) {
+                if (is_array($entry) && (($entry['transfer_id'] ?? null) === $transferId)) {
+                    $matchedIdx = $idx;
+                    break;
+                }
+            }
+        }
+        if ($matchedIdx === null) {
+            for ($idx = count($history) - 1; $idx >= 0; $idx--) {
+                if (is_array($history[$idx]) && (($history[$idx]['status'] ?? 'accepted') === 'pending_acc')) {
+                    $matchedIdx = $idx;
+                    break;
+                }
+            }
+        }
+        if ($matchedIdx !== null) {
+            $history[$matchedIdx] = array_merge($history[$matchedIdx], $updates);
+        }
+
+        return $history;
     }
 
     /**
@@ -1707,15 +2107,20 @@ class LeanController extends Controller
 
         $anchor = null;
         $history = is_array($locked->transfer_history) ? $locked->transfer_history : [];
-        if (count($history) > 0) {
-            $lastEntry = end($history);
-            if (is_array($lastEntry) && !empty($lastEntry['transferred_at'])) {
+        for ($i = count($history) - 1; $i >= 0; $i--) {
+            $entry = $history[$i];
+            if (!is_array($entry) || (($entry['status'] ?? 'accepted') !== 'accepted')) {
+                continue;
+            }
+            $tsVal = $entry['decided_at'] ?? ($entry['transferred_at'] ?? null);
+            if (!empty($tsVal)) {
                 try {
-                    $anchor = Carbon::parse($lastEntry['transferred_at'])->timezone('Asia/Jakarta');
+                    $anchor = Carbon::parse($tsVal)->timezone('Asia/Jakarta');
+                    break;
                 } catch (\Throwable $e) {
                     Log::warning('Failed to parse previous transferred_at timestamp for transfer snapshot', [
                         'issue_id'       => $locked->id,
-                        'transferred_at' => $lastEntry['transferred_at'],
+                        'transferred_at' => $tsVal,
                         'error'          => $e->getMessage(),
                     ]);
                 }
@@ -2762,15 +3167,19 @@ class LeanController extends Controller
         $transferredBy = trim($request->input('transferred_by'));
         $transferredByPhone = trim($request->input('transferred_by_phone', ''));
         $oldDept = 'General';
-        $history = [];
         $errorResp = null;
-        $apiTransferLogId = uniqid('log_', true);
+        $apiTransferLogId = '';
 
-        $issue = DB::transaction(function () use ($issue, $newDept, $reason, $transferredBy, $transferredByPhone, $matchedUser, $apiTransferLogId, &$oldDept, &$history, &$errorResp) {
+        $issue = DB::transaction(function () use ($issue, $newDept, $reason, $transferredBy, $transferredByPhone, $matchedUser, &$oldDept, &$errorResp, &$apiTransferLogId) {
             $locked = LeanIssue::whereKey($issue->id)->lockForUpdate()->firstOrFail();
 
             if ($locked->status === 'resolved') {
                 $errorResp = response()->json(['success' => false, 'message' => __('telunas.lean_transfer_resolved_err')], 422);
+                return $locked;
+            }
+
+            if (!empty($locked->pending_transfer)) {
+                $errorResp = response()->json(['success' => false, 'message' => 'Tiket ini sudah memiliki pengajuan pengalihan yang sedang menunggu ACC departemen tujuan.'], 422);
                 return $locked;
             }
 
@@ -2785,58 +3194,17 @@ class LeanController extends Controller
                 return $locked;
             }
 
-            $nowWib = Carbon::now('Asia/Jakarta');
-            $snapshot = $this->buildTransferSnapshot($locked, $nowWib);
-
-            $history = $locked->transfer_history ?? [];
-            $history[] = array_merge([
-                'log_id'               => $apiTransferLogId,
-                'from_department'      => implode(', ', $oldDepts) ?: $oldDept,
-                'to_department'        => $newDept,
-                'reason'               => $reason,
-                'transferred_by'       => $transferredBy,
-                'transferred_by_phone' => $transferredByPhone,
-                'transferred_at'       => $nowWib->toIso8601String(),
-            ], $snapshot);
-
-            $locked->closeActivePendingWindow($transferredBy, 'api_transfer');
-            $locked->target_departments = [$newDept];
-            $locked->status = 'open';
-            $locked->active_workers = [];
-            $locked->initial_workers = [];
-            $locked->progress_workers = [];
-            $locked->claimed_by_name = null;
-            $locked->claimed_by_dept = null;
-            $locked->claimed_at = null;
-            $locked->pending_reason = null;
-            $locked->pending_since = null;
-            $locked->estimated_completion_at = null;
-            $locked->resetProgressTimer();
-            $locked->department_accs = [
-                $newDept => [
-                    'is_acc' => false,
-                    'acc_by' => null,
-                    'acc_at' => null,
-                ],
-            ];
-            $locked->transfer_history = $history;
-            $locked->addProgressLog(
-                'transfer',
+            $actorDept = $matchedUser ? (self::normalizeDepartment((string) $matchedUser->department) ?: $oldDept) : $oldDept;
+            $result = $this->recordPendingTransferRequest(
+                $locked,
+                $newDept,
+                $reason,
                 $transferredBy,
-                $oldDept,
-                "Dialihkan dari {$oldDept} ke {$newDept}: {$reason}",
-                [
-                    'id'               => $apiTransferLogId,
-                    'from_department'  => $oldDept,
-                    'to_department'    => $newDept,
-                    'reason'           => $reason,
-                    'previous_status'  => $snapshot['previous_status'],
-                    'previous_workers' => $snapshot['previous_workers'],
-                    'held_minutes'     => $snapshot['held_minutes'],
-                    'actor_user_id'    => $matchedUser?->id,
-                ]
+                $actorDept,
+                $transferredByPhone,
+                $matchedUser?->id
             );
-            $locked->save();
+            $apiTransferLogId = $result['log_id'];
 
             return $locked;
         });
@@ -2846,21 +3214,16 @@ class LeanController extends Controller
         }
 
         // Dispatch centralized reporter DM notification (bot handles group replies directly)
-        $this->notifyReporterTransferred($issue, $oldDept, $newDept, $transferredBy, $reason, $apiTransferLogId);
+        $this->notifyReporterTransferRequested($issue, $oldDept, $newDept, $transferredBy, $reason, $apiTransferLogId);
         $issue->refresh();
 
-        try {
-            app(\App\Services\LeanSheetDirectService::class)->syncIssueTransfer($issue, $oldDept, $newDept, $transferredBy, $reason);
-            app(GoogleSheetsSyncService::class)->syncIssue($issue);
-        } catch (\Throwable $e) {
-            Log::error('Sheets sync error on apiTransfer: ' . $e->getMessage());
-        }
+        $this->syncIssueToSheets($issue, 'apiTransfer_pending_acc');
 
         $code = self::formatIssueCode($issue);
 
         return response()->json([
             'success' => true,
-            'message' => __('telunas.lean_api_transfer_success', ['from' => $oldDept, 'to' => $newDept]),
+            'message' => "Pengajuan pengalihan ke {$newDept} dikirim (Menunggu ACC departemen {$newDept}).",
             'data'    => [
                 'id'               => $code,
                 'title'            => $issue->title,
@@ -2871,8 +3234,10 @@ class LeanController extends Controller
                 'transferred_by'   => $transferredBy,
                 'reporter_phone'   => $issue->reporter_phone,
                 'reason'           => $reason,
-                'status'           => 'open',
-                'transfer_history' => $history,
+                'status'           => $issue->status,
+                'pending_acc'      => true,
+                'pending_transfer' => $issue->pending_transfer,
+                'transfer_history' => $issue->transfer_history,
             ]
         ]);
     }
@@ -3252,10 +3617,16 @@ class LeanController extends Controller
     }
 
     /**
-     * Dispatch WhatsApp notification when an issue is transferred to another department.
+     * Dispatch WhatsApp notification to reporter when a transfer request is awaiting ACC.
      */
-    protected function notifyReporterTransferred(LeanIssue $issue, string $fromDept, string $toDept, string $actorName, string $reason, ?string $progressLogId = null): bool
-    {
+    protected function notifyReporterTransferRequested(
+        LeanIssue $issue,
+        string $fromDept,
+        string $toDept,
+        string $actorName,
+        string $reason,
+        ?string $progressLogId = null
+    ): bool {
         $reporterPhone = $this->resolveIssueReporterPhone($issue);
         if (empty($reporterPhone)) {
             return false;
@@ -3265,16 +3636,85 @@ class LeanController extends Controller
         $tailscaleLink = TicketNotificationService::getTailscaleAppUrl("/lapangan?focus={$issueCode}");
         $mapLine = self::formatIssueMapLink($issue, 'Lihat di Peta');
 
-        $message = "🔀 *Pengalihan Departemen Penangan - Telunas Tracker*\n\n"
+        $message = "⏳ *Pengajuan Pengalihan Departemen (Menunggu ACC) - Telunas Tracker*\n\n"
                  . "Halo *{$issue->reporter_name}*,\n"
-                 . "Laporan Anda telah dialihkan ke departemen yang lebih sesuai untuk ditindaklanjuti:\n\n"
+                 . "Tim *{$fromDept}* mengajukan pengalihan penanganan laporan Anda ke departemen *{$toDept}* (sedang menunggu konfirmasi ACC):\n\n"
                  . "📌 *Masalah:* {$issue->title}\n"
                  . "📍 *Lokasi:* {$issue->location}\n"
                  . "🏷️ *Kode Tiket:* #{$issueCode}\n"
+                 . "➡️ *Rencana Alih:* {$fromDept} ➔ *{$toDept}*\n"
+                 . "📝 *Alasan Pengalihan:* {$reason}\n"
+                 . "👤 *Diajukan Oleh:* {$actorName}\n\n"
+                 . "Kami akan mengabari kembali setelah departemen *{$toDept}* menerima (ACC) atau menolak pengalihan ini.\n\n"
+                 . "🔗 *Lihat Laporan:* {$tailscaleLink}{$mapLine}";
+
+        return $this->sendOrQueueReporterNotification($issue, $progressLogId, 'transfer', $message);
+    }
+
+    /**
+     * Dispatch WhatsApp notification when an issue transfer is officially accepted (ACC).
+     */
+    protected function notifyReporterTransferred(
+        LeanIssue $issue,
+        string $fromDept,
+        string $toDept,
+        string $actorName,
+        string $reason,
+        ?string $decidedBy = null,
+        ?string $progressLogId = null
+    ): bool {
+        $reporterPhone = $this->resolveIssueReporterPhone($issue);
+        if (empty($reporterPhone)) {
+            return false;
+        }
+
+        $issueCode = self::formatIssueCode($issue);
+        $tailscaleLink = TicketNotificationService::getTailscaleAppUrl("/lapangan?focus={$issueCode}");
+        $mapLine = self::formatIssueMapLink($issue, 'Lihat di Peta');
+        $accLine = $decidedBy ? "\n✅ *Di-ACC Oleh:* {$decidedBy} ({$toDept})" : '';
+
+        $message = "🔀 *Pengalihan Departemen Penangan (Resmi Diterima) - Telunas Tracker*\n\n"
+                 . "Halo *{$issue->reporter_name}*,\n"
+                 . "Pengalihan laporan Anda telah resmi *di-ACC* oleh departemen *{$toDept}*:\n\n"
+                 . "📌 *Masalah:* {$issue->title}\n"
+                 . "📍 *Lokasi:* {$issue->location}\n"
+                 . "🏷️ *Kode Tiket Baru:* #{$issueCode}\n"
                  . "➡️ *Dialihkan:* {$fromDept} ➔ *{$toDept}*\n"
                  . "📝 *Alasan Pengalihan:* {$reason}\n"
-                 . "👤 *Oleh:* {$actorName}\n\n"
-                 . "Status tiket kembali *Open* untuk departemen *{$toDept}*.\n\n"
+                 . "👤 *Diajukan Oleh:* {$actorName}{$accLine}\n\n"
+                 . "Status tiket kembali *Open* untuk ditangani oleh departemen *{$toDept}*.\n\n"
+                 . "🔗 *Lihat Laporan:* {$tailscaleLink}{$mapLine}";
+
+        return $this->sendOrQueueReporterNotification($issue, $progressLogId, 'transfer', $message);
+    }
+
+    /**
+     * Dispatch WhatsApp notification to reporter when a destination department rejects a transfer.
+     */
+    protected function notifyReporterTransferRejected(
+        LeanIssue $issue,
+        string $fromDept,
+        string $toDept,
+        string $decidedBy,
+        string $rejectionReason,
+        ?string $progressLogId = null
+    ): bool {
+        $reporterPhone = $this->resolveIssueReporterPhone($issue);
+        if (empty($reporterPhone)) {
+            return false;
+        }
+
+        $issueCode = self::formatIssueCode($issue);
+        $tailscaleLink = TicketNotificationService::getTailscaleAppUrl("/lapangan?focus={$issueCode}");
+        $mapLine = self::formatIssueMapLink($issue, 'Lihat di Peta');
+
+        $message = "❌ *Pengalihan Isu Ditolak Departemen ({$toDept}) - Telunas Tracker*\n\n"
+                 . "Halo *{$issue->reporter_name}*,\n"
+                 . "Isu #{$issueCode} yang ditransfer ke departemen *{$toDept}* ditolak oleh *{$decidedBy}* ({$toDept}).\n\n"
+                 . "📌 *Masalah:* {$issue->title}\n"
+                 . "📍 *Lokasi:* {$issue->location}\n"
+                 . "💬 *Alasan Penolakan:* {$rejectionReason}\n\n"
+                 . "Penanganan tiket tetap aktif dan dilanjutkan oleh departemen *{$fromDept}*.\n\n"
                  . "🔗 *Lihat Laporan:* {$tailscaleLink}{$mapLine}";
 
         return $this->sendOrQueueReporterNotification($issue, $progressLogId, 'transfer', $message);
@@ -3558,6 +3998,79 @@ class LeanController extends Controller
             ]);
         } catch (\Throwable $t) {
             Log::warning("Failed to send WhatsApp general group transfer notice: " . $t->getMessage());
+        }
+    }
+
+    /**
+     * Notify destination department group when a transfer request awaits their ACC or Rejection.
+     */
+    protected function notifyGroupTransferRequested(
+        LeanIssue $issue,
+        string $fromDept,
+        string $toDept,
+        string $actorName,
+        string $reason
+    ): void {
+        $issueCode = self::formatIssueCode($issue);
+        $tailscaleLink = TicketNotificationService::getTailscaleAppUrl("/lapangan?focus={$issueCode}");
+        $mapLine = self::formatIssueMapLink($issue, 'Buka di Peta');
+
+        $msg = "⏳ *PENGAJUAN PENGALIHAN TIKET (MENUNGGU ACC)* ⏳\n\n"
+             . "• *ID Tiket:* #{$issueCode}\n"
+             . "• *Masalah:* {$issue->title}\n"
+             . "• *Lokasi:* {$issue->location}\n"
+             . "• *Dari Departemen:* {$fromDept} ➔ *{$toDept}*\n"
+             . "• *Diajukan Oleh:* {$actorName}\n"
+             . "• *Alasan:* {$reason}\n\n"
+             . "_Silakan buka Web Dashboard untuk ACC Terima atau Tolak pengalihan ini._\n\n"
+             . "🔗 *Tinjau Pengalihan:* {$tailscaleLink}{$mapLine}";
+
+        try {
+            TicketNotificationService::sendWhatsAppGroup([
+                'message'        => $msg,
+                'imageUrl'       => $issue->image_url,
+                'departments'    => [$toDept],
+                'departmentOnly' => true,
+            ]);
+        } catch (\Throwable $t) {
+            Log::warning("Failed to send WhatsApp group transfer request notice: " . $t->getMessage());
+        }
+    }
+
+    /**
+     * Notify ONLY source department group(s) when destination department rejects a transfer (no General Group spam).
+     */
+    protected function notifySourceGroupTransferRejected(
+        LeanIssue $issue,
+        array $oldDepts,
+        string $oldDept,
+        string $toDept,
+        string $decidedBy,
+        string $rejectionReason
+    ): void {
+        $issueCode = self::formatIssueCode($issue);
+        $tailscaleLink = TicketNotificationService::getTailscaleAppUrl("/lapangan?focus={$issueCode}");
+        $mapLine = self::formatIssueMapLink($issue, 'Buka di Peta');
+
+        $sourceDepts = !empty($oldDepts) ? $oldDepts : [$oldDept];
+
+        $msg = "❌ *PENGALIHAN ISU DITOLAK DEPARTEMEN ({$toDept})* ❌\n\n"
+             . "• *ID Tiket:* #{$issueCode}\n"
+             . "• *Masalah:* {$issue->title}\n"
+             . "• *Lokasi:* {$issue->location}\n"
+             . "• *Ditolak Oleh:* {$decidedBy} ({$toDept})\n"
+             . "• *Alasan Penolakan:* {$rejectionReason}\n\n"
+             . "_Isu yang ditransfer ke {$toDept} ditolak. Tiket tetap aktif dan ditangani departemen {$oldDept}._\n\n"
+             . "🔗 *Pantau Tiket:* {$tailscaleLink}{$mapLine}";
+
+        try {
+            TicketNotificationService::sendWhatsAppGroup([
+                'message'        => $msg,
+                'departments'    => $sourceDepts,
+                'departmentOnly' => true,
+            ]);
+        } catch (\Throwable $t) {
+            Log::warning("Failed to send WhatsApp source group transfer rejection notice: " . $t->getMessage());
         }
     }
 }

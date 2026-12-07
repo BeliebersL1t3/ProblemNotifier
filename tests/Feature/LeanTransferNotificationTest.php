@@ -56,6 +56,15 @@ class LeanTransferNotificationTest extends TestCase
             'is_active'       => true,
         ]);
 
+        $hkUser = User::factory()->create([
+            'name'            => 'Sari HK',
+            'staff_name'      => 'Sari HK',
+            'role'            => 'department',
+            'department'      => 'HK',
+            'approval_status' => 'approved',
+            'is_active'       => true,
+        ]);
+
         $issue = LeanIssue::create([
             'title'              => 'Keran bocor parah',
             'location'           => 'TBR - Villa 05',
@@ -67,6 +76,7 @@ class LeanTransferNotificationTest extends TestCase
             'description'        => 'Air merembes di bawah wastafel',
         ]);
 
+        // Step 1: Request transfer (awaits HK ACC) -> notifies HK group & reporter DM
         $response = $this->actingAs($user)
             ->withServerVariables(['REMOTE_ADDR' => '127.0.0.1'])
             ->postJson("/lapangan/issues/{$issue->id}/transfer", [
@@ -76,12 +86,34 @@ class LeanTransferNotificationTest extends TestCase
 
         $response->assertStatus(200);
 
+        Http::assertSent(function (Request $request) {
+            if ($request->url() === 'http://localhost:3000/notify') {
+                $body = $request->data();
+                $depts = $body['departments'] ?? [];
+                return in_array('HK', $depts)
+                    && str_contains($body['message'] ?? '', 'PENGAJUAN PENGALIHAN TIKET (MENUNGGU ACC)');
+            }
+            return false;
+        });
+
+        // Step 2: HK ACCs transfer -> notifies reporter DM + Old Dept + New Dept + General Group
+        Http::swap(new \Illuminate\Http\Client\Factory());
+        Http::fake([
+            'http://localhost:3000/*' => Http::response(['success' => true], 200),
+            '*'                       => Http::response(['success' => true], 200),
+        ]);
+
+        $this->actingAs($hkUser)
+            ->withServerVariables(['REMOTE_ADDR' => '127.0.0.1'])
+            ->postJson("/lapangan/issues/{$issue->id}/transfer/accept")
+            ->assertStatus(200);
+
         // 1. Verify reporter received DM with Tailscale link
         Http::assertSent(function (Request $request) {
             if ($request->url() === 'http://localhost:3000/notify-direct') {
                 $body = $request->data();
                 return str_contains($body['phone'] ?? '', '81299998888')
-                    && str_contains($body['message'] ?? '', 'Pengalihan Departemen Penangan')
+                    && str_contains($body['message'] ?? '', 'Pengalihan Departemen Penangan (Resmi Diterima)')
                     && str_contains($body['message'] ?? '', 'https://msi.taile8cc1e.ts.net/lapangan?focus=');
             }
             return false;
@@ -178,6 +210,7 @@ class LeanTransferNotificationTest extends TestCase
         LeanIssue::whereKey($issue->id)->update(['created_at' => $createdAt]);
         $issue->refresh();
 
+        // Step 1: Request transfer -> stays on Engineer with pending_transfer active until HK ACCs
         $this->actingAs($engUser)
             ->withServerVariables(['REMOTE_ADDR' => '127.0.0.1'])
             ->postJson("/lapangan/issues/{$issue->id}/transfer", [
@@ -187,13 +220,12 @@ class LeanTransferNotificationTest extends TestCase
             ->assertStatus(200);
 
         $issue->refresh();
-        $this->assertEquals(['HK'], $issue->target_departments);
-        $this->assertEquals('open', $issue->status);
-        $this->assertEquals([], $issue->active_workers);
-        $this->assertNull($issue->claimed_by_name);
-        $this->assertNull($issue->pending_reason);
+        $this->assertEquals(['Engineer'], $issue->target_departments);
+        $this->assertEquals('pending', $issue->status);
+        $this->assertNotEmpty($issue->pending_transfer);
+        $this->assertEquals('pending_acc', $issue->transfer_history[0]['status']);
 
-        // Pre-transfer snapshot saved cleanly in transfer_history[0]
+        // Pre-transfer snapshot saved cleanly in pending_transfer & transfer_history[0]
         $this->assertCount(1, $issue->transfer_history);
         $snapshot = $issue->transfer_history[0];
         $this->assertEquals('pending', $snapshot['previous_status']);
@@ -202,25 +234,27 @@ class LeanTransferNotificationTest extends TestCase
         $this->assertEquals('Butuh deep cleaning HK dulu', $snapshot['previous_pending_reason']);
         $this->assertGreaterThanOrEqual(40, $snapshot['held_minutes']);
 
-        // Receiving department must explicitly ACC (sender does NOT auto-ACC on behalf of receiver)
-        $this->assertArrayHasKey('HK', $issue->department_accs);
-        $this->assertFalse($issue->department_accs['HK']['is_acc']);
-        $this->assertNull($issue->department_accs['HK']['acc_by']);
-        $this->assertNull($issue->department_accs['HK']['acc_at']);
-
-        // Old department cannot ACC on behalf of the new department
+        // Old department CANNOT ACC or reject on behalf of destination department
         $this->actingAs($engUser)
             ->withServerVariables(['REMOTE_ADDR' => '127.0.0.1'])
-            ->postJson("/lapangan/issues/{$issue->id}/acc", ['dept' => 'HK'])
+            ->postJson("/lapangan/issues/{$issue->id}/transfer/accept")
             ->assertStatus(403);
 
-        // New receiving department confirms receipt (ACC)
+        // Step 2: Destination department (HK) officially ACCs transfer -> code & dept move to HK, contributors preserved
         $this->actingAs($hkUser)
             ->withServerVariables(['REMOTE_ADDR' => '127.0.0.1'])
-            ->postJson("/lapangan/issues/{$issue->id}/acc", ['dept' => 'HK'])
+            ->postJson("/lapangan/issues/{$issue->id}/transfer/accept")
             ->assertStatus(200);
 
         $issue->refresh();
+        $this->assertNull($issue->pending_transfer);
+        $this->assertEquals(['HK'], $issue->target_departments);
+        $this->assertEquals('open', $issue->status);
+        $this->assertEquals([], $issue->active_workers);
+        $this->assertNull($issue->claimed_by_name);
+        $this->assertNull($issue->pending_reason);
+        $this->assertSame('accepted', $issue->transfer_history[0]['status']);
+        $this->assertSame('Sari HK', $issue->transfer_history[0]['decided_by']);
         $this->assertTrue($issue->department_accs['HK']['is_acc']);
         $this->assertSame('Sari HK', $issue->department_accs['HK']['acc_by']);
         $this->assertNotNull($issue->department_accs['HK']['acc_at']);
@@ -282,16 +316,17 @@ class LeanTransferNotificationTest extends TestCase
         $result = $service->syncIssueTransfer($issue, 'Engineer', 'HK', 'Budi Eng', 'Perlu cleaning');
         $this->assertTrue($result);
 
-        // Old row updates ONLY Column I and Columns N:R — Columns J:M are NEVER overwritten
+        // Old row updates ONLY Column I and Columns N:S — Columns J:M are NEVER overwritten, Column S = 0
         $this->assertArrayHasKey("{$monthName}!I2", $capturedUpdates);
         $this->assertSame(['Dialihkan (ke HK)'], $capturedUpdates["{$monthName}!I2"]);
         $this->assertArrayNotHasKey("{$monthName}!I2:R2", $capturedUpdates);
 
-        $this->assertArrayHasKey("{$monthName}!N2:R2", $capturedUpdates);
-        $outcomeCols = $capturedUpdates["{$monthName}!N2:R2"];
+        $this->assertArrayHasKey("{$monthName}!N2:S2", $capturedUpdates);
+        $outcomeCols = $capturedUpdates["{$monthName}!N2:S2"];
         $this->assertSame('Budi Eng (Pengalihan)', $outcomeCols[0]); // N
         $this->assertSame('Andi, Dedi, Budi Eng', $outcomeCols[3]);  // Q: pre-transfer workers + contributor + actor merged
         $this->assertStringContainsString('Engineer -> HK', $outcomeCols[4]); // R
+        $this->assertSame(0, $outcomeCols[5]); // S: old row deactivated (0)
     }
 
     public function test_transfer_clears_initial_and_progress_workers_so_receiver_gets_clean_credit(): void
@@ -342,6 +377,11 @@ class LeanTransferNotificationTest extends TestCase
             ])
             ->assertStatus(200);
 
+        $this->actingAs($hkUser)
+            ->withServerVariables(['REMOTE_ADDR' => '127.0.0.1'])
+            ->postJson("/lapangan/issues/{$issue->id}/transfer/accept")
+            ->assertStatus(200);
+
         $issue->refresh();
         // Old dept workers moved to snapshot & preserved in cumulative contributors, cleared from live dept worker columns
         $this->assertSame([], $issue->initial_workers);
@@ -363,6 +403,114 @@ class LeanTransferNotificationTest extends TestCase
         $this->assertSame(['Sari HK'], $issue->initial_workers);
         $this->assertSame(['Sari HK'], $issue->progress_workers);
         $this->assertSame(['Andi Eng', 'Budi Eng', 'Sari HK'], $issue->contributors);
+    }
+
+    public function test_transfer_rejection_keeps_source_ownership_notifies_source_group_and_reporter_only_and_cancels(): void
+    {
+        Http::fake([
+            'http://localhost:3000/*' => Http::response(['success' => true], 200),
+            '*'                       => Http::response(['success' => true], 200),
+        ]);
+
+        $engUser = User::factory()->create([
+            'name'            => 'Budi Eng',
+            'staff_name'      => 'Budi Eng',
+            'role'            => 'department',
+            'department'      => 'Engineer',
+            'approval_status' => 'approved',
+            'is_active'       => true,
+        ]);
+
+        $hkUser = User::factory()->create([
+            'name'            => 'Sari HK',
+            'staff_name'      => 'Sari HK',
+            'role'            => 'department',
+            'department'      => 'HK',
+            'approval_status' => 'approved',
+            'is_active'       => true,
+        ]);
+
+        $issue = LeanIssue::create([
+            'title'              => 'Dinding lembab berjamur',
+            'location'           => 'TBR - Villa 04',
+            'reporter_name'      => 'Siti Pelapor',
+            'reporter_phone'     => '081299997777',
+            'target_departments' => ['Engineer'],
+            'status'             => 'in_progress',
+            'active_workers'     => ['Andi Eng', 'Budi Eng'],
+            'initial_workers'    => ['Andi Eng'],
+            'progress_workers'   => ['Andi Eng', 'Budi Eng'],
+            'contributors'       => ['Andi Eng', 'Budi Eng'],
+            'claimed_by_name'    => 'Andi Eng, Budi Eng',
+            'claimed_by_dept'    => 'Engineer',
+            'claimed_at'         => now()->subMinutes(15),
+        ]);
+
+        // 1. Request transfer to HK
+        $this->actingAs($engUser)
+            ->postJson("/lapangan/issues/{$issue->id}/transfer", [
+                'to_department' => 'HK',
+                'reason'        => 'Perlu bersihkan jamur dinding',
+            ])->assertStatus(200);
+
+        // 2. Duplicate transfer request while pending ACC is rejected (422)
+        $this->actingAs($engUser)
+            ->postJson("/lapangan/issues/{$issue->id}/transfer", [
+                'to_department' => 'IT',
+                'reason'        => 'Dobel request',
+            ])->assertStatus(422);
+
+        // 3. Reset HTTP fake before HK rejects so we can strictly assert notification targets
+        Http::swap(new \Illuminate\Http\Client\Factory());
+        Http::fake([
+            'http://localhost:3000/*' => Http::response(['success' => true], 200),
+            '*'                       => Http::response(['success' => true], 200),
+        ]);
+
+        $this->actingAs($hkUser)
+            ->postJson("/lapangan/issues/{$issue->id}/transfer/reject", [
+                'rejection_reason' => 'Sumber kebocoran pipa di dalam tembok masih wewenang Engineer.',
+            ])->assertStatus(200);
+
+        $issue->refresh();
+        $this->assertNull($issue->pending_transfer);
+        $this->assertSame(['Engineer'], $issue->target_departments);
+        $this->assertSame('in_progress', $issue->status);
+        $this->assertSame(['Andi Eng', 'Budi Eng'], $issue->active_workers);
+        $this->assertSame('rejected', $issue->transfer_history[0]['status']);
+        $this->assertSame('Sumber kebocoran pipa di dalam tembok masih wewenang Engineer.', $issue->transfer_history[0]['rejection_reason']);
+        $this->assertSame('Sari HK', $issue->transfer_history[0]['decided_by']);
+
+        // Reporter DM sent
+        Http::assertSent(fn (Request $req) => $req->url() === 'http://localhost:3000/notify-direct'
+            && str_contains($req['phone'] ?? '', '81299997777')
+            && str_contains($req['message'] ?? '', 'ditolak oleh *Sari HK*')
+            && str_contains($req['message'] ?? '', 'Sumber kebocoran pipa di dalam tembok'));
+
+        // Source Dept Group (Engineer) notified
+        Http::assertSent(fn (Request $req) => $req->url() === 'http://localhost:3000/notify'
+            && in_array('Engineer', $req['departments'] ?? [])
+            && !empty($req['departmentOnly'])
+            && str_contains($req['message'] ?? '', 'PENGALIHAN ISU DITOLAK DEPARTEMEN'));
+
+        // General Group MUST NOT receive rejection notification
+        Http::assertNotSent(fn (Request $req) => $req->url() === 'http://localhost:3000/notify'
+            && !empty($req['generalOnly']));
+
+        // 4. Request transfer again then cancel from source department
+        $this->actingAs($engUser)
+            ->postJson("/lapangan/issues/{$issue->id}/transfer", [
+                'to_department' => 'HK',
+                'reason'        => 'Ajukan ulang setelah pipa diperbaiki',
+            ])->assertStatus(200);
+
+        $this->actingAs($engUser)
+            ->postJson("/lapangan/issues/{$issue->id}/transfer/cancel")
+            ->assertStatus(200);
+
+        $issue->refresh();
+        $this->assertNull($issue->pending_transfer);
+        $this->assertSame('cancelled', $issue->transfer_history[1]['status']);
     }
 
     public function test_sync_all_issues_preserves_historical_transfer_rows_and_uses_unbounded_clear_range(): void

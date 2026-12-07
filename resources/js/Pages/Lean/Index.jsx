@@ -8,6 +8,7 @@ import {
     Camera, 
     RefreshCw, 
     X, 
+    XCircle,
     ChevronRight, 
     ChevronDown,
     User, 
@@ -596,6 +597,8 @@ export default function LeanIndex({
     const [showProgressModal, setShowProgressModal] = useState(null);
     const [showPendingModal, setShowPendingModal] = useState(null);
     const [showTransferModal, setShowTransferModal] = useState(null);
+    const [showRejectTransferModal, setShowRejectTransferModal] = useState(null);
+    const [rejectTransferReason, setRejectTransferReason] = useState('');
     const [showReopenModal, setShowReopenModal] = useState(null);
     const [reopenReason, setReopenReason] = useState('');
     const [resolveConfirmMultiDept, setResolveConfirmMultiDept] = useState(false);
@@ -2689,16 +2692,102 @@ export default function LeanIndex({
             reason: transferReason.trim(),
         }, makeSafeInertiaHandlers({
             bufferTarget: 'transfer',
-            doneTitle: isEn ? 'Ticket Transferred!' : 'Tiket Dialihkan!',
-            doneDetail: isEn ? `Assigned to ${transferTargetDept}` : `Dipindahkan ke ${transferTargetDept}`,
-            defaultErrorMsg: isEn ? 'Failed to transfer department.' : 'Gagal mengalihkan departemen.',
+            doneTitle: isEn ? 'Transfer Request Sent!' : 'Pengajuan Pengalihan Terkirim!',
+            doneDetail: isEn ? `Awaiting ACC from ${formatDeptDisplay(transferTargetDept)}` : `Menunggu ACC dari ${formatDeptDisplay(transferTargetDept)}`,
+            defaultErrorMsg: isEn ? 'Failed to submit department transfer request.' : 'Gagal mengajukan pengalihan departemen.',
             onSuccess: () => {
                 setShowTransferModal(null);
                 setTransferTargetDept('');
                 setTransferReason('');
                 showNotice('success', isEn
-                    ? `Issue successfully transferred to ${transferTargetDept}.`
-                    : `Isu berhasil dialihkan ke departemen ${transferTargetDept}.`);
+                    ? `Transfer request to ${formatDeptDisplay(transferTargetDept)} submitted (awaiting ACC).`
+                    : `Pengajuan pengalihan ke ${formatDeptDisplay(transferTargetDept)} terkirim (Menunggu ACC).`);
+            },
+        }));
+    };
+
+    const handleAcceptTransfer = (issue) => {
+        if (!issue?.pending_transfer || isSubmitting) return;
+        const targetDept = formatDeptDisplay(issue.pending_transfer.to_department);
+        setIsSubmitting(true);
+        setActionBuffer({
+            target: 'acc',
+            phase: 'working',
+            title: isEn ? `Accepting transfer (${targetDept})...` : `Menyetujui pengalihan (${targetDept})...`,
+            detail: isEn ? 'Transferring ownership & creating new sheet row' : 'Memindahkan kepemilikan & memperbarui Google Sheets',
+            progress: null,
+            accent: 'emerald',
+        });
+        router.post(`/lapangan/issues/${issue.id}/transfer/accept`, {}, makeSafeInertiaHandlers({
+            bufferTarget: 'acc',
+            doneTitle: isEn ? 'Transfer Accepted (ACC)!' : 'Pengalihan Di-ACC!',
+            doneDetail: isEn ? `Officially moved to ${targetDept}` : `Resmi dipindahkan ke ${targetDept}`,
+            defaultErrorMsg: isEn ? 'Failed to accept transfer request.' : 'Gagal menyetujui pengalihan departemen.',
+            onSuccess: () => {
+                showNotice('success', isEn
+                    ? `Transfer officially accepted by ${targetDept}.`
+                    : `Pengalihan resmi di-ACC oleh ${targetDept}.`);
+            },
+        }));
+    };
+
+    const handleRejectTransferSubmit = (e) => {
+        e.preventDefault();
+        if (!showRejectTransferModal || isSubmitting) return;
+        const trimmed = rejectTransferReason.trim();
+        if (trimmed.length < 3) {
+            alert(isEn ? 'Rejection reason is required (minimum 3 characters).' : 'Alasan penolakan wajib diisi minimal 3 karakter.');
+            return;
+        }
+        const toDept = formatDeptDisplay(showRejectTransferModal.pending_transfer?.to_department || '');
+        const fromDept = formatDeptDisplay(showRejectTransferModal.pending_transfer?.from_department || '');
+        setIsSubmitting(true);
+        setActionBuffer({
+            target: 'acc',
+            phase: 'working',
+            title: isEn ? 'Rejecting transfer request...' : 'Menolak pengalihan departemen...',
+            detail: isEn ? `Returning notice to ${fromDept}` : `Mengirim notifikasi penolakan ke ${fromDept}`,
+            progress: null,
+            accent: 'rose',
+        });
+        router.post(`/lapangan/issues/${showRejectTransferModal.id}/transfer/reject`, {
+            rejection_reason: trimmed,
+        }, makeSafeInertiaHandlers({
+            bufferTarget: 'acc',
+            doneTitle: isEn ? 'Transfer Rejected' : 'Pengalihan Ditolak',
+            doneDetail: isEn ? `Returned to ${fromDept}` : `Tetap di departemen ${fromDept}`,
+            defaultErrorMsg: isEn ? 'Failed to reject transfer request.' : 'Gagal menolak pengalihan departemen.',
+            onSuccess: () => {
+                setShowRejectTransferModal(null);
+                setRejectTransferReason('');
+                showNotice('warning', isEn
+                    ? `Transfer to ${toDept} rejected. Ticket stays with ${fromDept}.`
+                    : `Pengalihan ke ${toDept} ditolak. Isu tetap ditangani oleh ${fromDept}.`);
+            },
+        }));
+    };
+
+    const handleCancelTransfer = (issue) => {
+        if (!issue?.pending_transfer || isSubmitting) return;
+        const toDept = formatDeptDisplay(issue.pending_transfer.to_department);
+        setIsSubmitting(true);
+        setActionBuffer({
+            target: 'acc',
+            phase: 'working',
+            title: isEn ? 'Cancelling transfer request...' : 'Membatalkan pengajuan pengalihan...',
+            detail: isEn ? `Withdrawing request to ${toDept}` : `Membatalkan pengajuan ke ${toDept}`,
+            progress: null,
+            accent: 'amber',
+        });
+        router.post(`/lapangan/issues/${issue.id}/transfer/cancel`, {}, makeSafeInertiaHandlers({
+            bufferTarget: 'acc',
+            doneTitle: isEn ? 'Transfer Cancelled' : 'Pengalihan Dibatalkan',
+            doneDetail: isEn ? 'Pending request withdrawn' : 'Pengajuan pengalihan dibatalkan',
+            defaultErrorMsg: isEn ? 'Failed to cancel transfer request.' : 'Gagal membatalkan pengajuan pengalihan.',
+            onSuccess: () => {
+                showNotice('info', isEn
+                    ? `Pending transfer request to ${toDept} cancelled.`
+                    : `Pengajuan pengalihan ke ${toDept} telah dibatalkan.`);
             },
         }));
     };
@@ -3779,7 +3868,16 @@ export default function LeanIndex({
                                                                         {formatDeptDisplay(targetDepts[0])}{targetDepts.length > 1 ? ` +${targetDepts.length - 1}` : ''}
                                                                     </span>
                                                                 )}
-                                                                {isTransferredOutForCurrentView(issue) ? (
+                                                                {issue.pending_transfer?.to_department ? (
+                                                                    <span className={`px-1.5 py-0.2 rounded text-[9px] font-bold border inline-flex items-center gap-0.5 ${
+                                                                        isDark
+                                                                            ? 'bg-amber-500/20 text-amber-300 border-amber-500/40'
+                                                                            : 'bg-amber-50 text-amber-800 border-amber-300'
+                                                                    }`}>
+                                                                        <Clock className="w-2.5 h-2.5 shrink-0" />
+                                                                        {isEn ? 'Pending ACC' : 'Menunggu ACC'} ➔ {formatDeptDisplay(issue.pending_transfer.to_department)}
+                                                                    </span>
+                                                                ) : isTransferredOutForCurrentView(issue) ? (
                                                                     <span className={`px-1.5 py-0.2 rounded text-[9px] font-bold border inline-flex items-center gap-0.5 ${
                                                                         isDark
                                                                             ? 'bg-indigo-500/20 text-indigo-300 border-indigo-500/40'
@@ -4418,7 +4516,16 @@ export default function LeanIndex({
                                                                 {isEn ? 'Resolved' : 'Selesai'}
                                                             </span>
                                                         )}
-                                                        {isTransferredOutForCurrentView(issue) ? (
+                                                        {issue.pending_transfer?.to_department ? (
+                                                            <div className="mt-1">
+                                                                <span className={`px-1.5 py-0.5 rounded text-[9px] font-bold inline-flex items-center gap-1 border ${
+                                                                    isDark ? 'bg-amber-500/20 text-amber-300 border-amber-500/40' : 'bg-amber-50 text-amber-800 border-amber-300'
+                                                                }`}>
+                                                                    <Clock className="w-2.5 h-2.5 shrink-0" />
+                                                                    {isEn ? 'Pending ACC' : 'Menunggu ACC'} ➔ {formatDeptDisplay(issue.pending_transfer.to_department)}
+                                                                </span>
+                                                            </div>
+                                                        ) : isTransferredOutForCurrentView(issue) ? (
                                                             <div className="mt-1">
                                                                 <span className={`px-1.5 py-0.5 rounded text-[9px] font-bold inline-flex items-center gap-1 border ${
                                                                     isDark ? 'bg-indigo-500/20 text-indigo-300 border-indigo-500/40' : 'bg-indigo-50 text-indigo-700 border-indigo-300'
@@ -4632,7 +4739,19 @@ export default function LeanIndex({
                                                                     <span>{issue.transfer_history.length}x {isEn ? 'Transferred' : 'Dialihkan'}</span>
                                                                 </span>
                                                             )}
-                                                            {getPendingAccDept(issue) && (
+                                                            {issue.pending_transfer?.to_department ? (
+                                                                <span
+                                                                    className={`px-2 py-0.5 rounded-full text-[10px] font-bold border flex items-center gap-1 ${
+                                                                        isDark
+                                                                            ? 'bg-amber-500/20 text-amber-300 border-amber-500/40'
+                                                                            : 'bg-amber-50 text-amber-800 border-amber-300'
+                                                                    }`}
+                                                                    title={isEn ? 'Transfer request awaiting destination ACC' : 'Pengajuan pengalihan menunggu ACC departemen tujuan'}
+                                                                >
+                                                                    <Clock className="w-2.5 h-2.5 text-amber-500 shrink-0" />
+                                                                    <span>{isEn ? 'Pending ACC' : 'Menunggu ACC'} ➔ {formatDeptDisplay(issue.pending_transfer.to_department)}</span>
+                                                                </span>
+                                                            ) : getPendingAccDept(issue) && (
                                                                 <span
                                                                     className={`px-2 py-0.5 rounded-full text-[10px] font-bold border flex items-center gap-1 ${
                                                                         isDark
@@ -6058,8 +6177,8 @@ export default function LeanIndex({
                                         {isSubmitting && <Loader2 className="w-3.5 h-3.5 animate-spin" />}
                                         <span>
                                             {isSubmitting
-                                                ? (isEn ? 'Transferring...' : 'Mengalihkan...')
-                                                : (isEn ? 'Confirm Transfer' : 'Konfirmasi Pengalihan')}
+                                                ? (isEn ? 'Submitting...' : 'Mengajukan...')
+                                                : (isEn ? 'Request Transfer (ACC)' : 'Ajukan Pengalihan (ACC)')}
                                         </span>
                                     </button>
                                 </div>
@@ -6068,6 +6187,76 @@ export default function LeanIndex({
                     </div>
                 );
             })()}
+
+            {/* MODAL: TOLAK PENGALIHAN DEPARTEMEN */}
+            {showRejectTransferModal && (
+                <div className="fixed inset-0 z-[70] flex items-center justify-center p-4 bg-black/75 backdrop-blur-sm animate-in fade-in">
+                    <div className="relative w-full max-w-md rounded-2xl bg-slate-900 border border-rose-500/40 shadow-2xl overflow-hidden animate-in zoom-in-95">
+                        {renderModalBufferOverlay('acc')}
+                        <div className="p-4 border-b border-slate-800 flex items-center justify-between bg-slate-900/90">
+                            <div>
+                                <h3 className="font-bold text-sm text-white flex items-center gap-2">
+                                    <XCircle className="w-4 h-4 text-rose-400" />
+                                    {isEn ? 'Reject Department Transfer' : 'Tolak Pengalihan Departemen'}
+                                </h3>
+                                <p className="text-[11px] text-slate-400 mt-0.5">
+                                    #{showRejectTransferModal.issue_code || showRejectTransferModal.id} &bull;{' '}
+                                    {formatDeptDisplay(showRejectTransferModal.pending_transfer?.from_department)} ➔{' '}
+                                    {formatDeptDisplay(showRejectTransferModal.pending_transfer?.to_department)}
+                                </p>
+                            </div>
+                            <button
+                                type="button"
+                                onClick={() => setShowRejectTransferModal(null)}
+                                className="p-1.5 rounded-lg text-slate-400 hover:text-white hover:bg-slate-800"
+                            >
+                                <X className="w-4 h-4" />
+                            </button>
+                        </div>
+
+                        <form onSubmit={handleRejectTransferSubmit} className="p-4 space-y-3">
+                            <p className="text-[11px] text-slate-300 leading-relaxed">
+                                {isEn
+                                    ? 'Please explain why your department is rejecting this transfer. The ticket will stay active with the source department and be logged as [DITOLAK] in Google Sheets.'
+                                    : 'Berikan alasan mengapa departemen Anda menolak pengalihan ini. Tiket akan tetap aktif di departemen asal dan dicatat dengan label [DITOLAK] merah di Google Sheets.'}
+                            </p>
+                            <div>
+                                <label className="block text-[11px] font-semibold text-slate-300 mb-1">
+                                    {isEn ? 'Rejection Reason' : 'Alasan Penolakan'} <span className="text-rose-400">*</span>
+                                </label>
+                                <textarea
+                                    value={rejectTransferReason}
+                                    onChange={(e) => setRejectTransferReason(e.target.value)}
+                                    placeholder={isEn
+                                        ? 'Example: This leak originates from the main plumbing line (Engineer responsibility), not Housekeeping.'
+                                        : 'Contoh: Kerusakan berasal dari jalur pipa utama yang menjadi wewenang tim Engineer, bukan departemen kami.'}
+                                    rows={3}
+                                    required
+                                    minLength={3}
+                                    className="w-full text-xs bg-slate-800 border border-slate-700 rounded-lg px-3 py-2 text-white placeholder-slate-500 focus:outline-none focus:border-rose-500"
+                                />
+                            </div>
+                            <div className="pt-2 flex items-center gap-2">
+                                <button
+                                    type="button"
+                                    onClick={() => setShowRejectTransferModal(null)}
+                                    className="flex-1 py-2 rounded-lg bg-slate-800 hover:bg-slate-700 text-slate-300 text-xs font-semibold"
+                                >
+                                    {isEn ? 'Cancel' : 'Batal'}
+                                </button>
+                                <button
+                                    type="submit"
+                                    disabled={isSubmitting || rejectTransferReason.trim().length < 3}
+                                    className="flex-1 py-2 rounded-lg bg-rose-600 hover:bg-rose-500 disabled:opacity-50 text-white text-xs font-bold shadow-md cursor-pointer inline-flex items-center justify-center gap-1.5"
+                                >
+                                    {isSubmitting && <Loader2 className="w-3.5 h-3.5 animate-spin" />}
+                                    <span>{isEn ? 'Confirm Rejection' : 'Konfirmasi Tolak'}</span>
+                                </button>
+                            </div>
+                        </form>
+                    </div>
+                </div>
+            )}
 
 
 
@@ -6196,6 +6385,80 @@ export default function LeanIndex({
 
                         {/* Body Modal (Scrollable) */}
                         <div className="p-4 overflow-y-auto space-y-4 flex-1">
+                            {/* BANNER PENGAJUAN PENGALIHAN MENUNGGU ACC */}
+                            {activeDetailIssue.status !== 'resolved' && activeDetailIssue.pending_transfer && (() => {
+                                const pt = activeDetailIssue.pending_transfer;
+                                return (
+                                    <div className={`p-3 rounded-xl border space-y-2.5 ${
+                                        isDark ? 'bg-amber-950/35 border-amber-500/45 text-amber-100' : 'bg-amber-50 border-amber-300 text-amber-950'
+                                    }`}>
+                                        <div className="flex items-start justify-between gap-2 flex-wrap">
+                                            <div className="flex items-start gap-2 min-w-0">
+                                                <ArrowRightLeft className="w-4 h-4 text-amber-500 shrink-0 mt-0.5" />
+                                                <div className="text-xs leading-snug space-y-0.5">
+                                                    <p className="font-bold flex items-center gap-1.5 flex-wrap">
+                                                        <span>{isEn ? 'Department Transfer Pending ACC' : 'Pengajuan Pengalihan Menunggu ACC'}</span>
+                                                        <span className={`px-1.5 py-0.2 rounded text-[10px] font-bold border ${
+                                                            isDark ? 'bg-amber-500/20 text-amber-300 border-amber-500/40' : 'bg-amber-100 text-amber-800 border-amber-300'
+                                                        }`}>
+                                                            {formatDeptDisplay(pt.from_department)} ➔ {formatDeptDisplay(pt.to_department)}
+                                                        </span>
+                                                    </p>
+                                                    <p className={`text-[11px] ${isDark ? 'text-amber-200/90' : 'text-amber-900/90'}`}>
+                                                        {isEn ? 'Requested by' : 'Diajukan oleh'} <strong>{pt.requested_by}</strong>: "{pt.reason}"
+                                                    </p>
+                                                </div>
+                                            </div>
+                                        </div>
+
+                                        {(activeDetailIssue.can_decide_transfer || activeDetailIssue.can_cancel_transfer) && (
+                                            <div className="flex items-center gap-2 flex-wrap pt-0.5">
+                                                {activeDetailIssue.can_decide_transfer && (
+                                                    <>
+                                                        <button
+                                                            type="button"
+                                                            disabled={isSubmitting}
+                                                            onClick={() => handleAcceptTransfer(activeDetailIssue)}
+                                                            className="px-3 py-1.5 rounded-lg bg-emerald-600 hover:bg-emerald-500 disabled:opacity-50 text-white keep-white text-[11px] font-bold inline-flex items-center gap-1.5 shadow-xs cursor-pointer"
+                                                        >
+                                                            <Check className="w-3.5 h-3.5" />
+                                                            <span>{isEn ? 'ACC Accept Transfer' : 'ACC Terima Pengalihan'}</span>
+                                                        </button>
+                                                        <button
+                                                            type="button"
+                                                            disabled={isSubmitting}
+                                                            onClick={() => {
+                                                                setRejectTransferReason('');
+                                                                setShowRejectTransferModal(activeDetailIssue);
+                                                            }}
+                                                            className="px-3 py-1.5 rounded-lg bg-rose-600 hover:bg-rose-500 disabled:opacity-50 text-white keep-white text-[11px] font-bold inline-flex items-center gap-1.5 shadow-xs cursor-pointer"
+                                                        >
+                                                            <XCircle className="w-3.5 h-3.5" />
+                                                            <span>{isEn ? 'Reject Transfer' : 'Tolak Pengalihan'}</span>
+                                                        </button>
+                                                    </>
+                                                )}
+                                                {activeDetailIssue.can_cancel_transfer && (
+                                                    <button
+                                                        type="button"
+                                                        disabled={isSubmitting}
+                                                        onClick={() => handleCancelTransfer(activeDetailIssue)}
+                                                        className={`px-3 py-1.5 rounded-lg border text-[11px] font-bold inline-flex items-center gap-1.5 cursor-pointer disabled:opacity-50 ${
+                                                            isDark
+                                                                ? 'bg-slate-800 hover:bg-slate-700 border-slate-600 text-slate-200'
+                                                                : 'bg-white hover:bg-slate-100 border-slate-300 text-slate-700'
+                                                        }`}
+                                                    >
+                                                        <RotateCcw className="w-3 h-3" />
+                                                        <span>{isEn ? 'Cancel Request' : 'Batalkan Pengalihan'}</span>
+                                                    </button>
+                                                )}
+                                            </div>
+                                        )}
+                                    </div>
+                                );
+                            })()}
+
                             {/* PANEL AKSI STATUS & HAK AKSES DEPARTEMEN */}
                             {activeDetailIssue.status !== 'resolved' && (
                                 canManageIssue(activeDetailIssue) ? (
@@ -6367,14 +6630,18 @@ export default function LeanIndex({
                                             })()}
 
                                             {(() => {
-                                                const transferTitle = isEn ? 'Transfer to Another Dept' : 'Alihkan ke Dept Lain';
+                                                const transferBlocked = Boolean(activeDetailIssue.pending_transfer);
+                                                const transferTitle = transferBlocked
+                                                    ? (isEn ? 'Transfer request is already awaiting ACC' : 'Menunggu keputusan ACC pengalihan aktif')
+                                                    : (isEn ? 'Transfer to Another Dept' : 'Alihkan ke Dept Lain');
                                                 return (
                                                     <button
                                                         type="button"
+                                                        disabled={transferBlocked}
                                                         onClick={() => openTransferModal(activeDetailIssue)}
                                                         title={transferTitle}
                                                         aria-label={transferTitle}
-                                                        className={`flex flex-col items-center justify-center gap-1 py-2 px-1.5 rounded-xl border transition-all cursor-pointer active:scale-[0.97] group ${
+                                                        className={`flex flex-col items-center justify-center gap-1 py-2 px-1.5 rounded-xl border transition-all cursor-pointer active:scale-[0.97] group disabled:opacity-45 disabled:cursor-not-allowed ${
                                                             isDark
                                                                 ? 'bg-indigo-600/15 hover:bg-indigo-600/25 border-indigo-500/40 text-indigo-300'
                                                                 : 'bg-indigo-50 hover:bg-indigo-100 border-indigo-200 text-indigo-700'
@@ -7047,6 +7314,10 @@ export default function LeanIndex({
                                                     progress: 'bg-sky-500/20 text-sky-300 border-sky-500/30',
                                                     pending: 'bg-orange-500/20 text-orange-300 border-orange-500/30',
                                                     resolved: 'bg-emerald-500/20 text-emerald-300 border-emerald-500/30',
+                                                    transfer_request: 'bg-amber-500/20 text-amber-300 border-amber-500/35',
+                                                    transfer_accepted: 'bg-emerald-500/20 text-emerald-300 border-emerald-500/35',
+                                                    transfer_rejected: 'bg-rose-500/20 text-rose-300 border-rose-500/40',
+                                                    transfer_cancelled: 'bg-slate-500/20 text-slate-300 border-slate-500/35',
                                                     escalation_group: 'bg-amber-500/25 text-amber-300 border-amber-500/40',
                                                     escalation_owner: 'bg-rose-500/25 text-rose-300 border-rose-500/40',
                                                     pin_placed: 'bg-teal-500/20 text-teal-300 border-teal-500/30',
@@ -7059,6 +7330,10 @@ export default function LeanIndex({
                                                     progress: 'bg-sky-100 text-sky-800 border-sky-300',
                                                     pending: 'bg-orange-100 text-orange-800 border-orange-300',
                                                     resolved: 'bg-emerald-100 text-emerald-800 border-emerald-300',
+                                                    transfer_request: 'bg-amber-100 text-amber-800 border-amber-300',
+                                                    transfer_accepted: 'bg-emerald-100 text-emerald-800 border-emerald-300',
+                                                    transfer_rejected: 'bg-rose-100 text-rose-800 border-rose-300',
+                                                    transfer_cancelled: 'bg-slate-100 text-slate-700 border-slate-300',
                                                     escalation_group: 'bg-amber-100 text-amber-900 border-amber-400',
                                                     escalation_owner: 'bg-rose-100 text-rose-800 border-rose-400',
                                                     pin_placed: 'bg-teal-100 text-teal-800 border-teal-300',
@@ -7073,6 +7348,10 @@ export default function LeanIndex({
                                                     progress: 'Progress',
                                                     pending: 'Pending',
                                                     resolved: isEn ? 'Resolved' : 'Selesai',
+                                                    transfer_request: isEn ? 'Transfer Requested' : 'Ajukan Alihkan',
+                                                    transfer_accepted: isEn ? 'Transfer Accepted' : 'Alihkan Di-ACC',
+                                                    transfer_rejected: isEn ? 'Transfer Rejected' : 'Alihkan Ditolak',
+                                                    transfer_cancelled: isEn ? 'Transfer Cancelled' : 'Alihkan Dibatalkan',
                                                     escalation_group: isEn ? '1h Group Reminder' : 'Reminder Grup 1j',
                                                     escalation_owner: isEn ? '3h Owner Escalation' : 'Eskalasi Owner 3j',
                                                     pin_placed: isEn ? 'Pin Placed' : 'Pin Dipasang',
@@ -7173,14 +7452,25 @@ export default function LeanIndex({
                                             const heldLabel = formatHeldMinutes(hist.held_minutes);
                                             const prevWorkers = Array.isArray(hist.previous_workers) ? hist.previous_workers : [];
                                             const hasSnapshot = Boolean(heldLabel || hist.previous_status || prevWorkers.length > 0 || hist.previous_pending_reason);
+                                            const trStatus = hist.status || 'accepted';
+                                            const statusPill = trStatus === 'rejected'
+                                                ? { label: isEn ? 'REJECTED' : 'DITOLAK', cls: isDark ? 'bg-rose-500/25 text-rose-300 border-rose-500/45' : 'bg-rose-100 text-rose-800 border-rose-300' }
+                                                : trStatus === 'pending_acc'
+                                                ? { label: isEn ? 'PENDING ACC' : 'MENUNGGU ACC', cls: isDark ? 'bg-amber-500/20 text-amber-300 border-amber-500/40' : 'bg-amber-100 text-amber-800 border-amber-300' }
+                                                : trStatus === 'cancelled'
+                                                ? { label: isEn ? 'CANCELLED' : 'DIBATALKAN', cls: isDark ? 'bg-slate-700 text-slate-300 border-slate-600' : 'bg-slate-200 text-slate-700 border-slate-300' }
+                                                : { label: isEn ? 'ACCEPTED' : 'DITERIMA', cls: isDark ? 'bg-emerald-500/20 text-emerald-300 border-emerald-500/40' : 'bg-emerald-100 text-emerald-800 border-emerald-300' };
                                             return (
                                                 <div key={idx} className={`p-2 rounded-lg border space-y-1 ${
                                                     isDark ? 'bg-slate-950/60 border-slate-800' : 'bg-white border-amber-200 shadow-2xs'
                                                 }`}>
-                                                    <div className={`flex items-center justify-between text-[11px] font-semibold ${isDark ? 'text-slate-200' : 'text-slate-800'}`}>
-                                                        <span>
+                                                    <div className={`flex items-center justify-between gap-2 text-[11px] font-semibold flex-wrap ${isDark ? 'text-slate-200' : 'text-slate-800'}`}>
+                                                        <span className="inline-flex items-center gap-1.5 flex-wrap">
+                                                            <span className={`px-1.5 py-0.2 rounded text-[9.5px] font-extrabold border ${statusPill.cls}`}>
+                                                                {statusPill.label}
+                                                            </span>
                                                             <span className={isDark ? 'text-slate-400' : 'text-slate-600'}>{formatDeptDisplay(hist.from_department)}</span>
-                                                            <span className="text-amber-500 mx-1.5">➔</span>
+                                                            <span className="text-amber-500 mx-0.5">➔</span>
                                                             <span className={isDark ? 'text-emerald-400' : 'text-emerald-700'}>{formatDeptDisplay(hist.to_department)}</span>
                                                         </span>
                                                         <span className={`text-[10px] font-normal ${isDark ? 'text-slate-500' : 'text-slate-400'}`}>
@@ -7190,9 +7480,19 @@ export default function LeanIndex({
                                                     <p className={`text-[11px] italic ${isDark ? 'text-slate-300' : 'text-slate-600'}`}>
                                                         "{hist.reason}"
                                                     </p>
+                                                    {trStatus === 'rejected' && hist.rejection_reason && (
+                                                        <div className={`p-1.5 rounded-md border text-[10.5px] ${
+                                                            isDark ? 'bg-rose-950/40 border-rose-500/40 text-rose-200' : 'bg-rose-50 border-rose-300 text-rose-900'
+                                                        }`}>
+                                                            <strong>{isEn ? 'Rejected by' : 'Ditolak oleh'} {hist.decided_by || formatDeptDisplay(hist.to_department)}:</strong> "{hist.rejection_reason}"
+                                                        </div>
+                                                    )}
                                                     <div className="flex items-center justify-between gap-2 flex-wrap">
                                                         <p className={`text-[10px] ${isDark ? 'text-slate-500' : 'text-slate-400'}`}>
                                                             {isEn ? 'By:' : 'Oleh:'} <strong className={isDark ? 'text-slate-400' : 'text-slate-600'}>{hist.transferred_by}</strong>
+                                                            {hist.decided_by && trStatus !== 'rejected' && (
+                                                                <span className="ml-2">({trStatus === 'cancelled' ? (isEn ? 'Cancelled:' : 'Batal:') : 'ACC:'} <strong>{hist.decided_by}</strong>)</span>
+                                                            )}
                                                         </p>
                                                         {renderReporterWaBadge(hist, activeDetailIssue)}
                                                     </div>

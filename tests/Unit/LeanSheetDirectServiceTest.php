@@ -207,4 +207,70 @@ class LeanSheetDirectServiceTest extends TestCase
         $this->assertEquals(1, preg_match('/^(?:[A-Z0-9]{2,6}-\d{6}|LEAN)-(\d+)$/i', $legacyCode));
         $this->assertEquals(1, preg_match('/^(?:[A-Z0-9]{2,6}-\d{6}|LEAN)-(\d+)$/i', $canonicalCode));
     }
+
+    public function test_pending_and_rejected_transfers_do_not_emit_duplicate_rows_and_build_rich_text_colors(): void
+    {
+        $service = app(LeanSheetDirectService::class);
+
+        $issue = new LeanIssue([
+            'location'           => 'TBR - Villa 02',
+            'title'              => 'Pintu balkon macet',
+            'description'        => 'Engsel berkarat',
+            'target_departments' => ['Engineer'],
+            'reporter_name'      => 'Tamu',
+            'reporter_dept'      => 'GR',
+            'status'             => 'in_progress',
+            'pending_transfer'   => [
+                'transfer_id'     => 'tr_123',
+                'from_department' => 'Engineer',
+                'to_department'   => 'HK',
+                'reason'          => 'Cek kebersihan rel',
+                'requested_by'    => 'Budi Eng',
+            ],
+            'transfer_history'   => [
+                [
+                    'status'           => 'rejected',
+                    'from_department'  => 'Engineer',
+                    'to_department'    => 'IT',
+                    'transferred_by'   => 'Budi Eng',
+                    'reason'           => 'Cek smart lock',
+                    'transferred_at'   => '2026-12-07T09:00:00+07:00',
+                    'decided_by'       => 'Joko IT',
+                    'rejection_reason' => 'Masalah mekanik engsel, bukan modul IT',
+                ],
+                [
+                    'status'          => 'pending_acc',
+                    'from_department' => 'Engineer',
+                    'to_department'   => 'HK',
+                    'transferred_by'  => 'Budi Eng',
+                    'reason'          => 'Cek kebersihan rel',
+                    'transferred_at'  => '2026-12-07T10:00:00+07:00',
+                ],
+            ],
+        ]);
+        $issue->id = 401;
+        $issue->created_at = \Carbon\Carbon::create(2026, 12, 7, 2, 0, 0, 'UTC');
+
+        $row = $service->formatIssueRow($issue);
+        $histRows = $service->formatTransferHistoryRows($issue, (string) $row[0]);
+
+        // Only 1 active row in sheet while waiting for ACC / after rejection (no extra historical transfer row)
+        $this->assertCount(0, $histRows);
+        $this->assertSame('Menunggu ACC Pengalihan (ke HK)', $row[8]);
+        $this->assertSame(1, $row[18]); // Aktif di Dashboard stays 1
+        $this->assertStringStartsWith('[DITOLAK]', $row[17]);
+        $this->assertStringContainsString('Ditolak IT (Joko IT): Masalah mekanik engsel, bukan modul IT', $row[17]);
+        $this->assertStringContainsString('[MENUNGGU ACC]', $row[17]);
+
+        // Rich text runs start with red bold [DITOLAK] and second line amber bold [MENUNGGU ACC]
+        $runs = LeanSheetDirectService::buildTransferHistoryTextFormatRuns((string) $row[17]);
+        $this->assertCount(4, $runs);
+        $this->assertSame(0, $runs[0]['startIndex']);
+        $this->assertTrue($runs[0]['format']['bold']);
+        $this->assertSame(0.863, $runs[0]['format']['foregroundColor']['red']);
+        $this->assertSame(9, $runs[1]['startIndex']);
+        $this->assertFalse($runs[1]['format']['bold']);
+        $this->assertTrue($runs[2]['format']['bold']);
+        $this->assertSame(0.851, $runs[2]['format']['foregroundColor']['red']);
+    }
 }

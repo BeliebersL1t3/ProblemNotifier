@@ -523,6 +523,9 @@ class LeanSheetDirectService
             'resolved'    => 'Resolved',
         ];
         $statusStr = $statusLabels[strtolower($issue->status)] ?? ucfirst($issue->status ?: 'Open');
+        if (!empty($issue->pending_transfer['to_department'])) {
+            $statusStr = "Menunggu ACC Pengalihan (ke {$issue->pending_transfer['to_department']})";
+        }
 
         $pendingReason = $issue->pending_reason ?: '';
         if ($pendingReason === '' && $issue->status === 'pending') {
@@ -547,22 +550,9 @@ class LeanSheetDirectService
             );
         $allContributorsStr = implode(', ', $allContributorsList);
 
-        // Transfer history summary
-        $transferLines = [];
-        foreach (($issue->transfer_history ?? []) as $tr) {
-            if (!is_array($tr)) {
-                continue;
-            }
-            $ts = !empty($tr['transferred_at'])
-                ? Carbon::parse($tr['transferred_at'])->setTimezone('Asia/Jakarta')->format('d/m H:i')
-                : '';
-            $from = $tr['from_department'] ?? '-';
-            $to = $tr['to_department'] ?? '-';
-            $by = $tr['transferred_by'] ?? '-';
-            $reason = $tr['reason'] ?? '-';
-            $transferLines[] = "[{$ts}] {$from} -> {$to} ({$by}): {$reason}";
-        }
-        $transferHistoryStr = implode("\n", $transferLines);
+        // Transfer history summary (with status tags: [MENUNGGU ACC], [DITOLAK], [DITERIMA], [DIBATALKAN])
+        $historyList = is_array($issue->transfer_history) ? $issue->transfer_history : [];
+        $transferHistoryStr = self::formatTransferHistorySummary($historyList);
 
         $isActive = $issue->trashed() ? 0 : 1;
         $deletedBy = $issue->trashed() ? ($issue->deleted_by_name ?: 'Supervisor') : '';
@@ -572,11 +562,17 @@ class LeanSheetDirectService
 
         $rawTitle = $issue->title ?: '-';
         $formattedTitle = $rawTitle;
-        $history = $issue->transfer_history;
-        if (!empty($history) && is_array($history)) {
-            $lastTransfer = end($history);
-            if (!empty($lastTransfer['from_department'])) {
-                $oldDeptCode = \App\Http\Controllers\LeanController::formatIssueCodeWithDept($issue, $lastTransfer['from_department']);
+        if (!empty($historyList)) {
+            $lastAcceptedTransfer = null;
+            for ($i = count($historyList) - 1; $i >= 0; $i--) {
+                $entry = $historyList[$i];
+                if (is_array($entry) && (($entry['status'] ?? 'accepted') === 'accepted') && !empty($entry['from_department'])) {
+                    $lastAcceptedTransfer = $entry;
+                    break;
+                }
+            }
+            if ($lastAcceptedTransfer !== null) {
+                $oldDeptCode = \App\Http\Controllers\LeanController::formatIssueCodeWithDept($issue, $lastAcceptedTransfer['from_department']);
                 $cleanTitle = preg_replace('/^\[Limpahan dari [^\]]+\]\s*/i', '', $rawTitle);
                 $formattedTitle = "[Limpahan dari {$oldDeptCode}] {$cleanTitle}";
             }
@@ -620,6 +616,14 @@ class LeanSheetDirectService
             return [];
         }
 
+        $acceptedHistory = array_values(array_filter(
+            $history,
+            fn ($tr) => is_array($tr) && (($tr['status'] ?? 'accepted') === 'accepted')
+        ));
+        if (empty($acceptedHistory)) {
+            return [];
+        }
+
         $activeCode = $activeRowCode ?: \App\Services\GoogleSheetsSyncService::formatIssueCode($issue);
         $createdWib = $issue->created_at ? $issue->created_at->copy()->setTimezone('Asia/Jakarta')->format('Y-m-d H:i') : '';
         $reporterName = $issue->reporter_name ?: '-';
@@ -628,28 +632,8 @@ class LeanSheetDirectService
         $cleanTitle = preg_replace('/^\[Limpahan dari [^\]]+\]\s*/i', '', (string) ($issue->title ?: '-'));
         $description = $issue->description ?: '-';
 
-        $transferLines = [];
-        foreach ($history as $tr) {
-            if (!is_array($tr)) {
-                continue;
-            }
-            $ts = '';
-            if (!empty($tr['transferred_at'])) {
-                try {
-                    $ts = Carbon::parse($tr['transferred_at'])->setTimezone('Asia/Jakarta')->format('d/m H:i');
-                } catch (\Throwable $e) {
-                    Log::warning("Failed parsing transferred_at for issue #{$issue->id} summary: " . $e->getMessage());
-                }
-            }
-            $from = $tr['from_department'] ?? '-';
-            $to = $tr['to_department'] ?? '-';
-            $by = $tr['transferred_by'] ?? '-';
-            $r = $tr['reason'] ?? '-';
-            $transferLines[] = "[{$ts}] {$from} -> {$to} ({$by}): {$r}";
-        }
-        $transferHistoryStr = implode("\n", $transferLines);
+        $transferHistoryStr = self::formatTransferHistorySummary($history);
 
-        $isActive = $issue->trashed() ? 0 : 1;
         $deletedBy = $issue->trashed() ? ($issue->deleted_by_name ?: 'Supervisor') : '';
         $deletedAt = '';
         if ($issue->trashed() && $issue->deleted_at) {
@@ -664,11 +648,7 @@ class LeanSheetDirectService
         $usedCodes = [$activeCode => true];
         $prevRowCode = null;
 
-        foreach ($history as $idx => $tr) {
-            if (!is_array($tr)) {
-                continue;
-            }
-
+        foreach ($acceptedHistory as $idx => $tr) {
             $fromRaw = trim((string) ($tr['from_department'] ?? 'Umum')) ?: 'Umum';
             $fromPrimary = trim(explode(',', $fromRaw)[0]) ?: $fromRaw;
             $toDept = trim((string) ($tr['to_department'] ?? 'Umum')) ?: 'Umum';
@@ -707,9 +687,10 @@ class LeanSheetDirectService
             }
 
             $transferredWib = '';
-            if (!empty($tr['transferred_at'])) {
+            $tsRaw = $tr['decided_at'] ?? ($tr['transferred_at'] ?? null);
+            if (!empty($tsRaw)) {
                 try {
-                    $transferredWib = Carbon::parse($tr['transferred_at'])->setTimezone('Asia/Jakarta')->format('Y-m-d H:i');
+                    $transferredWib = Carbon::parse($tsRaw)->setTimezone('Asia/Jakarta')->format('Y-m-d H:i');
                 } catch (\Throwable $e) {
                     Log::warning("Failed parsing transferred_at for issue #{$issue->id}: " . $e->getMessage());
                 }
@@ -740,7 +721,7 @@ class LeanSheetDirectService
                 "[Dialihkan ke {$toDept} oleh {$by}]: {$reason}",
                 $contributorsStr,
                 $transferHistoryStr,
-                $isActive,
+                0, // S: Transferred historical row is always inactive in spreadsheet
                 $deletedBy,
                 $deletedAt,
             ]);
@@ -948,6 +929,17 @@ class LeanSheetDirectService
                     $body,
                     ['valueInputOption' => 'RAW']
                 );
+
+                $rowTextMap = [];
+                foreach ($rows as $rowOffset => $rowData) {
+                    $colR = (string) ($rowData[17] ?? '');
+                    if ($colR !== '') {
+                        $rowTextMap[$rowOffset + 2] = $colR;
+                    }
+                }
+                if (!empty($rowTextMap)) {
+                    $this->applyTransferHistoryRichText($service, $targetSpreadsheetId, (int) $gids[$monthName], $rowTextMap);
+                }
             }
 
             $syncedCounts[$monthName] = count($rows);
@@ -997,21 +989,11 @@ class LeanSheetDirectService
             $existing = $service->spreadsheets_values->get($targetSpreadsheetId, "{$monthName}!A:A");
             $values = $existing->getValues() ?: [];
 
-            // Compile transfer history string
-            $transferLines = [];
-            foreach (($issue->transfer_history ?? []) as $tr) {
-                if (!is_array($tr)) continue;
-                $ts = !empty($tr['transferred_at'])
-                    ? Carbon::parse($tr['transferred_at'])->setTimezone('Asia/Jakarta')->format('d/m H:i')
-                    : '';
-                $from = $tr['from_department'] ?? '-';
-                $to = $tr['to_department'] ?? '-';
-                $by = $tr['transferred_by'] ?? '-';
-                $r = $tr['reason'] ?? '-';
-                $transferLines[] = "[{$ts}] {$from} -> {$to} ({$by}): {$r}";
-            }
-            $transferHistoryStr = implode("\n", $transferLines);
+            // Compile formatted transfer history string with status tags
+            $transferHistoryStr = self::formatTransferHistorySummary($issue->transfer_history ?? []);
             $transferredWib = Carbon::now('Asia/Jakarta')->format('Y-m-d H:i');
+
+            $richTextRows = [];
 
             // 1. Locate and finalize the OLD department row
             $oldRowIndex = null;
@@ -1024,6 +1006,12 @@ class LeanSheetDirectService
                 }
             }
 
+            $historyList = is_array($issue->transfer_history) ? $issue->transfer_history : [];
+            $latestTransfer = count($historyList) > 0 ? end($historyList) : null;
+            $prevWorkers = (is_array($latestTransfer) && is_array($latestTransfer['previous_workers'] ?? null))
+                ? $latestTransfer['previous_workers']
+                : [];
+
             if ($oldRowIndex !== null) {
                 if ($matchedOldViaLegacy) {
                     $bodyOldCode = new ValueRange(['values' => [self::sanitizeSheetRow([$oldCode])]]);
@@ -1035,11 +1023,6 @@ class LeanSheetDirectService
                     );
                 }
                 // Merge pre-transfer workers, historical issue contributors, and transfer actor for Column Q
-                $historyList = is_array($issue->transfer_history) ? $issue->transfer_history : [];
-                $latestTransfer = count($historyList) > 0 ? end($historyList) : null;
-                $prevWorkers = (is_array($latestTransfer) && is_array($latestTransfer['previous_workers'] ?? null))
-                    ? $latestTransfer['previous_workers']
-                    : [];
                 $mergedOldContributors = LeanIssue::mergeUniqueNames(
                     $prevWorkers,
                     array_merge(
@@ -1050,7 +1033,7 @@ class LeanSheetDirectService
                 $oldContributorsStr = implode(', ', $mergedOldContributors) ?: $actorName;
 
                 // Preserve Columns J-M (Pending Reason, Initial Workers, Claimed At, Progress Workers)
-                // by only updating Column I (Status) and Columns N-R (Transfer Outcome & Audit Trail).
+                // by updating Column I (Status), Columns N-R (Outcome & Transfer History), and Column S (Aktif = 0).
                 $bodyOldStatus = new ValueRange(['values' => [self::sanitizeSheetRow(["Dialihkan (ke {$newDept})"])]]);
                 $service->spreadsheets_values->update(
                     $targetSpreadsheetId,
@@ -1065,20 +1048,33 @@ class LeanSheetDirectService
                     "[Dialihkan ke {$newDept} oleh {$actorName}]: {$reason}", // P: Catatan Penyelesaian
                     $oldContributorsStr,                                   // Q: Seluruh Kontributor
                     $transferHistoryStr,                                   // R: Riwayat Pengalihan Dept
+                    0,                                                     // S: Aktif di Spreadsheet = 0
                 ];
                 $bodyOldOutcome = new ValueRange(['values' => [self::sanitizeSheetRow($oldOutcomeCols)]]);
                 $service->spreadsheets_values->update(
                     $targetSpreadsheetId,
-                    "{$monthName}!N{$oldRowIndex}:R{$oldRowIndex}",
+                    "{$monthName}!N{$oldRowIndex}:S{$oldRowIndex}",
                     $bodyOldOutcome,
                     ['valueInputOption' => 'RAW']
                 );
+
+                if ($transferHistoryStr !== '') {
+                    $richTextRows[$oldRowIndex] = $transferHistoryStr;
+                }
             }
 
-            // 2. Prepare the NEW department row
+            // 2. Prepare the NEW department row carrying forward all contributors
             $cleanTitle = preg_replace('/^\[Limpahan dari [^\]]+\]\s*/i', '', $issue->title ?: '-');
             $newTitle = "[Limpahan dari {$oldCode}] {$cleanTitle}";
             $newDesc = ($issue->description ?: '-') . "\n[Catatan Pengalihan dari {$oldDept}]: {$reason} (oleh {$actorName})";
+
+            $newRowContributors = LeanIssue::mergeUniqueNames(
+                is_array($issue->contributors) ? $issue->contributors : [],
+                array_merge($prevWorkers, [$actorName])
+            );
+            $newContributorsStr = !empty($issue->contributors)
+                ? implode(', ', LeanIssue::mergeUniqueNames($issue->contributors, $prevWorkers))
+                : implode(', ', $newRowContributors);
 
             $newRow = [
                 $newCode,                                                                             // A: Kode Tiket
@@ -1097,9 +1093,9 @@ class LeanSheetDirectService
                 '',                                                                                   // N: Diselesaikan Oleh
                 '',                                                                                   // O: Waktu Selesai
                 '',                                                                                   // P: Catatan Penyelesaian
-                '',                                                                                   // Q: Seluruh Kontributor
+                $newContributorsStr,                                                                  // Q: Seluruh Kontributor (diikutkan)
                 $transferHistoryStr,                                                                  // R: Riwayat Pengalihan Dept
-                1,                                                                                    // S: Aktif di Dashboard
+                1,                                                                                    // S: Aktif di Dashboard = 1
                 '',                                                                                   // T: Dihapus Oleh
                 '',                                                                                   // U: Waktu Dihapus
             ];
@@ -1114,6 +1110,7 @@ class LeanSheetDirectService
             }
 
             $sanitizedNewRow = self::sanitizeSheetRow($newRow);
+            $resolvedNewRowIdx = null;
             if ($newRowIndex !== null) {
                 // Update existing new row
                 $bodyNew = new ValueRange(['values' => [$sanitizedNewRow]]);
@@ -1123,15 +1120,31 @@ class LeanSheetDirectService
                     $bodyNew,
                     ['valueInputOption' => 'RAW']
                 );
+                $resolvedNewRowIdx = $newRowIndex;
             } else {
                 // Append new row
                 $bodyNew = new ValueRange(['values' => [$sanitizedNewRow]]);
-                $service->spreadsheets_values->append(
+                $appendRes = $service->spreadsheets_values->append(
                     $targetSpreadsheetId,
                     "{$monthName}!A:U",
                     $bodyNew,
                     ['valueInputOption' => 'RAW']
                 );
+                $updatedRange = (string) ($appendRes->getUpdates()?->getUpdatedRange() ?? '');
+                if (preg_match('/!(?:[A-Z]+)(\d+):/i', $updatedRange, $m)) {
+                    $resolvedNewRowIdx = (int) $m[1];
+                }
+            }
+
+            if ($resolvedNewRowIdx !== null && $transferHistoryStr !== '') {
+                $richTextRows[$resolvedNewRowIdx] = $transferHistoryStr;
+            }
+
+            if (!empty($richTextRows) && isset($service->spreadsheets)) {
+                $gids = $this->getMonthGids($targetSpreadsheetId);
+                if (isset($gids[$monthName])) {
+                    $this->applyTransferHistoryRichText($service, $targetSpreadsheetId, (int) $gids[$monthName], $richTextRows);
+                }
             }
 
             $issue->markSheetsSynced();
@@ -1175,6 +1188,7 @@ class LeanSheetDirectService
                 }
             }
 
+            $resolvedRowIdx = null;
             if ($foundRowIndex !== null) {
                 // Update existing row
                 $body = new ValueRange(['values' => [$row]]);
@@ -1184,15 +1198,28 @@ class LeanSheetDirectService
                     $body,
                     ['valueInputOption' => 'RAW']
                 );
+                $resolvedRowIdx = $foundRowIndex;
             } else {
                 // Append new row
                 $body = new ValueRange(['values' => [$row]]);
-                $service->spreadsheets_values->append(
+                $appendRes = $service->spreadsheets_values->append(
                     $targetSpreadsheetId,
                     "{$monthName}!A:U",
                     $body,
                     ['valueInputOption' => 'RAW']
                 );
+                $updatedRange = (string) ($appendRes->getUpdates()?->getUpdatedRange() ?? '');
+                if (preg_match('/!(?:[A-Z]+)(\d+):/i', $updatedRange, $m)) {
+                    $resolvedRowIdx = (int) $m[1];
+                }
+            }
+
+            $colR = (string) ($row[17] ?? '');
+            if ($resolvedRowIdx !== null && $colR !== '' && isset($service->spreadsheets)) {
+                $gids = $this->getMonthGids($targetSpreadsheetId);
+                if (isset($gids[$monthName])) {
+                    $this->applyTransferHistoryRichText($service, $targetSpreadsheetId, (int) $gids[$monthName], [$resolvedRowIdx => $colR]);
+                }
             }
 
             $issue->markSheetsSynced();
@@ -1383,5 +1410,150 @@ class LeanSheetDirectService
         }
 
         return $legacyCode !== null && $trimmed === $legacyCode;
+    }
+
+    /**
+     * Format transfer_history entries cleanly with explicit status tags for Column R.
+     */
+    public static function formatTransferHistorySummary(array $history): string
+    {
+        $lines = [];
+        foreach ($history as $tr) {
+            if (!is_array($tr)) {
+                continue;
+            }
+            $ts = '';
+            if (!empty($tr['transferred_at'])) {
+                try {
+                    $ts = Carbon::parse($tr['transferred_at'])->setTimezone('Asia/Jakarta')->format('d/m H:i');
+                } catch (\Throwable $e) {
+                    Log::warning('Failed parsing transferred_at in summary: ' . $e->getMessage());
+                }
+            }
+            $from = $tr['from_department'] ?? '-';
+            $to = $tr['to_department'] ?? '-';
+            $by = $tr['transferred_by'] ?? '-';
+            $reason = $tr['reason'] ?? '-';
+            $status = $tr['status'] ?? 'accepted';
+            $decidedBy = trim((string) ($tr['decided_by'] ?? ''));
+
+            if ($status === 'pending_acc') {
+                $lines[] = "[MENUNGGU ACC] [{$ts}] {$from} -> {$to} ({$by}): {$reason}";
+            } elseif ($status === 'rejected') {
+                $rejReason = trim((string) ($tr['rejection_reason'] ?? '-')) ?: '-';
+                $decidedTag = $decidedBy !== '' ? " ({$decidedBy})" : '';
+                $lines[] = "[DITOLAK] [{$ts}] {$from} -> {$to} ({$by}): {$reason} | Ditolak {$to}{$decidedTag}: {$rejReason}";
+            } elseif ($status === 'cancelled') {
+                $cancelTag = $decidedBy !== '' ? " (Dibatalkan: {$decidedBy})" : '';
+                $lines[] = "[DIBATALKAN] [{$ts}] {$from} -> {$to} ({$by}): {$reason}{$cancelTag}";
+            } else {
+                $accTag = $decidedBy !== '' ? " (ACC: {$decidedBy})" : '';
+                $lines[] = "[DITERIMA] [{$ts}] {$from} -> {$to} ({$by}): {$reason}{$accTag}";
+            }
+        }
+
+        return implode("\n", $lines);
+    }
+
+    /**
+     * Build Google Sheets textFormatRuns for Column R transfer status tags ([DITOLAK] red, [MENUNGGU ACC] amber, [DITERIMA] green, [DIBATALKAN] slate).
+     *
+     * @return array<int, array<string, mixed>>
+     */
+    public static function buildTransferHistoryTextFormatRuns(string $text): array
+    {
+        if ($text === '') {
+            return [];
+        }
+
+        $tagColors = [
+            '[DITOLAK]'      => ['red' => 0.863, 'green' => 0.149, 'blue' => 0.149],
+            '[MENUNGGU ACC]' => ['red' => 0.851, 'green' => 0.467, 'blue' => 0.024],
+            '[DITERIMA]'     => ['red' => 0.020, 'green' => 0.588, 'blue' => 0.412],
+            '[DIBATALKAN]'   => ['red' => 0.392, 'green' => 0.455, 'blue' => 0.545],
+        ];
+
+        $defaultFormat = [
+            'bold'            => false,
+            'foregroundColor' => ['red' => 0.0, 'green' => 0.0, 'blue' => 0.0],
+        ];
+
+        $runs = [];
+        $lines = explode("\n", $text);
+        $utf16Offset = 0;
+
+        foreach ($lines as $idx => $line) {
+            foreach ($tagColors as $tag => $color) {
+                if (str_starts_with($line, $tag)) {
+                    $tagUtf16Len = (int) (strlen(mb_convert_encoding($tag, 'UTF-16LE', 'UTF-8')) / 2);
+                    $runs[] = [
+                        'startIndex' => $utf16Offset,
+                        'format'     => [
+                            'bold'            => true,
+                            'foregroundColor' => $color,
+                        ],
+                    ];
+                    $runs[] = [
+                        'startIndex' => $utf16Offset + $tagUtf16Len,
+                        'format'     => $defaultFormat,
+                    ];
+                    break;
+                }
+            }
+
+            $lineUtf16Len = (int) (strlen(mb_convert_encoding($line, 'UTF-16LE', 'UTF-8')) / 2);
+            $utf16Offset += $lineUtf16Len + ($idx < count($lines) - 1 ? 1 : 0);
+        }
+
+        return $runs;
+    }
+
+    /**
+     * Apply rich-text coloring to Column R (Riwayat Pengalihan Dept) via batchUpdate updateCells.
+     *
+     * @param array<int, string> $rowTextMap Map of 1-based row index => full Column R text
+     */
+    protected function applyTransferHistoryRichText(Sheets $service, string $spreadsheetId, int $sheetId, array $rowTextMap): void
+    {
+        $requests = [];
+        foreach ($rowTextMap as $rowIndex1Based => $text) {
+            $runs = self::buildTransferHistoryTextFormatRuns((string) $text);
+            if (empty($runs)) {
+                continue;
+            }
+            $requests[] = [
+                'updateCells' => [
+                    'range' => [
+                        'sheetId'          => $sheetId,
+                        'startRowIndex'    => max(0, ((int) $rowIndex1Based) - 1),
+                        'endRowIndex'      => (int) $rowIndex1Based,
+                        'startColumnIndex' => 17,
+                        'endColumnIndex'   => 18,
+                    ],
+                    'rows' => [
+                        [
+                            'values' => [
+                                [
+                                    'userEnteredValue' => ['stringValue' => (string) $text],
+                                    'textFormatRuns'   => $runs,
+                                ],
+                            ],
+                        ],
+                    ],
+                    'fields' => 'userEnteredValue,textFormatRuns',
+                ],
+            ];
+        }
+
+        if (empty($requests)) {
+            return;
+        }
+
+        try {
+            $batch = new BatchUpdateSpreadsheetRequest(['requests' => $requests]);
+            $service->spreadsheets->batchUpdate($spreadsheetId, $batch);
+        } catch (\Throwable $e) {
+            Log::warning("Failed applying transfer history rich-text colors on sheet {$spreadsheetId}: " . $e->getMessage());
+        }
     }
 }

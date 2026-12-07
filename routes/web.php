@@ -139,6 +139,9 @@ Route::middleware(['auth', 'active'])->group(function () {
     Route::post('/lapangan/issues/{issue}/resolve', [LeanController::class, 'resolve'])->name('lean.resolve');
     Route::post('/lapangan/issues/{issue}/reopen', [LeanController::class, 'reopen'])->name('lean.reopen');
     Route::post('/lapangan/issues/{issue}/transfer', [LeanController::class, 'transfer'])->name('lean.transfer');
+    Route::post('/lapangan/issues/{issue}/transfer/accept', [LeanController::class, 'acceptTransfer'])->name('lean.transfer.accept');
+    Route::post('/lapangan/issues/{issue}/transfer/reject', [LeanController::class, 'rejectTransfer'])->name('lean.transfer.reject');
+    Route::post('/lapangan/issues/{issue}/transfer/cancel', [LeanController::class, 'cancelTransfer'])->name('lean.transfer.cancel');
     Route::post('/lapangan/issues/{issue}/notifications/{notification}/retry', [LeanController::class, 'retryReporterNotification'])
         ->middleware('throttle:30,1')
         ->name('lean.notifications.retry');
