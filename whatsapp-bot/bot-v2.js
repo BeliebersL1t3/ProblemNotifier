@@ -15,7 +15,14 @@
  *      and notifies old group, new group, and reporter's DM.
  */
 
-const { makeWASocket, makeCacheableSignalKeyStore, DisconnectReason, downloadMediaMessage } = require('@whiskeysockets/baileys');
+const {
+    makeWASocket,
+    makeCacheableSignalKeyStore,
+    DisconnectReason,
+    downloadMediaMessage,
+    fetchLatestWaWebVersion,
+    fetchLatestBaileysVersion,
+} = require('@whiskeysockets/baileys');
 const pino = require('pino');
 const axios = require('axios');
 const FormData = require('form-data');
@@ -168,6 +175,44 @@ let botConnectionStatus = 'offline'; // 'offline' | 'connecting' | 'qr_ready' | 
 let announceNumberChangeOnConnect = false;
 let staffSyncTimer = null;
 let housekeepingScheduled = false;
+let cachedWaVersion = null;
+let reconnectTimer = null;
+
+async function resolveLatestWaVersion(forceRefresh = false) {
+    if (!forceRefresh && Array.isArray(cachedWaVersion) && cachedWaVersion.length === 3) {
+        return cachedWaVersion;
+    }
+
+    try {
+        const waRes = await fetchLatestWaWebVersion();
+        if (waRes?.isLatest && Array.isArray(waRes.version) && waRes.version.length === 3) {
+            cachedWaVersion = waRes.version;
+            console.log(`[WhatsApp Bot V2] Using live WA Web version: ${waRes.version.join('.')}`);
+            return cachedWaVersion;
+        }
+        if (waRes?.error) {
+            console.warn('[WhatsApp Bot V2] Live WA Web version fetch returned error:', waRes.error.message || waRes.error);
+        }
+    } catch (err) {
+        console.warn('[WhatsApp Bot V2] Failed fetching live WA Web version:', err.message);
+    }
+
+    try {
+        const baileysRes = await fetchLatestBaileysVersion();
+        if (Array.isArray(baileysRes?.version) && baileysRes.version.length === 3) {
+            cachedWaVersion = baileysRes.version;
+            console.log(`[WhatsApp Bot V2] Using Baileys version: ${baileysRes.version.join('.')}`);
+            return cachedWaVersion;
+        }
+        if (baileysRes?.error) {
+            console.warn('[WhatsApp Bot V2] Baileys version fetch returned error:', baileysRes.error.message || baileysRes.error);
+        }
+    } catch (err) {
+        console.warn('[WhatsApp Bot V2] Failed fetching Baileys version:', err.message);
+    }
+
+    return cachedWaVersion || undefined;
+}
 
 async function invalidateAuthKeyCache() {
     if (!currentCachedKeys || typeof currentCachedKeys.clear !== 'function') return;
@@ -560,7 +605,12 @@ async function broadcastNewBotNumber(newPhone, previousPhone) {
 }
 
 // ─── Baileys Connection Setup ─────────────────────────────────────────────────
-async function startSock() {
+async function startSock(forceRefreshVersion = false) {
+    if (reconnectTimer) {
+        clearTimeout(reconnectTimer);
+        reconnectTimer = null;
+    }
+
     botConnectionStatus = 'connecting';
 
     if (currentCachedKeys) {
@@ -578,7 +628,10 @@ async function startSock() {
     const cachedKeys = makeCacheableSignalKeyStore(authHandle.state.keys, authCacheLogger);
     currentCachedKeys = cachedKeys;
 
+    const waVersion = await resolveLatestWaVersion(forceRefreshVersion);
+
     const sock = makeWASocket({
+        ...(waVersion ? { version: waVersion } : {}),
         auth: {
             creds: authHandle.state.creds,
             keys: cachedKeys,
@@ -613,8 +666,14 @@ async function startSock() {
         if (connection === 'close') {
             botConnectionStatus = 'offline';
             const statusCode = lastDisconnect?.error?.output?.statusCode;
+            const errDetail = lastDisconnect?.error?.message ? ` (${lastDisconnect.error.message})` : '';
             const isLoggedOut = statusCode === DisconnectReason.loggedOut;
-            console.log(`[WhatsApp Bot V2] Connection closed (Status: ${statusCode || 'unknown'}). Reconnecting...`, !isLoggedOut);
+            console.log(`[WhatsApp Bot V2] Connection closed (Status: ${statusCode || 'unknown'})${errDetail}. Reconnecting...`, !isLoggedOut);
+
+            if (reconnectTimer) {
+                clearTimeout(reconnectTimer);
+                reconnectTimer = null;
+            }
 
             if (isLoggedOut) {
                 console.log('[WhatsApp Bot V2] Session logged out. Resetting auth_info_baileys for fresh QR/Pairing...');
@@ -628,12 +687,20 @@ async function startSock() {
                 } catch (e) {
                     console.error('[Session Reset Error]', e.message);
                 }
-                setTimeout(() => {
-                    startSock().catch((err) => console.error('[Reconnect Socket Error]', err.message));
+                reconnectTimer = setTimeout(() => {
+                    reconnectTimer = null;
+                    startSock(false).catch((err) => console.error('[Reconnect Socket Error]', err.message));
                 }, 2000);
+            } else if (statusCode === 405) {
+                cachedWaVersion = null;
+                reconnectTimer = setTimeout(() => {
+                    reconnectTimer = null;
+                    startSock(true).catch((err) => console.error('[Reconnect Socket Error]', err.message));
+                }, 5000);
             } else {
-                setTimeout(() => {
-                    startSock().catch((err) => console.error('[Reconnect Socket Error]', err.message));
+                reconnectTimer = setTimeout(() => {
+                    reconnectTimer = null;
+                    startSock(false).catch((err) => console.error('[Reconnect Socket Error]', err.message));
                 }, 3000);
             }
         } else if (connection === 'open') {
