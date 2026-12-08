@@ -53,7 +53,9 @@ import {
     FileText,
     Loader2,
     ZoomIn,
-    ZoomOut
+    ZoomOut,
+    Hash,
+    Tag
 } from 'lucide-react';
 import axios from 'axios';
 import { LeanHeader } from '@/Components/CampusFix/LeanHeader';
@@ -124,16 +126,16 @@ export default function LeanIndex({
     const isEn = lang === 'en';
 
     const columnDefs = useMemo(() => [
-        { id: 'id', label: isEn ? 'Issue ID' : 'ID Isu', icon: '#' },
-        { id: 'photo', label: isEn ? 'Photo Proof' : 'Foto Bukti', icon: '📷' },
-        { id: 'title', label: isEn ? 'Issue Title' : 'Judul Masalah', icon: '📝' },
-        { id: 'location', label: isEn ? 'Location' : 'Lokasi', icon: '📍' },
-        { id: 'dept', label: isEn ? 'Assigned Department' : 'Departemen Penangan', icon: '🏢' },
-        { id: 'reporter', label: isEn ? 'Reporter Name' : 'Nama Pelapor', icon: '👤' },
-        { id: 'desc', label: isEn ? 'Detailed Description' : 'Deskripsi Detail', icon: '📄' },
-        { id: 'status', label: 'Status', icon: '🏷️' },
-        { id: 'eta', label: isEn ? 'Progress Timer' : 'Timer Progres', icon: '⏰' },
-        { id: 'time', label: isEn ? 'Reported Time' : 'Waktu Pelaporan', icon: '🕒' },
+        { id: 'id', label: isEn ? 'Issue ID' : 'ID Isu', icon: Hash },
+        { id: 'photo', label: isEn ? 'Photo Proof' : 'Foto Bukti', icon: Camera },
+        { id: 'title', label: isEn ? 'Issue Title' : 'Judul Masalah', icon: FileText },
+        { id: 'location', label: isEn ? 'Location' : 'Lokasi', icon: MapPin },
+        { id: 'dept', label: isEn ? 'Assigned Department' : 'Departemen Penangan', icon: Building2 },
+        { id: 'reporter', label: isEn ? 'Reporter Name' : 'Nama Pelapor', icon: User },
+        { id: 'desc', label: isEn ? 'Detailed Description' : 'Deskripsi Detail', icon: FileText },
+        { id: 'status', label: 'Status', icon: Tag },
+        { id: 'eta', label: isEn ? 'Progress Timer' : 'Timer Progres', icon: Clock },
+        { id: 'time', label: isEn ? 'Reported Time' : 'Waktu Pelaporan', icon: Calendar },
     ], [isEn]);
 
     const prevLangRef = useRef(lang);
@@ -2152,8 +2154,8 @@ export default function LeanIndex({
                         imagePreview: fallbackCompressed?.thumbnailDataUrl || null,
                     });
                     alert(isEn
-                        ? '⚠️ Connection dropped while sending. Your report has been safely queued offline on your device.'
-                        : '⚠️ Koneksi terputus saat pengiriman. Laporan telah diamankan di antrean offline HP Anda.');
+                        ? 'Connection dropped while sending. Your report has been queued offline on this device.'
+                        : 'Koneksi terputus saat pengiriman. Laporan diamankan di antrean offline perangkat ini.');
                     setShowReportModal(false);
                     resetReportForm();
                     await refreshOutbox();
@@ -2337,14 +2339,14 @@ export default function LeanIndex({
                         }`}
                         title={isEn ? 'Queued for automatic delivery when WhatsApp reconnects' : 'Menunggu antrean kirim otomatis saat WhatsApp kembali aktif'}
                     >
-                        {isEn ? 'Reporter WA Pending ⏳' : 'WA Pelapor Pending ⏳'}
+                        {isEn ? 'Reporter WA Pending' : 'WA Pelapor Pending'}
                     </span>
                     {canRetry && (
                         <button
                             type="button"
                             disabled={isRetrying}
                             onClick={() => handleRetryReporterWa(issue.id, entry.wa_notification_id)}
-                            className={`text-[9.5px] font-bold px-1.5 py-0.2 rounded border transition cursor-pointer disabled:opacity-50 ${
+                            className={`text-[10px] font-medium px-1.5 py-0.5 rounded border transition-colors cursor-pointer disabled:opacity-50 ${
                                 isDark
                                     ? 'bg-slate-800 hover:bg-slate-700 text-sky-300 border-slate-700'
                                     : 'bg-white hover:bg-sky-50 text-sky-700 border-sky-300'
@@ -3210,8 +3212,8 @@ export default function LeanIndex({
                                         type="text"
                                         value={searchQuery}
                                         onChange={(e) => setSearchQuery(e.target.value)}
-                                        placeholder={isEn ? 'Search ticket...' : 'Cari tiket...'}
-                                        className={`w-full text-xs rounded-xl pl-8 pr-7 py-2 focus:ring-1 focus:ring-emerald-500 focus:border-emerald-500 shadow-sm transition-all border liquid-glass-control ${
+                                        placeholder={isEn ? 'Search tickets' : 'Cari tiket'}
+                                        className={`w-full text-xs rounded-xl pl-8 pr-7 py-2 focus:ring-1 focus:ring-emerald-500 focus:border-emerald-500 transition-colors border liquid-glass-control ${
                                             isDark
                                                 ? 'text-slate-200 placeholder-slate-500'
                                                 : 'text-slate-900 placeholder-slate-400'
@@ -3233,9 +3235,9 @@ export default function LeanIndex({
                                 <button
                                     type="button"
                                     onClick={() => handleViewModeChange(viewMode === 'cards' ? 'table' : 'cards')}
-                                    className={`w-9 h-9 flex items-center justify-center rounded-xl border shadow-sm transition-all shrink-0 cursor-pointer liquid-glass-subtle ${
+                                    className={`w-9 h-9 flex items-center justify-center rounded-xl border transition-colors shrink-0 cursor-pointer liquid-glass-subtle ${
                                         viewMode === 'cards'
-                                            ? 'bg-emerald-600 text-white keep-white shadow-xs'
+                                            ? 'bg-emerald-600 text-white keep-white'
                                             : isDark
                                             ? 'text-slate-300'
                                             : 'text-slate-700'
@@ -3250,14 +3252,14 @@ export default function LeanIndex({
                                 <button
                                     type="button"
                                     onClick={() => setShowColumnModal(true)}
-                                    className={`w-9 h-9 flex items-center justify-center rounded-xl border shadow-sm transition-all shrink-0 relative cursor-pointer liquid-glass-subtle ${
+                                    className={`w-9 h-9 flex items-center justify-center rounded-xl border transition-colors shrink-0 relative cursor-pointer liquid-glass-subtle ${
                                         isDark ? 'text-slate-200' : 'text-slate-800'
                                     }`}
                                     title={isEn ? 'Choose columns' : 'Atur Tampilan Kolom'}
                                     aria-label="Atur Kolom"
                                 >
-                                    <SlidersHorizontal className="w-4 h-4 text-emerald-500" />
-                                    <span className="absolute -top-1 -right-1 px-1 py-0.2 rounded-full bg-emerald-600 text-white font-bold text-[9px] shadow-xs leading-tight">
+                                    <SlidersHorizontal className="w-4 h-4 text-slate-400" />
+                                    <span className="absolute -top-1 -right-1 px-1 py-0.5 rounded-full bg-emerald-600 text-white font-mono font-medium tabular-nums text-[10px] leading-none">
                                         {activeColumnCount}
                                     </span>
                                 </button>
@@ -3337,8 +3339,8 @@ export default function LeanIndex({
                                     type="text"
                                     value={searchQuery}
                                     onChange={(e) => setSearchQuery(e.target.value)}
-                                    placeholder={isEn ? 'Search ID, title, reporter, location...' : 'Cari ID, judul, pelapor, lokasi...'}
-                                    className={`w-full text-xs rounded-xl pl-8 pr-7 py-2.5 focus:ring-1 focus:ring-emerald-500 focus:border-emerald-500 shadow-sm transition-all border liquid-glass-control ${
+                                    placeholder={isEn ? 'Search ID, title, reporter, location' : 'Cari ID, judul, pelapor, lokasi'}
+                                    className={`w-full text-xs rounded-xl pl-8 pr-7 py-2.5 focus:ring-1 focus:ring-emerald-500 focus:border-emerald-500 transition-colors border liquid-glass-control ${
                                         isDark
                                             ? 'text-slate-200 placeholder-slate-500'
                                             : 'text-slate-900 placeholder-slate-400'
@@ -3363,14 +3365,14 @@ export default function LeanIndex({
                                     <select
                                         value={selectedMonthFilter}
                                         onChange={(e) => setSelectedMonthFilter(e.target.value)}
-                                        className={`w-auto text-xs font-semibold rounded-xl px-3 py-2 focus:ring-1 focus:ring-emerald-500 cursor-pointer shadow-sm border truncate liquid-glass-control ${
+                                        className={`w-auto h-9 text-xs font-medium rounded-lg px-3 py-1.5 focus:ring-1 focus:ring-emerald-500 cursor-pointer border truncate liquid-glass-control ${
                                             isDark
                                                 ? 'text-slate-200'
                                                 : 'text-slate-800'
                                         }`}
                                         title={isEn ? 'Select Month Tab (12 Monthly Tabs)' : 'Pilih Tab Bulan (12 Tab Bulanan)'}
                                     >
-                                        <option value="all">{isEn ? '📅 All Months (All Tabs)' : '📅 Semua Bulan (Semua Tab)'}</option>
+                                        <option value="all">{isEn ? 'All Months' : 'Semua Bulan'}</option>
                                         <option value="1">{isEn ? 'January' : 'Januari'}</option>
                                         <option value="2">{isEn ? 'February' : 'Februari'}</option>
                                         <option value="3">{isEn ? 'March' : 'Maret'}</option>
@@ -3391,13 +3393,13 @@ export default function LeanIndex({
                                     <select
                                         value={selectedDeptFilter}
                                         onChange={(e) => setSelectedDeptFilter(e.target.value)}
-                                        className={`w-auto text-xs font-semibold rounded-xl px-3 py-2 focus:ring-1 focus:ring-emerald-500 cursor-pointer shadow-sm border truncate liquid-glass-control ${
+                                        className={`w-auto h-9 text-xs font-medium rounded-lg px-3 py-1.5 focus:ring-1 focus:ring-emerald-500 cursor-pointer border truncate liquid-glass-control ${
                                             isDark
                                                 ? 'text-slate-200'
                                                 : 'text-slate-800'
                                         }`}
                                     >
-                                        <option value="all">{isEn ? 'All Depts (All)' : 'Semua Dept (All)'}</option>
+                                        <option value="all">{isEn ? 'All Departments' : 'Semua Departemen'}</option>
                                         {departments.map((dept) => (
                                             <option key={dept} value={dept}>{formatDeptDisplay(dept)}</option>
                                         ))}
@@ -3407,7 +3409,7 @@ export default function LeanIndex({
                                 {/* 3. View Switcher between Cards and Table inside Dashboard */}
                                 <div className="w-auto order-4 md:ml-auto">
                                     <div
-                                        className={`w-auto h-9 flex items-center gap-0.5 p-1 rounded-xl border shadow-sm liquid-glass-subtle shrink-0 ${
+                                        className={`w-auto h-9 flex items-center gap-0.5 p-1 rounded-xl border liquid-glass-subtle shrink-0 ${
                                             isDark ? 'text-slate-300' : 'text-slate-700'
                                         }`}
                                         role="group"
@@ -3416,9 +3418,9 @@ export default function LeanIndex({
                                         <button
                                             type="button"
                                             onClick={() => handleViewModeChange('cards')}
-                                            className={`h-full px-2.5 py-1 rounded-lg text-xs font-bold flex items-center justify-center gap-1.5 transition-all cursor-pointer ${
+                                            className={`h-full px-2.5 py-1 rounded-lg text-xs font-medium flex items-center justify-center gap-1.5 transition-colors duration-150 cursor-pointer ${
                                                 viewMode === 'cards'
-                                                    ? 'bg-emerald-600 text-white shadow-xs keep-white'
+                                                    ? 'bg-emerald-600 text-white keep-white'
                                                     : isDark
                                                     ? 'text-slate-400 hover:text-white'
                                                     : 'text-slate-600 hover:text-slate-900'
@@ -3431,9 +3433,9 @@ export default function LeanIndex({
                                         <button
                                             type="button"
                                             onClick={() => handleViewModeChange('table')}
-                                            className={`h-full px-2.5 py-1 rounded-lg text-xs font-bold flex items-center justify-center gap-1.5 transition-all cursor-pointer ${
+                                            className={`h-full px-2.5 py-1 rounded-lg text-xs font-medium flex items-center justify-center gap-1.5 transition-colors duration-150 cursor-pointer ${
                                                 viewMode === 'table'
-                                                    ? 'bg-emerald-600 text-white shadow-xs keep-white'
+                                                    ? 'bg-emerald-600 text-white keep-white'
                                                     : isDark
                                                     ? 'text-slate-400 hover:text-white'
                                                     : 'text-slate-600 hover:text-slate-900'
@@ -3451,19 +3453,19 @@ export default function LeanIndex({
                                     <button
                                         type="button"
                                         onClick={() => setShowColumnModal(true)}
-                                        className={`w-auto h-9 flex items-center justify-center gap-1.5 px-3 py-2 rounded-xl text-xs font-semibold transition-all shadow-sm border liquid-glass-subtle cursor-pointer ${
+                                        className={`w-auto h-9 flex items-center justify-center gap-1.5 px-3 py-1.5 rounded-lg text-xs font-medium transition-colors duration-150 border liquid-glass-subtle cursor-pointer ${
                                             isDark
-                                                ? 'text-slate-200'
-                                                : 'text-slate-800'
+                                                ? 'text-slate-200 hover:bg-white/5'
+                                                : 'text-slate-800 hover:bg-slate-50'
                                         }`}
                                         title={isEn ? 'Choose which data/columns to display' : 'Pilih data/kolom apa saja yang ingin ditampilkan'}
                                     >
-                                        <SlidersHorizontal className="w-3.5 h-3.5 text-emerald-500" />
+                                        <SlidersHorizontal className="w-3.5 h-3.5 text-slate-400" />
                                         <span>{isEn ? 'Columns' : 'Tampilan'}</span>
-                                        <span className={`text-[10px] font-bold px-1.5 py-0.2 rounded border ${
+                                        <span className={`text-[11px] font-mono tabular-nums px-1.5 py-0.5 rounded ${
                                             isDark
-                                                ? 'bg-emerald-950 text-emerald-300 border-emerald-800/60'
-                                                : 'bg-emerald-100 text-emerald-800 border-emerald-300'
+                                                ? 'bg-white/10 text-slate-300'
+                                                : 'bg-slate-100 text-slate-700'
                                         }`}>
                                             {activeColumnCount}/{columnDefs.length}
                                         </span>
@@ -3472,22 +3474,22 @@ export default function LeanIndex({
 
                                 {/* 5. Sort Cepat Control */}
                                 <div className="w-auto relative flex items-center order-3">
-                                    <ArrowUpDown className="w-3.5 h-3.5 text-emerald-500 absolute left-3 pointer-events-none z-10" />
+                                    <ArrowUpDown className="w-3.5 h-3.5 text-slate-400 absolute left-3 pointer-events-none z-10" />
                                     <select
                                         value={sortBy}
                                         onChange={(e) => setSortBy(e.target.value)}
-                                        className={`w-auto h-9 text-xs font-semibold rounded-xl pl-8 pr-3 py-2 focus:ring-1 focus:ring-emerald-500 cursor-pointer shadow-sm border truncate liquid-glass-control ${
+                                        className={`w-auto h-9 text-xs font-medium rounded-lg pl-8 pr-3 py-1.5 focus:ring-1 focus:ring-emerald-500 cursor-pointer border truncate liquid-glass-control ${
                                             isDark
                                                 ? 'text-slate-200'
                                                 : 'text-slate-800'
                                         }`}
                                         title={isEn ? 'Quickly sort ticket list' : 'Urutkan daftar tiket secara cepat'}
                                     >
-                                        <option value="newest">{isEn ? '🕒 Newest' : '🕒 Terbaru'}</option>
-                                        <option value="oldest">{isEn ? '⏳ Oldest' : '⏳ Terlama'}</option>
-                                        <option value="status">{isEn ? '📊 Progress Status' : '📊 Status Progres'}</option>
-                                        <option value="eta_urgent">{isEn ? '⏰ Longest Without Update' : '⏰ Paling Lama Tanpa Update'}</option>
-                                        <option value="open_first">{isEn ? '🔥 Open (Unclaimed)' : '🔥 Belum Ditangani (Open)'}</option>
+                                        <option value="newest">{isEn ? 'Newest' : 'Terbaru'}</option>
+                                        <option value="oldest">{isEn ? 'Oldest' : 'Terlama'}</option>
+                                        <option value="status">{isEn ? 'Progress Status' : 'Status Progres'}</option>
+                                        <option value="eta_urgent">{isEn ? 'Longest Without Update' : 'Paling Lama Tanpa Update'}</option>
+                                        <option value="open_first">{isEn ? 'Open (Unclaimed)' : 'Belum Ditangani (Open)'}</option>
                                     </select>
                                 </div>
 
@@ -3496,17 +3498,17 @@ export default function LeanIndex({
                                     {/* Card Grid Density Switcher (Desktop, Cards View Only) */}
                                     {viewMode === 'cards' && (
                                 <div
-                                    className={`inline-flex items-center gap-0.5 p-1 rounded-xl border shadow-sm liquid-glass-subtle shrink-0 ${
+                                    className={`inline-flex items-center gap-0.5 h-9 p-1 rounded-xl border liquid-glass-subtle shrink-0 ${
                                         isDark ? 'text-slate-300' : 'text-slate-700'
                                     }`}
                                     role="group"
                                     aria-label={isEn ? 'Cards per row' : 'Jumlah kartu per baris'}
                                     title={isEn ? 'Number of cards per row' : 'Jumlah kartu per baris'}
                                 >
-                                    <span className={`px-1.5 flex items-center gap-1 text-[11px] font-semibold select-none ${
+                                    <span className={`px-1.5 flex items-center gap-1 text-[11px] font-medium select-none ${
                                         isDark ? 'text-slate-400' : 'text-slate-500'
                                     }`}>
-                                        <LayoutGrid className="w-3.5 h-3.5 text-emerald-500 shrink-0" />
+                                        <LayoutGrid className="w-3.5 h-3.5 text-slate-400 shrink-0" />
                                         <span className="hidden lg:inline">Grid</span>
                                     </span>
                                     {[1, 2, 3, 4].map((cols) => {
@@ -3518,11 +3520,11 @@ export default function LeanIndex({
                                                 onClick={() => setCardGridCols(cols)}
                                                 aria-pressed={isActive}
                                                 title={isEn ? `${cols} card${cols > 1 ? 's' : ''} per row` : `${cols} kartu per baris`}
-                                                className={`w-6 h-6 rounded-lg text-[11px] font-bold flex items-center justify-center transition-all cursor-pointer ${
+                                                className={`w-6 h-6 rounded-lg text-[11px] font-mono font-medium tabular-nums flex items-center justify-center transition-colors duration-150 cursor-pointer ${
                                                     isActive
-                                                        ? 'bg-emerald-600 text-white keep-white shadow-xs'
+                                                        ? 'bg-emerald-600 text-white keep-white'
                                                         : isDark
-                                                        ? 'text-slate-400 hover:text-white hover:bg-slate-800/80'
+                                                        ? 'text-slate-400 hover:text-white hover:bg-white/10'
                                                         : 'text-slate-600 hover:text-slate-900 hover:bg-slate-200/70'
                                                 }`}
                                             >
@@ -3536,7 +3538,7 @@ export default function LeanIndex({
                             <button
                                 type="button"
                                 onClick={() => setShowReportModal(true)}
-                                className="flex items-center gap-1.5 px-3 py-2 bg-emerald-600 hover:bg-emerald-500 text-white keep-white font-bold text-xs rounded-xl shadow-md hover:shadow-emerald-600/30 transition-all cursor-pointer shrink-0 sm:order-6"
+                                className="flex items-center gap-1.5 h-9 px-3.5 bg-emerald-600 hover:bg-emerald-500 text-white keep-white font-medium text-xs rounded-lg transition-colors duration-150 cursor-pointer shrink-0 sm:order-6"
                                 title={isEn ? 'Report New Issue' : 'Laporkan Masalah Baru'}
                             >
                                 <Plus className="w-3.5 h-3.5" />
@@ -3547,31 +3549,31 @@ export default function LeanIndex({
                 </div>
 
                 {/* Row 3: MULTI-SELECT STATUS CHECKLIST PILLS & PRESETS */}
-                <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-1.5 sm:gap-2.5 mb-3 p-1.5 sm:p-2.5 rounded-xl sm:rounded-2xl border transition-all liquid-glass-subtle">
+                <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2 mb-3 p-2 rounded-xl border liquid-glass-subtle">
                     {/* Status Checklist Pills: 4-Column Grid on Mobile (Non-scrollable, fits 100% width), Flex on Desktop */}
-                    <div className="grid grid-cols-4 gap-1 sm:flex sm:items-center sm:gap-1.5 w-full sm:w-auto">
+                    <div className="grid grid-cols-4 gap-1.5 sm:flex sm:items-center sm:gap-1.5 w-full sm:w-auto">
                         {/* Open Checkbox Pill */}
                         <button
                             type="button"
                             onClick={() => toggleStatus('open')}
-                            className={`flex items-center justify-center sm:justify-start gap-1 sm:gap-1.5 px-1 py-1 sm:px-2.5 sm:py-1 rounded-lg font-semibold text-[10px] sm:text-xs transition-all border ${
+                            className={`flex items-center justify-center sm:justify-start gap-1.5 px-2 py-1.5 rounded-lg font-medium text-[11px] sm:text-xs transition-colors duration-150 border ${
                                 selectedStatuses.open
                                     ? isDark
-                                        ? 'bg-rose-950/80 border-rose-500/60 text-rose-300 shadow-sm'
-                                        : 'bg-rose-50 border-rose-300 text-rose-800 shadow-xs'
+                                        ? 'bg-rose-500/12 border-rose-500/35 text-rose-200'
+                                        : 'bg-rose-50 border-rose-200 text-rose-800'
                                     : isDark
-                                    ? 'bg-slate-900/60 border-slate-800 text-slate-500 hover:text-slate-400'
-                                    : 'bg-white border-slate-300 text-slate-600 hover:bg-slate-50 hover:text-slate-900 shadow-xs'
+                                    ? 'bg-transparent border-white/10 text-slate-400 hover:text-slate-200'
+                                    : 'bg-transparent border-slate-200 text-slate-500 hover:text-slate-800'
                             }`}
                         >
-                            <span className={`w-2.5 h-2.5 sm:w-3.5 sm:h-3.5 rounded flex items-center justify-center text-[8px] sm:text-[10px] border shrink-0 ${
-                                selectedStatuses.open ? 'bg-rose-500 border-rose-400 text-white font-bold' : (isDark ? 'border-slate-600' : 'border-slate-300')
-                            }`}>
-                                {selectedStatuses.open && '✓'}
-                            </span>
+                            <span className={`w-1.5 h-1.5 rounded-full shrink-0 ${
+                                selectedStatuses.open ? 'bg-rose-500' : (isDark ? 'bg-slate-600' : 'bg-slate-300')
+                            }`} />
                             <span className="truncate">Open</span>
-                            <span className={`text-[9px] sm:text-[10px] px-1 sm:px-1.5 py-0.2 rounded-full font-bold shrink-0 ${
-                                isDark ? 'bg-slate-900/80 text-white' : 'bg-rose-100 text-rose-800 border border-rose-200'
+                            <span className={`font-mono text-[11px] tabular-nums shrink-0 ${
+                                selectedStatuses.open
+                                    ? (isDark ? 'text-rose-300/90' : 'text-rose-700')
+                                    : (isDark ? 'text-slate-500' : 'text-slate-400')
                             }`}>
                                 {isIssuesLoaded ? counts.open : <span className="inline-block w-3 h-2.5 rounded bg-current opacity-30 animate-pulse" />}
                             </span>
@@ -3581,25 +3583,25 @@ export default function LeanIndex({
                         <button
                             type="button"
                             onClick={() => toggleStatus('in_progress')}
-                            className={`flex items-center justify-center sm:justify-start gap-1 sm:gap-1.5 px-1 py-1 sm:px-2.5 sm:py-1 rounded-lg font-semibold text-[10px] sm:text-xs transition-all border ${
+                            className={`flex items-center justify-center sm:justify-start gap-1.5 px-2 py-1.5 rounded-lg font-medium text-[11px] sm:text-xs transition-colors duration-150 border ${
                                 selectedStatuses.in_progress
                                     ? isDark
-                                        ? 'bg-amber-950/80 border-amber-500/60 text-amber-300 shadow-sm'
-                                        : 'bg-amber-50 border-amber-300 text-amber-800 shadow-xs'
+                                        ? 'bg-sky-500/12 border-sky-500/35 text-sky-200'
+                                        : 'bg-sky-50 border-sky-200 text-sky-800'
                                     : isDark
-                                    ? 'bg-slate-900/60 border-slate-800 text-slate-500 hover:text-slate-400'
-                                    : 'bg-white border-slate-300 text-slate-600 hover:bg-slate-50 hover:text-slate-900 shadow-xs'
+                                    ? 'bg-transparent border-white/10 text-slate-400 hover:text-slate-200'
+                                    : 'bg-transparent border-slate-200 text-slate-500 hover:text-slate-800'
                             }`}
                         >
-                            <span className={`w-2.5 h-2.5 sm:w-3.5 sm:h-3.5 rounded flex items-center justify-center text-[8px] sm:text-[10px] border shrink-0 ${
-                                selectedStatuses.in_progress ? 'bg-amber-500 border-amber-400 text-white font-bold' : (isDark ? 'border-slate-600' : 'border-slate-300')
-                            }`}>
-                                {selectedStatuses.in_progress && '✓'}
-                            </span>
+                            <span className={`w-1.5 h-1.5 rounded-full shrink-0 ${
+                                selectedStatuses.in_progress ? 'bg-sky-500' : (isDark ? 'bg-slate-600' : 'bg-slate-300')
+                            }`} />
                             <span className="truncate hidden xs:inline">{isEn ? 'In Progress' : 'Progress'}</span>
                             <span className="truncate xs:hidden">Prog</span>
-                            <span className={`text-[9px] sm:text-[10px] px-1 sm:px-1.5 py-0.2 rounded-full font-bold shrink-0 ${
-                                isDark ? 'bg-slate-900/80 text-white' : 'bg-amber-100 text-amber-800 border border-amber-200'
+                            <span className={`font-mono text-[11px] tabular-nums shrink-0 ${
+                                selectedStatuses.in_progress
+                                    ? (isDark ? 'text-sky-300/90' : 'text-sky-700')
+                                    : (isDark ? 'text-slate-500' : 'text-slate-400')
                             }`}>
                                 {isIssuesLoaded ? counts.inProgress : <span className="inline-block w-3 h-2.5 rounded bg-current opacity-30 animate-pulse" />}
                             </span>
@@ -3609,25 +3611,24 @@ export default function LeanIndex({
                         <button
                             type="button"
                             onClick={() => toggleStatus('pending')}
-                            className={`flex items-center justify-center sm:justify-start gap-1 sm:gap-1.5 px-1 py-1 sm:px-2.5 sm:py-1 rounded-lg font-semibold text-[10px] sm:text-xs transition-all border ${
+                            className={`flex items-center justify-center sm:justify-start gap-1.5 px-2 py-1.5 rounded-lg font-medium text-[11px] sm:text-xs transition-colors duration-150 border ${
                                 selectedStatuses.pending
                                     ? isDark
-                                        ? 'bg-orange-950/80 border-orange-500/60 text-orange-300 shadow-sm'
-                                        : 'bg-orange-50 border-orange-300 text-orange-800 shadow-xs'
+                                        ? 'bg-amber-500/12 border-amber-500/35 text-amber-200'
+                                        : 'bg-amber-50 border-amber-200 text-amber-800'
                                     : isDark
-                                    ? 'bg-slate-900/60 border-slate-800 text-slate-500 hover:text-slate-400'
-                                    : 'bg-white border-slate-300 text-slate-600 hover:bg-slate-50 hover:text-slate-900 shadow-xs'
+                                    ? 'bg-transparent border-white/10 text-slate-400 hover:text-slate-200'
+                                    : 'bg-transparent border-slate-200 text-slate-500 hover:text-slate-800'
                             }`}
                         >
-                            <span className={`w-2.5 h-2.5 sm:w-3.5 sm:h-3.5 rounded flex items-center justify-center text-[8px] sm:text-[10px] border shrink-0 ${
-                                selectedStatuses.pending ? 'bg-orange-500 border-orange-400 text-white font-bold' : (isDark ? 'border-slate-600' : 'border-slate-300')
-                            }`}>
-                                {selectedStatuses.pending && '✓'}
-                            </span>
-                            <span className="truncate hidden xs:inline">Pending</span>
-                            <span className="truncate xs:hidden">Pending</span>
-                            <span className={`text-[9px] sm:text-[10px] px-1 sm:px-1.5 py-0.2 rounded-full font-bold shrink-0 ${
-                                isDark ? 'bg-slate-900/80 text-white' : 'bg-orange-100 text-orange-800 border border-orange-200'
+                            <span className={`w-1.5 h-1.5 rounded-full shrink-0 ${
+                                selectedStatuses.pending ? 'bg-amber-500' : (isDark ? 'bg-slate-600' : 'bg-slate-300')
+                            }`} />
+                            <span className="truncate">Pending</span>
+                            <span className={`font-mono text-[11px] tabular-nums shrink-0 ${
+                                selectedStatuses.pending
+                                    ? (isDark ? 'text-amber-300/90' : 'text-amber-700')
+                                    : (isDark ? 'text-slate-500' : 'text-slate-400')
                             }`}>
                                 {isIssuesLoaded ? counts.pending : <span className="inline-block w-3 h-2.5 rounded bg-current opacity-30 animate-pulse" />}
                             </span>
@@ -3637,24 +3638,24 @@ export default function LeanIndex({
                         <button
                             type="button"
                             onClick={() => toggleStatus('resolved')}
-                            className={`flex items-center justify-center sm:justify-start gap-1 sm:gap-1.5 px-1 py-1 sm:px-2.5 sm:py-1 rounded-lg font-semibold text-[10px] sm:text-xs transition-all border ${
+                            className={`flex items-center justify-center sm:justify-start gap-1.5 px-2 py-1.5 rounded-lg font-medium text-[11px] sm:text-xs transition-colors duration-150 border ${
                                 selectedStatuses.resolved
                                     ? isDark
-                                        ? 'bg-emerald-950/80 border-emerald-500/60 text-emerald-300 shadow-sm'
-                                        : 'bg-emerald-50 border-emerald-300 text-emerald-800 shadow-xs'
+                                        ? 'bg-emerald-500/12 border-emerald-500/35 text-emerald-200'
+                                        : 'bg-emerald-50 border-emerald-200 text-emerald-800'
                                     : isDark
-                                    ? 'bg-slate-900/60 border-slate-800 text-slate-500 hover:text-slate-400'
-                                    : 'bg-white border-slate-300 text-slate-600 hover:bg-slate-50 hover:text-slate-900 shadow-xs'
+                                    ? 'bg-transparent border-white/10 text-slate-400 hover:text-slate-200'
+                                    : 'bg-transparent border-slate-200 text-slate-500 hover:text-slate-800'
                             }`}
                         >
-                            <span className={`w-2.5 h-2.5 sm:w-3.5 sm:h-3.5 rounded flex items-center justify-center text-[8px] sm:text-[10px] border shrink-0 ${
-                                selectedStatuses.resolved ? 'bg-emerald-500 border-emerald-400 text-white font-bold' : (isDark ? 'border-slate-600' : 'border-slate-300')
-                            }`}>
-                                {selectedStatuses.resolved && '✓'}
-                            </span>
+                            <span className={`w-1.5 h-1.5 rounded-full shrink-0 ${
+                                selectedStatuses.resolved ? 'bg-emerald-500' : (isDark ? 'bg-slate-600' : 'bg-slate-300')
+                            }`} />
                             <span className="truncate">{isEn ? 'Resolved' : 'Selesai'}</span>
-                            <span className={`text-[9px] sm:text-[10px] px-1 sm:px-1.5 py-0.2 rounded-full font-bold shrink-0 ${
-                                isDark ? 'bg-slate-900/80 text-white' : 'bg-emerald-100 text-emerald-800 border border-emerald-200'
+                            <span className={`font-mono text-[11px] tabular-nums shrink-0 ${
+                                selectedStatuses.resolved
+                                    ? (isDark ? 'text-emerald-300/90' : 'text-emerald-700')
+                                    : (isDark ? 'text-slate-500' : 'text-slate-400')
                             }`}>
                                 {isIssuesLoaded ? counts.resolved : <span className="inline-block w-3 h-2.5 rounded bg-current opacity-30 animate-pulse" />}
                             </span>
@@ -3662,14 +3663,14 @@ export default function LeanIndex({
                     </div>
 
                     {/* Quick Presets: 3-column grid on mobile, inline on desktop */}
-                    <div className="grid grid-cols-3 sm:flex items-center gap-1 sm:gap-1.5 pt-1 sm:pt-0 border-t sm:border-t-0 border-slate-700/30 sm:border-transparent w-full sm:w-auto">
+                    <div className="grid grid-cols-3 sm:flex items-center gap-1.5 pt-1 sm:pt-0 border-t sm:border-t-0 border-slate-700/30 sm:border-transparent w-full sm:w-auto">
                         <button
                             type="button"
                             onClick={() => setStatusPreset('all')}
-                            className={`px-1.5 py-1 sm:py-0.5 rounded-lg border text-center text-[10px] sm:text-xs font-medium transition-all ${
+                            className={`px-2 py-1 rounded-lg border text-center text-[11px] sm:text-xs font-medium transition-colors duration-150 ${
                                 isDark
-                                    ? 'bg-slate-800/80 hover:bg-slate-700 text-slate-300 hover:text-white border-slate-700'
-                                    : 'bg-white hover:bg-slate-50 text-slate-700 hover:text-slate-900 border-slate-300 shadow-xs'
+                                    ? 'bg-white/5 hover:bg-white/10 text-slate-300 hover:text-white border-white/10'
+                                    : 'bg-white hover:bg-slate-50 text-slate-700 hover:text-slate-900 border-slate-200'
                             }`}
                         >
                             {isEn ? 'All' : 'Semua'}
@@ -3677,10 +3678,10 @@ export default function LeanIndex({
                         <button
                             type="button"
                             onClick={() => setStatusPreset('active')}
-                            className={`px-1.5 py-1 sm:py-0.5 rounded-lg border text-center text-[10px] sm:text-xs font-semibold transition-all ${
+                            className={`px-2 py-1 rounded-lg border text-center text-[11px] sm:text-xs font-medium transition-colors duration-150 ${
                                 isDark
-                                    ? 'bg-slate-800/80 hover:bg-slate-700 text-amber-300 hover:text-amber-200 border-slate-700'
-                                    : 'bg-amber-50 hover:bg-amber-100 text-amber-800 border-amber-300 shadow-xs'
+                                    ? 'bg-white/5 hover:bg-white/10 text-slate-200 hover:text-white border-white/10'
+                                    : 'bg-white hover:bg-slate-50 text-slate-700 border-slate-200'
                             }`}
                         >
                             {isEn ? 'Active' : 'Isu Aktif'}
@@ -4175,8 +4176,8 @@ export default function LeanIndex({
                                     <div className="overflow-x-auto">
                                         <table className="w-full text-left text-[10.5px] border-collapse">
                                             <thead>
-                                                <tr className={`font-bold border-b uppercase tracking-wider text-[9.5px] ${
-                                                    isDark ? 'bg-slate-900 text-slate-300 border-slate-700/80' : 'bg-slate-100 text-slate-700 border-slate-200'
+                                                <tr className={`font-medium border-b text-[11px] ${
+                                                    isDark ? 'bg-[#151619] text-slate-400 border-white/10' : 'bg-slate-50 text-slate-600 border-slate-200'
                                                 }`}>
                                                     <th className={`sticky left-0 z-20 py-2 px-2.5 min-w-[148px] max-w-[162px] border-r shadow-[4px_0_8px_-4px_rgba(0,0,0,0.18)] ${
                                                         isDark ? 'bg-slate-900 border-slate-700/80' : 'bg-slate-100 border-slate-200'
@@ -4403,8 +4404,8 @@ export default function LeanIndex({
                         <div className="hidden md:block overflow-x-auto">
                             <table className="w-full text-left text-[11px] border-collapse">
                                 <thead>
-                                    <tr className={`font-bold border-b uppercase tracking-wider text-[10px] ${
-                                        isDark ? 'bg-slate-900/90 text-slate-300 border-slate-700/80' : 'bg-slate-100 text-slate-700 border-slate-200'
+                                    <tr className={`font-medium border-b text-xs ${
+                                        isDark ? 'bg-[#151619] text-slate-400 border-white/10' : 'bg-slate-50 text-slate-600 border-slate-200'
                                     }`}>
                                         {visibleColumns.id && <th className="py-2.5 px-2 whitespace-nowrap">{isEn ? 'Issue ID' : 'ID Isu'}</th>}
                                         {visibleColumns.photo && <th className="py-2.5 px-1 text-center whitespace-nowrap">{isEn ? 'Photo' : 'Foto'}</th>}
@@ -4453,7 +4454,7 @@ export default function LeanIndex({
                                                                     e.stopPropagation();
                                                                     setLightboxImage(issue.image_url);
                                                                 }}
-                                                                className={`w-8 h-8 rounded-md overflow-hidden border inline-block transition-all hover:scale-105 ${
+                                                                className={`w-8 h-8 rounded-md overflow-hidden border inline-block transition-colors ${
                                                                     isDark ? 'border-slate-700 hover:border-emerald-500' : 'border-slate-300 hover:border-emerald-500'
                                                                 }`}
                                                                 title={isEn ? 'Click to view photo' : 'Klik untuk lihat foto'}
@@ -4665,32 +4666,31 @@ export default function LeanIndex({
                     /* --- VIEW 2: VISUAL CARD VIEW (MODERN RESPONSIVE GRID - OPTION 1 & 2) --- */
                     <div className={`grid ${CARD_GRID_CLASSES[cardGridCols] || CARD_GRID_CLASSES[3]}`}>
                         {filteredIssues.map((issue) => {
-                            // Status theme for Option 1 & 2 (Top Accent Bar, Left Stripe, and Subtly Tinted Plates)
-                            const statusTheme = {
+                            const statusMeta = {
                                 open: {
-                                    borderLeft: 'border-l-rose-500 hover:border-l-rose-600',
-                                    topBar: 'bg-rose-500',
-                                    headerBg: isDark ? 'bg-rose-950/20' : 'bg-rose-50/60',
+                                    dot: 'bg-rose-500',
+                                    text: isDark ? 'text-rose-300' : 'text-rose-700',
+                                    label: 'Open',
                                 },
                                 in_progress: {
-                                    borderLeft: 'border-l-sky-500 hover:border-l-sky-600',
-                                    topBar: 'bg-sky-500',
-                                    headerBg: isDark ? 'bg-sky-950/20' : 'bg-sky-50/60',
+                                    dot: 'bg-sky-500',
+                                    text: isDark ? 'text-sky-300' : 'text-sky-700',
+                                    label: isEn ? 'In progress' : 'Progress',
                                 },
                                 pending: {
-                                    borderLeft: 'border-l-amber-500 hover:border-l-amber-600',
-                                    topBar: 'bg-amber-500',
-                                    headerBg: isDark ? 'bg-amber-950/20' : 'bg-amber-50/60',
+                                    dot: 'bg-amber-500',
+                                    text: isDark ? 'text-amber-300' : 'text-amber-700',
+                                    label: 'Pending',
                                 },
                                 resolved: {
-                                    borderLeft: 'border-l-emerald-500 hover:border-l-emerald-600',
-                                    topBar: 'bg-emerald-500',
-                                    headerBg: isDark ? 'bg-emerald-950/20' : 'bg-emerald-50/60',
+                                    dot: 'bg-emerald-500',
+                                    text: isDark ? 'text-emerald-300' : 'text-emerald-700',
+                                    label: isEn ? 'Resolved' : 'Selesai',
                                 },
                             }[issue.status] || {
-                                borderLeft: 'border-l-slate-400 hover:border-l-slate-500',
-                                topBar: 'bg-slate-400',
-                                headerBg: isDark ? 'bg-slate-900/30' : 'bg-slate-50/60',
+                                dot: 'bg-slate-400',
+                                text: isDark ? 'text-slate-400' : 'text-slate-600',
+                                label: issue.status || 'Unknown',
                             };
 
                             const isResolved = issue.status === 'resolved';
@@ -4700,114 +4700,87 @@ export default function LeanIndex({
                                     key={issue.id}
                                     data-issue-card={issue.id}
                                     onClick={(e) => openDetailIssue(issue, e)}
-                                    className={`relative border-2 transition-all duration-200 cursor-pointer flex flex-col overflow-hidden group hover:-translate-y-1.5 liquid-glass-card liquid-glass-interactive ${
-                                        isCompactCard ? 'rounded-xl border-l-[5px]' : 'rounded-2xl border-l-[6px]'
-                                    } ${statusTheme.borderLeft} ${
+                                    className={`relative rounded-xl border transition-[border-color,background-color,opacity,transform] duration-150 cursor-pointer flex flex-col overflow-hidden group liquid-glass-card liquid-glass-interactive ${
                                         selectedDetailIssue?.id === issue.id && !isDetailModalClosing
                                             ? 'opacity-35 scale-[0.98] pointer-events-none'
                                             : ''
                                     }`}
                                     title={isEn ? 'Click card to view full issue details' : 'Klik kartu untuk melihat rincian lengkap isu'}
                                 >
-                                    {/* Option 2: Top Status Accent Bar */}
-                                    <div className={`${isCompactCard ? 'h-1' : 'h-1.5'} w-full shrink-0 ${statusTheme.topBar}`} />
-
                                     <div className="flex-1 flex flex-col">
-                                        {/* Option 2: Card Header Plate with Divider */}
-                                        <div className={`${isCompactCard ? 'p-2.5' : 'p-3.5 sm:p-4'} border-b transition-colors ${statusTheme.headerBg} ${
-                                            isDark ? 'border-slate-700/70' : 'border-slate-200/90'
+                                        {/* Quiet Signature Card Header: Monospace Ticket ID + 6px Status Dot */}
+                                        <div className={`${isCompactCard ? 'px-3 py-2.5' : 'px-4 py-3'} border-b ${
+                                            isDark ? 'border-white/10' : 'border-slate-200/80'
                                         }`}>
                                             <div className="flex items-start justify-between gap-2">
-                                                <div className="flex items-center gap-1.5 flex-wrap">
+                                                <div className="flex items-center gap-2 flex-wrap">
                                                     {/* ID Isu */}
                                                     {visibleColumns.id && (
-                                                        <span className={`${isCompactCard ? 'px-1.5 py-0.5 text-[11px]' : 'px-2 py-0.5 text-xs'} rounded-md font-mono font-bold border shadow-2xs ${
-                                                            isDark ? 'bg-slate-900 border-slate-700 text-amber-300' : 'bg-white border-slate-300 text-slate-800 font-extrabold'
+                                                        <span className={`font-mono font-medium tabular-nums text-xs ${
+                                                            isDark ? 'text-slate-300' : 'text-slate-700'
                                                         }`}>
                                                             #{issue.issue_code || ('LEAN-' + issue.id)}
                                                         </span>
                                                     )}
 
-                                                    {/* Status Badge */}
+                                                    {/* Status Indicator */}
                                                     {visibleColumns.status && (
-                                                        <>
-                                                            {issue.status === 'open' && (
-                                                                <span className="px-2 py-0.5 rounded-full bg-rose-500/15 text-rose-500 dark:text-rose-400 border border-rose-500/30 text-[10px] font-bold flex items-center gap-1">
-                                                                    <span className="w-1.5 h-1.5 rounded-full bg-rose-500" />
-                                                                    Open
-                                                                </span>
-                                                            )}
-                                                            {issue.status === 'in_progress' && (
-                                                                <span className="px-2 py-0.5 rounded-full bg-sky-500/15 text-sky-600 dark:text-sky-300 border border-sky-500/30 text-[10px] font-bold flex items-center gap-1">
-                                                                    <span className="w-1.5 h-1.5 rounded-full bg-sky-500" />
-                                                                    {isEn ? 'In Progress' : 'Progress'}
-                                                                </span>
-                                                            )}
-                                                            {issue.status === 'pending' && (
-                                                                <span className="px-2 py-0.5 rounded-full bg-amber-500/15 text-amber-600 dark:text-amber-300 border border-amber-500/30 text-[10px] font-bold flex items-center gap-1">
-                                                                    <span className="w-1.5 h-1.5 rounded-full bg-amber-500" />
-                                                                    Pending
-                                                                </span>
-                                                            )}
-                                                            {issue.status === 'resolved' && (
-                                                                <span className="px-2 py-0.5 rounded-full bg-emerald-500/15 text-emerald-600 dark:text-emerald-400 border border-emerald-500/30 text-[10px] font-bold flex items-center gap-1">
-                                                                    <CheckCircle2 className="w-3 h-3 text-emerald-500" />
-                                                                    {isEn ? 'Resolved' : 'Selesai'}
-                                                                </span>
-                                                            )}
-                                                        </>
+                                                        <span className={`inline-flex items-center gap-1.5 text-xs font-medium ${statusMeta.text}`}>
+                                                            <span className={`w-1.5 h-1.5 rounded-full shrink-0 ${statusMeta.dot}`} />
+                                                            <span>{statusMeta.label}</span>
+                                                        </span>
                                                     )}
 
                                                     {/* Transfer / Receipt Badges */}
                                                     {isTransferredOutForCurrentView(issue) ? (
                                                         <span
-                                                            className={`px-2 py-0.5 rounded-full text-[10px] font-bold border flex items-center gap-1 ${
+                                                            className={`px-2 py-0.5 rounded-md text-[11px] font-medium border flex items-center gap-1 ${
                                                                 isDark
-                                                                    ? 'bg-indigo-500/20 text-indigo-300 border-indigo-500/40'
-                                                                    : 'bg-indigo-50 text-indigo-700 border-indigo-300'
+                                                                    ? 'bg-indigo-500/15 text-indigo-300 border-indigo-500/30'
+                                                                    : 'bg-indigo-50 text-indigo-700 border-indigo-200'
                                                             }`}
                                                             title={isEn ? 'Transferred out to another department (Read-Only)' : 'Dialihkan ke departemen lain (Mode Lihat Saja)'}
                                                         >
-                                                            <ArrowRightLeft className="w-2.5 h-2.5 text-indigo-500 shrink-0" />
+                                                            <ArrowRightLeft className="w-3 h-3 text-indigo-400 shrink-0" />
                                                             <span>
-                                                                {isEn ? 'Sent' : 'Dialihkan'} ➔ {(issue.target_departments || []).map(formatDeptDisplay).join(', ')}
+                                                                {isEn ? 'Sent to' : 'Ke'} {(issue.target_departments || []).map(formatDeptDisplay).join(', ')}
                                                             </span>
                                                         </span>
                                                     ) : (
                                                         <>
                                                             {issue.transfer_history && issue.transfer_history.length > 0 && (
                                                                 <span
-                                                                    className="px-2 py-0.5 rounded-full text-[10px] font-semibold bg-amber-500/15 text-amber-700 dark:text-amber-300 border border-amber-500/30 flex items-center gap-1"
+                                                                    className="px-2 py-0.5 rounded-md text-[11px] font-medium bg-amber-500/10 text-amber-600 dark:text-amber-300 border border-amber-500/25 flex items-center gap-1 tabular-nums"
                                                                     title={isEn
                                                                         ? `Transferred ${issue.transfer_history.length} time(s)`
                                                                         : `Dialihkan ${issue.transfer_history.length} kali`}
                                                                 >
-                                                                    <RotateCcw className="w-2.5 h-2.5 text-amber-500" />
-                                                                    <span>{issue.transfer_history.length}x {isEn ? 'Transferred' : 'Dialihkan'}</span>
+                                                                    <RotateCcw className="w-3 h-3 shrink-0" />
+                                                                    <span>{issue.transfer_history.length}x</span>
                                                                 </span>
                                                             )}
                                                             {issue.pending_transfer?.to_department ? (
                                                                 <span
-                                                                    className={`px-2 py-0.5 rounded-full text-[10px] font-bold border flex items-center gap-1 ${
+                                                                    className={`px-2 py-0.5 rounded-md text-[11px] font-medium border flex items-center gap-1 ${
                                                                         isDark
-                                                                            ? 'bg-amber-500/20 text-amber-300 border-amber-500/40'
-                                                                            : 'bg-amber-50 text-amber-800 border-amber-300'
+                                                                            ? 'bg-amber-500/15 text-amber-300 border-amber-500/30'
+                                                                            : 'bg-amber-50 text-amber-800 border-amber-200'
                                                                     }`}
                                                                     title={isEn ? 'Transfer request awaiting destination ACC' : 'Pengajuan pengalihan menunggu ACC departemen tujuan'}
                                                                 >
-                                                                    <Clock className="w-2.5 h-2.5 text-amber-500 shrink-0" />
-                                                                    <span>{isEn ? 'Pending ACC' : 'Menunggu ACC'} ➔ {formatDeptDisplay(issue.pending_transfer.to_department)}</span>
+                                                                    <Clock className="w-3 h-3 shrink-0" />
+                                                                    <span>{isEn ? 'Pending ACC' : 'Menunggu ACC'} · {formatDeptDisplay(issue.pending_transfer.to_department)}</span>
                                                                 </span>
                                                             ) : getPendingAccDept(issue) && (
                                                                 <span
-                                                                    className={`px-2 py-0.5 rounded-full text-[10px] font-bold border flex items-center gap-1 ${
+                                                                    className={`px-2 py-0.5 rounded-md text-[11px] font-medium border flex items-center gap-1 ${
                                                                         isDark
-                                                                            ? 'bg-amber-500/20 text-amber-300 border-amber-500/40'
-                                                                            : 'bg-amber-50 text-amber-800 border-amber-300'
+                                                                            ? 'bg-amber-500/15 text-amber-300 border-amber-500/30'
+                                                                            : 'bg-amber-50 text-amber-800 border-amber-200'
                                                                     }`}
                                                                     title={isEn ? 'Awaiting receiving department confirmation (ACC)' : 'Menunggu konfirmasi penerimaan (ACC)'}
                                                                 >
-                                                                    <BellRing className="w-2.5 h-2.5 text-amber-500 shrink-0" />
+                                                                    <BellRing className="w-3 h-3 shrink-0" />
                                                                     <span>{isEn ? 'Needs ACC' : 'Perlu ACC'}</span>
                                                                 </span>
                                                             )}
@@ -4818,10 +4791,9 @@ export default function LeanIndex({
                                                 {/* Time & Delete Action */}
                                                 <div className="flex items-center gap-1.5 shrink-0">
                                                     {visibleColumns.time && (
-                                                        <span className={`text-[10px] font-semibold flex items-center gap-1 ${
+                                                        <span className={`text-[11px] font-mono tabular-nums flex items-center gap-1 ${
                                                             isDark ? 'text-slate-400' : 'text-slate-500'
                                                         }`}>
-                                                            <Clock className="w-3 h-3" />
                                                             {formatRelativeTime(issue.created_at, issue.created_at_human)}
                                                         </span>
                                                     )}
@@ -4847,7 +4819,7 @@ export default function LeanIndex({
                                         </div>
 
                                         {/* Card Body Content */}
-                                        <div className={`${isCompactCard ? 'p-2.5 space-y-2' : 'p-3.5 sm:p-4 space-y-3'} flex-1 flex flex-col`}>
+                                        <div className={`${isCompactCard ? 'p-3 space-y-2' : 'p-4 space-y-3'} flex-1 flex flex-col`}>
                                             {/* Title & Location Meta */}
                                             <div className={isCompactCard ? 'space-y-1' : 'space-y-1.5'}>
                                                 {visibleColumns.title && (
@@ -4922,21 +4894,20 @@ export default function LeanIndex({
                                                                 containerClassName={isOriginalPhotoMode ? 'w-full' : 'w-full h-full'}
                                                                 className={
                                                                     isOriginalPhotoMode
-                                                                        ? 'w-full h-auto max-h-[420px] object-contain group-hover/img:scale-[1.02] transition-transform duration-300'
-                                                                        : 'w-full h-full object-cover group-hover/img:scale-105 transition-transform duration-300'
+                                                                        ? 'w-full h-auto max-h-[420px] object-contain'
+                                                                        : 'w-full h-full object-cover'
                                                                 }
                                                             />
                                                             <div
                                                                 className={
                                                                     isOriginalPhotoMode
-                                                                        ? 'absolute inset-x-0 bottom-0 bg-gradient-to-t from-black/65 via-black/20 to-transparent flex items-end justify-between p-2 pointer-events-none'
-                                                                        : 'absolute inset-0 bg-gradient-to-t from-black/70 via-black/20 to-transparent flex items-end justify-between p-2'
+                                                                        ? 'absolute inset-x-0 bottom-0 bg-gradient-to-t from-black/60 via-black/15 to-transparent flex items-end justify-between p-2 pointer-events-none'
+                                                                        : 'absolute inset-0 bg-gradient-to-t from-black/60 via-transparent to-transparent flex items-end justify-between p-2'
                                                                 }
                                                             >
-                                                                <span className="text-[10px] text-white keep-white font-medium bg-black/60 px-2 py-0.5 rounded-md backdrop-blur-xs flex items-center gap-1">
-                                                                    <Eye className="w-3 h-3" /> {isEn ? 'Evidence Photo' : 'Foto Bukti'}
+                                                                <span className="text-[11px] text-white keep-white font-medium bg-black/55 px-2 py-0.5 rounded-md flex items-center gap-1">
+                                                                    <Eye className="w-3 h-3" /> {isEn ? 'Evidence' : 'Bukti'}
                                                                 </span>
-                                                                <span className="text-[9px] text-slate-200 keep-white font-medium">{isEn ? 'Click to zoom' : 'Klik perbesar'}</span>
                                                             </div>
                                                         </div>
                                                     ) : (
@@ -5010,12 +4981,13 @@ export default function LeanIndex({
                                         {/* Status / Worker Badge */}
                                         <div className="shrink-0 flex items-center gap-1 flex-wrap justify-end">
                                             {issue.status === 'pending' && issue.pending_reason && (
-                                                <span className={`text-[10px] font-semibold px-2 py-0.5 rounded border truncate ${
-                                                    isCompactCard ? 'max-w-[105px]' : 'max-w-[170px]'
+                                                <span className={`text-[11px] font-medium px-2 py-0.5 rounded-md border inline-flex items-center gap-1 truncate ${
+                                                    isCompactCard ? 'max-w-[115px]' : 'max-w-[180px]'
                                                 } ${
-                                                    isDark ? 'bg-orange-950/60 text-orange-300 border-orange-800/50' : 'bg-orange-50 text-orange-800 border-orange-200'
+                                                    isDark ? 'bg-amber-950/50 text-amber-300 border-amber-800/40' : 'bg-amber-50 text-amber-800 border-amber-200'
                                                 }`} title={`Pending: ${issue.pending_reason}`}>
-                                                    ⏳ {issue.pending_reason}
+                                                    <Clock className="w-3 h-3 shrink-0" />
+                                                    <span className="truncate">{issue.pending_reason}</span>
                                                 </span>
                                             )}
                                             {((Array.isArray(issue.active_workers) && issue.active_workers.length > 0) || issue.claimed_by_name) && (
@@ -5368,8 +5340,8 @@ export default function LeanIndex({
                                         className="w-4 h-4 mt-0.5 rounded text-amber-500 bg-slate-700 border-slate-600 focus:ring-amber-500 cursor-pointer"
                                     />
                                     <div>
-                                        <span className="text-xs font-bold text-amber-300 flex items-center gap-1.5">
-                                            {isEn ? '⚡ Start Working Immediately (In Progress)' : '⚡ Langsung Dikerjakan Sekarang (In Progress)'}
+                                        <span className="text-xs font-medium text-amber-300 flex items-center gap-1.5">
+                                            {isEn ? 'Start Working Immediately (In Progress)' : 'Langsung Dikerjakan Sekarang (In Progress)'}
                                         </span>
                                         <p className="text-[10px] text-slate-400 mt-0.5 leading-tight">
                                             {isEn
@@ -7417,24 +7389,26 @@ export default function LeanIndex({
                                                             isDark ? 'border-slate-800/80' : 'border-amber-100'
                                                         }`}>
                                                             {heldLabel && (
-                                                                <span className={`px-1.5 py-0.5 rounded font-semibold ${
+                                                                <span className={`px-1.5 py-0.5 rounded font-medium tabular-nums inline-flex items-center gap-1 ${
                                                                     isDark ? 'bg-slate-800 text-amber-300' : 'bg-amber-50 text-amber-800 border border-amber-200'
                                                                 }`}>
-                                                                    ⏱ {isEn ? `Held ${heldLabel}` : `Ditahan ${heldLabel}`}
+                                                                    <Clock className="w-3 h-3 shrink-0" />
+                                                                    <span>{isEn ? `Held ${heldLabel}` : `Ditahan ${heldLabel}`}</span>
                                                                 </span>
                                                             )}
                                                             {hist.previous_status && (
-                                                                <span className={`px-1.5 py-0.5 rounded font-semibold ${
+                                                                <span className={`px-1.5 py-0.5 rounded font-medium ${
                                                                     isDark ? 'bg-slate-800 text-slate-300' : 'bg-slate-100 text-slate-700'
                                                                 }`}>
                                                                     {isEn ? 'Prior status:' : 'Status sblm:'} {hist.previous_status}
                                                                 </span>
                                                             )}
                                                             {prevWorkers.length > 0 && (
-                                                                <span className={`px-1.5 py-0.5 rounded font-semibold ${
+                                                                <span className={`px-1.5 py-0.5 rounded font-medium inline-flex items-center gap-1 ${
                                                                     isDark ? 'bg-sky-950/60 text-sky-300 border border-sky-800/50' : 'bg-sky-50 text-sky-800 border border-sky-200'
                                                                 }`}>
-                                                                    👷 {isEn ? 'Prior team:' : 'Tim sblm:'} {prevWorkers.join(', ')}
+                                                                    <Users className="w-3 h-3 shrink-0" />
+                                                                    <span>{isEn ? 'Prior team:' : 'Tim sblm:'} {prevWorkers.join(', ')}</span>
                                                                 </span>
                                                             )}
                                                             {hist.previous_pending_reason && (
@@ -7659,8 +7633,11 @@ export default function LeanIndex({
                                             }`}
                                         >
                                             <div className="flex items-center gap-2.5">
-                                                <span className="text-base">{col.icon}</span>
-                                                <span className={isVisible ? (isDark ? 'text-white font-bold' : 'text-slate-900 font-bold') : (isDark ? 'text-slate-400' : 'text-slate-500')}>{col.label}</span>
+                                                {(() => {
+                                                    const ColIcon = col.icon;
+                                                    return <ColIcon className={`w-4 h-4 shrink-0 ${isVisible ? 'text-emerald-400' : 'text-slate-400'}`} />;
+                                                })()}
+                                                <span className={isVisible ? (isDark ? 'text-white font-semibold' : 'text-slate-900 font-semibold') : (isDark ? 'text-slate-400' : 'text-slate-500')}>{col.label}</span>
                                             </div>
                                             <div className="flex items-center gap-1.5">
                                                 {isVisible ? (

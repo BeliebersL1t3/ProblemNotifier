@@ -108,14 +108,14 @@ export function LeanHeader({
     const isProfile = activePage === 'profile';
 
     const navChipBase =
-        'h-7 sm:h-8 flex items-center justify-center gap-1.5 rounded-lg border text-xs font-bold transition-all shadow-xs shrink-0';
+        'h-7 sm:h-8 flex items-center justify-center gap-1.5 rounded-lg border text-xs font-medium transition-colors duration-150 shrink-0';
 
     const inactiveNavClass = isDark
-        ? 'liquid-glass-subtle liquid-glass-dark hover:bg-white/10 text-slate-200 border-white/15'
-        : 'liquid-glass-subtle liquid-glass-light hover:bg-white/80 text-slate-700 border-white/75';
+        ? 'liquid-glass-subtle liquid-glass-dark hover:bg-white/10 text-slate-200 border-white/10'
+        : 'liquid-glass-subtle liquid-glass-light hover:bg-slate-100 text-slate-700 border-slate-200';
 
     const activeEmeraldNavClass =
-        'bg-emerald-600 hover:bg-emerald-500 text-white border-emerald-400/70 shadow-sm ring-1 ring-white/30 keep-white';
+        'bg-emerald-600 hover:bg-emerald-500 text-white border-emerald-500 keep-white';
 
     const [browserOnline, setBrowserOnline] = useState(() =>
         typeof navigator !== 'undefined' ? navigator.onLine : true
@@ -144,59 +144,48 @@ export function LeanHeader({
 
             {/* TOP HEADER */}
             <header
-                className={`sticky top-0 z-40 border-b px-2 sm:px-6 lg:px-8 py-2 sm:py-2.5 transition-all duration-200 w-full max-w-full liquid-glass-header ${
+                className={`sticky top-0 z-40 border-b px-2 sm:px-6 lg:px-8 py-2 sm:py-2.5 transition-colors duration-150 w-full max-w-full liquid-glass-header ${
                     isDark ? 'liquid-glass-dark' : 'liquid-glass-light'
                 }`}
             >
                 <div className="w-full flex items-center justify-between gap-1 sm:gap-3">
                     {/* Brand (Left) */}
-                    <Link href="/" prefetch cacheFor="30s" className="flex items-center gap-1.5 sm:gap-2.5 min-w-0 shrink group">
+                    <Link href="/" prefetch cacheFor="30s" className="flex items-center gap-2 sm:gap-2.5 min-w-0 shrink group">
                         <div
-                            className={`w-7 h-7 sm:w-8 sm:h-8 rounded-lg overflow-hidden flex items-center justify-center border shadow-xs shrink-0 ${
-                                isDark ? 'bg-slate-900/90 border-emerald-400/50' : 'bg-white border-emerald-200'
+                            className={`w-7 h-7 sm:w-8 sm:h-8 rounded-lg overflow-hidden flex items-center justify-center border shrink-0 ${
+                                isDark ? 'bg-[#18191c] border-white/10' : 'bg-white border-slate-200'
                             }`}
                         >
                             <img
                                 src="/logo.png"
                                 alt="Telunas Resorts"
-                                className={`w-full h-full object-contain p-0.5 transition-[filter] duration-200 ${
+                                className={`w-full h-full object-contain p-0.5 transition-[filter] duration-150 ${
                                     isDark ? 'brightness-0 invert' : ''
                                 }`}
                             />
                         </div>
                         <div className="min-w-0">
-                            <div className="flex items-center gap-1.5">
-                                <h1
-                                    className={`text-xs sm:text-sm font-bold tracking-tight truncate ${
-                                        isDark ? 'text-white' : 'text-slate-900'
-                                    }`}
-                                >
-                                    <span className="sm:hidden">Telunas</span>
-                                    <span className="hidden sm:inline">Telunas Issue Tracker</span>
-                                </h1>
-                                <span
-                                    className={`text-[9px] sm:text-[10px] font-bold px-1.5 py-0.5 rounded-full border shrink-0 hidden lg:inline ${
-                                        isDark
-                                            ? 'bg-emerald-500/20 border-emerald-500/40 text-emerald-300'
-                                            : 'bg-emerald-50 border-emerald-300 text-emerald-800'
-                                    }`}
-                                >
-                                    {isEn ? 'Operations' : 'Operasional'}
-                                </span>
-                            </div>
+                            <h1
+                                className={`text-xs sm:text-sm font-semibold tracking-tight truncate ${
+                                    isDark ? 'text-white' : 'text-slate-900'
+                                }`}
+                            >
+                                <span className="sm:hidden">Telunas</span>
+                                <span className="hidden sm:inline">Telunas Issue Tracker</span>
+                            </h1>
                             <p
                                 className={`text-[10px] sm:text-[11px] truncate hidden md:block ${
                                     isDark ? 'text-slate-400' : 'text-slate-500'
                                 }`}
                             >
-                                Telunas Resorts Tracker
+                                Telunas Resorts Dispatch
                             </p>
                         </div>
                     </Link>
 
                     {/* View Mode Switcher (Dashboard / Peta / Analisis) */}
                     <div
-                        className={`hidden md:flex items-center p-0.5 sm:p-1 rounded-xl border shrink-0 liquid-glass-subtle ${
+                        className={`hidden md:flex items-center p-1 rounded-xl border shrink-0 liquid-glass-subtle ${
                             isDark ? 'liquid-glass-dark' : 'liquid-glass-light'
                         }`}
                     >
@@ -204,12 +193,12 @@ export function LeanHeader({
                             href="/lapangan"
                             prefetch
                             cacheFor="30s"
-                            className={`flex items-center gap-1.5 px-2.5 sm:px-3 py-1.5 rounded-lg text-xs font-bold transition-all cursor-pointer ${
+                            className={`flex items-center gap-1.5 px-2.5 sm:px-3 py-1.5 rounded-lg text-xs font-medium transition-colors duration-150 cursor-pointer ${
                                 isDashboard
-                                    ? 'bg-emerald-600 text-white shadow-sm keep-white ring-1 ring-white/25'
+                                    ? 'bg-emerald-600 text-white keep-white'
                                     : isDark
                                     ? 'text-slate-300 hover:text-white hover:bg-white/10'
-                                    : 'text-slate-600 hover:text-slate-900 hover:bg-white/60'
+                                    : 'text-slate-600 hover:text-slate-900 hover:bg-slate-100'
                             }`}
                             title={isEn ? 'Dashboard (Issues Overview)' : 'Dashboard (Daftar Isu)'}
                         >
@@ -220,12 +209,12 @@ export function LeanHeader({
                             href="/lapangan/peta"
                             prefetch
                             cacheFor="30s"
-                            className={`flex items-center gap-1.5 px-2 sm:px-2.5 py-1.5 rounded-lg text-xs font-bold transition-all cursor-pointer ${
+                            className={`flex items-center gap-1.5 px-2 sm:px-2.5 py-1.5 rounded-lg text-xs font-medium transition-colors duration-150 cursor-pointer ${
                                 isMap
-                                    ? 'bg-emerald-600 text-white shadow-sm keep-white ring-1 ring-white/25'
+                                    ? 'bg-emerald-600 text-white keep-white'
                                     : isDark
                                     ? 'text-slate-300 hover:text-white hover:bg-white/10'
-                                    : 'text-slate-600 hover:text-slate-900 hover:bg-white/60'
+                                    : 'text-slate-600 hover:text-slate-900 hover:bg-slate-100'
                             }`}
                             title={isEn ? 'Interactive Resort Pin Map' : 'Peta Denah Resort & Pin Isu'}
                         >
@@ -236,12 +225,12 @@ export function LeanHeader({
                             href="/lapangan/analisis"
                             prefetch
                             cacheFor="30s"
-                            className={`flex items-center gap-1.5 px-2 sm:px-2.5 py-1.5 rounded-lg text-xs font-bold transition-all cursor-pointer ${
+                            className={`flex items-center gap-1.5 px-2 sm:px-2.5 py-1.5 rounded-lg text-xs font-medium transition-colors duration-150 cursor-pointer ${
                                 isAnalytics
-                                    ? 'bg-emerald-600 text-white shadow-sm keep-white ring-1 ring-white/25'
+                                    ? 'bg-emerald-600 text-white keep-white'
                                     : isDark
                                     ? 'text-slate-300 hover:text-white hover:bg-white/10'
-                                    : 'text-slate-600 hover:text-slate-900 hover:bg-white/60'
+                                    : 'text-slate-600 hover:text-slate-900 hover:bg-slate-100'
                             }`}
                             title={isEn ? 'Operational Statistics & SLA Analytics' : 'Analisa Statistik Operasional & SLA'}
                         >
@@ -257,11 +246,11 @@ export function LeanHeader({
                             <button
                                 type="button"
                                 onClick={outboxProps.onOpenOutbox}
-                                className={`h-7 sm:h-8 flex items-center gap-1 px-1.5 sm:px-2.5 rounded-lg border text-xs font-bold transition-all shadow-xs cursor-pointer shrink-0 ${
+                                className={`h-7 sm:h-8 flex items-center gap-1.5 px-2 sm:px-2.5 rounded-lg border text-xs font-medium transition-colors duration-150 cursor-pointer shrink-0 tabular-nums ${
                                     outboxCount > 0
                                         ? isDark
-                                            ? 'bg-amber-950/70 hover:bg-amber-900/80 text-amber-300 border-amber-500/60 animate-pulse'
-                                            : 'bg-amber-50 hover:bg-amber-100 text-amber-800 border-amber-300 animate-pulse'
+                                            ? 'bg-amber-950/70 hover:bg-amber-900/80 text-amber-300 border-amber-500/50'
+                                            : 'bg-amber-50 hover:bg-amber-100 text-amber-800 border-amber-300'
                                         : isOnline
                                         ? isDark
                                             ? 'liquid-glass-subtle liquid-glass-dark text-emerald-400'
@@ -308,7 +297,7 @@ export function LeanHeader({
                                 role="status"
                                 aria-live="polite"
                                 aria-label={isOnline ? 'Online' : 'Offline'}
-                                className={`h-7 sm:h-8 flex items-center gap-1 px-1.5 sm:px-2.5 rounded-lg border text-xs font-bold transition-all shadow-xs shrink-0 ${
+                                className={`h-7 sm:h-8 flex items-center gap-1.5 px-2 sm:px-2.5 rounded-lg border text-xs font-medium transition-colors duration-150 shrink-0 ${
                                     isOnline
                                         ? isDark
                                             ? 'liquid-glass-subtle liquid-glass-dark text-emerald-400'
@@ -343,7 +332,7 @@ export function LeanHeader({
 
                         {/* ID | EN Language Switcher */}
                         <div
-                            className={`h-7 sm:h-8 flex items-center rounded-lg border p-0.5 text-[10px] sm:text-xs font-bold shrink-0 liquid-glass-subtle ${
+                            className={`h-7 sm:h-8 flex items-center rounded-lg border p-0.5 text-[10px] sm:text-xs font-medium shrink-0 liquid-glass-subtle ${
                                 isDark ? 'liquid-glass-dark' : 'liquid-glass-light'
                             }`}
                             role="group"
@@ -352,9 +341,9 @@ export function LeanHeader({
                             <button
                                 type="button"
                                 onClick={() => setLang('id')}
-                                className={`h-full px-1.5 sm:px-2 rounded-md transition-all cursor-pointer ${
+                                className={`h-full px-1.5 sm:px-2 rounded-md transition-colors duration-150 cursor-pointer ${
                                     lang === 'id'
-                                        ? 'bg-emerald-600 text-white shadow-xs keep-white'
+                                        ? 'bg-emerald-600 text-white keep-white'
                                         : isDark
                                         ? 'text-slate-300 hover:text-white'
                                         : 'text-slate-600 hover:text-slate-900'
@@ -365,9 +354,9 @@ export function LeanHeader({
                             <button
                                 type="button"
                                 onClick={() => setLang('en')}
-                                className={`h-full px-1.5 sm:px-2 rounded-md transition-all cursor-pointer ${
+                                className={`h-full px-1.5 sm:px-2 rounded-md transition-colors duration-150 cursor-pointer ${
                                     lang === 'en'
-                                        ? 'bg-emerald-600 text-white shadow-xs keep-white'
+                                        ? 'bg-emerald-600 text-white keep-white'
                                         : isDark
                                         ? 'text-slate-300 hover:text-white'
                                         : 'text-slate-600 hover:text-slate-900'
@@ -381,10 +370,10 @@ export function LeanHeader({
                         <button
                             type="button"
                             onClick={toggleTheme}
-                            className={`h-7 w-7 sm:h-8 sm:w-8 flex items-center justify-center rounded-lg border transition-all cursor-pointer shrink-0 liquid-glass-subtle ${
+                            className={`h-7 w-7 sm:h-8 sm:w-8 flex items-center justify-center rounded-lg border transition-colors duration-150 cursor-pointer shrink-0 liquid-glass-subtle ${
                                 isDark
-                                    ? 'liquid-glass-dark hover:bg-white/10 text-amber-300'
-                                    : 'liquid-glass-light hover:bg-white/80 text-slate-700'
+                                    ? 'liquid-glass-dark hover:bg-white/10 text-slate-300'
+                                    : 'liquid-glass-light hover:bg-slate-100 text-slate-600'
                             }`}
                             title={
                                 isDark
@@ -398,9 +387,9 @@ export function LeanHeader({
                             aria-label={isEn ? 'Toggle Theme' : 'Toggle Tema'}
                         >
                             {isDark ? (
-                                <Sun className="w-3.5 h-3.5 text-amber-400" />
+                                <Sun className="w-4 h-4 text-slate-300" />
                             ) : (
-                                <Moon className="w-3.5 h-3.5 text-slate-600" />
+                                <Moon className="w-4 h-4 text-slate-600" />
                             )}
                         </button>
 
@@ -421,19 +410,17 @@ export function LeanHeader({
                                     ? 'Text Size: Normal (click for Large Text)'
                                     : 'Ukuran Teks: Normal (klik untuk Teks Besar)';
                             const textSizeClass =
-                                textSize === 'xlarge'
-                                    ? 'bg-emerald-600 hover:bg-emerald-500 text-white border-emerald-400/80 shadow-sm ring-1 ring-white/30 keep-white'
-                                    : textSize === 'large'
-                                    ? 'bg-sky-600 hover:bg-sky-500 text-white border-sky-400/70 shadow-sm keep-white'
+                                textSize !== 'normal'
+                                    ? 'bg-emerald-600 hover:bg-emerald-500 text-white border-emerald-500 keep-white'
                                     : isDark
                                     ? 'liquid-glass-subtle liquid-glass-dark hover:bg-white/10 text-slate-200'
-                                    : 'liquid-glass-subtle liquid-glass-light hover:bg-white/80 text-slate-700';
+                                    : 'liquid-glass-subtle liquid-glass-light hover:bg-slate-100 text-slate-700';
 
                             return (
                                 <button
                                     type="button"
                                     onClick={cycleTextSize}
-                                    className={`h-7 sm:h-8 min-w-[2.1rem] sm:min-w-[2.35rem] px-1.5 flex items-center justify-center rounded-lg border text-[11px] sm:text-xs font-extrabold tracking-tight transition-all cursor-pointer shrink-0 ${textSizeClass}`}
+                                    className={`h-7 sm:h-8 min-w-[2.1rem] sm:min-w-[2.35rem] px-1.5 flex items-center justify-center rounded-lg border text-[11px] sm:text-xs font-semibold tracking-tight transition-colors duration-150 cursor-pointer shrink-0 ${textSizeClass}`}
                                     title={textSizeTitle}
                                     aria-label={textSizeTitle}
                                     aria-pressed={textSize !== 'normal'}
@@ -448,17 +435,17 @@ export function LeanHeader({
                             <button
                                 type="button"
                                 onClick={() => setBotControlModalOpen(true)}
-                                className={`h-8 hidden sm:flex items-center gap-1 sm:gap-1.5 px-2 sm:px-2.5 rounded-lg border text-xs font-bold transition-all shadow-xs cursor-pointer shrink-0 ${
+                                className={`h-8 hidden sm:flex items-center gap-1.5 px-2.5 rounded-lg border text-xs font-medium transition-colors duration-150 cursor-pointer shrink-0 ${
                                     botStatus === null
                                         ? isDark
-                                            ? 'bg-slate-800/80 border-slate-700 text-slate-300'
+                                            ? 'bg-slate-800/80 border-white/10 text-slate-300'
                                             : 'bg-slate-100 border-slate-200 text-slate-600'
                                         : botStatus?.connected
                                         ? isDark
-                                            ? 'bg-emerald-950/70 hover:bg-emerald-900/80 border-emerald-600/50 text-emerald-300'
-                                            : 'bg-emerald-50 hover:bg-emerald-100 border-emerald-200 text-emerald-800'
+                                            ? 'bg-[#18191c] hover:bg-white/10 border-white/10 text-slate-200'
+                                            : 'bg-white hover:bg-slate-50 border-slate-200 text-slate-700'
                                         : isDark
-                                        ? 'bg-rose-950/70 hover:bg-rose-900/80 border-rose-600/50 text-rose-300'
+                                        ? 'bg-rose-950/60 hover:bg-rose-900/70 border-rose-500/35 text-rose-300'
                                         : 'bg-rose-50 hover:bg-rose-100 border-rose-200 text-rose-800'
                                 }`}
                                 title={
@@ -468,32 +455,32 @@ export function LeanHeader({
                                 }
                             >
                                 <span
-                                    className={`w-2 h-2 rounded-full shrink-0 ${
+                                    className={`w-1.5 h-1.5 rounded-full shrink-0 ${
                                         botStatus === null
                                             ? 'bg-slate-400 animate-pulse'
                                             : botStatus?.connected
-                                            ? 'bg-emerald-500 animate-pulse'
+                                            ? 'bg-emerald-500'
                                             : 'bg-rose-500'
                                     }`}
                                 />
-                                <span className="hidden lg:inline">Bot WA:</span>
-                                <span className="text-[10px] sm:text-xs">
+                                <span className="hidden lg:inline">Bot WA</span>
+                                <span className="text-[11px] font-mono">
                                     {botStatus === null ? '...' : botStatus?.connected ? 'Online' : 'Offline'}
                                 </span>
                             </button>
                         ) : (
                             <div
-                                className={`h-8 hidden sm:flex items-center gap-1 sm:gap-1.5 px-2 sm:px-2.5 rounded-lg border text-xs font-bold shadow-xs shrink-0 ${
+                                className={`h-8 hidden sm:flex items-center gap-1.5 px-2.5 rounded-lg border text-xs font-medium shrink-0 ${
                                     botStatus === null
                                         ? isDark
-                                            ? 'bg-slate-800/80 border-slate-700 text-slate-300'
+                                            ? 'bg-slate-800/80 border-white/10 text-slate-300'
                                             : 'bg-slate-100 border-slate-200 text-slate-600'
                                         : botStatus?.connected
                                         ? isDark
-                                            ? 'bg-emerald-950/70 border-emerald-600/50 text-emerald-300'
-                                            : 'bg-emerald-50 border-emerald-200 text-emerald-800'
+                                            ? 'bg-[#18191c] border-white/10 text-slate-200'
+                                            : 'bg-white border-slate-200 text-slate-700'
                                         : isDark
-                                        ? 'bg-rose-950/70 border-rose-600/50 text-rose-300'
+                                        ? 'bg-rose-950/60 border-rose-500/35 text-rose-300'
                                         : 'bg-rose-50 border-rose-200 text-rose-800'
                                 }`}
                                 title={
@@ -503,16 +490,16 @@ export function LeanHeader({
                                 }
                             >
                                 <span
-                                    className={`w-2 h-2 rounded-full shrink-0 ${
+                                    className={`w-1.5 h-1.5 rounded-full shrink-0 ${
                                         botStatus === null
                                             ? 'bg-slate-400 animate-pulse'
                                             : botStatus?.connected
-                                            ? 'bg-emerald-500 animate-pulse'
+                                            ? 'bg-emerald-500'
                                             : 'bg-rose-500'
                                     }`}
                                 />
-                                <span className="hidden lg:inline">Bot WA:</span>
-                                <span className="text-[10px] sm:text-xs">
+                                <span className="hidden lg:inline">Bot WA</span>
+                                <span className="text-[11px] font-mono">
                                     {botStatus === null ? '...' : botStatus?.connected ? 'Online' : 'Offline'}
                                 </span>
                             </div>
@@ -527,17 +514,15 @@ export function LeanHeader({
                                         className={`${navChipBase} ${
                                             isTickets
                                                 ? `w-7 sm:w-auto px-0 sm:px-2.5 ${activeEmeraldNavClass}`
-                                                : `w-7 sm:w-auto sm:px-2.5 ${inactiveNavClass} ${
-                                                      isDark ? 'hover:border-amber-500/50' : ''
-                                                  }`
+                                                : `w-7 sm:w-auto sm:px-2.5 ${inactiveNavClass}`
                                         }`}
                                         title={isEn ? 'Approval Tickets' : 'Tiket Persetujuan'}
                                         aria-label={isEn ? 'Approval Tickets' : 'Tiket Persetujuan'}
                                         aria-current={isTickets ? 'page' : undefined}
                                     >
                                         <Ticket
-                                            className={`w-3.5 h-3.5 shrink-0 ${
-                                                isTickets ? 'text-white' : 'text-amber-500'
+                                            className={`w-4 h-4 shrink-0 ${
+                                                isTickets ? 'text-white' : 'text-current opacity-80'
                                             }`}
                                         />
                                         <span className={isTickets ? 'hidden sm:inline' : 'hidden xl:inline'}>
@@ -555,17 +540,15 @@ export function LeanHeader({
                                         className={`${navChipBase} ${
                                             isUsers
                                                 ? `w-7 sm:w-auto px-0 sm:px-2.5 ${activeEmeraldNavClass}`
-                                                : `w-7 sm:w-auto sm:px-2.5 ${inactiveNavClass} ${
-                                                      isDark ? 'hover:border-sky-500/50' : ''
-                                                  }`
+                                                : `w-7 sm:w-auto sm:px-2.5 ${inactiveNavClass}`
                                         }`}
                                         title={isEn ? 'User Management & Audit Trail' : 'Manajemen Pengguna & Audit Trail'}
                                         aria-label={isEn ? 'User Management' : 'Manajemen Pengguna'}
                                         aria-current={isUsers ? 'page' : undefined}
                                     >
                                         <Users
-                                            className={`w-3.5 h-3.5 shrink-0 ${
-                                                isUsers ? 'text-white' : 'text-sky-500'
+                                            className={`w-4 h-4 shrink-0 ${
+                                                isUsers ? 'text-white' : 'text-current opacity-80'
                                             }`}
                                         />
                                         <span className={isUsers ? 'hidden sm:inline' : 'hidden xl:inline'}>
@@ -584,10 +567,10 @@ export function LeanHeader({
                                     href="/profile"
                                     prefetch
                                     cacheFor="30s"
-                                    className={`hidden md:flex h-8 items-center justify-center gap-1.5 rounded-lg border text-xs font-bold transition-all shadow-xs shrink-0 px-2 ${
+                                    className={`hidden md:flex h-8 items-center justify-center gap-1.5 rounded-lg border text-xs font-medium transition-colors duration-150 shrink-0 px-2 ${
                                         isProfile
                                             ? activeEmeraldNavClass
-                                            : `${inactiveNavClass} ${isDark ? 'hover:border-emerald-500/50' : ''}`
+                                            : inactiveNavClass
                                     }`}
                                     title={
                                         isEn
