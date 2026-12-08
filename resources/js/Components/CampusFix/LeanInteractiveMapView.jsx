@@ -44,6 +44,35 @@ export default function LeanInteractiveMapView({
 }) {
     const { isLarge: isLargeText } = useTextSize();
 
+    const getMapStatusMeta = useCallback((status) => {
+        if (status === 'open') {
+            return {
+                dot: 'bg-rose-500',
+                pill: isDark ? 'text-rose-300 border-rose-500/30 bg-rose-950/50' : 'text-rose-700 border-rose-200 bg-rose-50',
+                label: isEn ? 'Open' : 'Baru',
+            };
+        }
+        if (status === 'in_progress') {
+            return {
+                dot: 'bg-amber-500',
+                pill: isDark ? 'text-amber-300 border-amber-500/30 bg-amber-950/50' : 'text-amber-700 border-amber-200 bg-amber-50',
+                label: isEn ? 'In Progress' : 'Dikerjakan',
+            };
+        }
+        if (status === 'pending') {
+            return {
+                dot: 'bg-sky-500',
+                pill: isDark ? 'text-sky-300 border-sky-500/30 bg-sky-950/50' : 'text-sky-700 border-sky-200 bg-sky-50',
+                label: 'Pending',
+            };
+        }
+        return {
+            dot: 'bg-emerald-500',
+            pill: isDark ? 'text-emerald-300 border-emerald-500/30 bg-emerald-950/50' : 'text-emerald-700 border-emerald-200 bg-emerald-50',
+            label: isEn ? 'Resolved' : 'Selesai',
+        };
+    }, [isDark, isEn]);
+
     // 1. Resort selection: TPI (default) or TBR (persisted in localStorage)
     const [activeResort, setActiveResort] = useState(() => {
         if (typeof window !== 'undefined') {
@@ -653,21 +682,20 @@ export default function LeanInteractiveMapView({
                             setActiveSelection(null);
                             setPendingIssueToPin(null);
                         }}
-                        className={`flex items-center gap-1 sm:gap-2 px-2 sm:px-3 py-1.5 rounded-lg text-xs font-bold transition-all whitespace-nowrap ${
+                        className={`flex items-center gap-1.5 sm:gap-2 px-2.5 sm:px-3 py-1.5 rounded-lg text-xs font-semibold transition-colors duration-150 whitespace-nowrap cursor-pointer ${
                             activeResort === 'TPI'
-                                ? 'bg-emerald-600 text-white shadow-sm ring-1 ring-white/20'
+                                ? 'bg-emerald-600 text-white keep-white shadow-xs'
                                 : isDark
                                 ? 'text-slate-400 hover:text-white'
                                 : 'text-slate-600 hover:text-slate-900'
                         }`}
                     >
                         <span>
-                            <span className={isLargeText ? 'hidden sm:inline' : ''}>🏝️ </span>
                             <span className="hidden sm:inline">Private Island (</span>TPI<span className="hidden sm:inline">)</span>
                         </span>
                         <span
-                            className={`text-[10px] px-1.5 py-0.5 rounded-full font-mono font-bold ${
-                                activeResort === 'TPI' ? 'bg-black/25 text-white' : 'bg-slate-200 text-slate-700'
+                            className={`text-[10px] px-1.5 py-0.5 rounded-md font-mono font-semibold tabular-nums ${
+                                activeResort === 'TPI' ? 'bg-black/25 text-white' : (isDark ? 'bg-slate-800 text-slate-300' : 'bg-slate-200 text-slate-700')
                             }`}
                         >
                             {issues.filter((i) => (i.map_resort || 'TPI').toUpperCase() === 'TPI' && i.status !== 'resolved').length}
@@ -681,21 +709,20 @@ export default function LeanInteractiveMapView({
                             setActiveSelection(null);
                             setPendingIssueToPin(null);
                         }}
-                        className={`flex items-center gap-1 sm:gap-2 px-2 sm:px-3 py-1.5 rounded-lg text-xs font-bold transition-all whitespace-nowrap ${
+                        className={`flex items-center gap-1.5 sm:gap-2 px-2.5 sm:px-3 py-1.5 rounded-lg text-xs font-semibold transition-colors duration-150 whitespace-nowrap cursor-pointer ${
                             activeResort === 'TBR'
-                                ? 'bg-sky-600 text-white shadow-sm ring-1 ring-white/20'
+                                ? 'bg-emerald-600 text-white keep-white shadow-xs'
                                 : isDark
                                 ? 'text-slate-400 hover:text-white'
                                 : 'text-slate-600 hover:text-slate-900'
                         }`}
                     >
                         <span>
-                            <span className={isLargeText ? 'hidden sm:inline' : ''}>🏖️ </span>
                             <span className="hidden sm:inline">Beach Resort (</span>TBR<span className="hidden sm:inline">)</span>
                         </span>
                         <span
-                            className={`text-[10px] px-1.5 py-0.5 rounded-full font-mono font-bold ${
-                                activeResort === 'TBR' ? 'bg-black/25 text-white' : 'bg-slate-200 text-slate-700'
+                            className={`text-[10px] px-1.5 py-0.5 rounded-md font-mono font-semibold tabular-nums ${
+                                activeResort === 'TBR' ? 'bg-black/25 text-white' : (isDark ? 'bg-slate-800 text-slate-300' : 'bg-slate-200 text-slate-700')
                             }`}
                         >
                             {issues.filter((i) => (i.map_resort || '').toUpperCase() === 'TBR' && i.status !== 'resolved').length}
@@ -717,7 +744,7 @@ export default function LeanInteractiveMapView({
                                 setInteractionMode('navigate');
                                 setPendingIssueToPin(null);
                             }}
-                            className={`flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs font-bold transition-all ${
+                            className={`flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs font-semibold transition-colors duration-150 cursor-pointer ${
                                 interactionMode === 'navigate' && !pendingIssueToPin
                                     ? isDark
                                         ? 'bg-slate-700 text-white shadow-xs'
@@ -728,7 +755,7 @@ export default function LeanInteractiveMapView({
                             }`}
                             title={isEn ? 'Pan & Inspect' : 'Navigasi & Geser'}
                         >
-                            <Compass className="w-3.5 h-3.5 text-sky-500" />
+                            <Compass className="w-3.5 h-3.5 text-emerald-500" />
                             <span>{isEn ? 'Explore' : 'Navigasi'}</span>
                         </button>
                         <button
@@ -737,9 +764,9 @@ export default function LeanInteractiveMapView({
                                 setInteractionMode('pin');
                                 setPendingIssueToPin(null);
                             }}
-                            className={`flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs font-bold transition-all ${
+                            className={`flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs font-semibold transition-colors duration-150 cursor-pointer ${
                                 interactionMode === 'pin' || pendingIssueToPin
-                                    ? 'bg-amber-500 text-slate-950 font-black shadow-xs ring-1 ring-white/30 animate-pulse'
+                                    ? 'bg-amber-500 text-slate-950 font-bold shadow-xs ring-1 ring-white/30'
                                     : 'text-amber-500 hover:text-amber-600'
                             }`}
                             title={isEn ? 'Click map anywhere to drop pin' : 'Klik denah di mana saja untuk menaruh pin'}
@@ -802,7 +829,7 @@ export default function LeanInteractiveMapView({
                                 return next;
                             });
                         }}
-                        className={`flex items-center gap-1.5 px-3 py-2 rounded-xl text-xs font-bold border transition-all ${
+                        className={`flex items-center gap-1.5 px-3 py-2 rounded-xl text-xs font-semibold border transition-colors duration-150 cursor-pointer ${
                             showSidebar
                                 ? 'bg-emerald-600 text-white border-emerald-500 shadow-sm'
                                 : isDark
@@ -813,7 +840,7 @@ export default function LeanInteractiveMapView({
                         {showSidebar ? <PanelRightClose className="w-4 h-4" /> : <PanelRightOpen className="w-4 h-4" />}
                         <span className="text-xs">{isEn ? 'Tickets' : 'Daftar Isu'}</span>
                         {unmappedIssues.length > 0 && (
-                            <span className="px-1.5 py-0.2 rounded-full bg-amber-400 text-slate-950 text-[10px] font-black">
+                            <span className="px-1.5 py-0.2 rounded-md bg-amber-400 text-slate-950 text-[10px] font-bold tabular-nums">
                                 {unmappedIssues.length}
                             </span>
                         )}
@@ -830,11 +857,11 @@ export default function LeanInteractiveMapView({
                             setInteractionMode(next);
                             setPendingIssueToPin(null);
                         }}
-                        className={`h-9 rounded-xl border flex items-center justify-center transition-all cursor-pointer shrink-0 ${
-                            isLargeText ? 'w-9 px-0' : 'px-2.5 gap-1 text-xs font-bold'
+                        className={`h-9 rounded-xl border flex items-center justify-center transition-colors duration-150 cursor-pointer shrink-0 ${
+                            isLargeText ? 'w-9 px-0' : 'px-2.5 gap-1 text-xs font-semibold'
                         } ${
                             interactionMode === 'pin' || pendingIssueToPin
-                                ? 'bg-amber-500 text-slate-950 border-amber-400 font-black shadow-xs ring-2 ring-amber-400/30 animate-pulse'
+                                ? 'bg-amber-500 text-slate-950 border-amber-400 font-bold shadow-xs ring-2 ring-amber-400/30'
                                 : isDark
                                 ? 'bg-slate-800 text-slate-300 border-slate-700'
                                 : 'bg-slate-100 text-slate-700 border-slate-300'
@@ -864,7 +891,7 @@ export default function LeanInteractiveMapView({
                     <button
                         type="button"
                         onClick={() => setShowMobileFilters((f) => !f)}
-                        className={`w-9 h-9 rounded-xl border flex items-center justify-center transition-all cursor-pointer shrink-0 ${
+                        className={`w-9 h-9 rounded-xl border flex items-center justify-center transition-colors duration-150 cursor-pointer shrink-0 ${
                             showMobileFilters
                                 ? 'bg-emerald-600 text-white border-emerald-500 shadow-xs'
                                 : isDark
@@ -887,7 +914,7 @@ export default function LeanInteractiveMapView({
                                 return next;
                             });
                         }}
-                        className={`h-9 min-w-[2.25rem] px-2 rounded-xl border flex items-center justify-center gap-1 transition-all cursor-pointer shrink-0 ${
+                        className={`h-9 min-w-[2.25rem] px-2 rounded-xl border flex items-center justify-center gap-1 transition-colors duration-150 cursor-pointer shrink-0 ${
                             showSidebar
                                 ? 'bg-emerald-600 text-white border-emerald-500 shadow-xs'
                                 : isDark
@@ -899,7 +926,7 @@ export default function LeanInteractiveMapView({
                     >
                         <Layers className="w-4 h-4 shrink-0" />
                         {unmappedIssues.length > 0 && (
-                            <span className="px-1.5 py-0.2 rounded-full bg-amber-400 text-slate-950 text-[10px] font-black">
+                            <span className="px-1.5 py-0.2 rounded-md bg-amber-400 text-slate-950 text-[10px] font-bold tabular-nums">
                                 {unmappedIssues.length}
                             </span>
                         )}
@@ -931,19 +958,19 @@ export default function LeanInteractiveMapView({
                             className="bg-transparent font-bold text-xs border-none focus:outline-none cursor-pointer pr-4"
                         >
                             <option value="all_active" className={isDark ? 'bg-slate-900 text-white' : 'bg-white text-slate-800'}>
-                                {isEn ? '⚡ All Active (Unresolved)' : '⚡ Semua Isu Aktif'}
+                                {isEn ? 'All Active (Unresolved)' : 'Semua Isu Aktif'}
                             </option>
                             <option value="24h" className={isDark ? 'bg-slate-900 text-white' : 'bg-white text-slate-800'}>
-                                {isEn ? '🕒 Last 24 Hours' : '🕒 24 Jam Terakhir'}
+                                {isEn ? 'Last 24 Hours' : '24 Jam Terakhir'}
                             </option>
                             <option value="7d" className={isDark ? 'bg-slate-900 text-white' : 'bg-white text-slate-800'}>
-                                {isEn ? '📅 Last 7 Days' : '📅 7 Hari Terakhir'}
+                                {isEn ? 'Last 7 Days' : '7 Hari Terakhir'}
                             </option>
                             <option value="30d" className={isDark ? 'bg-slate-900 text-white' : 'bg-white text-slate-800'}>
-                                {isEn ? '📆 Last 30 Days' : '📆 30 Hari Terakhir'}
+                                {isEn ? 'Last 30 Days' : '30 Hari Terakhir'}
                             </option>
                             <option value="custom" className={isDark ? 'bg-slate-900 text-white' : 'bg-white text-slate-800'}>
-                                {isEn ? '🎯 Custom Date Range...' : '🎯 Rentang Tanggal Khusus...'}
+                                {isEn ? 'Custom Date Range...' : 'Rentang Tanggal Khusus...'}
                             </option>
                         </select>
                     </div>
@@ -1104,7 +1131,7 @@ export default function LeanInteractiveMapView({
                             <button
                                 type="button"
                                 onClick={handleClearIsolation}
-                                className="ml-1 px-2.5 py-1 rounded-xl bg-emerald-600 hover:bg-emerald-500 text-white font-bold text-[11px] flex items-center gap-1 transition-all cursor-pointer shadow-sm active:scale-95"
+                                className="ml-1 px-2.5 py-1 rounded-xl bg-emerald-600 hover:bg-emerald-500 text-white keep-white font-semibold text-[11px] flex items-center gap-1 transition-colors duration-150 cursor-pointer shadow-sm"
                                 title={isEn ? 'Show all issues on the map' : 'Tampilkan seluruh isu di peta'}
                             >
                                 <X className="w-3.5 h-3.5" />
@@ -1112,23 +1139,23 @@ export default function LeanInteractiveMapView({
                             </button>
                         </div>
                     ) : pendingIssueToPin ? (
-                        <div className="absolute top-4 left-1/2 -translate-x-1/2 z-30 px-4 py-2 rounded-xl bg-amber-500 text-slate-950 text-xs font-black shadow-2xl border-2 border-white flex items-center gap-2 animate-bounce">
-                            <MapPin className="w-4 h-4 animate-pulse" />
+                        <div className="absolute top-4 left-1/2 -translate-x-1/2 z-30 px-4 py-2 rounded-xl bg-amber-500 text-slate-950 text-xs font-semibold shadow-xl border border-white/80 flex items-center gap-2">
+                            <MapPin className="w-4 h-4 shrink-0" />
                             <span>
                                 {isEn ? 'Click map to place:' : 'Klik di peta untuk menaruh:'} #{pendingIssueToPin.issue_code || pendingIssueToPin.id} ({pendingIssueToPin.title})
                             </span>
                             <button
                                 type="button"
                                 onClick={() => setPendingIssueToPin(null)}
-                                className="ml-2 px-2 py-0.5 rounded bg-black/20 hover:bg-black/40 text-[10px] text-white"
+                                className="ml-2 px-2 py-0.5 rounded bg-black/20 hover:bg-black/40 text-[10px] text-white cursor-pointer"
                             >
                                 {isEn ? 'Cancel' : 'Batal'}
                             </button>
                         </div>
                     ) : interactionMode === 'pin' ? (
-                        <div className="absolute top-4 left-1/2 -translate-x-1/2 z-30 px-4 py-2 rounded-xl bg-amber-500 text-slate-950 text-xs font-black shadow-2xl border-2 border-white flex items-center gap-2 animate-bounce pointer-events-none">
-                            <MapPin className="w-4 h-4 animate-pulse" />
-                            <span>{isEn ? 'CLICK MAP ANYWHERE TO DROP A PIN' : 'KLIK DI DENAH UNTUK MENARUH PIN BEBAS'}</span>
+                        <div className="absolute top-4 left-1/2 -translate-x-1/2 z-30 px-4 py-2 rounded-xl bg-amber-500 text-slate-950 text-xs font-semibold shadow-xl border border-white/80 flex items-center gap-2 pointer-events-none">
+                            <MapPin className="w-4 h-4 shrink-0" />
+                            <span>{isEn ? 'Click map anywhere to drop a pin' : 'Klik di denah untuk menaruh pin bebas'}</span>
                         </div>
                     ) : null}
 
@@ -1139,17 +1166,17 @@ export default function LeanInteractiveMapView({
                         }`}
                     >
                         <span className="text-slate-400">{isEn ? 'Status:' : 'Status:'}</span>
-                        <span className="flex items-center gap-1 text-rose-500">
-                            <span className="w-2 h-2 rounded-full bg-rose-500 animate-pulse" /> Open
+                        <span className="flex items-center gap-1.5 text-rose-500">
+                            <span className="w-1.5 h-1.5 rounded-full bg-rose-500" /> Open
                         </span>
-                        <span className="flex items-center gap-1 text-amber-500">
-                            <span className="w-2 h-2 rounded-full bg-amber-500" /> Dikerjakan
+                        <span className="flex items-center gap-1.5 text-amber-500">
+                            <span className="w-1.5 h-1.5 rounded-full bg-amber-500" /> Dikerjakan
                         </span>
-                        <span className="flex items-center gap-1 text-sky-500">
-                            <span className="w-2 h-2 rounded-full bg-sky-500" /> Pending
+                        <span className="flex items-center gap-1.5 text-sky-500">
+                            <span className="w-1.5 h-1.5 rounded-full bg-sky-500" /> Pending
                         </span>
-                        <span className="flex items-center gap-1 text-emerald-500">
-                            <span className="w-2 h-2 rounded-full bg-emerald-500" /> Selesai
+                        <span className="flex items-center gap-1.5 text-emerald-500">
+                            <span className="w-1.5 h-1.5 rounded-full bg-emerald-500" /> Selesai
                         </span>
                     </div>
 
@@ -1162,18 +1189,18 @@ export default function LeanInteractiveMapView({
                         <button
                             type="button"
                             onClick={handleZoomIn}
-                            className="w-8 h-8 rounded-xl flex items-center justify-center hover:bg-black/10 active:scale-95 transition-all cursor-pointer"
+                            className="w-8 h-8 rounded-xl flex items-center justify-center hover:bg-black/10 transition-colors duration-150 cursor-pointer"
                             title="Zoom In"
                         >
                             <ZoomIn className="w-4 h-4 text-emerald-500" />
                         </button>
-                        <span className="text-[10px] font-mono font-bold select-none px-1">
+                        <span className="text-[10px] font-mono font-semibold tabular-nums select-none px-1">
                             {Math.round(zoom * 100)}%
                         </span>
                         <button
                             type="button"
                             onClick={handleZoomOut}
-                            className="w-8 h-8 rounded-xl flex items-center justify-center hover:bg-black/10 active:scale-95 transition-all cursor-pointer"
+                            className="w-8 h-8 rounded-xl flex items-center justify-center hover:bg-black/10 transition-colors duration-150 cursor-pointer"
                             title="Zoom Out"
                         >
                             <ZoomOut className="w-4 h-4 text-emerald-500" />
@@ -1182,7 +1209,7 @@ export default function LeanInteractiveMapView({
                         <button
                             type="button"
                             onClick={handleResetView}
-                            className="w-8 h-8 rounded-xl flex items-center justify-center hover:bg-black/10 active:scale-95 transition-all cursor-pointer"
+                            className="w-8 h-8 rounded-xl flex items-center justify-center hover:bg-black/10 transition-colors duration-150 cursor-pointer"
                             title="Reset Zoom"
                         >
                             <RotateCcw className="w-3.5 h-3.5 text-amber-500" />
@@ -1219,11 +1246,11 @@ export default function LeanInteractiveMapView({
                         {/* DRAFT PIN (If user dropped a pin but haven't linked it yet) */}
                         {activeSelection && activeSelection.type === 'draft' && (
                             <div
-                                className="absolute -translate-x-1/2 -translate-y-full pointer-events-auto z-40 transition-all duration-200"
+                                className="absolute -translate-x-1/2 -translate-y-full pointer-events-auto z-40 transition-transform duration-150"
                                 style={{ left: `${activeSelection.x}%`, top: `${activeSelection.y}%` }}
                             >
-                                <div className="flex flex-col items-center animate-bounce">
-                                    <div className="px-2.5 py-1 rounded-lg bg-amber-500 text-slate-950 font-black text-[11px] shadow-2xl border border-white flex items-center gap-1.5 whitespace-nowrap">
+                                <div className="flex flex-col items-center">
+                                    <div className="px-2.5 py-1 rounded-lg bg-amber-500 text-slate-950 font-semibold tabular-nums text-[11px] shadow-xl border border-white flex items-center gap-1.5 whitespace-nowrap">
                                         <MapPin className="w-3.5 h-3.5 shrink-0" />
                                         <span>
                                             {isEn ? 'New Pin' : 'Pin Baru'} ({activeSelection.x}%, {activeSelection.y}%)
@@ -1256,7 +1283,6 @@ export default function LeanInteractiveMapView({
                                 isolatedIssueId && cluster.issues.some((i) => String(i.id) === String(isolatedIssueId));
                             const isFocusedPin = Boolean(isIsolated || isSelected);
                             const colorClass = getClusterColor(cluster.issues);
-                            const hasOpen = cluster.issues.some((i) => i.status === 'open');
 
                             return (
                                 <button
@@ -1275,33 +1301,29 @@ export default function LeanInteractiveMapView({
                                         setCustomPinLabel(cluster.label);
                                         setShowSidebar(true);
                                     }}
-                                    className={`absolute -translate-x-1/2 -translate-y-1/2 z-30 transition-all duration-200 group cursor-pointer focus:outline-none ${
-                                        isFocusedPin ? 'scale-125 z-40' : 'hover:scale-115'
+                                    className={`absolute -translate-x-1/2 -translate-y-1/2 z-30 transition-transform duration-150 group cursor-pointer focus:outline-none ${
+                                        isFocusedPin ? 'z-40' : ''
                                     }`}
                                     style={{ left: `${cluster.x}%`, top: `${cluster.y}%` }}
                                     title={`${cluster.label || 'Titik Isu'}: ${count} issue(s)`}
                                 >
-                                    {/* ANIMASI PULSE / RADAR BEACON PADA PIN TERFOKUS */}
+                                    {/* ARCHITECTURAL DOUBLE RING ON EXPLICITLY FOCUSED PIN */}
                                     {isFocusedPin && (
                                         <>
-                                            {/* Layer 1: Expanding Radar Ping */}
-                                            <div className="absolute -inset-4 rounded-full bg-emerald-400/35 animate-ping pointer-events-none" />
-                                            {/* Layer 2: Glowing Aura Beacon with Neon Glow Shadow */}
-                                            <div className="absolute -inset-2.5 rounded-full border-2 border-emerald-400 bg-emerald-500/20 animate-pulse pointer-events-none shadow-[0_0_22px_rgba(52,211,153,0.95)]" />
+                                            {isIsolated && (
+                                                <div className="absolute -inset-4 rounded-full bg-emerald-400/30 animate-ping pointer-events-none" />
+                                            )}
+                                            <div className="absolute -inset-2 rounded-full ring-4 ring-emerald-500/35 pointer-events-none shadow-lg" />
                                         </>
                                     )}
 
-                                    {hasOpen && !isFocusedPin && (
-                                        <div className="absolute -inset-2 rounded-full border-2 border-rose-500/80 animate-ping pointer-events-none" />
-                                    )}
-
                                     <div
-                                        className={`relative px-2 py-1 rounded-full text-xs font-black border shadow-lg flex items-center gap-1 ring-2 transition-all ${colorClass} ${
-                                            isFocusedPin ? 'ring-white ring-offset-2 ring-offset-emerald-950 shadow-2xl scale-110' : ''
+                                        className={`relative px-2 py-1 rounded-full text-xs font-bold border shadow-md flex items-center gap-1 ring-2 transition-colors duration-150 ${colorClass} ${
+                                            isFocusedPin ? 'ring-white ring-offset-2 ring-offset-emerald-950 shadow-lg' : ''
                                         }`}
                                     >
                                         <MapPin className="w-3 h-3 shrink-0" />
-                                        <span className="font-mono text-[11px]">{count}</span>
+                                        <span className="font-mono tabular-nums text-[11px]">{count}</span>
                                     </div>
 
                                     {/* Hover tooltip label */}
@@ -1354,7 +1376,7 @@ export default function LeanInteractiveMapView({
                                                             ? isEn ? 'New Pin Dropped' : 'Titik Pin Baru'
                                                             : isEn ? 'Selected Pin' : 'Titik Pin Terpilih'}
                                                     </h4>
-                                                    <span className={`text-[10px] font-mono ${isDark ? 'text-slate-400' : 'text-slate-500'}`}>
+                                                    <span className={`text-[10px] font-mono tabular-nums ${isDark ? 'text-slate-400' : 'text-slate-500'}`}>
                                                         {activeSelection.resort} • X: {activeSelection.x.toFixed(1)}%, Y: {activeSelection.y.toFixed(1)}%
                                                     </span>
                                                 </div>
@@ -1404,7 +1426,7 @@ export default function LeanInteractiveMapView({
                                                         setShowSidebar(false);
                                                     }
                                                 }}
-                                                className="flex-1 flex items-center justify-center gap-1.5 py-2 rounded-xl bg-emerald-600 hover:bg-emerald-500 text-white font-bold text-xs shadow-sm hover:shadow-emerald-600/30 transition-all cursor-pointer"
+                                                className="flex-1 flex items-center justify-center gap-1.5 py-2 rounded-xl bg-emerald-600 hover:bg-emerald-500 text-white keep-white font-semibold text-xs shadow-sm transition-colors duration-150 cursor-pointer"
                                             >
                                                 <Plus className="w-3.5 h-3.5" />
                                                 <span>{isEn ? 'Report New Issue Here' : '+ Buat Isu Baru'}</span>
@@ -1417,7 +1439,7 @@ export default function LeanInteractiveMapView({
                                                         setActiveSelection(null);
                                                         setCustomPinLabel('');
                                                     }}
-                                                    className={`px-2.5 py-2 rounded-xl border text-xs font-bold transition-all flex items-center gap-1 cursor-pointer shrink-0 ${
+                                                    className={`px-2.5 py-2 rounded-xl border text-xs font-semibold transition-colors duration-150 flex items-center gap-1 cursor-pointer shrink-0 ${
                                                         isDark
                                                             ? 'border-slate-700 bg-slate-800 hover:bg-rose-500/20 text-slate-300 hover:text-rose-400 hover:border-rose-500/30'
                                                             : 'border-slate-300 bg-slate-100 hover:bg-rose-50 text-slate-700 hover:text-rose-600 hover:border-rose-300'
@@ -1457,7 +1479,9 @@ export default function LeanInteractiveMapView({
                                                     </p>
                                                 </div>
                                             ) : (
-                                                activeSelection.issues.map((iss) => (
+                                                activeSelection.issues.map((iss) => {
+                                                    const statusMeta = getMapStatusMeta(iss.status);
+                                                    return (
                                                     <div
                                                         key={iss.id}
                                                         className={`p-2.5 rounded-xl border space-y-1.5 ${
@@ -1465,28 +1489,22 @@ export default function LeanInteractiveMapView({
                                                         }`}
                                                     >
                                                         <div className="flex items-center justify-between gap-2">
-                                                            <span className="font-mono text-xs font-bold text-amber-500">
+                                                            <span className="font-mono text-xs font-semibold tabular-nums text-emerald-500">
                                                                 #{iss.issue_code || iss.id}
                                                             </span>
                                                             <span
-                                                                className={`text-[9px] px-2 py-0.5 rounded-full font-bold uppercase ${
-                                                                    iss.status === 'open'
-                                                                        ? 'bg-rose-500/20 text-rose-500 border border-rose-500/30'
-                                                                        : iss.status === 'in_progress'
-                                                                        ? 'bg-amber-500/20 text-amber-500 border border-amber-500/30'
-                                                                        : iss.status === 'pending'
-                                                                        ? 'bg-sky-500/20 text-sky-500 border border-sky-500/30'
-                                                                        : 'bg-emerald-500/20 text-emerald-500 border border-emerald-500/30'
-                                                                }`}
+                                                                className={`inline-flex items-center gap-1.5 text-[10px] px-2 py-0.5 rounded-md font-medium border ${statusMeta.pill}`}
                                                             >
-                                                                {iss.status}
+                                                                <span className={`w-1.5 h-1.5 rounded-full shrink-0 ${statusMeta.dot}`} />
+                                                                {statusMeta.label}
                                                             </span>
                                                         </div>
-                                                        <h5 className={`text-xs font-bold truncate ${isDark ? 'text-white' : 'text-slate-900'}`}>
+                                                        <h5 className={`text-xs font-semibold truncate ${isDark ? 'text-white' : 'text-slate-900'}`}>
                                                             {iss.title}
                                                         </h5>
-                                                        <p className={`text-[11px] truncate ${isDark ? 'text-slate-400' : 'text-slate-500'}`}>
-                                                            📍 {iss.location}
+                                                        <p className={`text-[11px] flex items-center gap-1 min-w-0 ${isDark ? 'text-slate-400' : 'text-slate-500'}`}>
+                                                            <MapPin className="w-3 h-3 shrink-0 opacity-60" />
+                                                            <span className="truncate">{iss.location}</span>
                                                         </p>
                                                         <div className={`flex items-center justify-between pt-1 border-t text-[11px] ${
                                                             isDark ? 'border-slate-800/80' : 'border-slate-200'
@@ -1516,7 +1534,8 @@ export default function LeanInteractiveMapView({
                                                             )}
                                                         </div>
                                                     </div>
-                                                ))
+                                                    );
+                                                })
                                             )}
                                         </div>
 
@@ -1575,8 +1594,9 @@ export default function LeanInteractiveMapView({
                                                                         {iss.title}
                                                                     </span>
                                                                 </div>
-                                                                <p className={`text-[10px] truncate ${isDark ? 'text-slate-400' : 'text-slate-500'}`}>
-                                                                    📍 {iss.location}
+                                                                <p className={`text-[10px] flex items-center gap-1 min-w-0 ${isDark ? 'text-slate-400' : 'text-slate-500'}`}>
+                                                                    <MapPin className="w-3 h-3 shrink-0 opacity-60" />
+                                                                    <span className="truncate">{iss.location}</span>
                                                                 </p>
                                                             </div>
                                                             {canManageIssuePin(iss) ? (
@@ -1648,7 +1668,7 @@ export default function LeanInteractiveMapView({
                                             <button
                                                 type="button"
                                                 onClick={() => setSidebarTab('unmapped')}
-                                                className={`flex-1 py-1.5 rounded-lg text-xs font-bold transition-all flex items-center justify-center gap-1.5 ${
+                                                className={`flex-1 py-1.5 rounded-lg text-xs font-semibold transition-colors duration-150 flex items-center justify-center gap-1.5 cursor-pointer ${
                                                     sidebarTab === 'unmapped'
                                                         ? 'bg-amber-500 text-slate-950 shadow-xs'
                                                         : isDark
@@ -1657,23 +1677,23 @@ export default function LeanInteractiveMapView({
                                                 }`}
                                             >
                                                 <span>{isEn ? 'Unmapped' : 'Belum Ada Pin'}</span>
-                                                <span className="px-1.5 py-0.2 rounded-full bg-black/20 text-[10px] font-mono">
+                                                <span className="px-1.5 py-0.2 rounded-md bg-black/20 text-[10px] font-mono tabular-nums">
                                                     {unmappedIssues.length}
                                                 </span>
                                             </button>
                                             <button
                                                 type="button"
                                                 onClick={() => setSidebarTab('pinned')}
-                                                className={`flex-1 py-1.5 rounded-lg text-xs font-bold transition-all flex items-center justify-center gap-1.5 ${
+                                                className={`flex-1 py-1.5 rounded-lg text-xs font-semibold transition-colors duration-150 flex items-center justify-center gap-1.5 cursor-pointer ${
                                                     sidebarTab === 'pinned'
-                                                        ? 'bg-emerald-600 text-white shadow-xs'
+                                                        ? 'bg-emerald-600 text-white keep-white shadow-xs'
                                                         : isDark
                                                         ? 'text-slate-400 hover:text-white'
                                                         : 'text-slate-600 hover:text-slate-900'
                                                 }`}
                                             >
                                                 <span>{isEn ? 'On Map' : 'Sudah di Peta'}</span>
-                                                <span className="px-1.5 py-0.2 rounded-full bg-black/20 text-[10px] font-mono">
+                                                <span className="px-1.5 py-0.2 rounded-md bg-black/20 text-[10px] font-mono tabular-nums">
                                                     {pinnedIssues.length}
                                                 </span>
                                             </button>
@@ -1714,10 +1734,12 @@ export default function LeanInteractiveMapView({
                                                     </p>
                                                 </div>
                                             ) : (
-                                                unmappedIssues.map((iss) => (
+                                                unmappedIssues.map((iss) => {
+                                                    const statusMeta = getMapStatusMeta(iss.status);
+                                                    return (
                                                     <div
                                                         key={iss.id}
-                                                        className={`p-3 rounded-xl border transition-all ${
+                                                        className={`p-3 rounded-xl border transition-colors duration-150 ${
                                                             pendingIssueToPin?.id === iss.id
                                                                 ? `border-amber-500 ring-2 ring-amber-400 ${isDark ? 'bg-amber-950/40' : 'bg-amber-50/70'}`
                                                                 : isDark
@@ -1726,31 +1748,27 @@ export default function LeanInteractiveMapView({
                                                         }`}
                                                     >
                                                         <div className="flex items-center justify-between gap-2 mb-1.5">
-                                                            <span className="font-mono text-xs font-bold text-amber-500">
+                                                            <span className="font-mono text-xs font-semibold tabular-nums text-emerald-500">
                                                                 #{iss.issue_code || iss.id}
                                                             </span>
                                                             <span
-                                                                className={`text-[9px] px-2 py-0.5 rounded-full font-bold uppercase ${
-                                                                    iss.status === 'open'
-                                                                        ? 'bg-rose-500/20 text-rose-500 border border-rose-500/30'
-                                                                        : iss.status === 'in_progress'
-                                                                        ? 'bg-amber-500/20 text-amber-500 border border-amber-500/30'
-                                                                        : 'bg-sky-500/20 text-sky-500 border border-sky-500/30'
-                                                                }`}
+                                                                className={`inline-flex items-center gap-1.5 text-[10px] px-2 py-0.5 rounded-md font-medium border ${statusMeta.pill}`}
                                                             >
-                                                                {iss.status}
+                                                                <span className={`w-1.5 h-1.5 rounded-full shrink-0 ${statusMeta.dot}`} />
+                                                                {statusMeta.label}
                                                             </span>
                                                         </div>
 
-                                                        <h4 className={`text-xs font-bold truncate mb-0.5 ${
+                                                        <h4 className={`text-xs font-semibold truncate mb-0.5 ${
                                                             isDark ? 'text-white' : 'text-slate-900'
                                                         }`}>
                                                             {iss.title}
                                                         </h4>
-                                                        <p className={`text-[11px] truncate mb-2 ${
+                                                        <p className={`text-[11px] flex items-center gap-1 min-w-0 mb-2 ${
                                                             isDark ? 'text-slate-400' : 'text-slate-500'
                                                         }`}>
-                                                            📍 {iss.location}
+                                                            <MapPin className="w-3 h-3 shrink-0 opacity-60" />
+                                                            <span className="truncate">{iss.location}</span>
                                                         </p>
 
                                                         <div className={`flex items-center justify-between gap-2 pt-1 border-t ${
@@ -1788,7 +1806,7 @@ export default function LeanInteractiveMapView({
                                                                             );
                                                                         }
                                                                     }}
-                                                                    className={`flex items-center gap-1 px-2.5 py-1 rounded-lg text-xs font-bold transition-all ${
+                                                                    className={`flex items-center gap-1 px-2.5 py-1 rounded-lg text-xs font-semibold transition-colors duration-150 cursor-pointer ${
                                                                         pendingIssueToPin?.id === iss.id
                                                                             ? 'bg-rose-500 text-white'
                                                                             : 'bg-amber-500 hover:bg-amber-400 text-slate-950 shadow-xs'
@@ -1820,7 +1838,8 @@ export default function LeanInteractiveMapView({
                                                             )}
                                                         </div>
                                                     </div>
-                                                ))
+                                                    );
+                                                })
                                             )
                                         ) : (
                                             pinnedIssues.length === 0 ? (
@@ -1834,10 +1853,12 @@ export default function LeanInteractiveMapView({
                                                     </p>
                                                 </div>
                                             ) : (
-                                                pinnedIssues.map((iss) => (
+                                                pinnedIssues.map((iss) => {
+                                                    const statusMeta = getMapStatusMeta(iss.status);
+                                                    return (
                                                     <div
                                                         key={iss.id}
-                                                        className={`p-3 rounded-xl border transition-all ${
+                                                        className={`p-3 rounded-xl border transition-colors duration-150 ${
                                                             isDark
                                                                 ? 'bg-slate-950/70 border-slate-800 hover:border-slate-700'
                                                                 : 'bg-slate-50 border-slate-200 hover:border-slate-300'
@@ -1845,35 +1866,31 @@ export default function LeanInteractiveMapView({
                                                     >
                                                         <div className="flex items-center justify-between gap-2 mb-1">
                                                             <div className="flex items-center gap-1.5">
-                                                                <span className="font-mono text-xs font-bold text-emerald-500">
+                                                                <span className="font-mono text-xs font-semibold tabular-nums text-emerald-500">
                                                                     #{iss.issue_code || iss.id}
                                                                 </span>
-                                                                <span className="text-[10px] font-mono text-slate-400">
+                                                                <span className="text-[10px] font-mono tabular-nums text-slate-400">
                                                                     ({iss.map_x}%, {iss.map_y}%)
                                                                 </span>
                                                             </div>
                                                             <span
-                                                                className={`text-[9px] px-2 py-0.5 rounded-full font-bold uppercase ${
-                                                                    iss.status === 'open'
-                                                                        ? 'bg-rose-500/20 text-rose-500 border border-rose-500/30'
-                                                                        : iss.status === 'in_progress'
-                                                                        ? 'bg-amber-500/20 text-amber-500 border border-amber-500/30'
-                                                                        : 'bg-emerald-500/20 text-emerald-500 border border-emerald-500/30'
-                                                                }`}
+                                                                className={`inline-flex items-center gap-1.5 text-[10px] px-2 py-0.5 rounded-md font-medium border ${statusMeta.pill}`}
                                                             >
-                                                                {iss.status}
+                                                                <span className={`w-1.5 h-1.5 rounded-full shrink-0 ${statusMeta.dot}`} />
+                                                                {statusMeta.label}
                                                             </span>
                                                         </div>
 
-                                                        <h4 className={`text-xs font-bold truncate mb-0.5 ${
+                                                        <h4 className={`text-xs font-semibold truncate mb-0.5 ${
                                                             isDark ? 'text-white' : 'text-slate-900'
                                                         }`}>
                                                             {iss.title}
                                                         </h4>
-                                                        <p className={`text-[11px] truncate mb-2 ${
+                                                        <p className={`text-[11px] flex items-center gap-1 min-w-0 mb-2 ${
                                                             isDark ? 'text-slate-400' : 'text-slate-500'
                                                         }`}>
-                                                            📍 {iss.map_label || iss.location}
+                                                            <MapPin className="w-3 h-3 shrink-0 opacity-60" />
+                                                            <span className="truncate">{iss.map_label || iss.location}</span>
                                                         </p>
 
                                                         <div className={`flex items-center justify-between gap-2 pt-1 border-t ${
@@ -1904,7 +1921,8 @@ export default function LeanInteractiveMapView({
                                                             )}
                                                         </div>
                                                     </div>
-                                                ))
+                                                    );
+                                                })
                                             )
                                         )}
                                     </div>

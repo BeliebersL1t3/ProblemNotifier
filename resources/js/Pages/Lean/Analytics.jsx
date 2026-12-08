@@ -129,19 +129,19 @@ export default function LeanAnalytics({
                             isDark ? 'border-slate-800' : 'border-slate-200'
                         }`}>
                             <div className="space-y-1 min-w-0">
-                                <span className={`font-mono font-bold text-xs ${
-                                    isDark ? 'text-amber-300' : 'text-amber-700'
+                                <span className={`font-mono font-semibold text-xs tabular-nums ${
+                                    isDark ? 'text-emerald-400' : 'text-emerald-700'
                                 }`}>
                                     #{selectedDetailIssue.issue_code || ('LEAN-' + selectedDetailIssue.id)}
                                 </span>
-                                <h3 className={`font-bold text-base leading-snug truncate ${isDark ? 'text-white' : 'text-slate-900'}`}>
+                                <h3 className={`font-semibold tracking-tight text-base leading-snug truncate ${isDark ? 'text-white' : 'text-slate-900'}`}>
                                     {selectedDetailIssue.title}
                                 </h3>
                             </div>
                             <button
                                 type="button"
                                 onClick={closeDetailIssue}
-                                className={`w-8 h-8 rounded-lg flex items-center justify-center transition-colors shrink-0 ${
+                                className={`w-8 h-8 rounded-lg flex items-center justify-center transition-colors duration-150 shrink-0 ${
                                     isDark ? 'bg-slate-800 hover:bg-slate-700 text-slate-400 hover:text-white' : 'bg-slate-100 hover:bg-slate-200 text-slate-500 hover:text-slate-900'
                                 }`}
                             >
@@ -153,14 +153,14 @@ export default function LeanAnalytics({
                             <div className="grid grid-cols-2 gap-2">
                                 <div className={`p-2.5 rounded-xl border ${isDark ? 'bg-slate-800/80 border-slate-700' : 'bg-slate-50 border-slate-200'}`}>
                                     <span className="text-[10px] text-slate-400 block">{isEn ? 'Location' : 'Lokasi'}</span>
-                                    <span className={`font-bold flex items-center gap-1 mt-0.5 ${isDark ? 'text-emerald-300' : 'text-emerald-700'}`}>
+                                    <span className={`font-semibold flex items-center gap-1 mt-0.5 ${isDark ? 'text-emerald-300' : 'text-emerald-700'}`}>
                                         <MapPin className="w-3.5 h-3.5" />
                                         {selectedDetailIssue.location}
                                     </span>
                                 </div>
                                 <div className={`p-2.5 rounded-xl border ${isDark ? 'bg-slate-800/80 border-slate-700' : 'bg-slate-50 border-slate-200'}`}>
                                     <span className="text-[10px] text-slate-400 block">{isEn ? 'Created At' : 'Dilaporkan'}</span>
-                                    <span className="font-bold flex items-center gap-1 mt-0.5">
+                                    <span className="font-semibold tabular-nums flex items-center gap-1 mt-0.5">
                                         <Clock className="w-3.5 h-3.5 text-slate-400" />
                                         {formatDateTimeId(selectedDetailIssue.created_at)}
                                     </span>
@@ -169,7 +169,7 @@ export default function LeanAnalytics({
 
                             {selectedDetailIssue.description && (
                                 <div className={`p-3 rounded-xl border ${isDark ? 'bg-slate-800/50 border-slate-700 text-slate-200' : 'bg-slate-50 border-slate-200 text-slate-800'}`}>
-                                    <p className="text-[11px] font-bold text-slate-400 mb-1">{isEn ? 'Description' : 'Deskripsi Masalah'}</p>
+                                    <p className="text-[11px] font-semibold text-slate-400 mb-1">{isEn ? 'Description' : 'Deskripsi Masalah'}</p>
                                     <p className="leading-relaxed whitespace-pre-wrap">{selectedDetailIssue.description}</p>
                                 </div>
                             )}
@@ -179,7 +179,7 @@ export default function LeanAnalytics({
                                     <button
                                         type="button"
                                         onClick={() => router.visit(`/lapangan/peta?focus_map=${selectedDetailIssue.id}`)}
-                                        className="flex-1 py-2 rounded-xl bg-emerald-600 hover:bg-emerald-500 text-white font-bold text-xs flex items-center justify-center gap-1.5 shadow-sm transition-colors cursor-pointer"
+                                        className="flex-1 py-2 rounded-xl bg-emerald-600 hover:bg-emerald-500 text-white keep-white font-semibold text-xs flex items-center justify-center gap-1.5 shadow-sm transition-colors duration-150 cursor-pointer"
                                     >
                                         <MapPin className="w-3.5 h-3.5" />
                                         <span>{isEn ? 'View on Map' : 'Lihat di Peta'}</span>
@@ -188,7 +188,7 @@ export default function LeanAnalytics({
                                 <button
                                     type="button"
                                     onClick={() => router.visit(`/lapangan?issue=${selectedDetailIssue.id}`)}
-                                    className="flex-1 py-2 rounded-xl bg-slate-800 hover:bg-slate-700 text-white font-bold text-xs flex items-center justify-center gap-1.5 shadow-sm transition-colors cursor-pointer"
+                                    className="flex-1 py-2 rounded-xl bg-slate-800 hover:bg-slate-700 text-white font-semibold text-xs flex items-center justify-center gap-1.5 shadow-sm transition-colors duration-150 cursor-pointer"
                                 >
                                     <ExternalLink className="w-3.5 h-3.5" />
                                     <span>{isEn ? 'Open in Dashboard' : 'Buka di Dashboard'}</span>

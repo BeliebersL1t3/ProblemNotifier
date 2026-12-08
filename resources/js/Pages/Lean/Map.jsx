@@ -204,31 +204,46 @@ export default function LeanMap({
                         }`}>
                             <div className="space-y-1 min-w-0">
                                 <div className="flex items-center gap-2 flex-wrap">
-                                    <span className={`font-mono font-bold text-xs ${
-                                        isDark ? 'text-amber-300' : 'text-amber-700'
+                                    <span className={`font-mono font-semibold tabular-nums text-xs ${
+                                        isDark ? 'text-emerald-400' : 'text-emerald-700'
                                     }`}>
                                         #{activeDetailIssue.issue_code || ('LEAN-' + activeDetailIssue.id)}
                                     </span>
-                                    <span className={`px-2 py-0.5 rounded-full text-[10px] font-bold border uppercase tracking-wider ${
+                                    <span className={`inline-flex items-center gap-1.5 px-2 py-0.5 rounded-md text-[10px] font-medium border ${
                                         activeDetailIssue.status === 'open'
-                                            ? 'bg-rose-500/20 text-rose-300 border-rose-500/40'
+                                            ? (isDark ? 'bg-rose-950/50 text-rose-300 border-rose-500/30' : 'bg-rose-50 text-rose-700 border-rose-200')
                                             : activeDetailIssue.status === 'in_progress'
-                                            ? 'bg-amber-500/20 text-amber-300 border-amber-500/40'
+                                            ? (isDark ? 'bg-amber-950/50 text-amber-300 border-amber-500/30' : 'bg-amber-50 text-amber-700 border-amber-200')
                                             : activeDetailIssue.status === 'pending'
-                                            ? 'bg-orange-500/20 text-orange-300 border-orange-500/40'
-                                            : 'bg-emerald-500/20 text-emerald-300 border-emerald-500/40'
+                                            ? (isDark ? 'bg-sky-950/50 text-sky-300 border-sky-500/30' : 'bg-sky-50 text-sky-700 border-sky-200')
+                                            : (isDark ? 'bg-emerald-950/50 text-emerald-300 border-emerald-500/30' : 'bg-emerald-50 text-emerald-700 border-emerald-200')
                                     }`}>
-                                        {activeDetailIssue.status}
+                                        <span className={`w-1.5 h-1.5 rounded-full shrink-0 ${
+                                            activeDetailIssue.status === 'open'
+                                                ? 'bg-rose-500'
+                                                : activeDetailIssue.status === 'in_progress'
+                                                ? 'bg-amber-500'
+                                                : activeDetailIssue.status === 'pending'
+                                                ? 'bg-sky-500'
+                                                : 'bg-emerald-500'
+                                        }`} />
+                                        {activeDetailIssue.status === 'open'
+                                            ? (isEn ? 'Open' : 'Baru')
+                                            : activeDetailIssue.status === 'in_progress'
+                                            ? (isEn ? 'In Progress' : 'Dikerjakan')
+                                            : activeDetailIssue.status === 'pending'
+                                            ? 'Pending'
+                                            : (isEn ? 'Resolved' : 'Selesai')}
                                     </span>
                                 </div>
-                                <h3 className={`font-bold text-base leading-snug truncate ${isDark ? 'text-white' : 'text-slate-900'}`}>
+                                <h3 className={`font-semibold tracking-tight text-base leading-snug truncate ${isDark ? 'text-white' : 'text-slate-900'}`}>
                                     {activeDetailIssue.title}
                                 </h3>
                             </div>
                             <button
                                 type="button"
                                 onClick={closeDetailIssue}
-                                className={`w-8 h-8 rounded-lg flex items-center justify-center transition-colors shrink-0 ${
+                                className={`w-8 h-8 rounded-lg flex items-center justify-center transition-colors duration-150 shrink-0 ${
                                     isDark ? 'bg-slate-800 hover:bg-slate-700 text-slate-400 hover:text-white' : 'bg-slate-100 hover:bg-slate-200 text-slate-500 hover:text-slate-900'
                                 }`}
                             >
@@ -242,14 +257,14 @@ export default function LeanMap({
                             <div className="grid grid-cols-2 gap-2">
                                 <div className={`p-2.5 rounded-xl border ${isDark ? 'bg-slate-800/80 border-slate-700' : 'bg-slate-50 border-slate-200'}`}>
                                     <span className="text-[10px] text-slate-400 block">{isEn ? 'Location' : 'Lokasi'}</span>
-                                    <span className={`font-bold flex items-center gap-1 mt-0.5 ${isDark ? 'text-emerald-300' : 'text-emerald-700'}`}>
+                                    <span className={`font-semibold flex items-center gap-1 mt-0.5 ${isDark ? 'text-emerald-300' : 'text-emerald-700'}`}>
                                         <MapPin className="w-3.5 h-3.5" />
                                         {activeDetailIssue.location}
                                     </span>
                                 </div>
                                 <div className={`p-2.5 rounded-xl border ${isDark ? 'bg-slate-800/80 border-slate-700' : 'bg-slate-50 border-slate-200'}`}>
                                     <span className="text-[10px] text-slate-400 block">{isEn ? 'Created At' : 'Dilaporkan'}</span>
-                                    <span className="font-bold flex items-center gap-1 mt-0.5">
+                                    <span className="font-semibold tabular-nums flex items-center gap-1 mt-0.5">
                                         <Clock className="w-3.5 h-3.5 text-slate-400" />
                                         {formatDateTimeId(activeDetailIssue.created_at)}
                                     </span>

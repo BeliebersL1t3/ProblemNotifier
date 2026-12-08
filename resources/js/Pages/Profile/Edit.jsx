@@ -3,7 +3,7 @@ import { useState, useRef, useEffect, useCallback, lazy, Suspense } from 'react'
 import axios from 'axios';
 import { 
     User, Lock, KeyRound, LogOut, Shield, Building2, CheckCircle2, 
-    AlertCircle, Loader2, Sparkles, Mail, Tag, ShieldCheck, RefreshCw,
+    AlertCircle, Loader2, Mail, Tag, ShieldCheck, RefreshCw,
     Phone, MessageSquare, Check, Smartphone, Unlink, Trash2,
     Users as UsersIcon, ChevronRight, ShieldAlert, Camera, UploadCloud,
     Image as ImageIcon, X, Ticket, Clock, ArrowRightLeft, Globe, Crown,
@@ -499,8 +499,8 @@ function ProfileInner({ pendingTicket, pendingTransferTicket, pendingNameTicket,
                                 }
                             >
                                 <span
-                                    className={`w-2 h-2 rounded-full ${
-                                        isDeviceOnline ? 'bg-emerald-500 animate-pulse' : 'bg-rose-500'
+                                    className={`w-1.5 h-1.5 rounded-full shrink-0 ${
+                                        isDeviceOnline ? 'bg-emerald-500' : 'bg-rose-500'
                                     }`}
                                 />
                                 {isDeviceOnline ? (
@@ -518,7 +518,7 @@ function ProfileInner({ pendingTicket, pendingTransferTicket, pendingNameTicket,
                                         setBotModalTab(adminBotStatus?.connected ? 'status' : 'pair');
                                         setBotModalOpen(true);
                                     }}
-                                    className={`inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full text-[11px] font-bold border transition-all shadow-xs cursor-pointer hover:scale-[1.02] ${
+                                    className={`inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full text-[11px] font-semibold border transition-colors duration-150 shadow-xs cursor-pointer ${
                                         adminBotStatus === null
                                             ? isDark
                                                 ? 'bg-slate-800/70 border-slate-700 text-slate-300'
@@ -538,11 +538,11 @@ function ProfileInner({ pendingTicket, pendingTransferTicket, pendingNameTicket,
                                     }
                                 >
                                     <span
-                                        className={`w-2 h-2 rounded-full ${
+                                        className={`w-1.5 h-1.5 rounded-full shrink-0 ${
                                             adminBotStatus === null
                                                 ? 'bg-slate-400 animate-pulse'
                                                 : adminBotStatus?.connected
-                                                ? 'bg-emerald-500 animate-pulse'
+                                                ? 'bg-emerald-500'
                                                 : 'bg-rose-500'
                                         }`}
                                     />
@@ -561,13 +561,13 @@ function ProfileInner({ pendingTicket, pendingTransferTicket, pendingNameTicket,
 
                     return (
                         <div
-                            className="rounded-2xl p-4 sm:p-8 flex flex-col sm:flex-row sm:items-center justify-between gap-4 sm:gap-5 border shadow-lg transition-colors liquid-glass-card"
+                            className="rounded-2xl p-4 sm:p-8 flex flex-col sm:flex-row sm:items-center justify-between gap-4 sm:gap-5 border shadow-sm transition-colors duration-150 liquid-glass-card"
                         >
                             <div className="flex items-center gap-3.5 sm:gap-5 min-w-0 w-full sm:w-auto">
                                 {/* Interactive Avatar in Banner */}
                                 <div className="relative group shrink-0">
                                     <div
-                                        className={`w-14 h-14 sm:w-20 sm:h-20 rounded-2xl flex items-center justify-center font-extrabold text-2xl sm:text-3xl shadow-lg border-2 overflow-hidden relative ${
+                                        className={`w-14 h-14 sm:w-20 sm:h-20 rounded-2xl flex items-center justify-center font-semibold tracking-tight text-2xl sm:text-3xl shadow-sm border-2 overflow-hidden relative ${
                                             isDark ? 'border-slate-700' : 'border-slate-200'
                                         }`}
                                         style={{ background: currentDeptTheme.bg, color: currentDeptTheme.text }}
@@ -598,7 +598,7 @@ function ProfileInner({ pendingTicket, pendingTransferTicket, pendingNameTicket,
                                         type="button"
                                         onClick={() => avatarInputRef.current?.click()}
                                         disabled={isUploadingAvatar || isDeletingAvatar}
-                                        className={`absolute -bottom-1 -right-1 sm:-bottom-1.5 sm:-right-1.5 w-6 h-6 sm:w-7 sm:h-7 rounded-full bg-emerald-600 hover:bg-emerald-500 text-white keep-white flex items-center justify-center shadow-lg border-2 transition-transform hover:scale-110 cursor-pointer ${
+                                        className={`absolute -bottom-1 -right-1 sm:-bottom-1.5 sm:-right-1.5 w-6 h-6 sm:w-7 sm:h-7 rounded-full bg-emerald-600 hover:bg-emerald-500 text-white keep-white flex items-center justify-center shadow-sm border-2 transition-colors duration-150 cursor-pointer ${
                                             isDark ? 'border-slate-900' : 'border-white'
                                         }`}
                                         title={lang === 'id' ? 'Pilih Foto Baru' : 'Choose New Photo'}
@@ -609,7 +609,7 @@ function ProfileInner({ pendingTicket, pendingTransferTicket, pendingNameTicket,
 
                                 <div className="min-w-0 flex-1">
                                     <div className="flex items-center gap-2 sm:gap-2.5 flex-wrap">
-                                        <h1 className={`text-xl sm:text-3xl font-extrabold tracking-tight leading-tight ${isDark ? 'text-white' : 'text-slate-900'}`}>
+                                        <h1 className={`text-xl sm:text-3xl font-semibold tracking-tight leading-tight ${isDark ? 'text-white' : 'text-slate-900'}`}>
                                             {staffName || user?.name || 'Account'}
                                         </h1>
                                         {isAdmin && (
@@ -640,14 +640,14 @@ function ProfileInner({ pendingTicket, pendingTransferTicket, pendingNameTicket,
                                     {avatarPreview && (
                                         <div className="mt-2.5 flex items-center gap-2 flex-wrap">
                                             <span className={`text-[11px] font-semibold flex items-center gap-1 ${isDark ? 'text-emerald-300' : 'text-emerald-700'}`}>
-                                                <Sparkles className={`h-3 w-3 ${isDark ? 'text-emerald-400' : 'text-emerald-600'}`} />
+                                                <CheckCircle2 className={`h-3 w-3 ${isDark ? 'text-emerald-400' : 'text-emerald-600'}`} />
                                                 {lang === 'id' ? 'Foto siap disimpan:' : 'Ready to save:'}
                                             </span>
                                             <button
                                                 type="button"
                                                 onClick={handleAvatarUpload}
                                                 disabled={isUploadingAvatar}
-                                                className="flex items-center gap-1 px-3 py-1 rounded-lg text-xs font-bold bg-emerald-600 hover:bg-emerald-500 text-white keep-white transition-all cursor-pointer shadow-md disabled:opacity-60"
+                                                className="flex items-center gap-1 px-3 py-1 rounded-lg text-xs font-semibold bg-emerald-600 hover:bg-emerald-500 text-white keep-white transition-colors duration-150 cursor-pointer shadow-sm disabled:opacity-60"
                                             >
                                                 {isUploadingAvatar ? <Loader2 className="h-3 w-3 animate-spin" /> : <Check className="h-3 w-3" />}
                                                 <span>{isUploadingAvatar ? (lang === 'id' ? 'Menyimpan...' : 'Saving...') : (lang === 'id' ? 'Simpan' : 'Save')}</span>
@@ -656,7 +656,7 @@ function ProfileInner({ pendingTicket, pendingTransferTicket, pendingNameTicket,
                                                 type="button"
                                                 onClick={handleAvatarCancel}
                                                 disabled={isUploadingAvatar}
-                                                className={`flex items-center gap-1 px-2 py-1 rounded-lg text-xs font-semibold transition-all cursor-pointer ${
+                                                className={`flex items-center gap-1 px-2 py-1 rounded-lg text-xs font-semibold transition-colors duration-150 cursor-pointer ${
                                                     isDark
                                                         ? 'bg-slate-800 hover:bg-slate-700 text-slate-200'
                                                         : 'bg-slate-100 hover:bg-slate-200 text-slate-700'
@@ -675,7 +675,7 @@ function ProfileInner({ pendingTicket, pendingTransferTicket, pendingNameTicket,
                                 type="button"
                                 onClick={handleLogout}
                                 disabled={isLoggingOut}
-                                className={`hidden sm:flex items-center gap-2 px-4 py-2.5 rounded-xl text-xs sm:text-sm font-bold border transition-all duration-200 cursor-pointer shadow-sm hover:scale-105 disabled:opacity-60 shrink-0 ${
+                                className={`hidden sm:flex items-center gap-2 px-4 py-2.5 rounded-xl text-xs sm:text-sm font-semibold border transition-colors duration-150 cursor-pointer shadow-sm disabled:opacity-60 shrink-0 ${
                                     isDark
                                         ? 'bg-rose-600/20 hover:bg-rose-600 text-rose-300 hover:text-white border-rose-500/40 hover:border-rose-500'
                                         : 'bg-rose-50 hover:bg-rose-600 text-rose-700 hover:text-white border-rose-200 hover:border-rose-600'
@@ -703,7 +703,7 @@ function ProfileInner({ pendingTicket, pendingTransferTicket, pendingNameTicket,
                                     type="button"
                                     onClick={handleLogout}
                                     disabled={isLoggingOut}
-                                    className={`flex items-center gap-1.5 px-3 py-1.5 rounded-xl text-xs font-bold border transition-all cursor-pointer shadow-xs shrink-0 disabled:opacity-60 ${
+                                    className={`flex items-center gap-1.5 px-3 py-1.5 rounded-xl text-xs font-semibold border transition-colors duration-150 cursor-pointer shadow-xs shrink-0 disabled:opacity-60 ${
                                         isDark
                                             ? 'bg-rose-600/20 hover:bg-rose-600 text-rose-300 hover:text-white border-rose-500/40 hover:border-rose-500'
                                             : 'bg-rose-50 hover:bg-rose-600 text-rose-700 hover:text-white border-rose-200 hover:border-rose-600'
@@ -724,7 +724,7 @@ function ProfileInner({ pendingTicket, pendingTransferTicket, pendingNameTicket,
                 {/* Admin Control Hub Banner (Visible only for Administrator) */}
                 {isAdmin && (
                     <div
-                        className="rounded-2xl border p-6 shadow-lg flex flex-col sm:flex-row items-start sm:items-center justify-between gap-4 relative overflow-hidden liquid-glass-card liquid-glass-tint-emerald"
+                        className="rounded-2xl border p-6 shadow-sm flex flex-col sm:flex-row items-start sm:items-center justify-between gap-4 relative overflow-hidden liquid-glass-card liquid-glass-tint-emerald"
                     >
                         <div className="flex items-center gap-4">
                             <div
@@ -738,11 +738,15 @@ function ProfileInner({ pendingTicket, pendingTransferTicket, pendingNameTicket,
                             </div>
                             <div>
                                 <div className="flex items-center gap-2">
-                                    <h2 className={`text-base sm:text-lg font-extrabold ${isDark ? 'text-white' : 'text-slate-900'}`}>
+                                    <h2 className={`text-base sm:text-lg font-semibold tracking-tight ${isDark ? 'text-white' : 'text-slate-900'}`}>
                                         {lang === 'id' ? 'Manajemen Pengguna & Hak Akses' : 'User Management & Permissions'}
                                     </h2>
-                                    <span className="px-2 py-0.5 rounded text-[10px] font-black bg-emerald-600 text-white keep-white">
-                                        ADMIN
+                                    <span className={`px-2 py-0.5 rounded-md text-[11px] font-medium border ${
+                                        isDark
+                                            ? 'bg-emerald-950/60 text-emerald-300 border-emerald-500/40'
+                                            : 'bg-emerald-50 text-emerald-700 border-emerald-200'
+                                    }`}>
+                                        Admin
                                     </span>
                                 </div>
                                 <p className={`text-xs mt-0.5 max-w-xl leading-relaxed ${isDark ? 'text-slate-400' : 'text-slate-600'}`}>
@@ -756,7 +760,7 @@ function ProfileInner({ pendingTicket, pendingTransferTicket, pendingNameTicket,
                             href="/users"
                             prefetch
                             cacheFor="30s"
-                            className="w-full sm:w-auto flex items-center justify-center gap-2 px-5 py-3 rounded-xl text-xs font-bold bg-emerald-600 hover:bg-emerald-500 text-white keep-white transition-all shadow-md hover:shadow-lg cursor-pointer shrink-0 hover:scale-[1.02]"
+                            className="w-full sm:w-auto flex items-center justify-center gap-2 px-5 py-3 rounded-xl text-xs font-semibold bg-emerald-600 hover:bg-emerald-500 text-white keep-white transition-colors duration-150 shadow-sm cursor-pointer shrink-0"
                         >
                             <ShieldAlert className="h-4 w-4" />
                             <span>{lang === 'id' ? 'Buka Kelola Semua Akun' : 'Open User Management'}</span>
@@ -769,7 +773,7 @@ function ProfileInner({ pendingTicket, pendingTransferTicket, pendingNameTicket,
                     {/* Account Details Card */}
                     <div className="lg:col-span-1 space-y-6">
                         <div
-                            className="rounded-2xl border p-6 shadow-lg space-y-4 liquid-glass-card"
+                            className="rounded-2xl border p-6 shadow-sm space-y-4 liquid-glass-card"
                         >
                             <div className={`flex items-center gap-2 pb-3 border-b ${isDark ? 'border-slate-800' : 'border-slate-200'}`}>
                                 <Shield className={`h-5 w-5 ${isDark ? 'text-emerald-400' : 'text-emerald-600'}`} />
@@ -824,7 +828,7 @@ function ProfileInner({ pendingTicket, pendingTransferTicket, pendingNameTicket,
                                                 Nama Baru: <strong>{pendingNameTicket.requested_value}</strong>
                                             </p>
                                             <div className={`text-[10px] flex items-center gap-1 pt-0.5 ${isDark ? 'text-indigo-300/70' : 'text-indigo-700'}`}>
-                                                <span>⏳</span>
+                                                <Clock className="w-3 h-3 shrink-0" />
                                                 <span>
                                                     {lang === 'id' ? 'Menunggu persetujuan Admin' : 'Pending Admin approval'}
                                                 </span>
@@ -853,7 +857,7 @@ function ProfileInner({ pendingTicket, pendingTransferTicket, pendingNameTicket,
                                                 <button
                                                     type="button"
                                                     onClick={() => setIsTransferModalOpen(true)}
-                                                    className={`inline-flex items-center gap-1.5 px-2.5 py-1 rounded-lg text-xs font-semibold border transition-all cursor-pointer ${
+                                                    className={`inline-flex items-center gap-1.5 px-2.5 py-1 rounded-lg text-xs font-semibold border transition-colors duration-150 cursor-pointer ${
                                                         isDark
                                                             ? 'bg-emerald-500/15 text-emerald-300 hover:bg-emerald-500/25 border-emerald-500/30'
                                                             : 'bg-emerald-50 text-emerald-700 hover:bg-emerald-100 border-emerald-200'
@@ -1108,7 +1112,7 @@ function ProfileInner({ pendingTicket, pendingTransferTicket, pendingNameTicket,
                                 {/* Large Avatar Preview with frame */}
                                 <div className="relative group shrink-0">
                                     <div
-                                        className={`w-24 h-24 sm:w-28 sm:h-28 rounded-2xl flex items-center justify-center font-extrabold text-3xl sm:text-4xl shadow-xl border-2 overflow-hidden relative ring-4 ${
+                                        className={`w-24 h-24 sm:w-28 sm:h-28 rounded-2xl flex items-center justify-center font-semibold tracking-tight text-3xl sm:text-4xl shadow-sm border-2 overflow-hidden relative ring-2 ${
                                             isDark
                                                 ? 'border-emerald-500/40 ring-slate-950/60'
                                                 : 'border-emerald-300 ring-emerald-500/10'
@@ -1155,7 +1159,7 @@ function ProfileInner({ pendingTicket, pendingTransferTicket, pendingNameTicket,
                                                 type="button"
                                                 onClick={handleAvatarUpload}
                                                 disabled={isUploadingAvatar}
-                                                className="flex items-center gap-2 px-5 py-2.5 rounded-xl text-xs sm:text-sm font-bold bg-emerald-600 hover:bg-emerald-500 text-white keep-white transition-all shadow-lg hover:shadow-xl cursor-pointer disabled:opacity-60 hover:scale-[1.02]"
+                                                className="flex items-center gap-2 px-5 py-2.5 rounded-xl text-xs sm:text-sm font-semibold bg-emerald-600 hover:bg-emerald-500 text-white keep-white transition-colors duration-150 shadow-sm cursor-pointer disabled:opacity-60"
                                             >
                                                 {isUploadingAvatar ? (
                                                     <Loader2 className="h-4 w-4 animate-spin" />
@@ -1168,7 +1172,7 @@ function ProfileInner({ pendingTicket, pendingTransferTicket, pendingNameTicket,
                                                 type="button"
                                                 onClick={handleAvatarCancel}
                                                 disabled={isUploadingAvatar}
-                                                className={`flex items-center gap-1.5 px-4 py-2.5 rounded-xl text-xs sm:text-sm font-semibold transition-all cursor-pointer ${
+                                                className={`flex items-center gap-1.5 px-4 py-2.5 rounded-xl text-xs sm:text-sm font-semibold transition-colors duration-150 cursor-pointer ${
                                                     isDark
                                                         ? 'bg-slate-800 hover:bg-slate-700 text-slate-200'
                                                         : 'bg-slate-100 hover:bg-slate-200 text-slate-700'
@@ -1184,7 +1188,7 @@ function ProfileInner({ pendingTicket, pendingTransferTicket, pendingNameTicket,
                                                 type="button"
                                                 onClick={() => avatarInputRef.current?.click()}
                                                 disabled={isUploadingAvatar || isDeletingAvatar}
-                                                className="flex items-center gap-2 px-4 py-2.5 rounded-xl text-xs sm:text-sm font-bold bg-emerald-600 hover:bg-emerald-500 text-white keep-white transition-all shadow-md hover:shadow-lg cursor-pointer hover:scale-[1.02] disabled:opacity-60"
+                                                className="flex items-center gap-2 px-4 py-2.5 rounded-xl text-xs sm:text-sm font-semibold bg-emerald-600 hover:bg-emerald-500 text-white keep-white transition-colors duration-150 shadow-sm cursor-pointer disabled:opacity-60"
                                             >
                                                 <Camera className="h-4 w-4" />
                                                 <span>{avatarUrl ? (lang === 'id' ? 'Ganti Foto' : 'Change Photo') : (lang === 'id' ? 'Pilih Foto' : 'Choose Photo')}</span>
@@ -1195,7 +1199,7 @@ function ProfileInner({ pendingTicket, pendingTransferTicket, pendingNameTicket,
                                                     type="button"
                                                     onClick={handleAvatarDelete}
                                                     disabled={isUploadingAvatar || isDeletingAvatar}
-                                                    className={`flex items-center gap-1.5 px-3.5 py-2.5 rounded-xl text-xs sm:text-sm font-semibold border transition-all cursor-pointer disabled:opacity-60 ${
+                                                    className={`flex items-center gap-1.5 px-3.5 py-2.5 rounded-xl text-xs sm:text-sm font-semibold border transition-colors duration-150 cursor-pointer disabled:opacity-60 ${
                                                         isDark
                                                             ? 'text-rose-400 hover:text-rose-300 hover:bg-rose-500/10 border-rose-500/20'
                                                             : 'text-rose-700 bg-rose-50 hover:bg-rose-100 border-rose-200'
@@ -1261,7 +1265,8 @@ function ProfileInner({ pendingTicket, pendingTransferTicket, pendingNameTicket,
                                                 : 'bg-amber-50 border-amber-300 text-amber-800'
                                         }`}
                                     >
-                                        <span>⚠️ Belum Ditautkan</span>
+                                        <AlertCircle className="w-3.5 h-3.5 shrink-0" />
+                                        <span>Belum Ditautkan</span>
                                     </span>
                                 )}
                             </div>
@@ -1283,7 +1288,7 @@ function ProfileInner({ pendingTicket, pendingTransferTicket, pendingNameTicket,
                                         Permohonan nomor baru <strong>{pendingTicket.requested_value || 'Pelepasan Nomor'}</strong> sedang menunggu persetujuan <strong>Admin</strong>.
                                     </p>
                                     <p className={`text-[11px] pt-1 border-t ${isDark ? 'text-amber-300/90 border-amber-500/30' : 'text-amber-800 border-amber-200'}`}>
-                                        ℹ️ Nomor WhatsApp Anda saat ini <strong>({user?.whatsapp_number || '-'})</strong> tetap aktif digunakan sistem hingga permohonan disetujui.
+                                        Nomor WhatsApp Anda saat ini <strong className="font-mono tabular-nums">({user?.whatsapp_number || '-'})</strong> tetap aktif digunakan sistem hingga permohonan disetujui.
                                     </p>
                                 </div>
                             )}
@@ -1383,7 +1388,7 @@ function ProfileInner({ pendingTicket, pendingTransferTicket, pendingNameTicket,
                                 )}
 
                                 <p className={`text-[11px] leading-relaxed ${isDark ? 'text-slate-400' : 'text-slate-500'}`}>
-                                    💡 {canDirectUpdateWa
+                                    {canDirectUpdateWa
                                         ? (lang === 'id'
                                             ? 'Sebagai Administrator, nomor WhatsApp Anda langsung aktif dan disinkronkan ke sistem & bot.'
                                             : 'As Administrator, your WhatsApp number is directly updated and synced to the system and bot.')
@@ -1398,7 +1403,7 @@ function ProfileInner({ pendingTicket, pendingTransferTicket, pendingNameTicket,
                                             type="button"
                                             onClick={handleUnlinkWhatsApp}
                                             disabled={waProcessing}
-                                            className={`flex items-center gap-2 px-4 py-2.5 rounded-xl text-xs font-bold border transition-all cursor-pointer shadow-sm disabled:opacity-50 ${
+                                            className={`flex items-center gap-2 px-4 py-2.5 rounded-xl text-xs font-semibold border transition-colors duration-150 cursor-pointer shadow-sm disabled:opacity-50 ${
                                                 isDark
                                                     ? 'text-rose-400 hover:text-white bg-rose-950/40 hover:bg-rose-600/80 border-rose-900/60 hover:border-rose-500'
                                                     : 'text-rose-700 hover:text-white bg-rose-50 hover:bg-rose-600 border-rose-200 hover:border-rose-600'
@@ -1412,7 +1417,7 @@ function ProfileInner({ pendingTicket, pendingTransferTicket, pendingNameTicket,
                                     <button
                                         type="submit"
                                         disabled={waProcessing}
-                                        className="flex items-center gap-2 px-6 py-2.5 rounded-xl text-sm font-bold bg-emerald-600 hover:bg-emerald-500 text-white keep-white hover:scale-105 active:scale-95 transition-all shadow-lg cursor-pointer disabled:opacity-60 ml-auto"
+                                        className="flex items-center gap-2 px-6 py-2.5 rounded-xl text-sm font-semibold bg-emerald-600 hover:bg-emerald-500 text-white keep-white transition-colors duration-150 shadow-sm cursor-pointer disabled:opacity-60 ml-auto"
                                     >
                                         {waProcessing ? (
                                             <>
@@ -1438,7 +1443,7 @@ function ProfileInner({ pendingTicket, pendingTransferTicket, pendingNameTicket,
                         {/* Web Push Pop-up Notifications Card (HP & PC) — gated by WEB_NOTIFICATIONS_ENABLED */}
                         {webNotificationsEnabled && (
                         <div
-                            className="rounded-2xl border p-6 sm:p-8 shadow-lg space-y-6 liquid-glass-card"
+                            className="rounded-2xl border p-6 sm:p-8 shadow-sm space-y-6 liquid-glass-card"
                         >
                             <div className={`flex items-center justify-between gap-4 pb-4 border-b flex-wrap ${isDark ? 'border-slate-800' : 'border-slate-200'}`}>
                                 <div className="flex items-center gap-2.5">
@@ -1452,7 +1457,7 @@ function ProfileInner({ pendingTicket, pendingTransferTicket, pendingNameTicket,
                                         <BellRing className="h-5 w-5" />
                                     </div>
                                     <div>
-                                        <h2 className={`text-base sm:text-lg font-bold ${isDark ? 'text-white' : 'text-slate-900'}`}>
+                                        <h2 className={`text-base sm:text-lg font-semibold tracking-tight ${isDark ? 'text-white' : 'text-slate-900'}`}>
                                             {lang === 'id' ? 'Notifikasi Pop-up Perangkat (HP & PC)' : 'Device Pop-up Notifications (Mobile & PC)'}
                                         </h2>
                                         <p className={`text-xs mt-0.5 ${isDark ? 'text-slate-400' : 'text-slate-500'}`}>
@@ -1465,13 +1470,13 @@ function ProfileInner({ pendingTicket, pendingTransferTicket, pendingNameTicket,
 
                                 {pushSubscribed ? (
                                     <span
-                                        className={`px-3 py-1 rounded-full text-xs font-bold border flex items-center gap-1.5 shadow-xs ${
+                                        className={`px-3 py-1 rounded-full text-xs font-semibold border flex items-center gap-1.5 shadow-xs ${
                                             isDark
                                                 ? 'bg-emerald-950/60 border-emerald-500/50 text-emerald-300'
                                                 : 'bg-emerald-50 border-emerald-300 text-emerald-700'
                                         }`}
                                     >
-                                        <span className="h-2 w-2 rounded-full bg-emerald-500 animate-pulse" />
+                                        <span className="h-1.5 w-1.5 rounded-full bg-emerald-500 shrink-0" />
                                         <span>{lang === 'id' ? 'Aktif di Perangkat Ini' : 'Active on This Device'}</span>
                                     </span>
                                 ) : pushSupported ? (
@@ -1482,7 +1487,8 @@ function ProfileInner({ pendingTicket, pendingTransferTicket, pendingNameTicket,
                                                 : 'bg-amber-50 border-amber-300 text-amber-800'
                                         }`}
                                     >
-                                        <span>⚠️ {lang === 'id' ? 'Belum Diaktifkan' : 'Not Activated'}</span>
+                                        <AlertCircle className="w-3.5 h-3.5 shrink-0" />
+                                        <span>{lang === 'id' ? 'Belum Diaktifkan' : 'Not Activated'}</span>
                                     </span>
                                 ) : (
                                     <span
@@ -1540,7 +1546,8 @@ function ProfileInner({ pendingTicket, pendingTransferTicket, pendingNameTicket,
                                     }`}
                                 >
                                     <p className={`font-bold flex items-center gap-1.5 ${isDark ? 'text-emerald-300' : 'text-emerald-700'}`}>
-                                        <span>📱 {lang === 'id' ? 'Petunjuk untuk Pengguna iPhone (iOS):' : 'Guide for iPhone (iOS) Users:'}</span>
+                                        <Smartphone className="w-3.5 h-3.5 shrink-0" />
+                                        <span>{lang === 'id' ? 'Petunjuk untuk Pengguna iPhone (iOS):' : 'Guide for iPhone (iOS) Users:'}</span>
                                     </p>
                                     <p>
                                         {lang === 'id'
@@ -1558,7 +1565,8 @@ function ProfileInner({ pendingTicket, pendingTransferTicket, pendingNameTicket,
                                         }`}
                                     >
                                         <p className={`font-bold flex items-center gap-1.5 ${isDark ? 'text-amber-300' : 'text-amber-800'}`}>
-                                            <span>🌐 {lang === 'id' ? 'Status Akses: HTTP / Jaringan Wi-Fi Lokal' : 'Access Status: Local HTTP / Wi-Fi'}</span>
+                                            <Globe className="w-3.5 h-3.5 shrink-0" />
+                                            <span>{lang === 'id' ? 'Status Akses: HTTP / Jaringan Wi-Fi Lokal' : 'Access Status: Local HTTP / Wi-Fi'}</span>
                                         </p>
                                         <p className={`text-[11px] leading-relaxed ${isDark ? 'text-slate-300' : 'text-amber-800'}`}>
                                             {lang === 'id'
@@ -1600,20 +1608,21 @@ function ProfileInner({ pendingTicket, pendingTransferTicket, pendingNameTicket,
                                         <button
                                             type="button"
                                             onClick={() => playNotificationChime('normal')}
-                                            className={`px-3 py-1.5 rounded-lg border text-xs font-semibold transition-colors cursor-pointer ${
+                                            className={`px-3 py-1.5 rounded-lg border text-xs font-semibold transition-colors duration-150 cursor-pointer inline-flex items-center gap-1.5 ${
                                                 isDark
                                                     ? 'border-slate-700 bg-slate-800 hover:bg-slate-700 text-slate-100'
                                                     : 'border-slate-300 bg-white hover:bg-slate-100 text-slate-700'
                                             }`}
                                             title={lang === 'id' ? 'Putar tes bunyi lonceng' : 'Play test chime'}
                                         >
-                                            🔔 {lang === 'id' ? 'Tes Suara' : 'Test Sound'}
+                                            <Bell className="w-3.5 h-3.5" />
+                                            <span>{lang === 'id' ? 'Tes Suara' : 'Test Sound'}</span>
                                         </button>
 
                                         <button
                                             type="button"
                                             onClick={handleToggleSound}
-                                            className={`px-4 py-1.5 rounded-lg text-xs font-bold transition-all flex items-center gap-1.5 cursor-pointer shadow-xs ${
+                                            className={`px-4 py-1.5 rounded-lg text-xs font-semibold transition-colors duration-150 flex items-center gap-1.5 cursor-pointer shadow-xs ${
                                                 soundAlertEnabled
                                                     ? (isDark
                                                         ? 'bg-emerald-950/60 border border-emerald-500/50 text-emerald-300 hover:bg-emerald-900/60'
@@ -1625,7 +1634,7 @@ function ProfileInner({ pendingTicket, pendingTransferTicket, pendingNameTicket,
                                         >
                                             {soundAlertEnabled ? (
                                                 <>
-                                                    <span className="h-2 w-2 rounded-full bg-emerald-500 animate-pulse" />
+                                                    <span className="h-1.5 w-1.5 rounded-full bg-emerald-500 shrink-0" />
                                                     <span>{lang === 'id' ? 'Suara Aktif' : 'Enabled'}</span>
                                                 </>
                                             ) : (
@@ -1642,7 +1651,7 @@ function ProfileInner({ pendingTicket, pendingTransferTicket, pendingNameTicket,
                                                 type="button"
                                                 onClick={handleTogglePush}
                                                 disabled={pushLoading}
-                                                className={`flex items-center gap-2 px-4 py-2.5 rounded-xl text-xs font-bold border transition-all cursor-pointer shadow-sm disabled:opacity-50 ${
+                                                className={`flex items-center gap-2 px-4 py-2.5 rounded-xl text-xs font-semibold border transition-colors duration-150 cursor-pointer shadow-sm disabled:opacity-50 ${
                                                     isDark
                                                         ? 'text-rose-400 hover:text-white bg-rose-950/40 hover:bg-rose-600/80 border-rose-900/60 hover:border-rose-500'
                                                         : 'text-rose-700 hover:text-white bg-rose-50 hover:bg-rose-600 border-rose-200 hover:border-rose-600'
@@ -1656,7 +1665,7 @@ function ProfileInner({ pendingTicket, pendingTransferTicket, pendingNameTicket,
                                                 type="button"
                                                 onClick={handleTestPush}
                                                 disabled={pushTestLoading}
-                                                className="flex items-center gap-2 px-5 py-2.5 rounded-xl text-xs font-bold bg-emerald-600 hover:bg-emerald-500 text-white keep-white transition-all cursor-pointer shadow-lg disabled:opacity-60 ml-auto"
+                                                className="flex items-center gap-2 px-5 py-2.5 rounded-xl text-xs font-semibold bg-emerald-600 hover:bg-emerald-500 text-white keep-white transition-colors duration-150 cursor-pointer shadow-sm disabled:opacity-60 ml-auto"
                                             >
                                                 {pushTestLoading ? <Loader2 className="h-4 w-4 animate-spin" /> : <Bell className="h-4 w-4" />}
                                                 <span>{lang === 'id' ? 'Kirim Tes Pop-up ke HP / PC' : 'Send Test Pop-up Notification'}</span>
@@ -1667,7 +1676,7 @@ function ProfileInner({ pendingTicket, pendingTransferTicket, pendingNameTicket,
                                             type="button"
                                             onClick={handleTogglePush}
                                             disabled={pushLoading || !pushSupported}
-                                            className="flex items-center gap-2 px-6 py-2.5 rounded-xl text-sm font-bold bg-emerald-600 hover:bg-emerald-500 text-white keep-white transition-all cursor-pointer shadow-lg disabled:opacity-50 ml-auto hover:scale-105 active:scale-95"
+                                            className="flex items-center gap-2 px-6 py-2.5 rounded-xl text-sm font-semibold bg-emerald-600 hover:bg-emerald-500 text-white keep-white transition-colors duration-150 cursor-pointer shadow-sm disabled:opacity-50 ml-auto"
                                         >
                                             {pushLoading ? (
                                                 <>
@@ -1791,7 +1800,7 @@ function ProfileInner({ pendingTicket, pendingTransferTicket, pendingNameTicket,
 
                         {/* Password Form Card */}
                         <div
-                            className="rounded-2xl border p-6 sm:p-8 shadow-lg space-y-6 liquid-glass-card"
+                            className="rounded-2xl border p-6 sm:p-8 shadow-sm space-y-6 liquid-glass-card"
                         >
                             <div className={`flex items-center gap-2.5 pb-4 border-b ${isDark ? 'border-slate-800' : 'border-slate-200'}`}>
                                 <KeyRound className={`h-5 w-5 ${isDark ? 'text-emerald-400' : 'text-emerald-600'}`} />
@@ -1919,7 +1928,7 @@ function ProfileInner({ pendingTicket, pendingTransferTicket, pendingNameTicket,
                                         <button
                                             type="submit"
                                             disabled={processing}
-                                            className="flex items-center gap-2 px-6 py-2.5 rounded-xl text-sm font-bold bg-emerald-600 hover:bg-emerald-500 text-white keep-white hover:scale-105 active:scale-95 transition-all shadow-lg cursor-pointer disabled:opacity-60"
+                                            className="flex items-center gap-2 px-6 py-2.5 rounded-xl text-sm font-semibold bg-emerald-600 hover:bg-emerald-500 text-white keep-white transition-colors duration-150 shadow-sm cursor-pointer disabled:opacity-60"
                                         >
                                             {processing ? 'Menyimpan...' : 'Simpan Kata Sandi Baru'}
                                         </button>
@@ -2031,7 +2040,7 @@ function ProfileInner({ pendingTicket, pendingTransferTicket, pendingNameTicket,
                                                 <button
                                                     type="submit"
                                                     disabled={pwdTicketProcessing}
-                                                    className="flex items-center gap-2 px-6 py-2.5 rounded-xl text-sm font-bold bg-emerald-600 hover:bg-emerald-500 text-white keep-white hover:scale-105 active:scale-95 transition-all shadow-lg cursor-pointer disabled:opacity-60"
+                                                    className="flex items-center gap-2 px-6 py-2.5 rounded-xl text-sm font-semibold bg-emerald-600 hover:bg-emerald-500 text-white keep-white transition-colors duration-150 shadow-sm cursor-pointer disabled:opacity-60"
                                                 >
                                                     {pwdTicketProcessing ? (
                                                         <>

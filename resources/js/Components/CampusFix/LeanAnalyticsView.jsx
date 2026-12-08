@@ -17,7 +17,6 @@ import {
     CartesianGrid,
 } from 'recharts';
 import {
-    Sparkles,
     AlertTriangle,
     ShieldCheck,
     Wrench,
@@ -111,7 +110,7 @@ const CustomParetoTooltip = ({ active, payload }) => {
     if (!data) return null;
 
     return (
-        <div className="bg-slate-900/95 border border-slate-700/80 rounded-lg p-3 shadow-xl text-xs backdrop-blur-sm min-w-[210px] z-50">
+        <div className="bg-slate-900/95 border border-slate-700/80 rounded-lg p-3 shadow-xl text-xs tabular-nums backdrop-blur-sm min-w-[210px] z-50">
             <p className="font-bold text-white mb-2 pb-1.5 border-b border-slate-800 flex items-center justify-between">
                 <span>{data.fullName || data.name}</span>
                 {data.isVital ? (
@@ -176,7 +175,7 @@ const CustomDeptTooltip = ({ active, payload, label }) => {
     if (!active || !payload || !payload.length) return null;
     const total = payload.reduce((sum, item) => sum + (Number(item.value) || 0), 0);
     return (
-        <div className="bg-slate-900 border border-slate-700/80 rounded-lg p-2.5 shadow-xl text-xs min-w-[170px]">
+        <div className="bg-slate-900 border border-slate-700/80 rounded-lg p-2.5 shadow-xl text-xs tabular-nums min-w-[170px]">
             <p className="font-bold text-white mb-1.5 pb-1 border-b border-slate-800">{label || (isEn ? 'Department' : 'Departemen')}</p>
             <div className="space-y-1">
                 {payload.map((item) => (
@@ -202,7 +201,7 @@ const CustomUrgencyTooltip = ({ active, payload, label }) => {
     if (!active || !payload || !payload.length) return null;
     const total = payload.reduce((sum, item) => sum + (Number(item.value) || 0), 0);
     return (
-        <div className="bg-slate-900/95 border border-slate-700/80 rounded-lg p-2.5 shadow-xl text-xs min-w-[170px] backdrop-blur-sm z-50">
+        <div className="bg-slate-900/95 border border-slate-700/80 rounded-lg p-2.5 shadow-xl text-xs tabular-nums min-w-[170px] backdrop-blur-sm z-50">
             <div className="flex items-center justify-between pb-1 mb-1.5 border-b border-slate-800 font-bold text-white">
                 <span>{label}</span>
                 <span className="text-[10px] text-slate-400">Total: {total}</span>
@@ -230,7 +229,7 @@ const CustomMttrTooltip = ({ active, payload }) => {
     const data = payload[0]?.payload;
     if (!data) return null;
     return (
-        <div className="bg-slate-900/95 border border-slate-700/80 rounded-lg p-2.5 shadow-xl text-xs backdrop-blur-sm z-50 min-w-[210px]">
+        <div className="bg-slate-900/95 border border-slate-700/80 rounded-lg p-2.5 shadow-xl text-xs tabular-nums backdrop-blur-sm z-50 min-w-[210px]">
             <p className="font-bold text-white mb-1 pb-1 border-b border-slate-800 flex items-center justify-between">
                 <span>{data.department}</span>
                 <span className={`text-[10px] font-bold px-1.5 py-0.2 rounded border ${
@@ -685,9 +684,9 @@ export function LeanAnalyticsView({
                     type="button"
                     onClick={() => setChartViewMode(chartKey, 'chart')}
                     aria-pressed={currentMode === 'chart'}
-                    className={`px-2 py-0.5 rounded-md transition-all cursor-pointer inline-flex items-center gap-1 ${
+                    className={`px-2 py-0.5 rounded-md transition-colors duration-150 cursor-pointer inline-flex items-center gap-1 ${
                         currentMode === 'chart'
-                            ? (isDark ? 'bg-sky-600 text-white shadow-xs keep-white' : 'bg-white text-sky-700 font-bold shadow-xs')
+                            ? (isDark ? 'bg-zinc-700/80 text-white shadow-xs keep-white' : 'bg-white text-zinc-900 font-bold shadow-xs')
                             : (isDark ? 'text-slate-400 hover:text-white' : 'text-slate-600 hover:text-slate-900')
                     }`}
                     title={isEn ? 'Graph view' : 'Tampilan grafik'}
@@ -699,9 +698,9 @@ export function LeanAnalyticsView({
                     type="button"
                     onClick={() => setChartViewMode(chartKey, 'detail')}
                     aria-pressed={currentMode === 'detail'}
-                    className={`px-2 py-0.5 rounded-md transition-all cursor-pointer inline-flex items-center gap-1 ${
+                    className={`px-2 py-0.5 rounded-md transition-colors duration-150 cursor-pointer inline-flex items-center gap-1 ${
                         currentMode === 'detail'
-                            ? (isDark ? 'bg-sky-600 text-white shadow-xs keep-white' : 'bg-white text-sky-700 font-bold shadow-xs')
+                            ? (isDark ? 'bg-zinc-700/80 text-white shadow-xs keep-white' : 'bg-white text-zinc-900 font-bold shadow-xs')
                             : (isDark ? 'text-slate-400 hover:text-white' : 'text-slate-600 hover:text-slate-900')
                     }`}
                     title={isEn ? 'Detailed breakdown view' : 'Tampilan rincian tabel'}
@@ -2064,7 +2063,7 @@ export function LeanAnalyticsView({
                             setIsSpreadsheetModalOpen(true);
                             setSheetConnectMessage(null);
                         }}
-                        className="px-4 py-2 rounded-xl bg-amber-500 hover:bg-amber-400 text-slate-950 font-bold text-xs shrink-0 transition-all flex items-center gap-1.5 shadow-sm hover:scale-[1.02] active:scale-95 cursor-pointer"
+                        className="px-4 py-2 rounded-xl bg-amber-500 hover:bg-amber-400 text-slate-950 font-semibold text-xs shrink-0 transition-colors duration-150 flex items-center gap-1.5 shadow-sm cursor-pointer"
                     >
                         <Settings className="w-4 h-4" />
                         <span>{isEn ? 'Connect Year Sheet' : 'Hubungkan Sheet Sekarang'}</span>
@@ -2075,7 +2074,7 @@ export function LeanAnalyticsView({
             {/* ========================================================= */}
             {/* 1. TOP CONTROL BAR (TIME FILTER + QUICK ACTIONS)           */}
             {/* ========================================================= */}
-            <div className="border rounded-2xl p-3 sm:p-4 transition-all liquid-glass-card">
+            <div className="border rounded-2xl p-3 sm:p-4 transition-colors duration-150 liquid-glass-card">
                 <div className="flex flex-col lg:flex-row lg:items-center justify-between gap-3">
                     {/* Filter Controls (Year Filter + Time / Month Filter) */}
                     <div className="grid grid-cols-2 gap-2.5 lg:flex lg:items-center lg:gap-3 lg:flex-wrap">
@@ -2093,17 +2092,17 @@ export function LeanAnalyticsView({
                                 id="analytics-year-filter"
                                 value={selectedYear}
                                 onChange={(e) => setSelectedYear(e.target.value)}
-                                className={`w-full lg:w-auto text-xs font-semibold rounded-xl pl-3 pr-9 py-2 border shadow-sm cursor-pointer transition-all focus:ring-1 focus:ring-emerald-500 truncate liquid-glass-control ${
+                                className={`w-full lg:w-auto text-xs font-semibold rounded-xl pl-3 pr-9 py-2 border shadow-sm cursor-pointer transition-colors duration-150 focus:ring-1 focus:ring-emerald-500 truncate liquid-glass-control ${
                                     isDark ? 'bg-slate-800 border-slate-700 text-slate-200' : 'bg-white border-slate-300 text-slate-800'
                                 }`}
                                 title={isEn ? 'Filter by Operating Year' : 'Filter berdasarkan Tahun Operasional'}
                             >
-                                <option value="all">{isEn ? '📅 All Years' : '📅 Semua Tahun'}</option>
+                                <option value="all">{isEn ? 'All Years' : 'Semua Tahun'}</option>
                                 {availableYears.map((yr) => (
                                     <option key={yr} value={String(yr)}>
                                         {yr === 2026
-                                            ? `✨ ${isEn ? 'Year' : 'Tahun'} ${yr} (${isEn ? 'Live' : 'Aktif'})`
-                                            : `📁 ${isEn ? 'Year' : 'Tahun'} ${yr}`}
+                                            ? `${isEn ? 'Year' : 'Tahun'} ${yr} (${isEn ? 'Live' : 'Aktif'})`
+                                            : `${isEn ? 'Year' : 'Tahun'} ${yr}`}
                                     </option>
                                 ))}
                             </select>
@@ -2123,14 +2122,14 @@ export function LeanAnalyticsView({
                                 id="analytics-period-filter"
                                 value={timeRange}
                                 onChange={(e) => setTimeRange(e.target.value)}
-                                className={`w-full lg:w-auto text-xs font-semibold rounded-xl pl-3 pr-9 py-2 border shadow-sm cursor-pointer transition-all focus:ring-1 focus:ring-emerald-500 truncate liquid-glass-control ${
+                                className={`w-full lg:w-auto text-xs font-semibold rounded-xl pl-3 pr-9 py-2 border shadow-sm cursor-pointer transition-colors duration-150 focus:ring-1 focus:ring-emerald-500 truncate liquid-glass-control ${
                                     isDark ? 'bg-slate-800 border-slate-700 text-slate-200' : 'bg-white border-slate-300 text-slate-800'
                                 }`}
                             >
-                                <option value="all">{isEn ? '📅 All Months (All Tabs)' : '📅 Semua Bulan (Semua Tab)'}</option>
-                                <option value="today">{isEn ? '⚡ Today' : '⚡ Hari Ini'}</option>
-                                <option value="7d">{isEn ? '🕒 Last 7 Days' : '🕒 7 Hari Terakhir'}</option>
-                                <option value="30d">{isEn ? '🗓️ Last 30 Days' : '🗓️ 30 Hari Terakhir'}</option>
+                                <option value="all">{isEn ? 'All Months (All Tabs)' : 'Semua Bulan (Semua Tab)'}</option>
+                                <option value="today">{isEn ? 'Today' : 'Hari Ini'}</option>
+                                <option value="7d">{isEn ? 'Last 7 Days' : '7 Hari Terakhir'}</option>
+                                <option value="30d">{isEn ? 'Last 30 Days' : '30 Hari Terakhir'}</option>
                                 <optgroup label={isEn ? 'Monthly Filter' : 'Filter Bulanan'}>
                                     <option value="month_1">{isEn ? 'Month 01 - January' : 'Bulan 01 - Januari'}</option>
                                     <option value="month_2">{isEn ? 'Month 02 - February' : 'Bulan 02 - Februari'}</option>
@@ -2159,7 +2158,7 @@ export function LeanAnalyticsView({
                                         href={dynamicSheetUrl}
                                         target="_blank"
                                         rel="noopener noreferrer"
-                                        className="col-span-2 lg:col-span-1 w-full lg:w-auto inline-flex items-center justify-center gap-1.5 px-3.5 py-2.5 lg:py-2 rounded-xl text-xs font-bold bg-emerald-600 hover:bg-emerald-500 text-white keep-white shadow-sm transition-all cursor-pointer group"
+                                        className="col-span-2 lg:col-span-1 w-full lg:w-auto inline-flex items-center justify-center gap-1.5 px-3.5 py-2.5 lg:py-2 rounded-xl text-xs font-semibold bg-emerald-600 hover:bg-emerald-500 text-white keep-white shadow-sm transition-colors duration-150 cursor-pointer group"
                                         title={
                                             isEn
                                                 ? `Open Google Sheet: ${activeMonthDisplayName} Tab (${selectedYear !== 'all' ? selectedYear : '2026'})`
@@ -2183,7 +2182,7 @@ export function LeanAnalyticsView({
                                         setIsSpreadsheetModalOpen(true);
                                         setSheetConnectMessage(null);
                                     }}
-                                    className={`w-full lg:w-auto inline-flex items-center justify-center gap-1.5 px-3 py-2.5 lg:px-3.5 lg:py-2 rounded-xl text-xs font-bold border shadow-sm transition-all cursor-pointer ${
+                                    className={`w-full lg:w-auto inline-flex items-center justify-center gap-1.5 px-3 py-2.5 lg:px-3.5 lg:py-2 rounded-xl text-xs font-semibold border shadow-sm transition-colors duration-150 cursor-pointer ${
                                         isDark 
                                             ? 'bg-slate-800 hover:bg-slate-700 text-emerald-400 border-slate-700' 
                                             : 'bg-white hover:bg-slate-50 text-emerald-700 border-slate-300'
@@ -2200,11 +2199,15 @@ export function LeanAnalyticsView({
                         <button
                             type="button"
                             onClick={handleDownloadPdf}
-                            className={`${isAdmin ? '' : 'col-span-2 lg:col-span-1'} w-full lg:w-auto inline-flex items-center justify-center gap-1.5 px-3 py-2.5 lg:px-3.5 lg:py-2 rounded-xl text-xs font-bold bg-rose-600 hover:bg-rose-500 text-white keep-white shadow-sm transition-all cursor-pointer hover:scale-[1.02] active:scale-95`}
+                            className={`${isAdmin ? '' : 'col-span-2 lg:col-span-1'} w-full lg:w-auto inline-flex items-center justify-center gap-1.5 px-3 py-2.5 lg:px-3.5 lg:py-2 rounded-xl text-xs font-semibold shadow-sm transition-colors duration-150 cursor-pointer ${
+                                isDark
+                                    ? 'bg-zinc-100 hover:bg-white text-zinc-950'
+                                    : 'bg-zinc-900 hover:bg-zinc-800 text-white keep-white'
+                            }`}
                             title={isEn ? 'Open Official Telunas Landscape PDF Export (Classic Report with Preview)' : 'Buka Ekspor PDF Resmi Telunas (Format Klasik Landscape & Pratinjau)'}
                         >
-                            <Download className="w-4 h-4 shrink-0 text-white" />
-                            <span className="text-white truncate">Download PDF</span>
+                            <Download className="w-4 h-4 shrink-0" />
+                            <span className="truncate">Download PDF</span>
                         </button>
                     </div>
                 </div>
@@ -2215,40 +2218,46 @@ export function LeanAnalyticsView({
             {/* ========================================================= */}
             <div className="grid grid-cols-2 lg:grid-cols-4 gap-2.5 sm:gap-3.5">
                 {/* KPI 1: Total Tiket */}
-                <div className={`p-3 sm:p-4 rounded-xl sm:rounded-2xl border shadow-sm relative overflow-hidden transition-all flex flex-col justify-between liquid-glass-card ${
+                <div className={`p-3.5 sm:p-4 rounded-xl sm:rounded-2xl border shadow-sm relative overflow-hidden transition-colors duration-150 flex flex-col justify-between liquid-glass-card ${
                     isDark ? 'border-slate-700/80' : 'border-slate-200'
                 }`}>
                     <div>
-                        <div className="flex items-center justify-between gap-1">
-                            <span className={`text-[11px] sm:text-xs font-semibold leading-tight ${isDark ? 'text-slate-400' : 'text-slate-500'}`}>
-                                {isEn ? 'Total Tickets' : 'Total Tiket'}
-                                <span className="hidden sm:inline">{isEn ? ' Incoming' : ' Masuk'}</span>
+                        <div className="flex items-center justify-between gap-1.5">
+                            <span className={`text-[11px] sm:text-xs font-semibold leading-tight inline-flex items-center gap-1.5 ${isDark ? 'text-slate-400' : 'text-slate-500'}`}>
+                                <Layers className="w-3.5 h-3.5 opacity-60 shrink-0" />
+                                <span>
+                                    {isEn ? 'Total Tickets' : 'Total Tiket'}
+                                    <span className="hidden sm:inline">{isEn ? ' Incoming' : ' Masuk'}</span>
+                                </span>
                             </span>
-                            <div className="w-6 h-6 sm:w-8 sm:h-8 rounded-lg sm:rounded-xl bg-emerald-500/20 text-emerald-400 flex items-center justify-center shrink-0">
-                                <Layers className="w-3.5 h-3.5 sm:w-4 sm:h-4" />
-                            </div>
                         </div>
-                        <div className="mt-1.5 sm:mt-2 flex items-baseline gap-1.5 sm:gap-2 flex-wrap">
-                            <span className={`text-xl sm:text-2xl font-black leading-none ${isDark ? 'text-white' : 'text-slate-900'}`}>
+                        <div className="mt-2 sm:mt-2.5 flex items-baseline gap-1.5 sm:gap-2 flex-wrap">
+                            <span className={`text-2xl sm:text-[32px] font-semibold tracking-tight tabular-nums leading-none ${isDark ? 'text-white' : 'text-slate-900'}`}>
                                 {stats.total}
                             </span>
-                            <span className={`text-[9.5px] sm:text-[10px] font-bold px-1.5 sm:px-2 py-0.5 rounded-full border ${
-                                isDark ? 'bg-emerald-950/80 border-emerald-800/60 text-emerald-300' : 'bg-emerald-100 border-emerald-300 text-emerald-800'
+                            <span className={`text-[9.5px] sm:text-[10px] font-medium tabular-nums px-1.5 py-0.5 rounded-md border ${
+                                isDark ? 'bg-emerald-950/50 border-emerald-800/50 text-emerald-300' : 'bg-emerald-50 border-emerald-200 text-emerald-800'
                             }`}>
                                 {stats.resolutionRate}% {isEn ? 'Done' : 'Selesai'}
                             </span>
                             {stats.evaluatedSlaCount > 0 && (
-                                <span className={`text-[9px] sm:text-[10px] font-bold px-1.5 sm:px-2 py-0.5 rounded-full border ${
+                                <span className={`text-[9px] sm:text-[10px] font-medium tabular-nums px-1.5 py-0.5 rounded-md border ${
                                     stats.onTimeRate >= 80
-                                        ? (isDark ? 'bg-sky-950/80 border-sky-800/60 text-sky-300' : 'bg-sky-100 border-sky-300 text-sky-800')
-                                        : (isDark ? 'bg-amber-950/80 border-amber-800/60 text-amber-300' : 'bg-amber-100 border-amber-300 text-amber-800')
+                                        ? (isDark ? 'bg-sky-950/50 border-sky-800/50 text-sky-300' : 'bg-sky-50 border-sky-200 text-sky-800')
+                                        : (isDark ? 'bg-amber-950/50 border-amber-800/50 text-amber-300' : 'bg-amber-50 border-amber-200 text-amber-800')
                                 }`}>
                                     {stats.onTimeRate}% {isEn ? 'Clean' : 'Tanpa Eskalasi'}
                                 </span>
                             )}
                         </div>
+                        <div className={`mt-2.5 h-[3px] w-full rounded-full overflow-hidden ${isDark ? 'bg-white/[0.08]' : 'bg-black/[0.06]'}`}>
+                            <div
+                                className="h-full bg-emerald-500 rounded-full transition-[width] duration-300"
+                                style={{ width: `${Math.min(100, Math.max(0, Number(stats.resolutionRate) || 0))}%` }}
+                            />
+                        </div>
                     </div>
-                    <p className={`text-[10px] sm:text-[11px] mt-1.5 sm:mt-2 leading-snug ${isDark ? 'text-slate-400' : 'text-slate-500'}`}>
+                    <p className={`text-[10px] sm:text-[11px] mt-2 leading-snug tabular-nums ${isDark ? 'text-slate-400' : 'text-slate-500'}`}>
                         <span className="sm:hidden">
                             {isEn ? `${stats.resolved}/${stats.total} resolved` : `${stats.resolved}/${stats.total} tiket selesai`}
                         </span>
@@ -2298,23 +2307,21 @@ export function LeanAnalyticsView({
                                     ? (isEn ? 'Click to view all unresolved tickets' : 'Klik untuk melihat seluruh tiket yang belum selesai')
                                     : undefined
                             }
-                            className={`p-3 sm:p-4 rounded-xl sm:rounded-2xl border shadow-sm relative overflow-hidden transition-all flex flex-col justify-between liquid-glass-card ${
+                            className={`p-3.5 sm:p-4 rounded-xl sm:rounded-2xl border shadow-sm relative overflow-hidden transition-colors duration-150 flex flex-col justify-between liquid-glass-card ${
                                 isDark
                                     ? `border-slate-700/80 ${canOpenActiveModal ? 'hover:border-rose-500/50 cursor-pointer' : ''}`
                                     : `border-slate-200 ${canOpenActiveModal ? 'hover:border-rose-400 cursor-pointer' : ''}`
                             }`}
                         >
                             <div>
-                                <div className="flex items-center justify-between gap-1">
-                                    <span className={`text-[11px] sm:text-xs font-semibold leading-tight ${isDark ? 'text-slate-400' : 'text-slate-500'}`}>
-                                        {isEn ? 'Unresolved' : 'Belum Selesai'}
+                                <div className="flex items-center justify-between gap-1.5">
+                                    <span className={`text-[11px] sm:text-xs font-semibold leading-tight inline-flex items-center gap-1.5 ${isDark ? 'text-slate-400' : 'text-slate-500'}`}>
+                                        <Clock className="w-3.5 h-3.5 opacity-60 shrink-0" />
+                                        <span>{isEn ? 'Unresolved' : 'Belum Selesai'}</span>
                                     </span>
-                                    <div className="w-6 h-6 sm:w-8 sm:h-8 rounded-lg sm:rounded-xl bg-rose-500/20 text-rose-400 flex items-center justify-center shrink-0">
-                                        <Clock className="w-3.5 h-3.5 sm:w-4 sm:h-4" />
-                                    </div>
                                 </div>
-                                <div className="mt-1.5 sm:mt-2 flex items-center gap-1.5 sm:gap-2 flex-wrap">
-                                    <span className={`text-xl sm:text-2xl font-black leading-none ${isDark ? 'text-rose-400' : 'text-rose-600'}`}>
+                                <div className="mt-2 sm:mt-2.5 flex items-baseline gap-1.5 sm:gap-2 flex-wrap">
+                                    <span className={`text-2xl sm:text-[32px] font-semibold tracking-tight tabular-nums leading-none ${isDark ? 'text-rose-400' : 'text-rose-600'}`}>
                                         {stats.activeCount}
                                     </span>
                                     <span
@@ -2323,8 +2330,8 @@ export function LeanAnalyticsView({
                                                 ? `${stats.activeCount} of ${stats.total} total tickets in this period are still unresolved (${stats.activeRatio}%).`
                                                 : `${stats.activeCount} dari ${stats.total} total tiket pada periode ini belum selesai (${stats.activeRatio}%).`
                                         }
-                                        className={`text-[9.5px] sm:text-[10px] font-bold px-1.5 sm:px-2 py-0.5 rounded-full border ${
-                                            isDark ? 'bg-rose-950/80 border-rose-800/60 text-rose-300' : 'bg-rose-100 border-rose-300 text-rose-800'
+                                        className={`text-[9.5px] sm:text-[10px] font-medium tabular-nums px-1.5 py-0.5 rounded-md border ${
+                                            isDark ? 'bg-rose-950/50 border-rose-800/50 text-rose-300' : 'bg-rose-50 border-rose-200 text-rose-800'
                                         }`}
                                     >
                                         {stats.activeRatio}%<span className="hidden sm:inline"> {isEn ? 'of total' : 'dari total'}</span>
@@ -2341,10 +2348,10 @@ export function LeanAnalyticsView({
                                                     ? `${stats.overdueActiveCount} active tickets have no progress update for >1 hour (escalated to Supervisor) or >3 hours (escalated to Owner). Click to inspect.`
                                                     : `${stats.overdueActiveCount} tiket aktif belum mendapat update progres >1 jam (eskalasi Supervisor) atau >3 jam (eskalasi Owner). Klik untuk lihat daftarnya.`
                                             }
-                                            className={`text-[9px] sm:text-[10px] font-bold px-1.5 sm:px-2 py-0.5 rounded-full border transition-colors cursor-pointer ${
+                                            className={`text-[9px] sm:text-[10px] font-medium tabular-nums px-1.5 py-0.5 rounded-md border transition-colors cursor-pointer ${
                                                 isDark
-                                                    ? 'bg-rose-950/90 border-rose-600/70 text-rose-200 hover:bg-rose-900'
-                                                    : 'bg-rose-50 border-rose-400 text-rose-700 hover:bg-rose-100'
+                                                    ? 'bg-rose-950/80 border-rose-600/60 text-rose-200 hover:bg-rose-900'
+                                                    : 'bg-rose-50 border-rose-300 text-rose-700 hover:bg-rose-100'
                                             }`}
                                         >
                                             {stats.overdueActiveCount} <span className="sm:hidden">{isEn ? '>1h' : '>1 jam'}</span><span className="hidden sm:inline">{isEn ? 'no update >1h' : 'tanpa update >1 jam'}</span>
@@ -2352,7 +2359,7 @@ export function LeanAnalyticsView({
                                     )}
                                 </div>
                             </div>
-                            <p className={`text-[10px] sm:text-[11px] mt-1.5 sm:mt-2 flex items-center justify-between gap-1.5 flex-wrap leading-snug ${isDark ? 'text-slate-400' : 'text-slate-500'}`}>
+                            <p className={`text-[10px] sm:text-[11px] mt-2 flex items-center justify-between gap-1.5 flex-wrap leading-snug tabular-nums ${isDark ? 'text-slate-400' : 'text-slate-500'}`}>
                                 <span>
                                     <span className="sm:hidden">
                                         O:<strong className={isDark ? 'text-rose-400' : 'text-rose-600'}>{stats.openCount}</strong> · P:<strong className={isDark ? 'text-sky-400' : 'text-sky-600'}>{stats.inProgressCount}</strong> · T:<strong className={isDark ? 'text-amber-400' : 'text-amber-600'}>{stats.pendingCount}</strong>
@@ -2416,43 +2423,44 @@ export function LeanAnalyticsView({
                     }
 
                     return (
-                        <div className={`p-3 sm:p-4 rounded-xl sm:rounded-2xl border shadow-sm relative overflow-hidden transition-all flex flex-col justify-between liquid-glass-card ${
+                        <div className={`p-3.5 sm:p-4 rounded-xl sm:rounded-2xl border shadow-sm relative overflow-hidden transition-colors duration-150 flex flex-col justify-between liquid-glass-card ${
                             isDark ? 'border-slate-700/80' : 'border-slate-200'
                         }`}>
                             <div>
                                 <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-1 sm:gap-1.5">
-                                    <span className={`text-[11px] sm:text-xs font-semibold shrink-0 leading-tight ${isDark ? 'text-slate-400' : 'text-slate-500'}`}>
-                                        {isEn ? 'Top Dept' : 'Dept Terbanyak'}
+                                    <span className={`text-[11px] sm:text-xs font-semibold shrink-0 leading-tight inline-flex items-center gap-1.5 ${isDark ? 'text-slate-400' : 'text-slate-500'}`}>
+                                        <Building2 className="w-3.5 h-3.5 opacity-60 shrink-0" />
+                                        <span>{isEn ? 'Top Dept' : 'Dept Terbanyak'}</span>
                                     </span>
                                     {/* Mini Switcher Selector */}
                                     <select
                                         value={deptMode}
                                         onChange={(e) => setDeptMode(e.target.value)}
-                                        className={`w-full sm:w-auto sm:max-w-[135px] text-[10px] font-bold rounded-lg pl-2 pr-6 py-0.5 border cursor-pointer transition-colors focus:ring-1 focus:ring-sky-500 truncate ${
+                                        className={`w-full sm:w-auto sm:max-w-[135px] text-[10px] font-semibold rounded-lg pl-2 pr-6 py-0.5 border cursor-pointer transition-colors duration-150 focus:ring-1 focus:ring-emerald-500 truncate ${
                                             isDark ? 'bg-slate-900 border-slate-700 text-slate-200' : 'bg-slate-100 border-slate-300 text-slate-800'
                                         }`}
                                         title={isEn ? 'Choose department metric: Most Issues, Top Reporters, or Unresolved / Total' : 'Pilih metrik departemen: Isu Terbanyak, Pelapor Terbanyak, atau Belum Selesai / Total'}
                                     >
-                                        <option value="target_issues">{isEn ? '📋 Most Issues' : '📋 Isu Terbanyak'}</option>
-                                        <option value="reporters">{isEn ? '🙋‍♂️ Top Reporters' : '🙋‍♂️ Pelapor Terbanyak'}</option>
-                                        <option value="backlog_ratio">{isEn ? '⏳ Unresolved / Total' : '⏳ Belum Selesai / Total'}</option>
+                                        <option value="target_issues">{isEn ? 'Most Issues' : 'Isu Terbanyak'}</option>
+                                        <option value="reporters">{isEn ? 'Top Reporters' : 'Pelapor Terbanyak'}</option>
+                                        <option value="backlog_ratio">{isEn ? 'Unresolved / Total' : 'Belum Selesai / Total'}</option>
                                     </select>
                                 </div>
-                                <div className="mt-1.5 sm:mt-2">
-                                    <span className={`text-xs sm:text-base font-bold truncate block ${isDark ? 'text-sky-300' : 'text-sky-700'}`}>
+                                <div className="mt-2">
+                                    <span className={`text-xs sm:text-sm font-semibold truncate block ${isDark ? 'text-sky-300' : 'text-sky-700'}`}>
                                         {topDept ? `#1 ${formatDeptDisplay(topDept.name)}` : '-'}
                                     </span>
-                                    <div className="mt-0.5 sm:mt-1 flex items-baseline gap-1.5 sm:gap-2 flex-wrap">
-                                        <span className={`text-base sm:text-xl font-black leading-tight ${isDark ? 'text-white' : 'text-slate-900'}`}>
+                                    <div className="mt-1 flex items-baseline gap-1.5 sm:gap-2 flex-wrap">
+                                        <span className={`text-lg sm:text-2xl font-semibold tracking-tight tabular-nums leading-tight ${isDark ? 'text-white' : 'text-slate-900'}`}>
                                             {bigValue}
                                         </span>
-                                        <span className={`text-[9.5px] sm:text-[10px] font-bold px-1.5 sm:px-2 py-0.5 rounded-full border ${badgeStyle}`}>
+                                        <span className={`text-[9.5px] sm:text-[10px] font-medium tabular-nums px-1.5 py-0.5 rounded-md border ${badgeStyle}`}>
                                             {badgeText}
                                         </span>
                                     </div>
                                 </div>
                             </div>
-                            <p className={`text-[10px] sm:text-[11px] mt-1.5 sm:mt-2 truncate ${isDark ? 'text-slate-400' : 'text-slate-500'}`} title={subInfo}>
+                            <p className={`text-[10px] sm:text-[11px] mt-2 truncate tabular-nums ${isDark ? 'text-slate-400' : 'text-slate-500'}`} title={subInfo}>
                                 {subInfo}
                             </p>
                         </div>
@@ -2601,13 +2609,14 @@ export function LeanAnalyticsView({
                                     handleOpenPerfModal();
                                 }
                             }}
-                            className={`p-3 sm:p-4 rounded-xl sm:rounded-2xl border shadow-sm relative overflow-hidden transition-all ${canOpenModal ? 'cursor-pointer' : 'cursor-default'} group flex flex-col justify-between liquid-glass-card liquid-glass-interactive ${hoverBorder}`}
+                            className={`p-3.5 sm:p-4 rounded-xl sm:rounded-2xl border shadow-sm relative overflow-hidden transition-colors duration-150 ${canOpenModal ? 'cursor-pointer' : 'cursor-default'} group flex flex-col justify-between liquid-glass-card liquid-glass-interactive ${hoverBorder}`}
                             title={canOpenModal ? (isEn ? 'Click to view ticket breakdown' : 'Klik untuk melihat rincian tiket') : undefined}
                         >
                             <div>
                                 <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-1 sm:gap-1.5">
-                                    <span className={`text-[11px] sm:text-xs font-semibold shrink-0 leading-tight ${isDark ? 'text-slate-400' : 'text-slate-500'}`}>
-                                        {isEn ? 'Speed & Team' : 'Performa & Tim'}
+                                    <span className={`text-[11px] sm:text-xs font-semibold shrink-0 leading-tight inline-flex items-center gap-1.5 ${isDark ? 'text-slate-400' : 'text-slate-500'}`}>
+                                        <Activity className="w-3.5 h-3.5 opacity-60 shrink-0" />
+                                        <span>{isEn ? 'Speed & Team' : 'Performa & Tim'}</span>
                                     </span>
                                     <select
                                         value={perfMode}
@@ -2619,34 +2628,34 @@ export function LeanAnalyticsView({
                                             if (nextMode === 'mttr') setChart4Mode('mttr_dept');
                                             if (nextMode === 'top_resolver') setChart4Mode('top_workers');
                                         }}
-                                        className={`w-full sm:w-auto sm:max-w-[140px] text-[10px] font-bold rounded-lg pl-2 pr-6 py-0.5 border cursor-pointer transition-colors focus:ring-1 focus:ring-sky-500 truncate ${
+                                        className={`w-full sm:w-auto sm:max-w-[140px] text-[10px] font-semibold rounded-lg pl-2 pr-6 py-0.5 border cursor-pointer transition-colors duration-150 focus:ring-1 focus:ring-emerald-500 truncate ${
                                             isDark ? 'bg-slate-900 border-slate-700 text-slate-200' : 'bg-slate-100 border-slate-300 text-slate-800'
                                         }`}
                                         title={isEn ? 'Switch metric: MTTR, Top Technician, or Oldest Active' : 'Pilih metrik: Rata-rata Selesai (MTTR), Teknisi Teraktif, atau Isu Terlama'}
                                     >
-                                        <option value="mttr">{isEn ? '⏱️ Avg. Speed (MTTR)' : '⏱️ Rata-rata (MTTR)'}</option>
-                                        <option value="top_resolver">{isEn ? '👷 Top Technician' : '👷 Teknisi Teraktif'}</option>
-                                        <option value="oldest_active">{isEn ? '🚨 Oldest Active' : '🚨 Isu Terlama'}</option>
+                                        <option value="mttr">{isEn ? 'Avg. Speed (MTTR)' : 'Rata-rata (MTTR)'}</option>
+                                        <option value="top_resolver">{isEn ? 'Top Technician' : 'Teknisi Teraktif'}</option>
+                                        <option value="oldest_active">{isEn ? 'Oldest Active' : 'Isu Terlama'}</option>
                                     </select>
                                 </div>
-                                <div className="mt-1.5 sm:mt-2">
+                                <div className="mt-2">
                                     <span
                                         title={headline}
-                                        className={`text-xs sm:text-base font-bold line-clamp-1 leading-snug block ${canOpenModal ? 'group-hover:underline' : ''} ${accentText}`}
+                                        className={`text-xs sm:text-sm font-semibold line-clamp-1 leading-snug block ${canOpenModal ? 'group-hover:underline' : ''} ${accentText}`}
                                     >
                                         {headline}
                                     </span>
-                                    <div className="mt-0.5 sm:mt-1 flex items-baseline gap-1.5 sm:gap-2 flex-wrap">
-                                        <span className={`text-base sm:text-xl font-black leading-tight ${isDark ? 'text-white' : 'text-slate-900'}`}>
+                                    <div className="mt-1 flex items-baseline gap-1.5 sm:gap-2 flex-wrap">
+                                        <span className={`text-lg sm:text-2xl font-semibold tracking-tight tabular-nums leading-tight ${isDark ? 'text-white' : 'text-slate-900'}`}>
                                             {bigValue}
                                         </span>
-                                        <span className={`text-[9.5px] sm:text-[10px] font-bold px-1.5 sm:px-2 py-0.5 rounded-full border ${badgeStyle}`}>
+                                        <span className={`text-[9.5px] sm:text-[10px] font-medium tabular-nums px-1.5 py-0.5 rounded-md border ${badgeStyle}`}>
                                             {badgeText}
                                         </span>
                                     </div>
                                 </div>
                             </div>
-                            <p className={`text-[10px] sm:text-[11px] mt-1.5 sm:mt-2 truncate ${isDark ? 'text-slate-400' : 'text-slate-500'}`} title={subInfo}>
+                            <p className={`text-[10px] sm:text-[11px] mt-2 truncate tabular-nums ${isDark ? 'text-slate-400' : 'text-slate-500'}`} title={subInfo}>
                                 {subInfo}
                             </p>
                         </div>
@@ -2658,17 +2667,13 @@ export function LeanAnalyticsView({
             {/* 4.5. EXECUTIVE OPERATIONS VISUAL CHARTS (THE BIG 4)        */}
             {/* ========================================================= */}
             <div className="space-y-3 sm:space-y-4">
-                <div className={`px-3 py-2 sm:px-4 sm:py-3 rounded-xl sm:rounded-2xl border shadow-2xs transition-all liquid-glass-card flex items-center justify-between gap-3 flex-wrap ${
-                    isDark
-                        ? 'border-slate-700/60 bg-slate-900/40'
-                        : 'border-slate-200/80 bg-white/75'
-                }`}>
+                <div className="pt-2 pb-1 flex items-end justify-between gap-3 flex-wrap">
                     <div>
-                        <h3 className={`text-xs sm:text-sm md:text-base font-bold flex items-center gap-1.5 sm:gap-2 ${isDark ? 'text-white' : 'text-slate-900'}`}>
-                            <BarChart2 className={`w-3.5 h-3.5 sm:w-4 sm:h-4 shrink-0 ${isDark ? 'text-sky-400' : 'text-sky-600'}`} />
+                        <h3 className={`text-sm sm:text-base font-semibold tracking-tight flex items-center gap-2 ${isDark ? 'text-white' : 'text-slate-900'}`}>
+                            <BarChart2 className={`w-4 h-4 shrink-0 ${isDark ? 'text-emerald-400' : 'text-emerald-600'}`} />
                             {isEn ? 'Executive Operations Analytics' : 'Grafik Analisis Operasional Eksekutif'}
                         </h3>
-                        <p className={`text-[10px] sm:text-xs mt-0.5 font-medium ${isDark ? 'text-slate-400' : 'text-slate-600'}`}>
+                        <p className={`text-[11px] sm:text-xs mt-0.5 ${isDark ? 'text-slate-400' : 'text-slate-600'}`}>
                             {isEn ? 'Monthly trends, escalation & team performance' : 'Tren bulanan, status eskalasi & performa tim'}
                             <span className="hidden sm:inline">
                                 {isEn ? ' • Department workloads & resolution speed' : ' • Beban kerja departemen & kecepatan MTTR'}
@@ -2687,9 +2692,9 @@ export function LeanAnalyticsView({
                             type="button"
                             onClick={() => setAllChartViews('chart')}
                             aria-pressed={allChartsAreGraph}
-                            className={`px-2.5 py-1 rounded-md transition-all cursor-pointer inline-flex items-center gap-1.5 ${
+                            className={`px-2.5 py-1 rounded-md transition-colors duration-150 cursor-pointer inline-flex items-center gap-1.5 ${
                                 allChartsAreGraph
-                                    ? (isDark ? 'bg-sky-600 text-white shadow-xs keep-white' : 'bg-white text-sky-700 font-bold shadow-xs')
+                                    ? (isDark ? 'bg-zinc-700/80 text-white shadow-xs keep-white' : 'bg-white text-zinc-900 font-bold shadow-xs')
                                     : (isDark ? 'text-slate-400 hover:text-white' : 'text-slate-600 hover:text-slate-900')
                             }`}
                             title={isEn ? 'Switch all 4 cards to Graph view' : 'Tampilkan semua dalam bentuk Grafik'}
@@ -2701,9 +2706,9 @@ export function LeanAnalyticsView({
                             type="button"
                             onClick={() => setAllChartViews('detail')}
                             aria-pressed={allChartsAreDetail}
-                            className={`px-2.5 py-1 rounded-md transition-all cursor-pointer inline-flex items-center gap-1.5 ${
+                            className={`px-2.5 py-1 rounded-md transition-colors duration-150 cursor-pointer inline-flex items-center gap-1.5 ${
                                 allChartsAreDetail
-                                    ? (isDark ? 'bg-sky-600 text-white shadow-xs keep-white' : 'bg-white text-sky-700 font-bold shadow-xs')
+                                    ? (isDark ? 'bg-zinc-700/80 text-white shadow-xs keep-white' : 'bg-white text-zinc-900 font-bold shadow-xs')
                                     : (isDark ? 'text-slate-400 hover:text-white' : 'text-slate-600 hover:text-slate-900')
                             }`}
                             title={isEn ? 'Switch all 4 cards to Detailed table view' : 'Tampilkan semua dalam bentuk Detail Tabel'}
@@ -2716,7 +2721,7 @@ export function LeanAnalyticsView({
 
                 <div className="grid grid-cols-1 lg:grid-cols-2 gap-4">
                     {/* CHART 1: Monthly Issue Trend (Composed Bar + Line with Period Switcher) */}
-                    <div className={`p-4 sm:p-5 rounded-2xl border shadow-sm transition-all liquid-glass-card min-w-0 flex flex-col justify-between ${
+                    <div className={`p-4 sm:p-5 rounded-2xl border shadow-sm transition-colors duration-150 liquid-glass-card min-w-0 flex flex-col justify-between ${
                         isDark ? 'border-slate-700/80 bg-slate-900/40' : 'border-slate-200 bg-white/70'
                     }`}>
                         <div className="flex items-center justify-between pb-3 border-b border-slate-700/20 mb-3 gap-2 flex-wrap">
@@ -2744,27 +2749,27 @@ export function LeanAnalyticsView({
                                         <button
                                             type="button"
                                             onClick={() => setTrendDisplayType('grouped')}
-                                            className={`px-2 py-0.5 rounded-md transition-all cursor-pointer flex items-center gap-1 ${
+                                            className={`px-2 py-0.5 rounded-md transition-colors duration-150 cursor-pointer flex items-center gap-1 ${
                                                 trendDisplayType === 'grouped'
-                                                    ? (isDark ? 'bg-sky-600 text-white shadow-xs' : 'bg-white text-sky-700 font-bold shadow-xs')
+                                                    ? (isDark ? 'bg-zinc-700/80 text-white shadow-xs' : 'bg-white text-zinc-900 font-bold shadow-xs')
                                                     : (isDark ? 'text-slate-400 hover:text-white' : 'text-slate-600 hover:text-slate-900')
                                             }`}
                                             title={isEn ? 'Side-by-side comparison of resolved vs unresolved' : 'Tampilan batang berdampingan'}
                                         >
-                                            <span>📶</span>
+                                            <BarChart2 className="w-3 h-3 shrink-0" />
                                             <span>{isEn ? 'Side-by-Side' : 'Berdampingan'}</span>
                                         </button>
                                         <button
                                             type="button"
                                             onClick={() => setTrendDisplayType('stacked')}
-                                            className={`px-2 py-0.5 rounded-md transition-all cursor-pointer flex items-center gap-1 ${
+                                            className={`px-2 py-0.5 rounded-md transition-colors duration-150 cursor-pointer flex items-center gap-1 ${
                                                 trendDisplayType === 'stacked'
-                                                    ? (isDark ? 'bg-sky-600 text-white shadow-xs' : 'bg-white text-sky-700 font-bold shadow-xs')
+                                                    ? (isDark ? 'bg-zinc-700/80 text-white shadow-xs' : 'bg-white text-zinc-900 font-bold shadow-xs')
                                                     : (isDark ? 'text-slate-400 hover:text-white' : 'text-slate-600 hover:text-slate-900')
                                             }`}
                                             title={isEn ? 'Stacked total issue volume' : 'Tampilan bertumpuk'}
                                         >
-                                            <span>📊</span>
+                                            <Layers className="w-3 h-3 shrink-0" />
                                             <span>{isEn ? 'Stacked' : 'Tumpuk'}</span>
                                         </button>
                                     </div>
@@ -2773,17 +2778,17 @@ export function LeanAnalyticsView({
                                 <select
                                     value={trendPeriodMode}
                                     onChange={(e) => setTrendPeriodMode(e.target.value)}
-                                    className={`text-[10.5px] font-semibold rounded-lg px-2.5 py-1 border shadow-2xs cursor-pointer transition-all focus:ring-1 focus:ring-sky-500 ${
+                                    className={`text-[10.5px] font-semibold rounded-lg px-2.5 py-1 border shadow-2xs cursor-pointer transition-colors duration-150 focus:ring-1 focus:ring-emerald-500 ${
                                         isDark
                                             ? 'bg-slate-800 border-slate-700 text-slate-200 hover:bg-slate-700'
                                             : 'bg-white border-slate-300 text-slate-800 hover:bg-slate-50'
                                     }`}
                                     title={isEn ? 'Select trend aggregation period' : 'Pilih periode agregasi tren'}
                                 >
-                                    <option value="6m">{isEn ? '📅 Last 6 Months' : '📅 6 Bulan Terakhir'}</option>
-                                    <option value="1y">{isEn ? '🗓️ Full Year (12 Mos)' : '🗓️ 1 Tahun (12 Bulan)'}</option>
-                                    <option value="semester">{isEn ? '🌓 Half-Yearly (Semesters)' : '🌓 Per 6 Bulan (Semester)'}</option>
-                                    <option value="yearly">{isEn ? '📆 Yearly (Annual)' : '📆 Per Tahun (Tahunan)'}</option>
+                                    <option value="6m">{isEn ? 'Last 6 Months' : '6 Bulan Terakhir'}</option>
+                                    <option value="1y">{isEn ? 'Full Year (12 Mos)' : '1 Tahun (12 Bulan)'}</option>
+                                    <option value="semester">{isEn ? 'Half-Yearly (Semesters)' : 'Per 6 Bulan (Semester)'}</option>
+                                    <option value="yearly">{isEn ? 'Yearly (Annual)' : 'Per Tahun (Tahunan)'}</option>
                                 </select>
                             </div>
                         </div>
@@ -2802,7 +2807,7 @@ export function LeanAnalyticsView({
                                         </span>
                                     </div>
                                     <span className={`text-[10.5px] font-medium flex items-center gap-1.5 ${isDark ? 'text-slate-400' : 'text-slate-500'}`}>
-                                        <span>💡 {isEn ? 'Click bar to view tickets' : 'Klik batang untuk rincian'}</span>
+                                        <span>{isEn ? 'Click bar to view tickets' : 'Klik batang untuk rincian'}</span>
                                         <span className="opacity-40">•</span>
                                         <span>
                                             {trendDisplayType === 'grouped'
@@ -2814,18 +2819,18 @@ export function LeanAnalyticsView({
                                 <div className="w-full h-[235px]">
                                     <ResponsiveContainer width="100%" height="100%">
                                         <ComposedChart data={trendChartData} margin={{ top: 22, right: 14, left: -20, bottom: 0 }}>
-                                            <CartesianGrid strokeDasharray="3 3" stroke={isDark ? '#334155' : '#e2e8f0'} opacity={0.6} />
+                                            <CartesianGrid vertical={false} stroke={isDark ? 'rgba(255,255,255,0.06)' : 'rgba(15,23,42,0.07)'} />
                                             <XAxis
                                                 dataKey="name"
                                                 tick={{ fill: isDark ? '#94a3b8' : '#64748b', fontSize: 11 }}
-                                                axisLine={{ stroke: isDark ? '#334155' : '#cbd5e1' }}
+                                                axisLine={{ stroke: isDark ? 'rgba(255,255,255,0.1)' : 'rgba(15,23,42,0.1)' }}
                                                 tickLine={false}
                                             />
                                             <YAxis
                                                 allowDecimals={false}
                                                 domain={[0, (dataMax) => Math.max(8, Math.ceil(dataMax * 1.2))]}
                                                 tick={{ fill: isDark ? '#94a3b8' : '#64748b', fontSize: 11 }}
-                                                axisLine={{ stroke: isDark ? '#334155' : '#cbd5e1' }}
+                                                axisLine={false}
                                                 tickLine={false}
                                             />
                                             <RechartsTooltip
@@ -2834,7 +2839,7 @@ export function LeanAnalyticsView({
                                                     if (!active || !payload || !payload.length) return null;
                                                     const row = payload[0]?.payload || {};
                                                     return (
-                                                        <div className={`px-3 py-2 rounded-xl border shadow-xl text-[11px] space-y-1 ${
+                                                        <div className={`px-3 py-2 rounded-xl border shadow-xl text-[11px] tabular-nums space-y-1 ${
                                                             isDark ? 'bg-slate-900 border-slate-700 text-slate-100' : 'bg-white border-slate-200 text-slate-800'
                                                         }`}>
                                                             <div className="font-bold flex items-center justify-between gap-2">
@@ -2958,8 +2963,8 @@ export function LeanAnalyticsView({
                             return (
                                 <div className="space-y-2.5">
                                     <div className={`text-[10.5px] font-medium flex items-center justify-between gap-2 ${isDark ? 'text-slate-400' : 'text-slate-500'}`}>
-                                        <span>💡 {isEn ? 'Click any period row to view tickets' : 'Klik baris periode untuk lihat tiket'}</span>
-                                        <span className="font-semibold">{trendChartData.length} {isEn ? 'periods' : 'periode'}</span>
+                                        <span>{isEn ? 'Click any period row to view tickets' : 'Klik baris periode untuk lihat tiket'}</span>
+                                        <span className="font-semibold tabular-nums">{trendChartData.length} {isEn ? 'periods' : 'periode'}</span>
                                     </div>
 
                                     {/* Desktop Table */}
@@ -3060,8 +3065,8 @@ export function LeanAnalyticsView({
                                                             handleOpenMonthModal(row);
                                                         }
                                                     }}
-                                                    className={`p-2.5 rounded-xl border space-y-1.5 transition-all ${
-                                                        canClick ? 'cursor-pointer active:scale-[0.99]' : 'opacity-65'
+                                                    className={`p-2.5 rounded-xl border space-y-1.5 transition-colors duration-150 ${
+                                                        canClick ? 'cursor-pointer' : 'opacity-65'
                                                     } ${isDark ? 'bg-slate-900/70 border-slate-800' : 'bg-slate-50/90 border-slate-200/80'}`}
                                                 >
                                                     <div className="flex items-center justify-between gap-2 text-xs">
@@ -3098,7 +3103,7 @@ export function LeanAnalyticsView({
                     </div>
 
                     {/* CHART 2: SLA Target Compliance (Split Layout: Donut + Clear Count Breakdown Panel) */}
-                    <div className={`p-4 sm:p-5 rounded-2xl border shadow-sm transition-all liquid-glass-card min-w-0 flex flex-col justify-between ${
+                    <div className={`p-4 sm:p-5 rounded-2xl border shadow-sm transition-colors duration-150 liquid-glass-card min-w-0 flex flex-col justify-between ${
                         isDark ? 'border-slate-700/80 bg-slate-900/40' : 'border-slate-200 bg-white/70'
                     }`}>
                         <div className="flex items-center justify-between pb-3 border-b border-slate-700/20 mb-3 gap-2 flex-wrap">
@@ -3162,7 +3167,7 @@ export function LeanAnalyticsView({
                                         </PieChart>
                                     </ResponsiveContainer>
                                     <div className="absolute inset-0 flex flex-col items-center justify-center pointer-events-none">
-                                        <span className={`text-2xl font-black leading-none ${isDark ? 'text-white' : 'text-slate-900'}`}>
+                                        <span className={`text-2xl font-semibold tracking-tight tabular-nums leading-none ${isDark ? 'text-white' : 'text-slate-900'}`}>
                                             {slaStatusSummary.totalTracked}
                                         </span>
                                         <span className={`text-[10px] font-semibold mt-1 ${isDark ? 'text-slate-400' : 'text-slate-500'}`}>
@@ -3187,9 +3192,9 @@ export function LeanAnalyticsView({
                                                         handleOpenSlaModal(row);
                                                     }
                                                 }}
-                                                className={`p-2.5 rounded-xl border space-y-1.5 transition-all group ${
+                                                className={`p-2.5 rounded-xl border space-y-1.5 transition-colors duration-150 group ${
                                                     hasTickets
-                                                        ? 'cursor-pointer hover:border-slate-400 dark:hover:border-slate-500 hover:shadow-xs active:scale-[0.99]'
+                                                        ? 'cursor-pointer hover:border-slate-400 dark:hover:border-slate-500 hover:shadow-xs'
                                                         : 'opacity-70 cursor-default'
                                                 } ${
                                                     isDark ? 'bg-slate-900/70 border-slate-800' : 'bg-slate-50/90 border-slate-200/80'
@@ -3209,20 +3214,20 @@ export function LeanAnalyticsView({
                                                         </div>
                                                     </div>
                                                     <div className="flex items-center gap-1.5 shrink-0">
-                                                        <div className="text-right">
-                                                            <span className={`text-sm font-black ${row.textClass}`}>{row.value}</span>
+                                                        <div className="text-right tabular-nums">
+                                                            <span className={`text-sm font-semibold ${row.textClass}`}>{row.value}</span>
                                                             <span className={`text-[10px] font-semibold ml-1 ${isDark ? 'text-slate-400' : 'text-slate-500'}`}>
                                                                 ({row.pct}%)
                                                             </span>
                                                         </div>
                                                         {hasTickets && (
-                                                            <ChevronRight className="w-3.5 h-3.5 text-slate-400 opacity-60 group-hover:opacity-100 group-hover:translate-x-0.5 transition-all shrink-0" />
+                                                            <ChevronRight className="w-3.5 h-3.5 text-slate-400 opacity-60 group-hover:opacity-100 group-hover:translate-x-0.5 transition-transform duration-150 shrink-0" />
                                                         )}
                                                     </div>
                                                 </div>
                                                 <div className={`w-full h-1.5 rounded-full overflow-hidden ${isDark ? 'bg-slate-800' : 'bg-slate-200'}`}>
                                                     <div
-                                                        className={`h-full rounded-full transition-all duration-300 ${row.barClass}`}
+                                                        className={`h-full rounded-full transition-[width] duration-300 ${row.barClass}`}
                                                         style={{ width: `${row.pct}%` }}
                                                     />
                                                 </div>
@@ -3234,8 +3239,8 @@ export function LeanAnalyticsView({
                         ) : (
                             <div className="space-y-2.5">
                                 <div className={`text-[10.5px] font-medium flex items-center justify-between gap-2 ${isDark ? 'text-slate-400' : 'text-slate-500'}`}>
-                                    <span>💡 {isEn ? 'Click any category row to inspect tickets' : 'Klik baris status untuk melihat rincian tiket'}</span>
-                                    <span className="font-semibold">4 {isEn ? 'categories' : 'kategori'}</span>
+                                    <span>{isEn ? 'Click any category row to inspect tickets' : 'Klik baris status untuk melihat rincian tiket'}</span>
+                                    <span className="font-semibold tabular-nums">4 {isEn ? 'categories' : 'kategori'}</span>
                                 </div>
 
                                 {/* Desktop Table */}
@@ -3281,7 +3286,7 @@ export function LeanAnalyticsView({
                                                                 </div>
                                                             </div>
                                                         </td>
-                                                        <td className={`py-2.5 px-2.5 text-right font-black text-sm ${row.textClass}`}>
+                                                        <td className={`py-2.5 px-2.5 text-right font-semibold tabular-nums text-sm ${row.textClass}`}>
                                                             {row.value}
                                                         </td>
                                                         <td className="py-2.5 px-2.5 text-right">
@@ -3334,8 +3339,8 @@ export function LeanAnalyticsView({
                                                         handleOpenSlaModal(row);
                                                     }
                                                 }}
-                                                className={`p-2.5 rounded-xl border space-y-1.5 transition-all ${
-                                                    hasTickets ? 'cursor-pointer active:scale-[0.99]' : 'opacity-70'
+                                                className={`p-2.5 rounded-xl border space-y-1.5 transition-colors duration-150 ${
+                                                    hasTickets ? 'cursor-pointer' : 'opacity-70'
                                                 } ${isDark ? 'bg-slate-900/70 border-slate-800' : 'bg-slate-50/90 border-slate-200/80'}`}
                                             >
                                                 <div className="flex items-start justify-between gap-2 text-xs">
@@ -3346,8 +3351,8 @@ export function LeanAnalyticsView({
                                                             <div className={`text-[10px] truncate ${isDark ? 'text-slate-400' : 'text-slate-500'}`}>{row.sublabel}</div>
                                                         </div>
                                                     </div>
-                                                    <div className="shrink-0 text-right">
-                                                        <span className={`text-sm font-black ${row.textClass}`}>{row.value}</span>
+                                                    <div className="shrink-0 text-right tabular-nums">
+                                                        <span className={`text-sm font-semibold ${row.textClass}`}>{row.value}</span>
                                                         <span className={`text-[10px] font-semibold ml-1 ${isDark ? 'text-slate-400' : 'text-slate-500'}`}>({row.pct}%)</span>
                                                     </div>
                                                 </div>
@@ -3368,7 +3373,7 @@ export function LeanAnalyticsView({
                     </div>
 
                     {/* CHART 3: Department Workload (Horizontal Stacked Bar) */}
-                    <div className={`p-4 sm:p-5 rounded-2xl border shadow-sm transition-all liquid-glass-card min-w-0 flex flex-col justify-between relative ${
+                    <div className={`p-4 sm:p-5 rounded-2xl border shadow-sm transition-colors duration-150 liquid-glass-card min-w-0 flex flex-col justify-between relative ${
                         isDeptChartPickerOpen ? 'z-40' : 'z-0'
                     } ${
                         isDark ? 'border-slate-700/80 bg-slate-900/40' : 'border-slate-200 bg-white/70'
@@ -3593,12 +3598,12 @@ export function LeanAnalyticsView({
                                             data={deptWorkloadChartData}
                                             margin={{ top: 5, right: 76, left: 10, bottom: 5 }}
                                         >
-                                            <CartesianGrid strokeDasharray="3 3" stroke={isDark ? '#334155' : '#e2e8f0'} opacity={0.6} horizontal={false} />
+                                            <CartesianGrid stroke={isDark ? 'rgba(255,255,255,0.06)' : 'rgba(15,23,42,0.07)'} horizontal={false} />
                                             <XAxis
                                                 type="number"
                                                 allowDecimals={false}
                                                 tick={{ fill: isDark ? '#94a3b8' : '#64748b', fontSize: 11 }}
-                                                axisLine={{ stroke: isDark ? '#334155' : '#cbd5e1' }}
+                                                axisLine={{ stroke: isDark ? 'rgba(255,255,255,0.1)' : 'rgba(15,23,42,0.1)' }}
                                                 tickLine={false}
                                             />
                                             <YAxis
@@ -3606,7 +3611,7 @@ export function LeanAnalyticsView({
                                                 dataKey="name"
                                                 width={105}
                                                 tick={{ fill: isDark ? '#e2e8f0' : '#334155', fontSize: 11 }}
-                                                axisLine={{ stroke: isDark ? '#334155' : '#cbd5e1' }}
+                                                axisLine={false}
                                                 tickLine={false}
                                             />
                                             <RechartsTooltip
@@ -3711,8 +3716,8 @@ export function LeanAnalyticsView({
                             return (
                                 <div className="space-y-2.5">
                                     <div className={`text-[10.5px] font-medium flex items-center justify-between gap-2 ${isDark ? 'text-slate-400' : 'text-slate-500'}`}>
-                                        <span>💡 {isEn ? 'Click any department to view tickets' : 'Klik departemen untuk lihat tiketnya'}</span>
-                                        <span className="font-semibold">{deptWorkloadChartData.length} {isEn ? 'depts' : 'dept'}</span>
+                                        <span>{isEn ? 'Click any department to view tickets' : 'Klik departemen untuk lihat tiketnya'}</span>
+                                        <span className="font-semibold tabular-nums">{deptWorkloadChartData.length} {isEn ? 'depts' : 'dept'}</span>
                                     </div>
 
                                     {/* Desktop Table */}
@@ -3830,8 +3835,8 @@ export function LeanAnalyticsView({
                                                             handleOpenDeptWorkloadModal(row);
                                                         }
                                                     }}
-                                                    className={`p-2.5 rounded-xl border space-y-1.5 transition-all ${
-                                                        canClick ? 'cursor-pointer active:scale-[0.99]' : 'opacity-65'
+                                                    className={`p-2.5 rounded-xl border space-y-1.5 transition-colors duration-150 ${
+                                                        canClick ? 'cursor-pointer' : 'opacity-65'
                                                     } ${isDark ? 'bg-slate-900/70 border-slate-800' : 'bg-slate-50/90 border-slate-200/80'}`}
                                                 >
                                                     <div className="flex items-center justify-between gap-2 text-xs">
@@ -3873,7 +3878,7 @@ export function LeanAnalyticsView({
                                                 ? 'bg-sky-950/30 border-sky-800/40 text-sky-300/90'
                                                 : 'bg-sky-50/80 border-sky-200/80 text-sky-800'
                                         }`}>
-                                            <span className="shrink-0" aria-hidden="true">ℹ️</span>
+                                            <Info className="w-3.5 h-3.5 shrink-0 mt-0.5 opacity-80" aria-hidden="true" />
                                             <span>
                                                 {isEn
                                                     ? `${sumTotal} department assignments from ${uniqueTicketCount} unique tickets (${multiDeptTicketCount} ${multiDeptTicketCount === 1 ? 'ticket involves' : 'tickets involve'} multiple departments).`
@@ -3887,7 +3892,7 @@ export function LeanAnalyticsView({
                     </div>
 
                     {/* CHART 4: Resolution Speed (MTTR per Dept) / Top Active Technicians */}
-                    <div className={`p-4 sm:p-5 rounded-2xl border shadow-sm transition-all liquid-glass-card min-w-0 flex flex-col justify-between ${
+                    <div className={`p-4 sm:p-5 rounded-2xl border shadow-sm transition-colors duration-150 liquid-glass-card min-w-0 flex flex-col justify-between ${
                         isDark ? 'border-slate-700/80 bg-slate-900/40' : 'border-slate-200 bg-white/70'
                     }`}>
                         <div className="flex items-center justify-between gap-2 pb-3 border-b border-slate-700/20 mb-3 flex-wrap">
@@ -3913,9 +3918,9 @@ export function LeanAnalyticsView({
                                     <button
                                         type="button"
                                         onClick={() => setChart4Mode('mttr_dept')}
-                                        className={`px-2 py-1 rounded-md transition-all cursor-pointer ${
+                                        className={`px-2 py-1 rounded-md transition-colors duration-150 cursor-pointer ${
                                             chart4Mode === 'mttr_dept'
-                                                ? 'bg-sky-600 text-white shadow-xs keep-white'
+                                                ? (isDark ? 'bg-zinc-700/80 text-white shadow-xs keep-white' : 'bg-white text-zinc-900 shadow-xs')
                                                 : isDark ? 'text-slate-400 hover:text-white' : 'text-slate-600 hover:text-slate-900'
                                         }`}
                                     >
@@ -3924,7 +3929,7 @@ export function LeanAnalyticsView({
                                     <button
                                         type="button"
                                         onClick={() => setChart4Mode('top_workers')}
-                                        className={`px-2 py-1 rounded-md transition-all cursor-pointer ${
+                                        className={`px-2 py-1 rounded-md transition-colors duration-150 cursor-pointer ${
                                             chart4Mode === 'top_workers'
                                                 ? 'bg-emerald-600 text-white shadow-xs keep-white'
                                                 : isDark ? 'text-slate-400 hover:text-white' : 'text-slate-600 hover:text-slate-900'
@@ -3970,12 +3975,12 @@ export function LeanAnalyticsView({
                                                 data={mttrChartData}
                                                 margin={{ top: 18, right: 82, left: 10, bottom: 5 }}
                                             >
-                                                <CartesianGrid strokeDasharray="3 3" stroke={isDark ? '#334155' : '#e2e8f0'} opacity={0.6} horizontal={false} />
+                                                <CartesianGrid stroke={isDark ? 'rgba(255,255,255,0.06)' : 'rgba(15,23,42,0.07)'} horizontal={false} />
                                                 <XAxis
                                                     type="number"
                                                     unit={isEn ? 'h' : 'j'}
                                                     tick={{ fill: isDark ? '#94a3b8' : '#64748b', fontSize: 11 }}
-                                                    axisLine={{ stroke: isDark ? '#334155' : '#cbd5e1' }}
+                                                    axisLine={{ stroke: isDark ? 'rgba(255,255,255,0.1)' : 'rgba(15,23,42,0.1)' }}
                                                     tickLine={false}
                                                 />
                                                 <YAxis
@@ -3983,7 +3988,7 @@ export function LeanAnalyticsView({
                                                     dataKey="shortName"
                                                     width={110}
                                                     tick={{ fill: isDark ? '#e2e8f0' : '#334155', fontSize: 10 }}
-                                                    axisLine={{ stroke: isDark ? '#334155' : '#cbd5e1' }}
+                                                    axisLine={false}
                                                     tickLine={false}
                                                 />
                                                 <RechartsTooltip
@@ -4065,12 +4070,12 @@ export function LeanAnalyticsView({
                                                 data={topWorkersChartData}
                                                 margin={{ top: 5, right: 36, left: 10, bottom: 5 }}
                                             >
-                                                <CartesianGrid strokeDasharray="3 3" stroke={isDark ? '#334155' : '#e2e8f0'} opacity={0.6} horizontal={false} />
+                                                <CartesianGrid stroke={isDark ? 'rgba(255,255,255,0.06)' : 'rgba(15,23,42,0.07)'} horizontal={false} />
                                                 <XAxis
                                                     type="number"
                                                     allowDecimals={false}
                                                     tick={{ fill: isDark ? '#94a3b8' : '#64748b', fontSize: 11 }}
-                                                    axisLine={{ stroke: isDark ? '#334155' : '#cbd5e1' }}
+                                                    axisLine={{ stroke: isDark ? 'rgba(255,255,255,0.1)' : 'rgba(15,23,42,0.1)' }}
                                                     tickLine={false}
                                                 />
                                                 <YAxis
@@ -4078,7 +4083,7 @@ export function LeanAnalyticsView({
                                                     dataKey="shortName"
                                                     width={110}
                                                     tick={{ fill: isDark ? '#e2e8f0' : '#334155', fontSize: 10 }}
-                                                    axisLine={{ stroke: isDark ? '#334155' : '#cbd5e1' }}
+                                                    axisLine={false}
                                                     tickLine={false}
                                                 />
                                                 <RechartsTooltip
@@ -4150,7 +4155,7 @@ export function LeanAnalyticsView({
                                 return (
                                     <div className="space-y-2">
                                         <div className={`text-[10.5px] font-medium flex items-center justify-between gap-2 ${isDark ? 'text-slate-400' : 'text-slate-500'}`}>
-                                            <span>💡 {isEn ? 'Click any department to view resolved tickets' : 'Klik departemen untuk lihat tiket selesai'}</span>
+                                            <span>{isEn ? 'Click any department to view resolved tickets' : 'Klik departemen untuk lihat tiket selesai'}</span>
                                             <span className="font-semibold">{allMttrDepts.length} {isEn ? 'depts' : 'dept'}</span>
                                         </div>
 
@@ -4224,7 +4229,7 @@ export function LeanAnalyticsView({
                                                             handleOpenMttrDeptModal(entry);
                                                         }
                                                     }}
-                                                    className={`p-2.5 rounded-xl border space-y-1.5 cursor-pointer active:scale-[0.99] transition-all ${
+                                                    className={`p-2.5 rounded-xl border space-y-1.5 cursor-pointer transition-colors duration-150 ${
                                                         isDark ? 'bg-slate-900/70 border-slate-800' : 'bg-slate-50/90 border-slate-200/80'
                                                     }`}
                                                 >
@@ -4275,8 +4280,8 @@ export function LeanAnalyticsView({
                                 return (
                                     <div className="space-y-2">
                                         <div className={`text-[10.5px] font-medium flex items-center justify-between gap-2 ${isDark ? 'text-slate-400' : 'text-slate-500'}`}>
-                                            <span>💡 {isEn ? 'Click any staff row to view solved tickets' : 'Klik nama staf untuk melihat tiket selesai'}</span>
-                                            <span className="font-semibold">{allWorkers.length} {isEn ? 'staff' : 'staf'}</span>
+                                            <span>{isEn ? 'Click any staff row to view solved tickets' : 'Klik nama staf untuk melihat tiket selesai'}</span>
+                                            <span className="font-semibold tabular-nums">{allWorkers.length} {isEn ? 'staff' : 'staf'}</span>
                                         </div>
 
                                         {/* Desktop Table */}
@@ -4313,7 +4318,7 @@ export function LeanAnalyticsView({
                                                             <td className={`py-2 px-3 font-semibold ${isDark ? 'text-slate-100' : 'text-slate-800'}`}>
                                                                 {entry.name}
                                                             </td>
-                                                            <td className={`py-2 px-2.5 text-right font-black ${isDark ? 'text-emerald-400' : 'text-emerald-700'}`}>
+                                                            <td className={`py-2 px-2.5 text-right font-semibold tabular-nums ${isDark ? 'text-emerald-400' : 'text-emerald-700'}`}>
                                                                 {entry.resolvedCount}
                                                             </td>
                                                             <td className={`py-2 px-2.5 text-right font-semibold ${entry.activeCount > 0 ? (isDark ? 'text-amber-400' : 'text-amber-700') : (isDark ? 'text-slate-500' : 'text-slate-400')}`}>
@@ -4345,13 +4350,13 @@ export function LeanAnalyticsView({
                                                             handleOpenTopWorkerModal(entry);
                                                         }
                                                     }}
-                                                    className={`p-2.5 rounded-xl border space-y-1.5 cursor-pointer active:scale-[0.99] transition-all ${
+                                                    className={`p-2.5 rounded-xl border space-y-1.5 cursor-pointer transition-colors duration-150 ${
                                                         isDark ? 'bg-slate-900/70 border-slate-800' : 'bg-slate-50/90 border-slate-200/80'
                                                     }`}
                                                 >
                                                     <div className="flex items-center justify-between gap-2 text-xs">
                                                         <div className="flex items-center gap-2 min-w-0">
-                                                            <span className={`px-1.5 py-0.5 rounded-md text-[10px] font-black shrink-0 ${
+                                                            <span className={`px-1.5 py-0.5 rounded-md text-[10px] font-semibold tabular-nums shrink-0 ${
                                                                 idx < 3
                                                                     ? (isDark ? 'bg-amber-950/80 text-amber-300' : 'bg-amber-100 text-amber-800')
                                                                     : (isDark ? 'bg-slate-800 text-slate-400' : 'bg-slate-200 text-slate-600')
@@ -4360,7 +4365,7 @@ export function LeanAnalyticsView({
                                                             </span>
                                                             <span className={`font-bold truncate ${isDark ? 'text-white' : 'text-slate-900'}`}>{entry.name}</span>
                                                         </div>
-                                                        <span className={`font-black shrink-0 ${isDark ? 'text-emerald-400' : 'text-emerald-700'}`}>
+                                                        <span className={`font-semibold tabular-nums shrink-0 ${isDark ? 'text-emerald-400' : 'text-emerald-700'}`}>
                                                             {entry.resolvedCount} {isEn ? 'solved' : 'selesai'}
                                                         </span>
                                                     </div>
@@ -4387,7 +4392,7 @@ export function LeanAnalyticsView({
             {/* 5b. TRANSFER & HANDOFF INSIGHTS                           */}
             {/* ========================================================= */}
             {filteredIssues.length > 0 && (
-                <div className={`rounded-2xl border p-4 sm:p-5 transition-all liquid-glass-card ${
+                <div className={`rounded-2xl border p-4 sm:p-5 transition-colors duration-150 liquid-glass-card ${
                     isDark ? 'liquid-glass-dark border-white/10' : 'liquid-glass-light border-slate-200/80'
                 }`}>
                     <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2 mb-4">
@@ -4396,7 +4401,7 @@ export function LeanAnalyticsView({
                                 <ArrowRightLeft className="w-4 h-4" />
                             </div>
                             <div>
-                                <h3 className={`text-sm font-bold ${isDark ? 'text-white' : 'text-slate-900'}`}>
+                                <h3 className={`text-sm font-semibold tracking-tight ${isDark ? 'text-white' : 'text-slate-900'}`}>
                                     {isEn ? 'Department Transfer & Handoff Insights' : 'Ringkasan Pengalihan (Transfer) Departemen'}
                                 </h3>
                                 <p className={`text-[11px] ${isDark ? 'text-slate-400' : 'text-slate-500'}`}>
@@ -4416,7 +4421,7 @@ export function LeanAnalyticsView({
                                         : `${transferMetrics.transferredCount} tiket dialihkan (${transferMetrics.totalHandoffs} total pengalihan)`,
                                     transferMetrics.transferredIssues
                                 )}
-                                className={`px-3 py-1.5 rounded-xl border text-xs font-bold inline-flex items-center gap-1.5 transition-all cursor-pointer shrink-0 ${
+                                className={`px-3 py-1.5 rounded-xl border text-xs font-semibold inline-flex items-center gap-1.5 transition-colors duration-150 cursor-pointer shrink-0 ${
                                     isDark
                                         ? 'bg-indigo-500/15 hover:bg-indigo-500/25 border-indigo-500/40 text-indigo-300'
                                         : 'bg-indigo-50 hover:bg-indigo-100 border-indigo-200 text-indigo-700'
@@ -4446,7 +4451,7 @@ export function LeanAnalyticsView({
                                             : `${transferMetrics.transferredCount} tiket mengalami pengalihan departemen`,
                                         transferMetrics.transferredIssues
                                     )}
-                                    className={`p-3 rounded-xl border text-left transition-all cursor-pointer ${
+                                    className={`p-3 rounded-xl border text-left transition-colors duration-150 cursor-pointer ${
                                         isDark
                                             ? 'bg-slate-900/70 hover:bg-slate-800/80 border-slate-800'
                                             : 'bg-white hover:bg-indigo-50/60 border-slate-200 shadow-2xs'
@@ -4456,10 +4461,10 @@ export function LeanAnalyticsView({
                                         {isEn ? 'Transferred Tickets' : 'Tiket Dialihkan'}
                                     </p>
                                     <div className="flex items-baseline gap-2 mt-1">
-                                        <span className={`text-lg font-black ${isDark ? 'text-indigo-300' : 'text-indigo-700'}`}>
+                                        <span className={`text-lg font-semibold tabular-nums ${isDark ? 'text-indigo-300' : 'text-indigo-700'}`}>
                                             {transferMetrics.transferredCount}
                                         </span>
-                                        <span className={`text-[11px] font-semibold ${isDark ? 'text-slate-400' : 'text-slate-500'}`}>
+                                        <span className={`text-[11px] font-semibold tabular-nums ${isDark ? 'text-slate-400' : 'text-slate-500'}`}>
                                             ({transferMetrics.transferRatePct}% {isEn ? 'of filtered' : 'dari total'})
                                         </span>
                                     </div>
@@ -4472,10 +4477,10 @@ export function LeanAnalyticsView({
                                         {isEn ? 'Total Handoff Events' : 'Total Kejadian Transfer'}
                                     </p>
                                     <div className="flex items-baseline gap-2 mt-1">
-                                        <span className={`text-lg font-black ${isDark ? 'text-white' : 'text-slate-900'}`}>
+                                        <span className={`text-lg font-semibold tabular-nums ${isDark ? 'text-white' : 'text-slate-900'}`}>
                                             {transferMetrics.totalHandoffs}
                                         </span>
-                                        <span className={`text-[11px] ${isDark ? 'text-slate-400' : 'text-slate-500'}`}>
+                                        <span className={`text-[11px] tabular-nums ${isDark ? 'text-slate-400' : 'text-slate-500'}`}>
                                             {transferMetrics.topRoutes.length} {isEn ? 'unique routes' : 'rute unik'}
                                         </span>
                                     </div>
@@ -4488,7 +4493,7 @@ export function LeanAnalyticsView({
                                         {isEn ? 'Avg Hold Before Handoff' : 'Rata² Ditahan Sblm Transfer'}
                                     </p>
                                     <div className="flex items-baseline gap-2 mt-1">
-                                        <span className={`text-lg font-black ${isDark ? 'text-amber-300' : 'text-amber-700'}`}>
+                                        <span className={`text-lg font-semibold tabular-nums ${isDark ? 'text-amber-300' : 'text-amber-700'}`}>
                                             {transferMetrics.avgHeldMinutes !== null ? formatDurationCompact(transferMetrics.avgHeldMinutes, isEn) : '—'}
                                         </span>
                                         <span className={`text-[11px] ${isDark ? 'text-slate-400' : 'text-slate-500'}`}>
@@ -4501,7 +4506,7 @@ export function LeanAnalyticsView({
                             {transferMetrics.topRoutes.length > 0 && (
                                 <div className="space-y-1.5">
                                     <p className={`text-[11px] font-semibold ${isDark ? 'text-slate-400' : 'text-slate-500'}`}>
-                                        💡 {isEn ? 'Top transfer routes (click to inspect tickets):' : 'Rute pengalihan terbanyak (klik untuk lihat tiket):'}
+                                        {isEn ? 'Top transfer routes (click to inspect tickets):' : 'Rute pengalihan terbanyak (klik untuk lihat tiket):'}
                                     </p>
                                     <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-2">
                                         {transferMetrics.topRoutes.map((r) => (
@@ -4513,7 +4518,7 @@ export function LeanAnalyticsView({
                                                     `${r.issues.length} ${isEn ? 'tickets' : 'tiket'} • ${r.count}x ${isEn ? 'transfers' : 'pengalihan'}${r.avgHeldMinutes !== null ? ` • Avg ${formatDurationCompact(r.avgHeldMinutes, isEn)} ${isEn ? 'held' : 'ditahan'}` : ''}`,
                                                     r.issues
                                                 )}
-                                                className={`p-2.5 rounded-xl border text-left flex items-center justify-between gap-2 transition-all cursor-pointer ${
+                                                className={`p-2.5 rounded-xl border text-left flex items-center justify-between gap-2 transition-colors duration-150 cursor-pointer ${
                                                     isDark
                                                         ? 'bg-slate-950/50 hover:bg-slate-800/70 border-slate-800 text-slate-200'
                                                         : 'bg-white hover:bg-indigo-50/70 border-slate-200 text-slate-800 shadow-2xs'
@@ -4525,14 +4530,14 @@ export function LeanAnalyticsView({
                                                         <span className="text-amber-500 mx-1">➔</span>
                                                         <span className={isDark ? 'text-emerald-400' : 'text-emerald-700'}>{r.toDisplay}</span>
                                                     </p>
-                                                    <p className={`text-[10px] mt-0.5 ${isDark ? 'text-slate-400' : 'text-slate-500'}`}>
+                                                    <p className={`text-[10px] mt-0.5 tabular-nums ${isDark ? 'text-slate-400' : 'text-slate-500'}`}>
                                                         {r.avgHeldMinutes !== null
                                                             ? `${isEn ? 'Avg held:' : 'Rata² ditahan:'} ${formatDurationCompact(r.avgHeldMinutes, isEn)}`
                                                             : (isEn ? 'Click to view tickets' : 'Klik untuk lihat tiket')}
                                                     </p>
                                                 </div>
                                                 <div className="flex items-center gap-1 shrink-0">
-                                                    <span className={`px-2 py-0.5 rounded-full text-[11px] font-black ${
+                                                    <span className={`px-2 py-0.5 rounded-md text-[11px] font-semibold tabular-nums ${
                                                         isDark ? 'bg-indigo-950/80 text-indigo-300 border border-indigo-700/60' : 'bg-indigo-100 text-indigo-800'
                                                     }`}>
                                                         {r.count}x
@@ -4641,7 +4646,7 @@ export function LeanAnalyticsView({
                                                 key={opt.key}
                                                 type="button"
                                                 onClick={() => setPerfModalAgeFilter(opt.key)}
-                                                className={`px-2.5 py-1 rounded-lg text-[11px] font-bold border transition-all cursor-pointer flex items-center gap-1.5 ${
+                                                className={`px-2.5 py-1 rounded-lg text-[11px] font-semibold border transition-colors duration-150 cursor-pointer flex items-center gap-1.5 ${
                                                     isActive
                                                         ? 'bg-rose-600 border-rose-600 text-white keep-white shadow-xs'
                                                         : isDark
@@ -4689,7 +4694,7 @@ export function LeanAnalyticsView({
                                 return visibleItems.map(({ issue: iss, durationLabel }) => (
                                 <div
                                     key={iss.id}
-                                    className={`p-3.5 rounded-xl border flex flex-col sm:flex-row sm:items-center justify-between gap-3 transition-all ${
+                                    className={`p-3.5 rounded-xl border flex flex-col sm:flex-row sm:items-center justify-between gap-3 transition-colors duration-150 ${
                                         isDark ? 'bg-slate-800/80 border-slate-700/80' : 'bg-slate-50 border-slate-200 shadow-2xs'
                                     }`}
                                 >
@@ -4778,7 +4783,7 @@ export function LeanAnalyticsView({
                                                 onSelectIssue(iss, originEl);
                                                 setSelectedPerfModal(null);
                                             }}
-                                            className="shrink-0 px-3 py-1.5 rounded-lg bg-sky-600 hover:bg-sky-500 text-white font-bold text-xs transition-all flex items-center gap-1 self-end sm:self-center cursor-pointer"
+                                            className="shrink-0 px-3 py-1.5 rounded-lg bg-emerald-600 hover:bg-emerald-500 text-white keep-white font-semibold text-xs transition-colors duration-150 flex items-center gap-1 self-end sm:self-center cursor-pointer"
                                         >
                                             <span>{isEn ? 'Details' : 'Rincian'}</span>
                                             <ArrowUpRight className="w-3.5 h-3.5" />
@@ -4885,7 +4890,7 @@ export function LeanAnalyticsView({
                                     <button
                                         type="button"
                                         onClick={handleCopyBotEmail}
-                                        className={`shrink-0 flex items-center gap-1.5 px-3 py-2 rounded-lg font-bold text-xs transition-all ${
+                                        className={`shrink-0 flex items-center gap-1.5 px-3 py-2 rounded-lg font-semibold text-xs transition-colors duration-150 ${
                                             copiedBotEmail
                                                 ? 'bg-emerald-600 text-white'
                                                 : isDark
@@ -4908,8 +4913,8 @@ export function LeanAnalyticsView({
                                 </div>
                                 <p className={`text-[10px] italic ${isDark ? 'text-slate-400' : 'text-slate-500'}`}>
                                     {isEn
-                                        ? '✨ Once shared, our bot will automatically create 12 monthly tabs (Januari - Desember), apply standard teal headers, and sync the tickets.'
-                                        : '✨ Setelah dibagikan, bot otomatis membuat 12 tab bulanan (Januari - Desember), menerapkan header teal standar, dan menyinkronkan tiket.'}
+                                        ? 'Once shared, our bot will automatically create 12 monthly tabs (Januari - Desember), apply standard teal headers, and sync the tickets.'
+                                        : 'Setelah dibagikan, bot otomatis membuat 12 tab bulanan (Januari - Desember), menerapkan header teal standar, dan menyinkronkan tiket.'}
                                 </p>
                             </div>
 
@@ -4937,7 +4942,7 @@ export function LeanAnalyticsView({
                                                     setIsYearDropdownOpen(!isYearDropdownOpen);
                                                     setYearSearchQuery('');
                                                 }}
-                                                className={`w-full px-3 py-2 rounded-lg text-xs font-semibold border flex items-center justify-between gap-1.5 transition-all text-left cursor-pointer ${
+                                                className={`w-full px-3 py-2 rounded-lg text-xs font-semibold border flex items-center justify-between gap-1.5 transition-colors duration-150 text-left cursor-pointer ${
                                                     isDark
                                                         ? 'bg-slate-900 border-slate-700 text-white hover:border-slate-500'
                                                         : 'bg-white border-slate-300 text-slate-800 hover:border-slate-400'
@@ -5091,7 +5096,7 @@ export function LeanAnalyticsView({
                                     <button
                                         type="submit"
                                         disabled={isConnectingSheet}
-                                        className="inline-flex items-center gap-1.5 px-4 py-2 rounded-xl text-xs font-bold bg-emerald-600 hover:bg-emerald-500 disabled:opacity-50 text-white shadow-sm transition-all cursor-pointer"
+                                        className="inline-flex items-center gap-1.5 px-4 py-2 rounded-xl text-xs font-semibold bg-emerald-600 hover:bg-emerald-500 disabled:opacity-50 text-white shadow-sm transition-colors duration-150 cursor-pointer"
                                     >
                                         {isConnectingSheet ? (
                                             <>
@@ -5170,7 +5175,7 @@ export function LeanAnalyticsView({
                                                     href={info.url}
                                                     target="_blank"
                                                     rel="noopener noreferrer"
-                                                    className="inline-flex items-center gap-1 px-3 py-1.5 rounded-lg bg-emerald-600 hover:bg-emerald-500 text-white font-bold text-xs transition-all"
+                                                    className="inline-flex items-center gap-1 px-3 py-1.5 rounded-lg bg-emerald-600 hover:bg-emerald-500 text-white font-semibold text-xs transition-colors duration-150"
                                                 >
                                                     <span>{isEn ? 'Open Sheet' : 'Buka Sheet'}</span>
                                                     <ExternalLink className="w-3 h-3" />
@@ -5187,7 +5192,7 @@ export function LeanAnalyticsView({
                             <button
                                 type="button"
                                 onClick={() => setIsSpreadsheetModalOpen(false)}
-                                className={`px-4 py-2 rounded-xl text-xs font-bold transition-all ${
+                                className={`px-4 py-2 rounded-xl text-xs font-semibold transition-colors duration-150 ${
                                     isDark ? 'bg-slate-800 hover:bg-slate-700 text-white' : 'bg-slate-200 hover:bg-slate-300 text-slate-800'
                                 }`}
                             >
