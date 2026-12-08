@@ -4,7 +4,7 @@ import {
     Shield, Clock, User, AlertCircle, RefreshCw, ChevronDown, ChevronRight, 
     Activity, FileSpreadsheet, ExternalLink, CheckCircle2, Search, Filter, 
     Calendar, KeyRound, ShieldAlert, Sliders, ArrowUpRight, ArrowDownRight,
-    Sparkles, Database, Layers
+    Database, Layers
 } from 'lucide-react';
 import { AuditDiffViewer, extractDifferences } from './AuditDiffViewer';
 import { useLanguage } from '@/context/LanguageContext';
@@ -492,7 +492,7 @@ export function AuditTrailTab() {
                     <span className={`px-2.5 py-0.5 rounded-md text-[11px] font-bold border inline-flex items-center gap-1.5 ${isDark ? 'bg-rose-500/20 text-rose-300 border-rose-500/40' : 'bg-rose-100 text-rose-800 border-rose-200'}`}>
                         <span>Hapus Massal (Archive)</span>
                         {log?.changes?.account_count && (
-                            <span className="px-1.5 py-0.2 rounded bg-rose-600 text-white keep-white font-black text-[9px]">
+                            <span className="px-1.5 py-0.2 rounded bg-rose-600 text-white keep-white font-semibold tabular-nums text-[9px]">
                                 {log.changes.account_count}
                             </span>
                         )}
@@ -505,7 +505,7 @@ export function AuditTrailTab() {
                     <span className={`px-2.5 py-0.5 rounded-md text-[11px] font-bold border inline-flex items-center gap-1.5 ${isDark ? 'bg-purple-500/20 text-purple-300 border-purple-500/40' : 'bg-purple-100 text-purple-800 border-purple-200'}`}>
                         <span>Pulihkan Massal</span>
                         {log?.changes?.account_count && (
-                            <span className="px-1.5 py-0.2 rounded bg-purple-600 text-white keep-white font-black text-[9px]">
+                            <span className="px-1.5 py-0.2 rounded bg-purple-600 text-white keep-white font-semibold tabular-nums text-[9px]">
                                 {log.changes.account_count}
                             </span>
                         )}
@@ -517,7 +517,7 @@ export function AuditTrailTab() {
                     <span className={`px-2.5 py-0.5 rounded-md text-[11px] font-bold border inline-flex items-center gap-1.5 ${isDark ? 'bg-emerald-500/20 text-emerald-300 border-emerald-500/40' : 'bg-emerald-100 text-emerald-800 border-emerald-200'}`}>
                         <span>Izin Massal</span>
                         {log?.changes?.account_count && (
-                            <span className="px-1.5 py-0.2 rounded bg-emerald-600 text-white keep-white font-black text-[9px]">
+                            <span className="px-1.5 py-0.2 rounded bg-emerald-600 text-white keep-white font-semibold tabular-nums text-[9px]">
                                 {log.changes.account_count} Akun
                             </span>
                         )}
@@ -601,7 +601,7 @@ export function AuditTrailTab() {
                         <span>Sync Massal Sheet</span>
                         {passBadgeText && (
                             <span
-                                className="px-1.5 py-0.2 rounded bg-amber-600 text-white keep-white font-black text-[9px]"
+                                className="px-1.5 py-0.2 rounded bg-amber-600 text-white keep-white font-semibold tabular-nums text-[9px]"
                                 title={badgeTooltip}
                             >
                                 {passBadgeText}
@@ -616,7 +616,7 @@ export function AuditTrailTab() {
                         <FileSpreadsheet className="h-3 w-3 text-teal-500" />
                         <span>Ekspor ke Sheet</span>
                         {log?.changes?.count && (
-                            <span className="px-1.5 py-0.2 rounded bg-teal-600 text-white keep-white font-black text-[9px]">
+                            <span className="px-1.5 py-0.2 rounded bg-teal-600 text-white keep-white font-semibold tabular-nums text-[9px]">
                                 {log.changes.count}
                             </span>
                         )}
@@ -693,16 +693,16 @@ export function AuditTrailTab() {
                         </div>
                         <div>
                             <div className="flex items-center gap-2.5 flex-wrap">
-                                <h3 className={`text-base sm:text-lg font-extrabold ${isDark ? 'text-white' : 'text-slate-900'}`}>
+                                <h3 className={`text-base sm:text-lg font-semibold tracking-tight ${isDark ? 'text-white' : 'text-slate-900'}`}>
                                     Google Spreadsheet Audit Trail
                                 </h3>
-                                <span className={`px-2 py-0.5 rounded-full text-[10px] font-black border flex items-center gap-1 ${
+                                <span className={`px-2 py-0.5 rounded-md text-[10px] font-semibold border flex items-center gap-1.5 ${
                                     isDark
-                                        ? 'bg-emerald-500/25 text-emerald-300 border-emerald-500/50'
+                                        ? 'bg-emerald-500/20 text-emerald-300 border-emerald-500/40'
                                         : 'bg-emerald-100 text-emerald-800 border-emerald-300'
                                 }`}>
-                                    <span className="w-1.5 h-1.5 rounded-full bg-emerald-500 animate-ping"></span>
-                                    LIVE AUTO-APPEND
+                                    <span className="w-1.5 h-1.5 rounded-full bg-emerald-500 shrink-0" />
+                                    Live Auto-Append
                                 </span>
                             </div>
                             <p className={`text-xs mt-0.5 ${isDark ? 'text-slate-400' : 'text-slate-600'}`}>
@@ -716,7 +716,7 @@ export function AuditTrailTab() {
                             type="button"
                             onClick={() => handleSyncAuditSheet(false)}
                             disabled={syncingSheet}
-                            className={`flex-1 lg:flex-initial flex items-center justify-center gap-2 px-4 py-2.5 rounded-xl text-xs font-extrabold border shadow-sm transition-all cursor-pointer disabled:opacity-60 disabled:cursor-not-allowed ${
+                            className={`flex-1 lg:flex-initial flex items-center justify-center gap-2 px-4 py-2.5 rounded-xl text-xs font-semibold border shadow-sm transition-colors duration-150 cursor-pointer disabled:opacity-60 disabled:cursor-not-allowed ${
                                 isDark
                                     ? 'bg-slate-900 hover:bg-slate-800 text-emerald-300 border-emerald-500/40'
                                     : 'bg-white hover:bg-emerald-50 text-emerald-700 border-emerald-300'
@@ -730,7 +730,7 @@ export function AuditTrailTab() {
                             href={spreadsheetUrl}
                             target="_blank"
                             rel="noopener noreferrer"
-                            className="flex-1 lg:flex-initial flex items-center justify-center gap-2 px-4 py-2.5 rounded-xl text-xs font-extrabold bg-emerald-600 hover:bg-emerald-500 text-white keep-white shadow-md transition-all cursor-pointer"
+                            className="flex-1 lg:flex-initial flex items-center justify-center gap-2 px-4 py-2.5 rounded-xl text-xs font-semibold bg-emerald-600 hover:bg-emerald-500 text-white keep-white shadow-sm transition-colors duration-150 cursor-pointer"
                             title="Buka Spreadsheet di Tab Baru"
                         >
                             <ExternalLink className="h-4 w-4" />
@@ -764,43 +764,43 @@ export function AuditTrailTab() {
             {/* 2. Mini Audit Dashboard Metrik */}
             <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-5 gap-3">
                 <div className={`rounded-xl border p-3.5 space-y-1 ${isDark ? 'border-slate-800 bg-slate-900/80' : 'border-slate-200 bg-white/90 shadow-xs'}`}>
-                    <div className={`text-[11px] font-bold uppercase tracking-wider flex items-center justify-between ${isDark ? 'text-slate-400' : 'text-slate-500'}`}>
+                    <div className={`text-[11px] font-semibold uppercase tracking-wider flex items-center justify-between ${isDark ? 'text-slate-400' : 'text-slate-500'}`}>
                         <span>Total Log</span>
                         <Database className={`h-3.5 w-3.5 ${isDark ? 'text-slate-400' : 'text-slate-500'}`} />
                     </div>
-                    <div className={`text-xl font-extrabold ${isDark ? 'text-white' : 'text-slate-900'}`}>{stats.total}</div>
+                    <div className={`text-2xl font-semibold tracking-tight tabular-nums leading-none pt-0.5 ${isDark ? 'text-white' : 'text-slate-900'}`}>{stats.total}</div>
                 </div>
 
                 <div className={`rounded-xl border p-3.5 space-y-1 ${isDark ? 'border-slate-800 bg-slate-900/80' : 'border-slate-200 bg-white/90 shadow-xs'}`}>
-                    <div className={`text-[11px] font-bold uppercase tracking-wider flex items-center justify-between ${isDark ? 'text-emerald-400' : 'text-emerald-700'}`}>
+                    <div className={`text-[11px] font-semibold uppercase tracking-wider flex items-center justify-between ${isDark ? 'text-emerald-400' : 'text-emerald-700'}`}>
                         <span>24 Jam Terakhir</span>
                         <Clock className={`h-3.5 w-3.5 ${isDark ? 'text-emerald-400' : 'text-emerald-600'}`} />
                     </div>
-                    <div className={`text-xl font-extrabold ${isDark ? 'text-emerald-400' : 'text-emerald-700'}`}>{stats.count24h}</div>
+                    <div className={`text-2xl font-semibold tracking-tight tabular-nums leading-none pt-0.5 ${isDark ? 'text-emerald-400' : 'text-emerald-700'}`}>{stats.count24h}</div>
                 </div>
 
                 <div className={`rounded-xl border p-3.5 space-y-1 ${isDark ? 'border-slate-800 bg-slate-900/80' : 'border-slate-200 bg-white/90 shadow-xs'}`}>
-                    <div className={`text-[11px] font-bold uppercase tracking-wider flex items-center justify-between ${isDark ? 'text-sky-400' : 'text-sky-700'}`}>
+                    <div className={`text-[11px] font-semibold uppercase tracking-wider flex items-center justify-between ${isDark ? 'text-sky-400' : 'text-sky-700'}`}>
                         <span>Perubahan Izin</span>
                         <Sliders className={`h-3.5 w-3.5 ${isDark ? 'text-sky-400' : 'text-sky-600'}`} />
                     </div>
-                    <div className={`text-xl font-extrabold ${isDark ? 'text-sky-400' : 'text-sky-700'}`}>{stats.countPerms}</div>
+                    <div className={`text-2xl font-semibold tracking-tight tabular-nums leading-none pt-0.5 ${isDark ? 'text-sky-400' : 'text-sky-700'}`}>{stats.countPerms}</div>
                 </div>
 
                 <div className={`rounded-xl border p-3.5 space-y-1 ${isDark ? 'border-slate-800 bg-slate-900/80' : 'border-slate-200 bg-white/90 shadow-xs'}`}>
-                    <div className={`text-[11px] font-bold uppercase tracking-wider flex items-center justify-between ${isDark ? 'text-amber-400' : 'text-amber-700'}`}>
+                    <div className={`text-[11px] font-semibold uppercase tracking-wider flex items-center justify-between ${isDark ? 'text-amber-400' : 'text-amber-700'}`}>
                         <span>Reset Password</span>
                         <KeyRound className={`h-3.5 w-3.5 ${isDark ? 'text-amber-400' : 'text-amber-600'}`} />
                     </div>
-                    <div className={`text-xl font-extrabold ${isDark ? 'text-amber-400' : 'text-amber-700'}`}>{stats.countPass}</div>
+                    <div className={`text-2xl font-semibold tracking-tight tabular-nums leading-none pt-0.5 ${isDark ? 'text-amber-400' : 'text-amber-700'}`}>{stats.countPass}</div>
                 </div>
 
                 <div className={`rounded-xl border p-3.5 space-y-1 col-span-2 sm:col-span-1 ${isDark ? 'border-slate-800 bg-slate-900/80' : 'border-slate-200 bg-white/90 shadow-xs'}`}>
-                    <div className={`text-[11px] font-bold uppercase tracking-wider flex items-center justify-between ${isDark ? 'text-emerald-300' : 'text-emerald-700'}`}>
+                    <div className={`text-[11px] font-semibold uppercase tracking-wider flex items-center justify-between ${isDark ? 'text-emerald-300' : 'text-emerald-700'}`}>
                         <span>Admin Teraktif</span>
-                        <Sparkles className={`h-3.5 w-3.5 ${isDark ? 'text-emerald-400' : 'text-emerald-600'}`} />
+                        <User className={`h-3.5 w-3.5 ${isDark ? 'text-emerald-400' : 'text-emerald-600'}`} />
                     </div>
-                    <div className={`text-sm font-extrabold truncate ${isDark ? 'text-white' : 'text-slate-900'}`} title={stats.topAdmin}>
+                    <div className={`text-sm font-semibold truncate pt-0.5 ${isDark ? 'text-white' : 'text-slate-900'}`} title={stats.topAdmin}>
                         {stats.topAdmin}
                     </div>
                 </div>
@@ -819,7 +819,7 @@ export function AuditTrailTab() {
                             value={searchQuery}
                             onChange={(e) => setSearchQuery(e.target.value)}
                             placeholder="Cari nama akun staf, admin pelaksana, IP address..."
-                            className={`w-full pl-10 pr-4 py-2.5 rounded-xl border text-xs focus:outline-none focus:ring-2 focus:ring-emerald-500/30 transition-all ${
+                            className={`w-full pl-10 pr-4 py-2.5 rounded-xl border text-xs focus:outline-none focus:ring-2 focus:ring-emerald-500/30 transition-colors duration-150 ${
                                 isDark
                                     ? 'bg-slate-950 border-slate-700 text-white placeholder-slate-500 focus:border-emerald-500'
                                     : 'bg-white border-slate-300 text-slate-900 placeholder-slate-400 focus:border-emerald-600'
@@ -888,7 +888,7 @@ export function AuditTrailTab() {
                             }}
                             disabled={loading}
                             title="Segarkan Log Audit"
-                            className={`p-2.5 rounded-xl border transition-all cursor-pointer shrink-0 ${
+                            className={`p-2.5 rounded-xl border transition-colors duration-150 cursor-pointer shrink-0 ${
                                 isDark
                                     ? 'bg-slate-950 border-slate-700 text-slate-300 hover:text-white hover:bg-slate-800'
                                     : 'bg-white border-slate-300 text-slate-600 hover:text-slate-900 hover:bg-slate-50'
@@ -923,7 +923,7 @@ export function AuditTrailTab() {
                     }`}>
                         <table className="w-full text-left border-collapse">
                             <thead>
-                                <tr className={`border-b text-[11px] font-extrabold uppercase tracking-wider ${
+                                <tr className={`border-b text-[11px] font-semibold uppercase tracking-wider ${
                                     isDark
                                         ? 'border-slate-800 bg-slate-950/70 text-slate-400'
                                         : 'border-slate-200 bg-slate-50 text-slate-600'
@@ -951,7 +951,7 @@ export function AuditTrailTab() {
                                                 {showDivider && (
                                                     <tr className={`border-y ${isDark ? 'bg-slate-950 border-emerald-500/30' : 'bg-emerald-50/70 border-emerald-200'}`}>
                                                         <td colSpan={6} className="py-2.5 px-4">
-                                                            <div className={`flex items-center gap-2 text-xs font-extrabold tracking-wider uppercase ${
+                                                            <div className={`flex items-center gap-2 text-xs font-semibold tracking-wider uppercase ${
                                                                 isDark ? 'text-emerald-400' : 'text-emerald-700'
                                                             }`}>
                                                                 <Calendar className="h-3.5 w-3.5" />
@@ -989,7 +989,7 @@ export function AuditTrailTab() {
                                                         <button
                                                             type="button"
                                                             onClick={() => setExpandedId(isExpanded ? null : log.id)}
-                                                            className={`inline-flex items-center gap-1 px-2.5 py-1 rounded-lg text-xs font-semibold border transition-all cursor-pointer ${
+                                                            className={`inline-flex items-center gap-1 px-2.5 py-1 rounded-lg text-xs font-semibold border transition-colors duration-150 cursor-pointer ${
                                                                 isDark
                                                                     ? 'bg-slate-950 hover:bg-slate-800 text-emerald-300 border-slate-700'
                                                                     : 'bg-slate-50 hover:bg-emerald-50 text-emerald-700 border-slate-300 hover:border-emerald-300'
@@ -1047,7 +1047,7 @@ export function AuditTrailTab() {
                                 return (
                                     <React.Fragment key={log.id}>
                                         {showDivider && (
-                                            <div className={`flex items-center gap-2 py-2 px-1 text-xs font-extrabold tracking-wider uppercase ${
+                                            <div className={`flex items-center gap-2 py-2 px-1 text-xs font-semibold tracking-wider uppercase ${
                                                 isDark ? 'text-emerald-400' : 'text-emerald-700'
                                             }`}>
                                                 <Calendar className="h-3.5 w-3.5" />

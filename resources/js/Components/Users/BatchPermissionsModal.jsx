@@ -1,8 +1,8 @@
 import { useState } from 'react';
 import axios from 'axios';
-import { 
-    X, Shield, ShieldCheck, ShieldAlert, Check, CheckSquare, 
-    Loader2, Sparkles, RefreshCw, AlertTriangle, Users
+import {
+    X, Shield, ShieldCheck, ShieldAlert, Check, CheckSquare,
+    Loader2, RefreshCw, AlertTriangle, Users, Lock, Globe, CheckCircle2
 } from 'lucide-react';
 import { getDepartmentTheme } from '@/constants/departments';
 import { useLeanTheme } from '@/hooks/useLeanTheme';
@@ -148,7 +148,7 @@ export function BatchPermissionsModal({
                             <ShieldCheck className="h-5 w-5" />
                         </div>
                         <div>
-                            <h2 className={`text-lg font-extrabold ${isDark ? 'text-white' : 'text-slate-900'}`}>
+                            <h2 className={`text-lg font-semibold tracking-tight ${isDark ? 'text-white' : 'text-slate-900'}`}>
                                 Kelola Hak Akses Massal ({selectedUsers.length} Akun)
                             </h2>
                             <p className={`text-xs ${isDark ? 'text-slate-400' : 'text-slate-500'}`}>
@@ -211,53 +211,57 @@ export function BatchPermissionsModal({
                 {/* Quick Presets Bar */}
                 <div className="space-y-2">
                     <span className={`text-xs font-bold uppercase tracking-wider flex items-center gap-1.5 ${isDark ? 'text-slate-300' : 'text-slate-700'}`}>
-                        <Sparkles className={`h-3.5 w-3.5 ${isDark ? 'text-emerald-400' : 'text-emerald-600'}`} />
+                        <Shield className={`h-3.5 w-3.5 ${isDark ? 'text-emerald-400' : 'text-emerald-600'}`} />
                         Pilihan Cepat (Presets):
                     </span>
                     <div className="grid grid-cols-2 sm:grid-cols-4 gap-2">
                         <button
                             type="button"
                             onClick={() => handleApplyPreset('close_dept_only')}
-                            className={`px-2.5 py-2 rounded-xl text-xs font-bold border transition-all text-center cursor-pointer shadow-xs ${
+                            className={`px-2.5 py-2 rounded-xl text-xs font-semibold border transition-colors duration-150 inline-flex items-center justify-center gap-1.5 cursor-pointer shadow-xs ${
                                 isDark
                                     ? 'bg-slate-800 hover:bg-slate-700 border-slate-700 text-amber-300'
                                     : 'bg-amber-50 hover:bg-amber-100 border-amber-200 text-amber-800'
                             }`}
                         >
-                            🔒 Batasi Departemen
+                            <Lock className="w-3.5 h-3.5 shrink-0" />
+                            <span>Batasi Departemen</span>
                         </button>
                         <button
                             type="button"
                             onClick={() => handleApplyPreset('open_dept_only')}
-                            className={`px-2.5 py-2 rounded-xl text-xs font-bold border transition-all text-center cursor-pointer shadow-xs ${
+                            className={`px-2.5 py-2 rounded-xl text-xs font-semibold border transition-colors duration-150 inline-flex items-center justify-center gap-1.5 cursor-pointer shadow-xs ${
                                 isDark
                                     ? 'bg-slate-800 hover:bg-slate-700 border-slate-700 text-emerald-400'
                                     : 'bg-emerald-50 hover:bg-emerald-100 border-emerald-200 text-emerald-800'
                             }`}
                         >
-                            🌐 Buka Semua Dept
+                            <Globe className="w-3.5 h-3.5 shrink-0" />
+                            <span>Buka Semua Dept</span>
                         </button>
                         <button
                             type="button"
                             onClick={() => handleApplyPreset('enable_all')}
-                            className={`px-2.5 py-2 rounded-xl text-xs font-bold border transition-all text-center cursor-pointer shadow-xs ${
+                            className={`px-2.5 py-2 rounded-xl text-xs font-semibold border transition-colors duration-150 inline-flex items-center justify-center gap-1.5 cursor-pointer shadow-xs ${
                                 isDark
                                     ? 'bg-slate-800 hover:bg-slate-700 border-slate-700 text-sky-300'
                                     : 'bg-sky-50 hover:bg-sky-100 border-sky-200 text-sky-800'
                             }`}
                         >
-                            ✅ Nyalakan Semua
+                            <CheckCircle2 className="w-3.5 h-3.5 shrink-0" />
+                            <span>Nyalakan Semua</span>
                         </button>
                         <button
                             type="button"
                             onClick={() => handleApplyPreset('reset_all_keep')}
-                            className={`px-2.5 py-2 rounded-xl text-xs font-bold border transition-all text-center cursor-pointer shadow-xs ${
+                            className={`px-2.5 py-2 rounded-xl text-xs font-semibold border transition-colors duration-150 inline-flex items-center justify-center gap-1.5 cursor-pointer shadow-xs ${
                                 isDark
                                     ? 'bg-slate-800 hover:bg-slate-700 border-slate-700 text-slate-300'
                                     : 'bg-slate-100 hover:bg-slate-200 border-slate-300 text-slate-700'
                             }`}
                         >
-                            🔄 Reset Pilihan
+                            <RefreshCw className="w-3.5 h-3.5 shrink-0" />
+                            <span>Reset Pilihan</span>
                         </button>
                     </div>
                 </div>
@@ -271,7 +275,7 @@ export function BatchPermissionsModal({
                             return (
                                 <div 
                                     key={item.key}
-                                    className={`p-3 rounded-xl border transition-all flex items-center justify-between gap-3 ${
+                                    className={`p-3 rounded-xl border transition-colors duration-150 flex items-center justify-between gap-3 ${
                                         val === true 
                                             ? isDark ? 'bg-emerald-950/30 border-emerald-500/40' : 'bg-emerald-50 border-emerald-300'
                                             : val === false
@@ -285,14 +289,14 @@ export function BatchPermissionsModal({
                                                 {item.label}
                                             </span>
                                             {val === true && (
-                                                <span className={`px-2 py-0.2 rounded text-[10px] font-extrabold border ${
+                                                <span className={`px-2 py-0.2 rounded text-[10px] font-semibold border ${
                                                     isDark ? 'bg-emerald-500/20 text-emerald-300 border-emerald-500/40' : 'bg-emerald-100 text-emerald-800 border-emerald-300'
                                                 }`}>
                                                     AKAN DINYALAKAN (ON)
                                                 </span>
                                             )}
                                             {val === false && (
-                                                <span className={`px-2 py-0.2 rounded text-[10px] font-extrabold border ${
+                                                <span className={`px-2 py-0.2 rounded text-[10px] font-semibold border ${
                                                     isDark ? 'bg-rose-500/20 text-rose-300 border-rose-500/40' : 'bg-rose-100 text-rose-800 border-rose-300'
                                                 }`}>
                                                     AKAN DIMATIKAN (OFF)
@@ -318,7 +322,7 @@ export function BatchPermissionsModal({
                                         <button
                                             type="button"
                                             onClick={() => setPermValues(prev => ({ ...prev, [item.key]: true }))}
-                                            className={`px-2.5 py-1 rounded-lg text-xs font-bold transition-all cursor-pointer ${
+                                            className={`px-2.5 py-1 rounded-lg text-xs font-semibold transition-colors duration-150 cursor-pointer ${
                                                 val === true
                                                     ? 'bg-emerald-600 text-white keep-white shadow-xs'
                                                     : isDark ? 'text-slate-400 hover:text-white' : 'text-slate-500 hover:text-slate-900'
@@ -329,7 +333,7 @@ export function BatchPermissionsModal({
                                         <button
                                             type="button"
                                             onClick={() => setPermValues(prev => ({ ...prev, [item.key]: false }))}
-                                            className={`px-2.5 py-1 rounded-lg text-xs font-bold transition-all cursor-pointer ${
+                                            className={`px-2.5 py-1 rounded-lg text-xs font-semibold transition-colors duration-150 cursor-pointer ${
                                                 val === false
                                                     ? 'bg-rose-600 text-white keep-white shadow-xs'
                                                     : isDark ? 'text-slate-400 hover:text-white' : 'text-slate-500 hover:text-slate-900'
@@ -340,7 +344,7 @@ export function BatchPermissionsModal({
                                         <button
                                             type="button"
                                             onClick={() => setPermValues(prev => ({ ...prev, [item.key]: 'keep' }))}
-                                            className={`px-2 py-1 rounded-lg text-xs font-semibold transition-all cursor-pointer ${
+                                            className={`px-2 py-1 rounded-lg text-xs font-semibold transition-colors duration-150 cursor-pointer ${
                                                 val === 'keep'
                                                     ? isDark ? 'bg-slate-700 text-white' : 'bg-slate-200 text-slate-900'
                                                     : isDark ? 'text-slate-400 hover:text-white' : 'text-slate-500 hover:text-slate-900'
@@ -383,7 +387,7 @@ export function BatchPermissionsModal({
                             <button
                                 type="submit"
                                 disabled={processing || activeChangesCount === 0}
-                                className="w-1/2 sm:w-auto flex items-center justify-center gap-2 px-6 py-2.5 rounded-xl text-xs font-bold bg-emerald-600 hover:bg-emerald-500 text-white keep-white transition-all shadow-md hover:shadow-lg cursor-pointer disabled:opacity-50"
+                                className="w-1/2 sm:w-auto flex items-center justify-center gap-2 px-6 py-2.5 rounded-xl text-xs font-semibold bg-emerald-600 hover:bg-emerald-500 text-white keep-white transition-colors duration-150 shadow-sm cursor-pointer disabled:opacity-50"
                             >
                                 {processing ? (
                                     <Loader2 className="h-4 w-4 animate-spin" />

@@ -1,7 +1,7 @@
 import React, { useState } from 'react';
 import { 
     ArrowRight, User, Mail, Phone, Shield, Building2, Sliders, 
-    KeyRound, CheckCircle2, XCircle, Code, Info, Sparkles, 
+    KeyRound, CheckCircle2, XCircle, Code, Info,
     RotateCcw, Trash2, Eye, EyeOff, FileSpreadsheet
 } from 'lucide-react';
 import { useLeanTheme } from '@/hooks/useLeanTheme';
@@ -212,8 +212,8 @@ export function AuditDiffViewer({ log }) {
                 <div className={`p-3 rounded-xl border text-xs space-y-2 ${
                     isDark ? 'bg-slate-900/90 border-emerald-500/30' : 'bg-emerald-50/70 border-emerald-200'
                 }`}>
-                    <div className={`flex items-center gap-1.5 font-bold ${isDark ? 'text-emerald-400' : 'text-emerald-700'}`}>
-                        <Sparkles className="h-4 w-4" />
+                    <div className={`flex items-center gap-1.5 font-semibold ${isDark ? 'text-emerald-400' : 'text-emerald-700'}`}>
+                        <CheckCircle2 className="h-4 w-4" />
                         <span>Pengguna Baru Berhasil Didaftarkan</span>
                     </div>
                     <div className="grid grid-cols-1 sm:grid-cols-2 gap-2 text-[11px] pt-1">
@@ -588,7 +588,7 @@ export function AuditDiffViewer({ log }) {
                                 <Sliders className="h-4 w-4" />
                             </div>
                             <div>
-                                <span className={`font-extrabold text-xs sm:text-sm ${isDark ? 'text-white' : 'text-slate-900'}`}>
+                                <span className={`font-semibold text-xs sm:text-sm ${isDark ? 'text-white' : 'text-slate-900'}`}>
                                     Laporan Perubahan Izin Massal
                                 </span>
                                 <p className={`text-[10px] ${isDark ? 'text-slate-400' : 'text-slate-500'}`}>
@@ -596,7 +596,7 @@ export function AuditDiffViewer({ log }) {
                                 </p>
                             </div>
                         </div>
-                        <span className="px-2.5 py-0.5 rounded-full text-[10px] font-extrabold bg-emerald-600 text-white keep-white">
+                        <span className="px-2.5 py-0.5 rounded-md text-[10px] font-semibold tabular-nums bg-emerald-600 text-white keep-white">
                             {accountCount} AKUN
                         </span>
                     </div>
@@ -606,10 +606,11 @@ export function AuditDiffViewer({ log }) {
                             Izin yang Diubah:
                         </span>
                         {actionApplied === 'reset_default' ? (
-                            <div className={`p-2 rounded-lg border text-xs ${
+                            <div className={`p-2 rounded-lg border text-xs flex items-center gap-1.5 ${
                                 isDark ? 'bg-sky-950/30 border-sky-500/30 text-sky-300' : 'bg-sky-50 border-sky-200 text-sky-800'
                             }`}>
-                                🔄 Seluruh izin direset kembali ke standar default role akun masing-masing.
+                                <RotateCcw className="w-3.5 h-3.5 shrink-0" />
+                                <span>Seluruh izin direset kembali ke standar default role akun masing-masing.</span>
                             </div>
                         ) : Object.keys(permChanges).length > 0 ? (
                             <div className="space-y-1.5">
@@ -698,7 +699,7 @@ export function AuditDiffViewer({ log }) {
                         {isArchivedBatch ? <Trash2 className="h-4 w-4" /> : <RotateCcw className="h-4 w-4" />}
                         <span>{isArchivedBatch ? 'Arsip / Nonaktifkan Akun Massal' : 'Pemulihan Akun Massal'}</span>
                     </div>
-                    <span className={`px-2 py-0.5 rounded-full text-[10px] font-extrabold text-white keep-white ${
+                    <span className={`px-2 py-0.5 rounded-md text-[10px] font-semibold tabular-nums text-white keep-white ${
                         isArchivedBatch ? 'bg-rose-600' : 'bg-purple-600'
                     }`}>
                         {accountCount} AKUN
@@ -821,7 +822,7 @@ export function AuditDiffViewer({ log }) {
                             return (
                                 <div
                                     key={diff.key || index}
-                                    className={`p-3 rounded-xl border transition-all space-y-2 shadow-xs ${
+                                    className={`p-3 rounded-xl border transition-colors duration-150 space-y-2 shadow-xs ${
                                         isDark
                                             ? 'bg-slate-950 border-slate-800 hover:border-emerald-500/40'
                                             : 'bg-white border-slate-200 hover:border-emerald-300'

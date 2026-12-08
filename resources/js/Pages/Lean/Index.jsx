@@ -3556,11 +3556,11 @@ export default function LeanIndex({
                         <button
                             type="button"
                             onClick={() => toggleStatus('open')}
-                            className={`flex items-center justify-center sm:justify-start gap-1.5 px-2 py-1.5 rounded-lg font-medium text-[11px] sm:text-xs transition-colors duration-150 border ${
+                            className={`flex items-center justify-center sm:justify-start gap-1.5 px-2.5 py-1.5 rounded-lg font-semibold text-[11px] sm:text-xs transition-colors duration-150 border ${
                                 selectedStatuses.open
                                     ? isDark
-                                        ? 'bg-rose-500/12 border-rose-500/35 text-rose-200'
-                                        : 'bg-rose-50 border-rose-200 text-rose-800'
+                                        ? 'bg-rose-950/80 border-rose-500/60 text-rose-300 shadow-sm'
+                                        : 'bg-rose-50 border-rose-300 text-rose-800 shadow-xs'
                                     : isDark
                                     ? 'bg-transparent border-white/10 text-slate-400 hover:text-slate-200'
                                     : 'bg-transparent border-slate-200 text-slate-500 hover:text-slate-800'
@@ -3572,7 +3572,7 @@ export default function LeanIndex({
                             <span className="truncate">Open</span>
                             <span className={`font-mono text-[11px] tabular-nums shrink-0 ${
                                 selectedStatuses.open
-                                    ? (isDark ? 'text-rose-300/90' : 'text-rose-700')
+                                    ? (isDark ? 'text-rose-200' : 'text-rose-800')
                                     : (isDark ? 'text-slate-500' : 'text-slate-400')
                             }`}>
                                 {isIssuesLoaded ? counts.open : <span className="inline-block w-3 h-2.5 rounded bg-current opacity-30 animate-pulse" />}
@@ -3583,11 +3583,11 @@ export default function LeanIndex({
                         <button
                             type="button"
                             onClick={() => toggleStatus('in_progress')}
-                            className={`flex items-center justify-center sm:justify-start gap-1.5 px-2 py-1.5 rounded-lg font-medium text-[11px] sm:text-xs transition-colors duration-150 border ${
+                            className={`flex items-center justify-center sm:justify-start gap-1.5 px-2.5 py-1.5 rounded-lg font-semibold text-[11px] sm:text-xs transition-colors duration-150 border ${
                                 selectedStatuses.in_progress
                                     ? isDark
-                                        ? 'bg-sky-500/12 border-sky-500/35 text-sky-200'
-                                        : 'bg-sky-50 border-sky-200 text-sky-800'
+                                        ? 'bg-sky-950/80 border-sky-500/60 text-sky-300 shadow-sm'
+                                        : 'bg-sky-50 border-sky-300 text-sky-800 shadow-xs'
                                     : isDark
                                     ? 'bg-transparent border-white/10 text-slate-400 hover:text-slate-200'
                                     : 'bg-transparent border-slate-200 text-slate-500 hover:text-slate-800'
@@ -3600,7 +3600,7 @@ export default function LeanIndex({
                             <span className="truncate xs:hidden">Prog</span>
                             <span className={`font-mono text-[11px] tabular-nums shrink-0 ${
                                 selectedStatuses.in_progress
-                                    ? (isDark ? 'text-sky-300/90' : 'text-sky-700')
+                                    ? (isDark ? 'text-sky-200' : 'text-sky-800')
                                     : (isDark ? 'text-slate-500' : 'text-slate-400')
                             }`}>
                                 {isIssuesLoaded ? counts.inProgress : <span className="inline-block w-3 h-2.5 rounded bg-current opacity-30 animate-pulse" />}
@@ -3611,11 +3611,11 @@ export default function LeanIndex({
                         <button
                             type="button"
                             onClick={() => toggleStatus('pending')}
-                            className={`flex items-center justify-center sm:justify-start gap-1.5 px-2 py-1.5 rounded-lg font-medium text-[11px] sm:text-xs transition-colors duration-150 border ${
+                            className={`flex items-center justify-center sm:justify-start gap-1.5 px-2.5 py-1.5 rounded-lg font-semibold text-[11px] sm:text-xs transition-colors duration-150 border ${
                                 selectedStatuses.pending
                                     ? isDark
-                                        ? 'bg-amber-500/12 border-amber-500/35 text-amber-200'
-                                        : 'bg-amber-50 border-amber-200 text-amber-800'
+                                        ? 'bg-amber-950/80 border-amber-500/60 text-amber-300 shadow-sm'
+                                        : 'bg-amber-50 border-amber-300 text-amber-800 shadow-xs'
                                     : isDark
                                     ? 'bg-transparent border-white/10 text-slate-400 hover:text-slate-200'
                                     : 'bg-transparent border-slate-200 text-slate-500 hover:text-slate-800'
@@ -3627,7 +3627,7 @@ export default function LeanIndex({
                             <span className="truncate">Pending</span>
                             <span className={`font-mono text-[11px] tabular-nums shrink-0 ${
                                 selectedStatuses.pending
-                                    ? (isDark ? 'text-amber-300/90' : 'text-amber-700')
+                                    ? (isDark ? 'text-amber-200' : 'text-amber-800')
                                     : (isDark ? 'text-slate-500' : 'text-slate-400')
                             }`}>
                                 {isIssuesLoaded ? counts.pending : <span className="inline-block w-3 h-2.5 rounded bg-current opacity-30 animate-pulse" />}
@@ -3638,11 +3638,11 @@ export default function LeanIndex({
                         <button
                             type="button"
                             onClick={() => toggleStatus('resolved')}
-                            className={`flex items-center justify-center sm:justify-start gap-1.5 px-2 py-1.5 rounded-lg font-medium text-[11px] sm:text-xs transition-colors duration-150 border ${
+                            className={`flex items-center justify-center sm:justify-start gap-1.5 px-2.5 py-1.5 rounded-lg font-semibold text-[11px] sm:text-xs transition-colors duration-150 border ${
                                 selectedStatuses.resolved
                                     ? isDark
-                                        ? 'bg-emerald-500/12 border-emerald-500/35 text-emerald-200'
-                                        : 'bg-emerald-50 border-emerald-200 text-emerald-800'
+                                        ? 'bg-emerald-950/80 border-emerald-500/60 text-emerald-300 shadow-sm'
+                                        : 'bg-emerald-50 border-emerald-300 text-emerald-800 shadow-xs'
                                     : isDark
                                     ? 'bg-transparent border-white/10 text-slate-400 hover:text-slate-200'
                                     : 'bg-transparent border-slate-200 text-slate-500 hover:text-slate-800'
@@ -3654,7 +3654,7 @@ export default function LeanIndex({
                             <span className="truncate">{isEn ? 'Resolved' : 'Selesai'}</span>
                             <span className={`font-mono text-[11px] tabular-nums shrink-0 ${
                                 selectedStatuses.resolved
-                                    ? (isDark ? 'text-emerald-300/90' : 'text-emerald-700')
+                                    ? (isDark ? 'text-emerald-200' : 'text-emerald-800')
                                     : (isDark ? 'text-slate-500' : 'text-slate-400')
                             }`}>
                                 {isIssuesLoaded ? counts.resolved : <span className="inline-block w-3 h-2.5 rounded bg-current opacity-30 animate-pulse" />}
@@ -4668,28 +4668,43 @@ export default function LeanIndex({
                         {filteredIssues.map((issue) => {
                             const statusMeta = {
                                 open: {
+                                    borderLeft: 'border-l-rose-500 hover:border-l-rose-600',
+                                    topBar: 'bg-rose-500',
+                                    headerBg: isDark ? 'bg-rose-950/20' : 'bg-rose-50/60',
+                                    pill: 'bg-rose-500/15 text-rose-500 dark:text-rose-400 border-rose-500/30',
                                     dot: 'bg-rose-500',
-                                    text: isDark ? 'text-rose-300' : 'text-rose-700',
                                     label: 'Open',
                                 },
                                 in_progress: {
+                                    borderLeft: 'border-l-sky-500 hover:border-l-sky-600',
+                                    topBar: 'bg-sky-500',
+                                    headerBg: isDark ? 'bg-sky-950/20' : 'bg-sky-50/60',
+                                    pill: 'bg-sky-500/15 text-sky-600 dark:text-sky-300 border-sky-500/30',
                                     dot: 'bg-sky-500',
-                                    text: isDark ? 'text-sky-300' : 'text-sky-700',
-                                    label: isEn ? 'In progress' : 'Progress',
+                                    label: isEn ? 'In Progress' : 'Progress',
                                 },
                                 pending: {
+                                    borderLeft: 'border-l-amber-500 hover:border-l-amber-600',
+                                    topBar: 'bg-amber-500',
+                                    headerBg: isDark ? 'bg-amber-950/20' : 'bg-amber-50/60',
+                                    pill: 'bg-amber-500/15 text-amber-600 dark:text-amber-300 border-amber-500/30',
                                     dot: 'bg-amber-500',
-                                    text: isDark ? 'text-amber-300' : 'text-amber-700',
                                     label: 'Pending',
                                 },
                                 resolved: {
+                                    borderLeft: 'border-l-emerald-500 hover:border-l-emerald-600',
+                                    topBar: 'bg-emerald-500',
+                                    headerBg: isDark ? 'bg-emerald-950/20' : 'bg-emerald-50/60',
+                                    pill: 'bg-emerald-500/15 text-emerald-600 dark:text-emerald-400 border-emerald-500/30',
                                     dot: 'bg-emerald-500',
-                                    text: isDark ? 'text-emerald-300' : 'text-emerald-700',
                                     label: isEn ? 'Resolved' : 'Selesai',
                                 },
                             }[issue.status] || {
+                                borderLeft: 'border-l-slate-400 hover:border-l-slate-500',
+                                topBar: 'bg-slate-400',
+                                headerBg: isDark ? 'bg-slate-900/30' : 'bg-slate-50/60',
+                                pill: 'bg-slate-500/15 text-slate-500 dark:text-slate-300 border-slate-500/30',
                                 dot: 'bg-slate-400',
-                                text: isDark ? 'text-slate-400' : 'text-slate-600',
                                 label: issue.status || 'Unknown',
                             };
 
@@ -4700,16 +4715,21 @@ export default function LeanIndex({
                                     key={issue.id}
                                     data-issue-card={issue.id}
                                     onClick={(e) => openDetailIssue(issue, e)}
-                                    className={`relative rounded-xl border transition-[border-color,background-color,opacity,transform] duration-150 cursor-pointer flex flex-col overflow-hidden group liquid-glass-card liquid-glass-interactive ${
+                                    className={`relative border-2 transition-[border-color,background-color,opacity,transform] duration-150 cursor-pointer flex flex-col overflow-hidden group liquid-glass-card liquid-glass-interactive ${
+                                        isCompactCard ? 'rounded-xl border-l-[5px]' : 'rounded-2xl border-l-[6px]'
+                                    } ${statusMeta.borderLeft} ${
                                         selectedDetailIssue?.id === issue.id && !isDetailModalClosing
                                             ? 'opacity-35 scale-[0.98] pointer-events-none'
                                             : ''
                                     }`}
                                     title={isEn ? 'Click card to view full issue details' : 'Klik kartu untuk melihat rincian lengkap isu'}
                                 >
+                                    {/* Top Status Accent Bar */}
+                                    <div className={`${isCompactCard ? 'h-1' : 'h-1.5'} w-full shrink-0 ${statusMeta.topBar}`} />
+
                                     <div className="flex-1 flex flex-col">
-                                        {/* Quiet Signature Card Header: Monospace Ticket ID + 6px Status Dot */}
-                                        <div className={`${isCompactCard ? 'px-3 py-2.5' : 'px-4 py-3'} border-b ${
+                                        {/* Signature Card Header Plate: Monospace Ticket ID + Tinted Status Pill */}
+                                        <div className={`${isCompactCard ? 'px-3 py-2.5' : 'px-4 py-3'} border-b transition-colors ${statusMeta.headerBg} ${
                                             isDark ? 'border-white/10' : 'border-slate-200/80'
                                         }`}>
                                             <div className="flex items-start justify-between gap-2">
@@ -4723,10 +4743,14 @@ export default function LeanIndex({
                                                         </span>
                                                     )}
 
-                                                    {/* Status Indicator */}
+                                                    {/* Status Badge */}
                                                     {visibleColumns.status && (
-                                                        <span className={`inline-flex items-center gap-1.5 text-xs font-medium ${statusMeta.text}`}>
-                                                            <span className={`w-1.5 h-1.5 rounded-full shrink-0 ${statusMeta.dot}`} />
+                                                        <span className={`px-2 py-0.5 rounded-full border text-[10px] font-semibold inline-flex items-center gap-1 ${statusMeta.pill}`}>
+                                                            {issue.status === 'resolved' ? (
+                                                                <CheckCircle2 className="w-3 h-3 text-emerald-500 shrink-0" />
+                                                            ) : (
+                                                                <span className={`w-1.5 h-1.5 rounded-full shrink-0 ${statusMeta.dot}`} />
+                                                            )}
                                                             <span>{statusMeta.label}</span>
                                                         </span>
                                                     )}

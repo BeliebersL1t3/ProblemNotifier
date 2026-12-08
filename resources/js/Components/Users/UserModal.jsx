@@ -1,7 +1,7 @@
 import { useState, useEffect } from 'react';
 import axios from 'axios';
 import {
-    X, User, Mail, Building2, Phone, Sparkles,
+    X, User, Mail, Building2, Phone,
     Check, AlertCircle, Eye, EyeOff, ShieldAlert,
     ShieldCheck, Lock, RefreshCw, ChevronDown, ChevronUp
 } from 'lucide-react';
@@ -218,7 +218,7 @@ export function UserModal({ isOpen, onClose, user = null, onSaved }) {
                     <button
                         type="button"
                         onClick={onClose}
-                        className={`p-2 rounded-xl transition-all cursor-pointer ${
+                        className={`p-2 rounded-xl transition-colors duration-150 cursor-pointer ${
                             isDark
                                 ? 'text-slate-400 hover:text-white hover:bg-slate-800'
                                 : 'text-slate-500 hover:text-slate-900 hover:bg-slate-100'
@@ -257,7 +257,7 @@ export function UserModal({ isOpen, onClose, user = null, onSaved }) {
                                             key={r.id}
                                             type="button"
                                             onClick={() => handleRoleChange(r.id)}
-                                            className={`p-3.5 rounded-xl border text-left transition-all cursor-pointer ${
+                                            className={`p-3.5 rounded-xl border text-left transition-colors duration-150 cursor-pointer ${
                                                 isSelected
                                                     ? isDark
                                                         ? 'bg-emerald-500/15 border-emerald-500 text-white shadow-md ring-1 ring-emerald-500'
@@ -336,7 +336,7 @@ export function UserModal({ isOpen, onClose, user = null, onSaved }) {
                                             isDark ? 'text-emerald-400 hover:text-emerald-300' : 'text-emerald-700 hover:text-emerald-800'
                                         }`}
                                     >
-                                        <Sparkles className="h-3 w-3" />
+                                        <Mail className="h-3 w-3" />
                                         Gunakan Email Sistem (@telunas.com)
                                     </button>
                                 </div>
@@ -417,7 +417,7 @@ export function UserModal({ isOpen, onClose, user = null, onSaved }) {
                                             <select
                                                 value={subdivision}
                                                 onChange={e => setSubdivision(e.target.value)}
-                                                className={`w-full rounded-xl border px-3 py-2 text-xs font-medium focus:outline-none transition-all ${
+                                                className={`w-full rounded-xl border px-3 py-2 text-xs font-medium focus:outline-none transition-colors duration-150 ${
                                                     !subdivision
                                                         ? 'border-amber-500/60 focus:border-amber-400 ring-1 ring-amber-500/30'
                                                         : isDark
@@ -435,7 +435,7 @@ export function UserModal({ isOpen, onClose, user = null, onSaved }) {
                                 </div>
 
                                 {/* Penandaan Supervisor Departemen */}
-                                <div className={`mt-3 p-3 rounded-xl border transition-all ${
+                                <div className={`mt-3 p-3 rounded-xl border transition-colors duration-150 ${
                                     isSupervisor
                                         ? isDark
                                             ? 'bg-emerald-950/30 border-emerald-500/50 text-white'
@@ -451,7 +451,7 @@ export function UserModal({ isOpen, onClose, user = null, onSaved }) {
                                                 <div className="text-xs font-bold flex items-center gap-1.5">
                                                     <span>Tetapkan sebagai Supervisor Departemen</span>
                                                     {isSupervisor && (
-                                                        <span className="text-[10px] bg-emerald-600 text-white px-1.5 py-0.2 rounded-md font-extrabold uppercase">
+                                                        <span className="text-[10px] bg-emerald-600 text-white px-1.5 py-0.2 rounded-md font-semibold uppercase">
                                                             SPV
                                                         </span>
                                                     )}
@@ -507,7 +507,7 @@ export function UserModal({ isOpen, onClose, user = null, onSaved }) {
                                         isDark ? 'text-emerald-400 hover:text-emerald-300' : 'text-emerald-700 hover:text-emerald-800'
                                     }`}
                                 >
-                                    <Sparkles className="h-3 w-3" />
+                                    <RefreshCw className="h-3 w-3" />
                                     Acak Password Baru
                                 </button>
                             </div>
@@ -537,7 +537,7 @@ export function UserModal({ isOpen, onClose, user = null, onSaved }) {
                         </div>
 
                         {/* 5. OPSI LANJUTAN: HAK AKSES & BARRIER (COLLAPSIBLE ACCORDION) */}
-                        <div className={`rounded-xl border overflow-hidden transition-all ${
+                        <div className={`rounded-xl border overflow-hidden transition-colors duration-150 ${
                             isDark ? 'border-slate-800 bg-slate-900/50' : 'border-slate-200 bg-slate-50/50'
                         }`}>
                             <button
@@ -569,7 +569,7 @@ export function UserModal({ isOpen, onClose, user = null, onSaved }) {
                                             {role === 'admin'
                                                 ? 'Administrator memiliki hak akses penuh ke seluruh fitur.'
                                                 : hasRestrictions
-                                                ? `${restrictedKeys.length} tindakan dibatasi (Barrier 🚧 aktif)`
+                                                ? `${restrictedKeys.length} tindakan dibatasi (Barrier aktif)`
                                                 : 'Standar Operasional (Semua izin aktif normal)'}
                                         </div>
                                     </div>
@@ -608,7 +608,7 @@ export function UserModal({ isOpen, onClose, user = null, onSaved }) {
                                             <div
                                                 key={item.key}
                                                 onClick={() => role !== 'admin' && togglePermission(item.key)}
-                                                className={`p-3 rounded-xl border flex items-center justify-between transition-all select-none ${
+                                                className={`p-3 rounded-xl border flex items-center justify-between transition-colors duration-150 select-none ${
                                                     role === 'admin' 
                                                         ? isDark
                                                             ? 'bg-slate-800/30 border-slate-800 opacity-70 cursor-not-allowed'
@@ -622,10 +622,11 @@ export function UserModal({ isOpen, onClose, user = null, onSaved }) {
                                                     <div className={`text-xs font-bold flex items-center gap-1.5 ${isDark ? 'text-white' : 'text-slate-900'}`}>
                                                         {item.label}
                                                         {!isEnabled && role !== 'admin' && (
-                                                            <span className={`text-[10px] px-1.5 py-0.2 rounded font-normal ${
+                                                            <span className={`inline-flex items-center gap-1 text-[10px] px-1.5 py-0.2 rounded font-medium ${
                                                                 isDark ? 'bg-amber-500/20 text-amber-300' : 'bg-amber-100 text-amber-800'
                                                             }`}>
-                                                                🚧 Dibatasi
+                                                                <Lock className="w-2.5 h-2.5 shrink-0" />
+                                                                <span>Dibatasi</span>
                                                             </span>
                                                         )}
                                                     </div>
@@ -655,7 +656,7 @@ export function UserModal({ isOpen, onClose, user = null, onSaved }) {
                         <button
                             type="button"
                             onClick={onClose}
-                            className={`px-4 py-2 rounded-xl text-xs font-bold transition-all cursor-pointer ${
+                            className={`px-4 py-2 rounded-xl text-xs font-semibold transition-colors duration-150 cursor-pointer ${
                                 isDark
                                     ? 'text-slate-300 hover:text-white hover:bg-slate-800'
                                     : 'text-slate-600 hover:text-slate-900 hover:bg-slate-100'

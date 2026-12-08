@@ -244,11 +244,11 @@ input[type="range"]::-moz-range-thumb {
   transform: translateZ(0);
 }
 
-/* ─── Mode Lapangan (Dispatch) Scoped Warm-Graphite Surfaces ───────────────── */
+/* ─── Mode Lapangan (Sandbox) Scoped Themes & Glassmorphism ─────────────────── */
 .lean-root {
   position: relative;
   min-height: 100vh;
-  transition: background-color 0.2s cubic-bezier(0.22, 1, 0.36, 1), color 0.15s ease;
+  transition: background-image 0.3s ease, color 0.2s ease;
   font-family: 'Plus Jakarta Sans', ui-sans-serif, system-ui, -apple-system, sans-serif !important;
 }
 
@@ -260,34 +260,76 @@ input[type="range"]::-moz-range-thumb {
 }
 
 .lean-theme-dark {
-  background-color: #111214;
-  color: #ededec;
-  --background: #111214;
-  --foreground: #ededec;
-  --surface: #18191c;
-  --card: #18191c;
-  --card-foreground: #ededec;
-  --popover: #18191c;
-  --popover-foreground: #ededec;
-  --border: rgba(255, 255, 255, 0.08);
-  --input: #18191c;
+  background-color: #0c0e14;
+  color: #F2F3EF;
+  --background: #0c0e14;
+  --foreground: #F2F3EF;
+  --surface: #13161F;
+  --card: #13161F;
+  --card-foreground: #F2F3EF;
+  --popover: #13161F;
+  --popover-foreground: #F2F3EF;
+  --border: rgba(255, 255, 255, 0.16);
+  --input: #13161F;
 }
 
-.lean-theme-dark::before,
+.lean-theme-dark::before {
+  content: "";
+  position: fixed;
+  inset: -12px;
+  background-image: url('/images/bg-leaves-light.png');
+  background-repeat: repeat;
+  background-size: 620px auto;
+  background-position: top center;
+  opacity: 0.28;
+  filter: invert(1) brightness(0.75) contrast(0.85) blur(4.5px);
+  pointer-events: none;
+  z-index: 0;
+}
+
 .lean-theme-dark::after {
-  content: none;
-  display: none;
+  content: "";
+  position: fixed;
+  inset: 0;
+  background:
+    radial-gradient(circle at 14% 12%, rgba(16, 185, 129, 0.16) 0%, transparent 48%),
+    radial-gradient(circle at 86% 18%, rgba(14, 165, 233, 0.14) 0%, transparent 46%),
+    radial-gradient(circle at 52% 88%, rgba(20, 184, 166, 0.10) 0%, transparent 50%),
+    rgba(12, 14, 20, 0.40);
+  pointer-events: none;
+  z-index: 0;
 }
 
 .lean-theme-light {
-  background-color: #f6f6f4;
-  color: #171717;
+  background-color: #f1f5f9;
+  color: #1e293b;
 }
 
-.lean-theme-light::before,
+.lean-theme-light::before {
+  content: "";
+  position: fixed;
+  inset: -12px;
+  background-image: url('/images/bg-leaves-light.png');
+  background-repeat: repeat;
+  background-size: 620px auto;
+  background-position: top center;
+  opacity: 0.38;
+  filter: blur(4px) contrast(0.82);
+  pointer-events: none;
+  z-index: 0;
+}
+
 .lean-theme-light::after {
-  content: none;
-  display: none;
+  content: "";
+  position: fixed;
+  inset: 0;
+  background:
+    radial-gradient(circle at 12% 10%, rgba(16, 185, 129, 0.20) 0%, transparent 48%),
+    radial-gradient(circle at 88% 16%, rgba(14, 165, 233, 0.16) 0%, transparent 46%),
+    radial-gradient(circle at 50% 88%, rgba(20, 184, 166, 0.14) 0%, transparent 50%),
+    rgba(248, 250, 252, 0.36);
+  pointer-events: none;
+  z-index: 0;
 }
 
 /* Ensure foreground content sits above backdrop overlay */
@@ -624,225 +666,295 @@ input[type="range"]::-moz-range-thumb {
   border-color: #e2e8f0 !important;
 }
 
-/* ─── Quiet Warm-Graphite Surface System (Unslop) ────────────────────────── */
-/* Placed after Light Mode overrides so hairline & neutral contrast stay exact */
+/* ─── iOS 26 Liquid Glass Design System ──────────────────────────────────── */
+/* Placed after Light Mode overrides so !important specificity cleanly applies */
 
-/* 1. Sticky Bar Header */
+/* 1. Sticky Glass Header (Tier 1: High Translucency Chrome) */
 .lean-theme-light .liquid-glass-header,
 .liquid-glass-header.liquid-glass-light {
-  background: rgba(255, 255, 255, 0.94) !important;
-  -webkit-backdrop-filter: blur(12px) !important;
-  backdrop-filter: blur(12px) !important;
-  border-bottom-color: rgba(23, 23, 23, 0.08) !important;
-  box-shadow: none !important;
+  background: linear-gradient(180deg, rgba(255, 255, 255, 0.68) 0%, rgba(248, 250, 252, 0.54) 100%) !important;
+  -webkit-backdrop-filter: blur(24px) saturate(210%) !important;
+  backdrop-filter: blur(24px) saturate(210%) !important;
+  border-bottom-color: rgba(255, 255, 255, 0.85) !important;
+  box-shadow:
+    inset 0 -1px 0 0 rgba(15, 23, 42, 0.06),
+    0 8px 28px -6px rgba(15, 23, 42, 0.09) !important;
 }
 
 .lean-theme-dark .liquid-glass-header,
 .liquid-glass-header.liquid-glass-dark {
-  background: rgba(17, 18, 20, 0.92) !important;
-  -webkit-backdrop-filter: blur(12px) !important;
-  backdrop-filter: blur(12px) !important;
-  border-bottom-color: rgba(255, 255, 255, 0.08) !important;
-  box-shadow: none !important;
+  background: linear-gradient(180deg, rgba(12, 14, 20, 0.88) 0%, rgba(12, 14, 20, 0.74) 100%) !important;
+  -webkit-backdrop-filter: blur(24px) saturate(190%) !important;
+  backdrop-filter: blur(24px) saturate(190%) !important;
+  border-bottom-color: rgba(255, 255, 255, 0.16) !important;
+  box-shadow:
+    inset 0 -1px 0 0 rgba(255, 255, 255, 0.10),
+    0 10px 32px -6px rgba(0, 0, 0, 0.65) !important;
 }
 
-/* 2. Floating Mobile Dock */
+/* 2. Floating Mobile Pill Dock (Tier 1: Heavy Frosted iOS 26 Capsule for Scrolled Content) */
 .lean-theme-light .liquid-glass-dock,
 .liquid-glass-dock.liquid-glass-light {
-  background: rgba(255, 255, 255, 0.95) !important;
-  -webkit-backdrop-filter: blur(16px) !important;
-  backdrop-filter: blur(16px) !important;
-  border-color: rgba(23, 23, 23, 0.09) !important;
-  box-shadow: 0 8px 24px -4px rgba(0, 0, 0, 0.08) !important;
+  background: linear-gradient(135deg, rgba(255, 255, 255, 0.80) 0%, rgba(255, 255, 255, 0.68) 55%, rgba(241, 245, 249, 0.78) 100%) !important;
+  -webkit-backdrop-filter: blur(36px) saturate(190%) !important;
+  backdrop-filter: blur(36px) saturate(190%) !important;
+  border-color: rgba(255, 255, 255, 0.94) !important;
+  box-shadow:
+    inset 0 1px 0 0 rgba(255, 255, 255, 1),
+    inset 0 -1px 0 0 rgba(255, 255, 255, 0.56),
+    0 14px 36px -6px rgba(15, 23, 42, 0.22),
+    0 2px 10px rgba(15, 23, 42, 0.08) !important;
 }
 
 .lean-theme-dark .liquid-glass-dock,
 .liquid-glass-dock.liquid-glass-dark {
-  background: rgba(20, 21, 24, 0.94) !important;
-  -webkit-backdrop-filter: blur(16px) !important;
-  backdrop-filter: blur(16px) !important;
-  border-color: rgba(255, 255, 255, 0.10) !important;
-  box-shadow: 0 12px 30px -6px rgba(0, 0, 0, 0.55) !important;
+  background: linear-gradient(135deg, rgba(19, 22, 31, 0.92) 0%, rgba(12, 14, 20, 0.84) 55%, rgba(19, 22, 31, 0.92) 100%) !important;
+  -webkit-backdrop-filter: blur(36px) saturate(190%) !important;
+  backdrop-filter: blur(36px) saturate(190%) !important;
+  border-color: rgba(255, 255, 255, 0.24) !important;
+  box-shadow:
+    inset 0 1px 0 0 rgba(255, 255, 255, 0.26),
+    inset 0 0 0 1px rgba(255, 255, 255, 0.10),
+    0 16px 40px -6px rgba(0, 0, 0, 0.75) !important;
 }
 
-/* 2b. Soft Edge Fade Behind Mobile Dock */
+/* 2b. Soft Edge Fade / Progressive Scrim Behind Floating Mobile Dock */
 .lean-theme-light .liquid-glass-bottom-scrim,
 .liquid-glass-bottom-scrim.liquid-glass-light {
-  background: linear-gradient(to bottom, rgba(246, 246, 244, 0) 0%, rgba(246, 246, 244, 0.86) 100%);
-  -webkit-backdrop-filter: blur(8px);
-  backdrop-filter: blur(8px);
-  -webkit-mask-image: linear-gradient(to bottom, transparent 0%, #000 80%);
-  mask-image: linear-gradient(to bottom, transparent 0%, #000 80%);
+  background: linear-gradient(
+    to bottom,
+    rgba(248, 250, 252, 0) 0%,
+    rgba(248, 250, 252, 0.36) 36%,
+    rgba(248, 250, 252, 0.72) 68%,
+    rgba(241, 245, 249, 0.88) 100%
+  );
+  -webkit-backdrop-filter: blur(14px);
+  backdrop-filter: blur(14px);
+  -webkit-mask-image: linear-gradient(to bottom, transparent 0%, rgba(0, 0, 0, 0.55) 45%, #000 82%);
+  mask-image: linear-gradient(to bottom, transparent 0%, rgba(0, 0, 0, 0.55) 45%, #000 82%);
 }
 
 .lean-theme-dark .liquid-glass-bottom-scrim,
 .liquid-glass-bottom-scrim.liquid-glass-dark {
-  background: linear-gradient(to bottom, rgba(17, 18, 20, 0) 0%, rgba(17, 18, 20, 0.90) 100%);
-  -webkit-backdrop-filter: blur(8px);
-  backdrop-filter: blur(8px);
-  -webkit-mask-image: linear-gradient(to bottom, transparent 0%, #000 80%);
-  mask-image: linear-gradient(to bottom, transparent 0%, #000 80%);
+  background: linear-gradient(
+    to bottom,
+    rgba(12, 14, 20, 0) 0%,
+    rgba(12, 14, 20, 0.40) 36%,
+    rgba(12, 14, 20, 0.76) 68%,
+    rgba(12, 14, 20, 0.95) 100%
+  );
+  -webkit-backdrop-filter: blur(14px);
+  backdrop-filter: blur(14px);
+  -webkit-mask-image: linear-gradient(to bottom, transparent 0%, rgba(0, 0, 0, 0.55) 45%, #000 82%);
+  mask-image: linear-gradient(to bottom, transparent 0%, rgba(0, 0, 0, 0.55) 45%, #000 82%);
 }
 
-/* 3. Primary Dispatch Card Surface */
+/* 3. Primary Liquid Glass Card (Tier 2: Translucent Frosted Glass over Soft Backdrop) */
 .lean-theme-light .liquid-glass-card,
 .liquid-glass-card.liquid-glass-light {
-  background: #ffffff !important;
-  -webkit-backdrop-filter: none !important;
-  backdrop-filter: none !important;
-  border-color: rgba(23, 23, 23, 0.08) !important;
-  box-shadow: 0 1px 2px rgba(0, 0, 0, 0.04) !important;
+  background: linear-gradient(135deg, rgba(255, 255, 255, 0.62) 0%, rgba(255, 255, 255, 0.46) 52%, rgba(248, 250, 252, 0.56) 100%) !important;
+  -webkit-backdrop-filter: blur(22px) saturate(200%) !important;
+  backdrop-filter: blur(22px) saturate(200%) !important;
+  border-top-color: rgba(255, 255, 255, 0.94) !important;
+  border-right-color: rgba(255, 255, 255, 0.72) !important;
+  border-bottom-color: rgba(255, 255, 255, 0.68) !important;
+  box-shadow:
+    inset 0 1px 0 0 rgba(255, 255, 255, 0.98),
+    inset 0 0 0 1px rgba(255, 255, 255, 0.42),
+    0 10px 30px -6px rgba(15, 23, 42, 0.09) !important;
+}
+
+.lean-theme-light .liquid-glass-card:not([class*="border-l-"]),
+.liquid-glass-card.liquid-glass-light:not([class*="border-l-"]) {
+  border-left-color: rgba(255, 255, 255, 0.88) !important;
 }
 
 .lean-theme-dark .liquid-glass-card,
 .liquid-glass-card.liquid-glass-dark {
-  background: #18191c !important;
-  -webkit-backdrop-filter: none !important;
-  backdrop-filter: none !important;
-  border-color: rgba(255, 255, 255, 0.08) !important;
-  color: #ededec !important;
-  box-shadow: none !important;
+  background: linear-gradient(135deg, rgba(19, 22, 31, 0.90) 0%, rgba(19, 22, 31, 0.76) 55%, rgba(16, 19, 27, 0.84) 100%) !important;
+  -webkit-backdrop-filter: blur(24px) saturate(190%) !important;
+  backdrop-filter: blur(24px) saturate(190%) !important;
+  border-top-color: rgba(255, 255, 255, 0.28) !important;
+  border-right-color: rgba(255, 255, 255, 0.16) !important;
+  border-bottom-color: rgba(255, 255, 255, 0.12) !important;
+  color: #F2F3EF !important;
+  box-shadow:
+    inset 0 1px 0 0 rgba(255, 255, 255, 0.22),
+    inset 0 0 0 1px rgba(255, 255, 255, 0.08),
+    0 14px 38px -6px rgba(0, 0, 0, 0.65) !important;
 }
 
-/* Interactive Card Quiet Hover Surface Step */
+.lean-theme-dark .liquid-glass-card:not([class*="border-l-"]),
+.liquid-glass-card.liquid-glass-dark:not([class*="border-l-"]) {
+  border-left-color: rgba(255, 255, 255, 0.18) !important;
+}
+
+/* Interactive Card Hover Specular Boost */
 .lean-theme-light .liquid-glass-card.liquid-glass-interactive:hover {
-  background: #ffffff !important;
-  border-color: rgba(23, 23, 23, 0.16) !important;
-  box-shadow: 0 4px 12px rgba(0, 0, 0, 0.05) !important;
+  background: linear-gradient(135deg, rgba(255, 255, 255, 0.72) 0%, rgba(255, 255, 255, 0.56) 52%, rgba(248, 250, 252, 0.68) 100%) !important;
+  box-shadow:
+    inset 0 1px 0 0 rgba(255, 255, 255, 1),
+    inset 0 0 0 1px rgba(255, 255, 255, 0.56),
+    0 16px 38px -6px rgba(15, 23, 42, 0.14) !important;
 }
 
 .lean-theme-dark .liquid-glass-card.liquid-glass-interactive:hover {
-  background: #1e2024 !important;
-  border-color: rgba(255, 255, 255, 0.14) !important;
-  box-shadow: inset 0 1px 0 0 rgba(255, 255, 255, 0.05) !important;
+  background: linear-gradient(135deg, rgba(27, 31, 44, 0.94) 0%, rgba(19, 22, 31, 0.84) 55%, rgba(22, 26, 37, 0.90) 100%) !important;
+  border-top-color: rgba(255, 255, 255, 0.40) !important;
+  border-right-color: rgba(255, 255, 255, 0.24) !important;
+  border-bottom-color: rgba(255, 255, 255, 0.18) !important;
+  box-shadow:
+    inset 0 1px 0 0 rgba(255, 255, 255, 0.32),
+    inset 0 0 0 1px rgba(255, 255, 255, 0.14),
+    0 20px 48px -6px rgba(0, 0, 0, 0.75) !important;
 }
 
-/* Flat Subtle Tints (Semantic Stat Cards) */
+/* Optional Tinted Frosted Variants (for KPI / Stat Highlights) */
 .lean-theme-light .liquid-glass-tint-emerald {
-  background: #f0fdf4 !important;
+  background: linear-gradient(135deg, rgba(236, 253, 245, 0.68) 0%, rgba(209, 250, 229, 0.48) 100%) !important;
 }
-
 .lean-theme-dark .liquid-glass-tint-emerald {
-  background: rgba(16, 185, 129, 0.08) !important;
+  background: linear-gradient(135deg, rgba(6, 78, 59, 0.46) 0%, rgba(19, 22, 31, 0.82) 100%) !important;
 }
 
 .lean-theme-light .liquid-glass-tint-sky {
-  background: #f0f9ff !important;
+  background: linear-gradient(135deg, rgba(240, 249, 255, 0.68) 0%, rgba(224, 242, 254, 0.48) 100%) !important;
 }
-
 .lean-theme-dark .liquid-glass-tint-sky {
-  background: rgba(14, 165, 233, 0.08) !important;
+  background: linear-gradient(135deg, rgba(12, 74, 110, 0.44) 0%, rgba(19, 22, 31, 0.82) 100%) !important;
 }
 
 .lean-theme-light .liquid-glass-tint-amber {
-  background: #fffbeb !important;
+  background: linear-gradient(135deg, rgba(255, 251, 235, 0.68) 0%, rgba(254, 243, 199, 0.48) 100%) !important;
 }
-
 .lean-theme-dark .liquid-glass-tint-amber {
-  background: rgba(245, 158, 11, 0.08) !important;
+  background: linear-gradient(135deg, rgba(120, 53, 15, 0.42) 0%, rgba(19, 22, 31, 0.82) 100%) !important;
 }
 
 .lean-theme-light .liquid-glass-tint-rose {
-  background: #fff1f2 !important;
+  background: linear-gradient(135deg, rgba(255, 241, 242, 0.68) 0%, rgba(255, 228, 230, 0.48) 100%) !important;
 }
-
 .lean-theme-dark .liquid-glass-tint-rose {
-  background: rgba(244, 63, 94, 0.08) !important;
+  background: linear-gradient(135deg, rgba(136, 19, 55, 0.44) 0%, rgba(19, 22, 31, 0.82) 100%) !important;
 }
 
-/* 4. Secondary Surfaces (Toolbars, Filter Bars, Switchers) */
+/* 4. Subtle Secondary Glass (Toolbars, Filter Bars, Switcher Capsules, Inner Boxes) */
 .lean-theme-light .liquid-glass-subtle,
 .liquid-glass-subtle.liquid-glass-light {
-  background: #ffffff !important;
-  -webkit-backdrop-filter: none !important;
-  backdrop-filter: none !important;
-  border-color: rgba(23, 23, 23, 0.09) !important;
-  box-shadow: 0 1px 2px rgba(0, 0, 0, 0.03) !important;
+  background: linear-gradient(135deg, rgba(255, 255, 255, 0.56) 0%, rgba(241, 245, 249, 0.42) 100%) !important;
+  -webkit-backdrop-filter: blur(18px) saturate(190%) !important;
+  backdrop-filter: blur(18px) saturate(190%) !important;
+  border-color: rgba(255, 255, 255, 0.78) !important;
+  box-shadow:
+    inset 0 1px 0 0 rgba(255, 255, 255, 0.92),
+    0 4px 14px -4px rgba(15, 23, 42, 0.06) !important;
 }
 
 .lean-theme-dark .liquid-glass-subtle,
 .liquid-glass-subtle.liquid-glass-dark {
-  background: #151619 !important;
-  -webkit-backdrop-filter: none !important;
-  backdrop-filter: none !important;
-  border-color: rgba(255, 255, 255, 0.09) !important;
-  color: #ededec !important;
-  box-shadow: none !important;
+  background: linear-gradient(135deg, rgba(19, 22, 31, 0.70) 0%, rgba(12, 14, 20, 0.60) 100%) !important;
+  -webkit-backdrop-filter: blur(18px) saturate(180%) !important;
+  backdrop-filter: blur(18px) saturate(180%) !important;
+  border-color: rgba(255, 255, 255, 0.18) !important;
+  color: #F2F3EF !important;
+  box-shadow:
+    inset 0 1px 0 0 rgba(255, 255, 255, 0.16),
+    0 6px 18px -4px rgba(0, 0, 0, 0.45) !important;
 }
 
-/* Crisp Controls Inside Toolbars */
+/* Frosted Glass Inputs & Selects inside Toolbars */
 .lean-theme-light select.liquid-glass-control,
 .lean-theme-light input.liquid-glass-control {
-  background-color: #ffffff !important;
-  -webkit-backdrop-filter: none !important;
-  backdrop-filter: none !important;
-  border-color: rgba(23, 23, 23, 0.11) !important;
-  box-shadow: 0 1px 2px rgba(0, 0, 0, 0.03) !important;
+  background-color: rgba(255, 255, 255, 0.60) !important;
+  -webkit-backdrop-filter: blur(18px) saturate(190%) !important;
+  backdrop-filter: blur(18px) saturate(190%) !important;
+  border-color: rgba(255, 255, 255, 0.85) !important;
+  box-shadow:
+    inset 0 1px 0 0 rgba(255, 255, 255, 0.95),
+    0 4px 12px -4px rgba(15, 23, 42, 0.06) !important;
 }
 
 .lean-theme-dark select.liquid-glass-control,
 .lean-theme-dark input.liquid-glass-control {
-  background-color: #1d1f23 !important;
-  color: #ededec !important;
-  -webkit-backdrop-filter: none !important;
-  backdrop-filter: none !important;
-  border-color: rgba(255, 255, 255, 0.09) !important;
-  box-shadow: none !important;
+  background-color: rgba(19, 22, 31, 0.75) !important;
+  color: #F2F3EF !important;
+  -webkit-backdrop-filter: blur(18px) saturate(180%) !important;
+  backdrop-filter: blur(18px) saturate(180%) !important;
+  border-color: rgba(255, 255, 255, 0.18) !important;
+  box-shadow:
+    inset 0 1px 0 0 rgba(255, 255, 255, 0.18),
+    0 6px 16px -4px rgba(0, 0, 0, 0.40) !important;
 }
 
 /* 5. Active Pill Highlight inside Mobile Dock / Switchers */
 .lean-theme-light .liquid-glass-active-pill,
 .liquid-glass-active-pill.liquid-glass-light {
-  background: rgba(16, 185, 129, 0.12) !important;
-  border: 1px solid rgba(16, 185, 129, 0.25) !important;
-  box-shadow: none !important;
+  background: linear-gradient(135deg, rgba(16, 185, 129, 0.22) 0%, rgba(255, 255, 255, 0.86) 100%) !important;
+  border: 1px solid rgba(16, 185, 129, 0.36) !important;
+  box-shadow:
+    inset 0 1px 0 0 rgba(255, 255, 255, 0.96),
+    0 4px 14px -2px rgba(16, 185, 129, 0.22) !important;
 }
 
 .lean-theme-dark .liquid-glass-active-pill,
 .liquid-glass-active-pill.liquid-glass-dark {
-  background: rgba(16, 185, 129, 0.16) !important;
-  border: 1px solid rgba(52, 211, 153, 0.28) !important;
-  box-shadow: none !important;
+  background: linear-gradient(135deg, rgba(16, 185, 129, 0.30) 0%, rgba(19, 22, 31, 0.45) 100%) !important;
+  border: 1px solid rgba(52, 211, 153, 0.36) !important;
+  box-shadow:
+    inset 0 1px 0 0 rgba(255, 255, 255, 0.20),
+    0 4px 16px -2px rgba(16, 185, 129, 0.28) !important;
 }
 
-/* 6. Modals & Dialogs */
+/* 6. Translucent Modals & Dialogs (Tier 3: Readable Translucent Glass) */
 .lean-theme-light .liquid-glass-modal,
 .liquid-glass-modal.liquid-glass-light {
-  background: #ffffff !important;
-  -webkit-backdrop-filter: none !important;
-  backdrop-filter: none !important;
-  border-color: rgba(23, 23, 23, 0.10) !important;
-  box-shadow: 0 16px 40px -10px rgba(0, 0, 0, 0.14) !important;
+  background: linear-gradient(145deg, rgba(255, 255, 255, 0.82) 0%, rgba(248, 250, 252, 0.72) 55%, rgba(255, 255, 255, 0.80) 100%) !important;
+  -webkit-backdrop-filter: blur(30px) saturate(205%) !important;
+  backdrop-filter: blur(30px) saturate(205%) !important;
+  border-color: rgba(255, 255, 255, 0.90) !important;
+  box-shadow:
+    inset 0 1px 0 0 rgba(255, 255, 255, 0.98),
+    inset 0 0 0 1px rgba(255, 255, 255, 0.45),
+    0 24px 60px -12px rgba(15, 23, 42, 0.28) !important;
 }
 
 .lean-theme-dark .liquid-glass-modal,
 .liquid-glass-modal.liquid-glass-dark {
-  background: #18191c !important;
-  -webkit-backdrop-filter: none !important;
-  backdrop-filter: none !important;
-  border-color: rgba(255, 255, 255, 0.12) !important;
-  color: #ededec !important;
-  box-shadow: 0 20px 50px -12px rgba(0, 0, 0, 0.65) !important;
+  background: linear-gradient(145deg, rgba(19, 22, 31, 0.92) 0%, rgba(12, 14, 20, 0.88) 55%, rgba(19, 22, 31, 0.94) 100%) !important;
+  -webkit-backdrop-filter: blur(30px) saturate(190%) !important;
+  backdrop-filter: blur(30px) saturate(190%) !important;
+  border-color: rgba(255, 255, 255, 0.22) !important;
+  color: #F2F3EF !important;
+  box-shadow:
+    inset 0 1px 0 0 rgba(255, 255, 255, 0.28),
+    inset 0 0 0 1px rgba(255, 255, 255, 0.08),
+    0 24px 64px -12px rgba(0, 0, 0, 0.82) !important;
 }
 
-/* 7. Resort Map Tooltip Pill */
+/* 7. Resort Map Tooltip Pill (Tier 1: iOS 26 Frosted Map Popover) */
 .lean-theme-light .liquid-glass-pill,
 .liquid-glass-pill.liquid-glass-light {
-  background: rgba(255, 255, 255, 0.94) !important;
-  -webkit-backdrop-filter: blur(10px) !important;
-  backdrop-filter: blur(10px) !important;
-  border-color: rgba(23, 23, 23, 0.10) !important;
-  box-shadow: 0 4px 14px rgba(0, 0, 0, 0.08) !important;
+  background: linear-gradient(135deg, rgba(255, 255, 255, 0.62) 0%, rgba(255, 255, 255, 0.44) 52%, rgba(248, 250, 252, 0.56) 100%) !important;
+  -webkit-backdrop-filter: blur(18px) saturate(200%) !important;
+  backdrop-filter: blur(18px) saturate(200%) !important;
+  border-color: rgba(255, 255, 255, 0.88) !important;
+  box-shadow:
+    inset 0 1px 0 0 rgba(255, 255, 255, 0.96),
+    inset 0 0 0 1px rgba(255, 255, 255, 0.35),
+    0 12px 28px -4px rgba(15, 23, 42, 0.16) !important;
 }
 
 .lean-theme-dark .liquid-glass-pill,
 .liquid-glass-pill.liquid-glass-dark {
-  background: rgba(24, 25, 28, 0.94) !important;
-  -webkit-backdrop-filter: blur(10px) !important;
-  backdrop-filter: blur(10px) !important;
-  border-color: rgba(255, 255, 255, 0.12) !important;
-  color: #ededec !important;
-  box-shadow: 0 8px 24px rgba(0, 0, 0, 0.45) !important;
+  background: linear-gradient(135deg, rgba(19, 22, 31, 0.85) 0%, rgba(12, 14, 20, 0.75) 55%, rgba(19, 22, 31, 0.85) 100%) !important;
+  -webkit-backdrop-filter: blur(18px) saturate(180%) !important;
+  backdrop-filter: blur(18px) saturate(180%) !important;
+  border-color: rgba(255, 255, 255, 0.16) !important;
+  color: #F2F3EF !important;
+  box-shadow:
+    inset 0 1px 0 0 rgba(255, 255, 255, 0.20),
+    inset 0 0 0 1px rgba(255, 255, 255, 0.06),
+    0 14px 32px -4px rgba(0, 0, 0, 0.58) !important;
 }
 
 /* 8. Accessibility & Legacy Browser Fallbacks */

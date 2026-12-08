@@ -349,7 +349,7 @@ function UsersInner({ initialUsers, initialStats }) {
                     <div className="flex items-center gap-4">
                         <Link
                             href="/profile"
-                            className={`p-2.5 rounded-xl border transition-all cursor-pointer shadow-xs ${
+                            className={`p-2.5 rounded-xl border transition-colors duration-150 cursor-pointer shadow-xs ${
                                 isDark
                                     ? 'bg-slate-800/90 hover:bg-emerald-600 hover:text-white hover:border-emerald-500 text-slate-300 border-slate-700'
                                     : 'bg-slate-100 hover:bg-emerald-600 hover:text-white hover:border-emerald-600 text-slate-600 border-slate-200'
@@ -361,14 +361,18 @@ function UsersInner({ initialUsers, initialStats }) {
                         <div>
                             <div className="flex items-center gap-2.5 flex-wrap">
                                 <h1
-                                    className={`text-xl sm:text-2xl font-extrabold tracking-tight ${
+                                    className={`text-xl sm:text-2xl font-semibold tracking-tight ${
                                         isDark ? 'text-white' : 'text-slate-900'
                                     }`}
                                 >
                                     {lang === 'id' ? 'Manajemen Pengguna & Hak Akses' : 'User Management & Permissions'}
                                 </h1>
-                                <span className="px-2.5 py-0.5 rounded-full text-[11px] font-bold bg-emerald-600 text-white keep-white shadow-xs">
-                                    ADMIN HUB
+                                <span className={`px-2 py-0.5 rounded-md text-[11px] font-medium border ${
+                                    isDark
+                                        ? 'bg-emerald-950/60 text-emerald-300 border-emerald-500/40'
+                                        : 'bg-emerald-50 text-emerald-700 border-emerald-200'
+                                }`}>
+                                    Admin Hub
                                 </span>
                             </div>
                             <p className={`text-xs sm:text-sm mt-1 ${isDark ? 'text-slate-400' : 'text-slate-500'}`}>
@@ -384,7 +388,7 @@ function UsersInner({ initialUsers, initialStats }) {
                         <button
                             type="button"
                             onClick={() => setIsEmployeeSheetModalOpen(true)}
-                            className={`flex items-center justify-center gap-2 px-3.5 py-2.5 rounded-xl text-xs font-bold transition-all border cursor-pointer ${
+                            className={`flex items-center justify-center gap-2 px-3.5 py-2.5 rounded-xl text-xs font-semibold transition-colors duration-150 border cursor-pointer ${
                                 isDark
                                     ? 'bg-emerald-950/40 border-emerald-500/40 text-emerald-300 hover:bg-emerald-900/50'
                                     : 'bg-emerald-50 border-emerald-300 text-emerald-800 hover:bg-emerald-100'
@@ -397,7 +401,7 @@ function UsersInner({ initialUsers, initialStats }) {
                         <button
                             type="button"
                             onClick={handleCreateUser}
-                            className="flex items-center justify-center gap-2 px-4 py-2.5 rounded-xl text-xs font-bold bg-emerald-600 hover:bg-emerald-500 text-white keep-white transition-all shadow-md shadow-emerald-600/20 cursor-pointer"
+                            className="flex items-center justify-center gap-2 px-4 py-2.5 rounded-xl text-xs font-semibold bg-emerald-600 hover:bg-emerald-500 text-white keep-white transition-colors duration-150 shadow-sm cursor-pointer"
                         >
                             <Plus className="h-4 w-4" />
                             <span>{lang === 'id' ? 'Tambah Akun' : 'New User'}</span>
@@ -414,9 +418,9 @@ function UsersInner({ initialUsers, initialStats }) {
                     <button
                         type="button"
                         onClick={() => setActiveMainTab('users')}
-                        className={`flex items-center justify-center sm:justify-start gap-2 px-3 sm:px-4 py-2.5 rounded-xl text-xs sm:text-sm font-bold transition-all cursor-pointer border ${
+                        className={`flex items-center justify-center sm:justify-start gap-2 px-3 sm:px-4 py-2.5 rounded-xl text-xs sm:text-sm font-semibold transition-colors duration-150 cursor-pointer border ${
                             activeMainTab === 'users'
-                                ? 'bg-emerald-600 border-emerald-500 text-white keep-white shadow-md shadow-emerald-600/20'
+                                ? 'bg-emerald-600 border-emerald-500 text-white keep-white shadow-sm'
                                 : isDark
                                     ? 'liquid-glass-subtle text-slate-300 hover:text-white'
                                     : 'liquid-glass-subtle text-slate-600 hover:text-slate-900'
@@ -425,7 +429,7 @@ function UsersInner({ initialUsers, initialStats }) {
                         <UsersIcon className="h-4 w-4 shrink-0" />
                         <span className="truncate">{lang === 'id' ? 'Daftar Pengguna' : 'Users Directory'}</span>
                         <span
-                            className={`px-2 py-0.5 rounded-full text-[10px] font-black shrink-0 ${
+                            className={`px-2 py-0.5 rounded-md text-[10px] font-semibold tabular-nums shrink-0 ${
                                 activeMainTab === 'users'
                                     ? 'bg-white/20 text-white keep-white'
                                     : isDark
@@ -440,9 +444,9 @@ function UsersInner({ initialUsers, initialStats }) {
                     <button
                         type="button"
                         onClick={() => setActiveMainTab('audit')}
-                        className={`flex items-center justify-center sm:justify-start gap-1.5 sm:gap-2 px-3 sm:px-4 py-2.5 rounded-xl text-xs sm:text-sm font-bold transition-all cursor-pointer border ${
+                        className={`flex items-center justify-center sm:justify-start gap-1.5 sm:gap-2 px-3 sm:px-4 py-2.5 rounded-xl text-xs sm:text-sm font-semibold transition-colors duration-150 cursor-pointer border ${
                             activeMainTab === 'audit'
-                                ? 'bg-emerald-600 border-emerald-500 text-white keep-white shadow-md shadow-emerald-600/20'
+                                ? 'bg-emerald-600 border-emerald-500 text-white keep-white shadow-sm'
                                 : isDark
                                     ? 'liquid-glass-subtle text-slate-300 hover:text-white'
                                     : 'liquid-glass-subtle text-slate-600 hover:text-slate-900'
@@ -451,7 +455,7 @@ function UsersInner({ initialUsers, initialStats }) {
                         <Activity className={`h-4 w-4 shrink-0 ${activeMainTab === 'audit' ? 'text-white' : 'text-emerald-500'}`} />
                         <span className="truncate">{lang === 'id' ? 'Audit & Sheets' : 'Audit Trail'}</span>
                         <span
-                            className={`px-1.5 py-0.5 rounded text-[9px] font-black shrink-0 ${
+                            className={`px-1.5 py-0.5 rounded-md text-[10px] font-medium inline-flex items-center gap-1 shrink-0 ${
                                 activeMainTab === 'audit'
                                     ? 'bg-white/20 text-white keep-white'
                                     : isDark
@@ -459,7 +463,8 @@ function UsersInner({ initialUsers, initialStats }) {
                                         : 'bg-emerald-50 text-emerald-700 border border-emerald-200'
                             }`}
                         >
-                            LIVE SYNC
+                            <span className={`w-1.5 h-1.5 rounded-full shrink-0 ${activeMainTab === 'audit' ? 'bg-white' : 'bg-emerald-500'}`} />
+                            Live Sync
                         </span>
                     </button>
                 </div>
@@ -474,22 +479,22 @@ function UsersInner({ initialUsers, initialStats }) {
                                     setStatusFilter('active');
                                     setRoleFilter('all');
                                 }}
-                                className={`rounded-2xl border p-3.5 space-y-1 cursor-pointer transition-all hover:scale-[1.01] liquid-glass-card liquid-glass-interactive ${
+                                className={`rounded-2xl border p-3.5 sm:p-4 space-y-1.5 cursor-pointer transition-colors duration-150 liquid-glass-card liquid-glass-interactive ${
                                     statusFilter === 'active' && roleFilter === 'all'
                                         ? 'liquid-glass-tint-emerald outline-2 outline-emerald-500 -outline-offset-2'
                                         : ''
                                 }`}
                                 title={lang === 'id' ? 'Klik untuk tampilkan semua akun aktif' : 'Click to show all active accounts'}
                             >
-                                <div className={`text-[11px] font-bold uppercase tracking-wider flex items-center justify-between ${isDark ? 'text-slate-400' : 'text-slate-500'}`}>
+                                <div className={`text-[11px] font-semibold uppercase tracking-wider flex items-center justify-between ${isDark ? 'text-slate-400' : 'text-slate-500'}`}>
                                     <span>{lang === 'id' ? 'Total Akun' : 'Total Accounts'}</span>
                                     {statusFilter === 'active' && roleFilter === 'all' && (
-                                        <span className="text-[9px] font-black bg-emerald-600 text-white keep-white px-1.5 py-0.5 rounded">
-                                            AKTIF
+                                        <span className="text-[10px] font-semibold bg-emerald-600 text-white keep-white px-1.5 py-0.5 rounded-md">
+                                            Aktif
                                         </span>
                                     )}
                                 </div>
-                                <div className={`text-xl font-extrabold ${isDark ? 'text-white' : 'text-slate-900'}`}>
+                                <div className={`text-2xl sm:text-[28px] font-semibold tracking-tight tabular-nums leading-none ${isDark ? 'text-white' : 'text-slate-900'}`}>
                                     {showInitialStatsSkeleton ? <SkeletonBlock isDark={isDark} className="h-7 w-12 mt-0.5" /> : (stats.total_users ?? 0)}
                                 </div>
                             </div>
@@ -504,22 +509,22 @@ function UsersInner({ initialUsers, initialStats }) {
                                         setRoleFilter('admin');
                                     }
                                 }}
-                                className={`rounded-2xl border p-3.5 space-y-1 cursor-pointer transition-all hover:scale-[1.01] liquid-glass-card liquid-glass-interactive liquid-glass-tint-emerald ${
+                                className={`rounded-2xl border p-3.5 sm:p-4 space-y-1.5 cursor-pointer transition-colors duration-150 liquid-glass-card liquid-glass-interactive liquid-glass-tint-emerald ${
                                     roleFilter === 'admin' && statusFilter === 'active'
                                         ? 'outline-2 outline-emerald-400 -outline-offset-2'
                                         : ''
                                 }`}
                                 title={lang === 'id' ? 'Klik untuk filter akun Administrator' : 'Click to filter Administrator accounts'}
                             >
-                                <div className={`text-[11px] font-bold uppercase tracking-wider flex items-center justify-between ${isDark ? 'text-emerald-400' : 'text-emerald-700'}`}>
+                                <div className={`text-[11px] font-semibold uppercase tracking-wider flex items-center justify-between ${isDark ? 'text-emerald-400' : 'text-emerald-700'}`}>
                                     <span>Admin</span>
                                     {roleFilter === 'admin' && statusFilter === 'active' && (
-                                        <span className="text-[9px] font-black bg-emerald-600 text-white keep-white px-1.5 py-0.5 rounded">
-                                            AKTIF
+                                        <span className="text-[10px] font-semibold bg-emerald-600 text-white keep-white px-1.5 py-0.5 rounded-md">
+                                            Aktif
                                         </span>
                                     )}
                                 </div>
-                                <div className={`text-xl font-extrabold ${isDark ? 'text-emerald-300' : 'text-emerald-700'}`}>
+                                <div className={`text-2xl sm:text-[28px] font-semibold tracking-tight tabular-nums leading-none ${isDark ? 'text-emerald-300' : 'text-emerald-700'}`}>
                                     {showInitialStatsSkeleton ? <SkeletonBlock isDark={isDark} className="h-7 w-12 mt-0.5" /> : (stats.total_admins ?? 0)}
                                 </div>
                             </div>
@@ -534,22 +539,22 @@ function UsersInner({ initialUsers, initialStats }) {
                                         setRoleFilter('department');
                                     }
                                 }}
-                                className={`rounded-2xl border p-3.5 space-y-1 cursor-pointer transition-all hover:scale-[1.01] liquid-glass-card liquid-glass-interactive liquid-glass-tint-sky ${
+                                className={`rounded-2xl border p-3.5 sm:p-4 space-y-1.5 cursor-pointer transition-colors duration-150 liquid-glass-card liquid-glass-interactive liquid-glass-tint-sky ${
                                     roleFilter === 'department' && statusFilter === 'active'
                                         ? 'outline-2 outline-sky-400 -outline-offset-2'
                                         : ''
                                 }`}
                                 title={lang === 'id' ? 'Klik untuk filter akun User Biasa / Departemen' : 'Click to filter Department accounts'}
                             >
-                                <div className={`text-[11px] font-bold uppercase tracking-wider flex items-center justify-between ${isDark ? 'text-sky-400' : 'text-sky-700'}`}>
+                                <div className={`text-[11px] font-semibold uppercase tracking-wider flex items-center justify-between ${isDark ? 'text-sky-400' : 'text-sky-700'}`}>
                                     <span>{lang === 'id' ? 'User Biasa / Staf' : 'Department Staff'}</span>
                                     {roleFilter === 'department' && statusFilter === 'active' && (
-                                        <span className="text-[9px] font-black bg-sky-600 text-white keep-white px-1.5 py-0.5 rounded">
-                                            AKTIF
+                                        <span className="text-[10px] font-semibold bg-sky-600 text-white keep-white px-1.5 py-0.5 rounded-md">
+                                            Aktif
                                         </span>
                                     )}
                                 </div>
-                                <div className={`text-xl font-extrabold ${isDark ? 'text-sky-300' : 'text-sky-700'}`}>
+                                <div className={`text-2xl sm:text-[28px] font-semibold tracking-tight tabular-nums leading-none ${isDark ? 'text-sky-300' : 'text-sky-700'}`}>
                                     {showInitialStatsSkeleton ? <SkeletonBlock isDark={isDark} className="h-7 w-12 mt-0.5" /> : (stats.total_departments ?? 0)}
                                 </div>
                             </div>
@@ -563,22 +568,22 @@ function UsersInner({ initialUsers, initialStats }) {
                                         setStatusFilter('archived');
                                     }
                                 }}
-                                className={`rounded-2xl border p-3.5 space-y-1 cursor-pointer transition-all hover:scale-[1.01] liquid-glass-card liquid-glass-interactive ${
+                                className={`rounded-2xl border p-3.5 sm:p-4 space-y-1.5 cursor-pointer transition-colors duration-150 liquid-glass-card liquid-glass-interactive ${
                                     statusFilter === 'archived'
                                         ? 'liquid-glass-tint-rose outline-2 outline-rose-400 -outline-offset-2'
                                         : ''
                                 }`}
                                 title={lang === 'id' ? 'Klik untuk filter akun yang di-archive' : 'Click to filter archived accounts'}
                             >
-                                <div className={`text-[11px] font-bold uppercase tracking-wider flex items-center justify-between ${isDark ? 'text-slate-400' : 'text-slate-500'}`}>
+                                <div className={`text-[11px] font-semibold uppercase tracking-wider flex items-center justify-between ${isDark ? 'text-slate-400' : 'text-slate-500'}`}>
                                     <span>Di-Archive</span>
                                     {statusFilter === 'archived' && (
-                                        <span className="text-[9px] font-black bg-rose-600 text-white keep-white px-1.5 py-0.5 rounded">
-                                            AKTIF
+                                        <span className="text-[10px] font-semibold bg-rose-600 text-white keep-white px-1.5 py-0.5 rounded-md">
+                                            Aktif
                                         </span>
                                     )}
                                 </div>
-                                <div className={`text-xl font-extrabold ${isDark ? 'text-white' : 'text-slate-900'}`}>
+                                <div className={`text-2xl sm:text-[28px] font-semibold tracking-tight tabular-nums leading-none ${isDark ? 'text-white' : 'text-slate-900'}`}>
                                     {showInitialStatsSkeleton ? <SkeletonBlock isDark={isDark} className="h-7 w-12 mt-0.5" /> : (stats.total_archived ?? 0)}
                                 </div>
                             </div>
@@ -646,7 +651,7 @@ function UsersInner({ initialUsers, initialStats }) {
                                     <button
                                         type="button"
                                         onClick={() => setStatusFilter('active')}
-                                        className={`flex-1 sm:flex-initial px-3.5 py-1.5 rounded-lg transition-all text-center cursor-pointer ${
+                                        className={`flex-1 sm:flex-initial px-3.5 py-1.5 rounded-lg transition-colors duration-150 tabular-nums text-center cursor-pointer ${
                                             statusFilter === 'active'
                                                 ? 'bg-emerald-600 text-white keep-white shadow-xs'
                                                 : isDark
@@ -659,7 +664,7 @@ function UsersInner({ initialUsers, initialStats }) {
                                     <button
                                         type="button"
                                         onClick={() => setStatusFilter('archived')}
-                                        className={`flex-1 sm:flex-initial px-3.5 py-1.5 rounded-lg transition-all text-center cursor-pointer ${
+                                        className={`flex-1 sm:flex-initial px-3.5 py-1.5 rounded-lg transition-colors duration-150 tabular-nums text-center cursor-pointer ${
                                             statusFilter === 'archived'
                                                 ? 'bg-emerald-600 text-white keep-white shadow-xs'
                                                 : isDark
@@ -706,11 +711,11 @@ function UsersInner({ initialUsers, initialStats }) {
                                 className="rounded-2xl border-2 p-4 sm:p-5 shadow-xl flex flex-col sm:flex-row items-start sm:items-center justify-between gap-4 animate-in fade-in slide-in-from-top-4 duration-300 liquid-glass-card liquid-glass-tint-emerald"
                             >
                                 <div className="flex items-center gap-3">
-                                    <div className="w-10 h-10 rounded-xl bg-emerald-600 text-white keep-white flex items-center justify-center font-black text-sm shadow-md shrink-0">
+                                    <div className="w-10 h-10 rounded-xl bg-emerald-600 text-white keep-white flex items-center justify-center font-semibold tabular-nums text-sm shadow-sm shrink-0">
                                         {selectedUserIds.length}
                                     </div>
                                     <div>
-                                        <div className={`font-extrabold text-sm sm:text-base flex items-center gap-2 flex-wrap ${isDark ? 'text-white' : 'text-slate-900'}`}>
+                                        <div className={`font-semibold tracking-tight text-sm sm:text-base flex items-center gap-2 flex-wrap ${isDark ? 'text-white' : 'text-slate-900'}`}>
                                             <span>
                                                 {selectedAdminUsers.length > 0 && selectedDeptUsers.length > 0
                                                     ? `${selectedUserIds.length} Akun Dipilih (${selectedDeptUsers.length} Staf, ${selectedAdminUsers.length} Admin)`
@@ -742,7 +747,7 @@ function UsersInner({ initialUsers, initialStats }) {
                                             type="button"
                                             onClick={handleBatchRestore}
                                             disabled={batchRestoreLoading}
-                                            className="flex items-center gap-2 px-4 py-2 rounded-xl text-xs font-extrabold bg-emerald-600 hover:bg-emerald-500 text-white keep-white transition-all shadow-md cursor-pointer disabled:opacity-50"
+                                            className="flex items-center gap-2 px-4 py-2 rounded-xl text-xs font-semibold bg-emerald-600 hover:bg-emerald-500 text-white keep-white transition-colors duration-150 shadow-sm cursor-pointer disabled:opacity-50"
                                         >
                                             <RotateCcw className={`h-4 w-4 ${batchRestoreLoading ? 'animate-spin' : ''}`} />
                                             <span>{batchRestoreLoading ? 'Memulihkan...' : `Pulihkan ${selectedUserIds.length} Akun`}</span>
@@ -753,7 +758,7 @@ function UsersInner({ initialUsers, initialStats }) {
                                                 type="button"
                                                 onClick={() => handleQuickToggleViewAllDepts(false)}
                                                 disabled={batchQuickProcessing || batchDeleteLoading || selectedDeptUsers.length === 0}
-                                                className={`flex items-center gap-1.5 px-3.5 py-2 rounded-xl text-xs font-bold border transition-all cursor-pointer shadow-xs disabled:opacity-40 disabled:cursor-not-allowed ${
+                                                className={`flex items-center gap-1.5 px-3.5 py-2 rounded-xl text-xs font-semibold border transition-colors duration-150 cursor-pointer shadow-xs disabled:opacity-40 disabled:cursor-not-allowed ${
                                                     isDark
                                                         ? 'bg-amber-500/15 hover:bg-amber-500/25 border-amber-500/40 text-amber-300'
                                                         : 'bg-amber-50 hover:bg-amber-100 border-amber-300 text-amber-800'
@@ -768,7 +773,7 @@ function UsersInner({ initialUsers, initialStats }) {
                                                 type="button"
                                                 onClick={() => handleQuickToggleViewAllDepts(true)}
                                                 disabled={batchQuickProcessing || batchDeleteLoading || selectedDeptUsers.length === 0}
-                                                className={`flex items-center gap-1.5 px-3.5 py-2 rounded-xl text-xs font-bold border transition-all cursor-pointer shadow-xs disabled:opacity-40 disabled:cursor-not-allowed ${
+                                                className={`flex items-center gap-1.5 px-3.5 py-2 rounded-xl text-xs font-semibold border transition-colors duration-150 cursor-pointer shadow-xs disabled:opacity-40 disabled:cursor-not-allowed ${
                                                     isDark
                                                         ? 'bg-emerald-500/15 hover:bg-emerald-500/25 border-emerald-500/40 text-emerald-300'
                                                         : 'bg-emerald-50 hover:bg-emerald-100 border-emerald-300 text-emerald-800'
@@ -789,7 +794,7 @@ function UsersInner({ initialUsers, initialStats }) {
                                                     setIsBatchModalOpen(true);
                                                 }}
                                                 disabled={batchQuickProcessing || batchDeleteLoading || selectedDeptUsers.length === 0}
-                                                className="flex items-center gap-2 px-3.5 py-2 rounded-xl text-xs font-extrabold bg-emerald-600 hover:bg-emerald-500 text-white keep-white transition-all shadow-md cursor-pointer disabled:opacity-40 disabled:cursor-not-allowed"
+                                                className="flex items-center gap-2 px-3.5 py-2 rounded-xl text-xs font-semibold bg-emerald-600 hover:bg-emerald-500 text-white keep-white transition-colors duration-150 shadow-sm cursor-pointer disabled:opacity-40 disabled:cursor-not-allowed"
                                                 title={selectedDeptUsers.length === 0 ? 'Izin Administrator tidak dapat diubah via matriks staf' : 'Atur hak akses granular staf terpilih'}
                                             >
                                                 <ShieldCheck className="h-4 w-4" />
@@ -806,7 +811,7 @@ function UsersInner({ initialUsers, initialStats }) {
                                                     setIsBatchDeleteModalOpen(true);
                                                 }}
                                                 disabled={batchQuickProcessing || batchDeleteLoading || effectiveDeleteCount === 0}
-                                                className={`flex items-center gap-1.5 px-3.5 py-2 rounded-xl text-xs font-extrabold border transition-all shadow-xs cursor-pointer disabled:opacity-40 disabled:cursor-not-allowed ${
+                                                className={`flex items-center gap-1.5 px-3.5 py-2 rounded-xl text-xs font-semibold border transition-colors duration-150 shadow-xs cursor-pointer disabled:opacity-40 disabled:cursor-not-allowed ${
                                                     isDark
                                                         ? 'bg-rose-500/20 hover:bg-rose-500/30 border-rose-500/40 text-rose-300'
                                                         : 'bg-rose-50 hover:bg-rose-100 border-rose-300 text-rose-700'
@@ -868,7 +873,7 @@ function UsersInner({ initialUsers, initialStats }) {
                                     return (
                                         <div
                                             key={u.id}
-                                            className={`rounded-2xl border transition-all p-3.5 space-y-2.5 shadow-sm liquid-glass-card liquid-glass-interactive ${
+                                            className={`rounded-2xl border transition-colors duration-150 p-3.5 space-y-2.5 shadow-sm liquid-glass-card liquid-glass-interactive ${
                                                 isSelected
                                                     ? 'liquid-glass-tint-emerald outline-2 outline-emerald-500 -outline-offset-2'
                                                     : u.is_archived
@@ -888,7 +893,7 @@ function UsersInner({ initialUsers, initialStats }) {
                                                         }`}
                                                     />
                                                     <div
-                                                        className="w-9 h-9 rounded-xl flex items-center justify-center font-extrabold text-sm shrink-0 border border-white/10 shadow-xs overflow-hidden"
+                                                        className="w-9 h-9 rounded-xl flex items-center justify-center font-semibold text-sm shrink-0 border border-white/10 shadow-xs overflow-hidden"
                                                         style={{ backgroundColor: deptTheme.bg, color: deptTheme.text }}
                                                     >
                                                         {(u.avatar_url || (u.avatar ? (u.avatar.startsWith('http') ? u.avatar : `/uploads/avatars/${u.avatar}`) : null)) ? (
@@ -905,8 +910,8 @@ function UsersInner({ initialUsers, initialStats }) {
                                                         <div className={`font-bold text-sm flex items-center gap-1.5 flex-wrap leading-tight ${isDark ? 'text-slate-100' : 'text-slate-900'}`}>
                                                             <span className="truncate">{u.staff_name || u.name}</span>
                                                             {isMe && (
-                                                                <span className="px-1.5 py-0.5 rounded text-[9px] font-black bg-emerald-600 text-white keep-white">
-                                                                    YOU
+                                                                <span className="px-1.5 py-0.5 rounded-md text-[10px] font-semibold bg-emerald-600 text-white keep-white">
+                                                                    You
                                                                 </span>
                                                             )}
                                                         </div>
@@ -921,7 +926,7 @@ function UsersInner({ initialUsers, initialStats }) {
                                                     {Boolean(u.is_supervisor || u.is_hod) && (
                                                         <span
                                                             title={u.hod_title || 'Supervisor Departemen'}
-                                                            className={`inline-flex items-center gap-1 px-1.5 py-0.5 rounded-lg text-[9.5px] font-extrabold border ${
+                                                            className={`inline-flex items-center gap-1 px-1.5 py-0.5 rounded-md text-[10px] font-semibold border ${
                                                                 isDark
                                                                     ? 'bg-amber-500/20 text-amber-300 border-amber-500/40'
                                                                     : 'bg-amber-50 text-amber-800 border-amber-300'
@@ -933,7 +938,7 @@ function UsersInner({ initialUsers, initialStats }) {
                                                     )}
                                                     {u.role === 'admin' ? (
                                                         <span
-                                                            className={`inline-flex items-center gap-1 px-2 py-0.5 rounded-lg text-[10px] font-extrabold border ${
+                                                            className={`inline-flex items-center gap-1 px-2 py-0.5 rounded-md text-[10px] font-semibold border ${
                                                                 isDark
                                                                     ? 'bg-emerald-500/20 text-emerald-300 border-emerald-500/40'
                                                                     : 'bg-emerald-50 text-emerald-700 border-emerald-200'
@@ -996,7 +1001,7 @@ function UsersInner({ initialUsers, initialStats }) {
                                                         type="button"
                                                         onClick={() => handleResetPassword(u)}
                                                         title="Reset Password 1-Klik"
-                                                        className={`p-1.5 rounded-lg transition-all ${
+                                                        className={`p-1.5 rounded-lg transition-colors duration-150 ${
                                                             isDark
                                                                 ? 'text-slate-400 hover:text-emerald-400 hover:bg-slate-800 cursor-pointer'
                                                                 : 'text-slate-500 hover:text-emerald-700 hover:bg-slate-100 cursor-pointer'
@@ -1009,7 +1014,7 @@ function UsersInner({ initialUsers, initialStats }) {
                                                         type="button"
                                                         onClick={() => handleEditUser(u)}
                                                         title="Edit Akun & Izin"
-                                                        className={`p-1.5 rounded-lg transition-all ${
+                                                        className={`p-1.5 rounded-lg transition-colors duration-150 ${
                                                             isDark
                                                                 ? 'text-slate-400 hover:text-white hover:bg-slate-800 cursor-pointer'
                                                                 : 'text-slate-500 hover:text-slate-900 hover:bg-slate-100 cursor-pointer'
@@ -1023,7 +1028,7 @@ function UsersInner({ initialUsers, initialStats }) {
                                                             type="button"
                                                             onClick={() => handleRestoreUser(u)}
                                                             title="Pulihkan Akun Ini"
-                                                            className={`p-1.5 rounded-lg transition-all cursor-pointer ${
+                                                            className={`p-1.5 rounded-lg transition-colors duration-150 cursor-pointer ${
                                                                 isDark ? 'text-emerald-400 hover:bg-emerald-500/20' : 'text-emerald-700 hover:bg-emerald-50'
                                                             }`}
                                                         >
@@ -1035,7 +1040,7 @@ function UsersInner({ initialUsers, initialStats }) {
                                                             onClick={() => handleArchiveUser(u)}
                                                             disabled={isMe}
                                                             title={isMe ? 'Anda tidak dapat meng-archive akun sendiri' : 'Archive (Soft Delete) Akun'}
-                                                            className={`p-1.5 rounded-lg transition-all ${
+                                                            className={`p-1.5 rounded-lg transition-colors duration-150 ${
                                                                 isMe
                                                                     ? 'text-slate-500 cursor-not-allowed opacity-40'
                                                                     : isDark
@@ -1129,7 +1134,7 @@ function UsersInner({ initialUsers, initialStats }) {
                                                         <td className="py-3 px-4">
                                                             <div className="flex items-center gap-3">
                                                                 <div
-                                                                    className="w-9 h-9 rounded-xl flex items-center justify-center font-extrabold text-sm shrink-0 border border-white/10 shadow-xs overflow-hidden"
+                                                                    className="w-9 h-9 rounded-xl flex items-center justify-center font-semibold text-sm shrink-0 border border-white/10 shadow-xs overflow-hidden"
                                                                     style={{ backgroundColor: deptTheme.bg, color: deptTheme.text }}
                                                                 >
                                                                     {(u.avatar_url || (u.avatar ? (u.avatar.startsWith('http') ? u.avatar : `/uploads/avatars/${u.avatar}`) : null)) ? (
@@ -1143,11 +1148,11 @@ function UsersInner({ initialUsers, initialStats }) {
                                                                     )}
                                                                 </div>
                                                                 <div className="min-w-0">
-                                                                    <div className={`font-bold text-sm flex items-center gap-2 flex-wrap ${isDark ? 'text-slate-100' : 'text-slate-900'}`}>
+                                                                    <div className={`font-semibold text-sm flex items-center gap-2 flex-wrap ${isDark ? 'text-slate-100' : 'text-slate-900'}`}>
                                                                         <span>{u.staff_name || u.name}</span>
                                                                         {isMe && (
-                                                                            <span className="px-1.5 py-0.5 rounded text-[10px] font-extrabold bg-emerald-600 text-white keep-white">
-                                                                                YOU
+                                                                            <span className="px-1.5 py-0.5 rounded-md text-[10px] font-semibold bg-emerald-600 text-white keep-white">
+                                                                                You
                                                                             </span>
                                                                         )}
                                                                         {u.is_archived && (
@@ -1192,7 +1197,7 @@ function UsersInner({ initialUsers, initialStats }) {
                                                                 {Boolean(u.is_supervisor || u.is_hod) && (
                                                                     <span
                                                                         title={u.hod_title || 'Supervisor Departemen'}
-                                                                        className={`inline-flex items-center gap-1 px-2 py-0.5 rounded-lg text-[10px] font-extrabold border ${
+                                                                        className={`inline-flex items-center gap-1 px-2 py-0.5 rounded-md text-[10px] font-semibold border ${
                                                                             isDark
                                                                                 ? 'bg-amber-500/20 text-amber-300 border-amber-500/40'
                                                                                 : 'bg-amber-50 text-amber-800 border-amber-300'
@@ -1237,7 +1242,7 @@ function UsersInner({ initialUsers, initialStats }) {
                                                                     type="button"
                                                                     onClick={() => handleResetPassword(u)}
                                                                     title="Reset Password 1-Klik"
-                                                                    className={`p-1.5 rounded-lg transition-all ${
+                                                                    className={`p-1.5 rounded-lg transition-colors duration-150 ${
                                                                         isDark
                                                                             ? 'text-slate-400 hover:text-emerald-400 hover:bg-slate-800 cursor-pointer'
                                                                             : 'text-slate-500 hover:text-emerald-700 hover:bg-slate-100 cursor-pointer'
@@ -1250,7 +1255,7 @@ function UsersInner({ initialUsers, initialStats }) {
                                                                     type="button"
                                                                     onClick={() => handleEditUser(u)}
                                                                     title="Edit Akun & Izin"
-                                                                    className={`p-1.5 rounded-lg transition-all ${
+                                                                    className={`p-1.5 rounded-lg transition-colors duration-150 ${
                                                                         isDark
                                                                             ? 'text-slate-400 hover:text-white hover:bg-slate-800 cursor-pointer'
                                                                             : 'text-slate-500 hover:text-slate-900 hover:bg-slate-100 cursor-pointer'
@@ -1264,7 +1269,7 @@ function UsersInner({ initialUsers, initialStats }) {
                                                                         type="button"
                                                                         onClick={() => handleRestoreUser(u)}
                                                                         title="Pulihkan Akun Ini"
-                                                                        className={`p-1.5 rounded-lg transition-all cursor-pointer ${
+                                                                        className={`p-1.5 rounded-lg transition-colors duration-150 cursor-pointer ${
                                                                             isDark ? 'text-emerald-400 hover:bg-emerald-500/20' : 'text-emerald-700 hover:bg-emerald-50'
                                                                         }`}
                                                                     >
@@ -1276,7 +1281,7 @@ function UsersInner({ initialUsers, initialStats }) {
                                                                         onClick={() => handleArchiveUser(u)}
                                                                         disabled={isMe}
                                                                         title={isMe ? 'Anda tidak dapat meng-archive akun sendiri' : 'Archive (Soft Delete) Akun'}
-                                                                        className={`p-1.5 rounded-lg transition-all ${
+                                                                        className={`p-1.5 rounded-lg transition-colors duration-150 ${
                                                                             isMe
                                                                                 ? 'text-slate-500 cursor-not-allowed opacity-40'
                                                                                 : isDark
@@ -1367,7 +1372,7 @@ function UsersInner({ initialUsers, initialStats }) {
                                 <Trash2 className="h-5 w-5" />
                             </div>
                             <div>
-                                <h3 className={`text-base font-extrabold ${isDark ? 'text-white' : 'text-slate-900'}`}>
+                                <h3 className={`text-base font-semibold tracking-tight ${isDark ? 'text-white' : 'text-slate-900'}`}>
                                     Archive (Soft Delete) Akun Massal
                                 </h3>
                                 <p className={`text-xs ${isDark ? 'text-slate-400' : 'text-slate-500'}`}>
@@ -1420,7 +1425,7 @@ function UsersInner({ initialUsers, initialStats }) {
                                 type="button"
                                 onClick={() => setIsBatchDeleteModalOpen(false)}
                                 disabled={batchDeleteLoading}
-                                className={`px-4 py-2 rounded-xl border text-xs font-bold transition-all cursor-pointer disabled:opacity-50 ${
+                                className={`px-4 py-2 rounded-xl border text-xs font-semibold transition-colors duration-150 cursor-pointer disabled:opacity-50 ${
                                     isDark
                                         ? 'border-slate-700 bg-slate-900 text-slate-300 hover:text-white hover:bg-slate-800'
                                         : 'border-slate-300 bg-white text-slate-700 hover:text-slate-900 hover:bg-slate-100'
@@ -1432,7 +1437,7 @@ function UsersInner({ initialUsers, initialStats }) {
                                 type="button"
                                 onClick={handleConfirmBatchDelete}
                                 disabled={batchDeleteLoading || effectiveDeleteCount === 0}
-                                className="px-4 py-2 rounded-xl bg-rose-600 hover:bg-rose-500 text-white keep-white text-xs font-extrabold shadow-md hover:shadow-lg transition-all flex items-center gap-2 cursor-pointer disabled:opacity-50"
+                                className="px-4 py-2 rounded-xl bg-rose-600 hover:bg-rose-500 text-white keep-white text-xs font-semibold shadow-sm transition-colors duration-150 flex items-center gap-2 cursor-pointer disabled:opacity-50"
                             >
                                 {batchDeleteLoading ? (
                                     <>

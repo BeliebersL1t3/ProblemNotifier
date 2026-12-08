@@ -238,36 +238,36 @@ export function EmployeeSheetSyncModal({ isOpen, onClose, onSyncSuccess }) {
         return (
             <div className="grid grid-cols-2 sm:grid-cols-4 gap-2 text-center">
                 <div className={`p-2 rounded-lg border ${isDark ? `${baseCardClass || 'bg-emerald-950/60'} border-emerald-800/40` : `${isResultMode ? 'bg-white' : 'bg-emerald-50'} border-emerald-200`}`}>
-                    <div className="text-lg font-black text-emerald-500">{data.created ?? 0}</div>
+                    <div className="text-xl font-semibold tabular-nums text-emerald-500">{data.created ?? 0}</div>
                     <div className={`text-[10px] ${isDark ? 'text-emerald-300/80' : 'text-emerald-700'}`}>{isEn ? 'New Accounts' : 'Akun Baru'}</div>
                     {hasSeparatedPass && newAcctPassCount > 0 && (
-                        <div className={`text-[9.5px] font-medium mt-0.5 ${isDark ? 'text-emerald-300/70' : 'text-emerald-700/80'}`}>
+                        <div className={`text-[9.5px] font-medium mt-0.5 tabular-nums ${isDark ? 'text-emerald-300/70' : 'text-emerald-700/80'}`}>
                             {newAcctPassCount} {isEn ? 'init pass' : 'pass awal'}
                         </div>
                     )}
                 </div>
                 <div className={`p-2 rounded-lg border ${isDark ? `${baseCardClass || 'bg-teal-950/60'} border-teal-800/40` : `${isResultMode ? 'bg-white' : 'bg-teal-50'} border-teal-200`}`}>
-                    <div className="text-lg font-black text-teal-500">{data.updated ?? 0}</div>
+                    <div className="text-xl font-semibold tabular-nums text-teal-500">{data.updated ?? 0}</div>
                     <div className={`text-[10px] ${isDark ? 'text-teal-300/80' : 'text-teal-700'}`}>{isEn ? 'Updated' : 'Diperbarui'}</div>
                     {hasSeparatedPass && passUpdateCount > 0 && (
-                        <div className={`text-[9.5px] font-medium mt-0.5 ${isDark ? 'text-teal-300/70' : 'text-teal-700/80'}`}>
+                        <div className={`text-[9.5px] font-medium mt-0.5 tabular-nums ${isDark ? 'text-teal-300/70' : 'text-teal-700/80'}`}>
                             {passUpdateCount} {isEn ? 'pw change' : 'ganti pass'}
                         </div>
                     )}
                 </div>
                 <div className={`p-2 rounded-lg border ${isDark ? `${baseCardClass || 'bg-sky-950/60'} border-sky-800/40` : `${isResultMode ? 'bg-white' : 'bg-sky-50'} border-sky-200`}`}>
-                    <div className="text-lg font-black text-sky-500">{totalHashed}</div>
+                    <div className="text-xl font-semibold tabular-nums text-sky-500">{totalHashed}</div>
                     <div className={`text-[10px] ${isDark ? 'text-sky-300/80' : 'text-sky-700'}`}>
                         {isEn ? 'Total Passwords Hashed' : 'Total Password Di-Hash'}
                     </div>
                     {hasSeparatedPass && totalHashed > 0 && (
-                        <div className={`text-[9.5px] font-medium mt-0.5 ${isDark ? 'text-amber-300/85' : 'text-amber-700'}`}>
+                        <div className={`text-[9.5px] font-medium mt-0.5 tabular-nums ${isDark ? 'text-amber-300/85' : 'text-amber-700'}`}>
                             {passUpdateCount} {isEn ? 'upd' : 'ganti'} + {newAcctPassCount} {isEn ? 'new' : 'baru'}
                         </div>
                     )}
                 </div>
                 <div className={`p-2 rounded-lg border ${isDark ? `${baseCardClass || 'bg-slate-900/60'} border-slate-700/60` : `${isResultMode ? 'bg-white' : 'bg-slate-50'} border-slate-200`}`}>
-                    <div className="text-lg font-black text-amber-500">{data.errors?.length || 0}</div>
+                    <div className="text-xl font-semibold tabular-nums text-amber-500">{data.errors?.length || 0}</div>
                     <div className={`text-[10px] ${isDark ? 'text-slate-400' : 'text-slate-600'}`}>{isEn ? 'Errors / Warnings' : 'Galat / Peringatan'}</div>
                 </div>
             </div>
@@ -315,7 +315,7 @@ export function EmployeeSheetSyncModal({ isOpen, onClose, onSyncSuccess }) {
                                             <span>{isCreated ? (isEn ? 'New' : 'Akun Baru') : (isEn ? 'Updated' : 'Diperbarui')}</span>
                                         </span>
                                         {isCritical && (
-                                            <span className="inline-flex items-center gap-1 px-1.5 py-0.5 rounded text-[10px] font-extrabold bg-rose-600 text-white">
+                                            <span className="inline-flex items-center gap-1 px-1.5 py-0.5 rounded text-[10px] font-semibold bg-rose-600 text-white keep-white">
                                                 <ShieldAlert className="w-3 h-3" />
                                                 <span>{isEn ? 'ADMIN ACCESS' : 'AKSES ADMIN'}</span>
                                             </span>
@@ -473,7 +473,7 @@ export function EmployeeSheetSyncModal({ isOpen, onClose, onSyncSuccess }) {
                                     type="button"
                                     onClick={handleSaveConfig}
                                     disabled={savingConfig || syncing}
-                                    className="px-3 py-2 rounded-xl text-xs font-semibold bg-slate-800 hover:bg-slate-700 text-slate-200 border border-slate-700 transition-all flex items-center gap-1.5 cursor-pointer disabled:opacity-50"
+                                    className="px-3 py-2 rounded-xl text-xs font-semibold bg-slate-800 hover:bg-slate-700 text-slate-200 border border-slate-700 transition-colors duration-150 flex items-center gap-1.5 cursor-pointer disabled:opacity-50"
                                     title={isEn ? 'Save configuration' : 'Simpan link spreadsheet'}
                                 >
                                     <Save className="w-3.5 h-3.5" />
@@ -484,7 +484,7 @@ export function EmployeeSheetSyncModal({ isOpen, onClose, onSyncSuccess }) {
                                         href={spreadsheetUrl}
                                         target="_blank"
                                         rel="noopener noreferrer"
-                                        className="px-3 py-2 rounded-xl text-xs font-semibold bg-emerald-600/20 text-emerald-300 hover:bg-emerald-600/30 border border-emerald-500/30 transition-all flex items-center gap-1.5 cursor-pointer"
+                                        className="px-3 py-2 rounded-xl text-xs font-semibold bg-emerald-600/20 text-emerald-300 hover:bg-emerald-600/30 border border-emerald-500/30 transition-colors duration-150 flex items-center gap-1.5 cursor-pointer"
                                     >
                                         <ExternalLink className="w-3.5 h-3.5" />
                                         <span>{isEn ? 'Open Sheet' : 'Buka Sheet'}</span>
@@ -589,7 +589,7 @@ export function EmployeeSheetSyncModal({ isOpen, onClose, onSyncSuccess }) {
                                         ? 'bg-rose-950/70 border-rose-500/70 text-rose-200'
                                         : 'bg-rose-100 border-rose-400 text-rose-900'
                                 }`}>
-                                    <div className="flex items-center gap-2 font-extrabold text-xs">
+                                    <div className="flex items-center gap-2 font-semibold text-xs">
                                         <ShieldAlert className="w-4 h-4 text-rose-500 shrink-0" />
                                         <span>
                                             {isEn
@@ -712,7 +712,7 @@ export function EmployeeSheetSyncModal({ isOpen, onClose, onSyncSuccess }) {
                                     type="button"
                                     onClick={handleStartSync}
                                     disabled={syncing || applying}
-                                    className="px-3.5 py-2.5 rounded-xl text-xs font-bold bg-slate-800 hover:bg-slate-700 text-slate-200 border border-slate-700 transition-all flex items-center gap-1.5 cursor-pointer disabled:opacity-50"
+                                    className="px-3.5 py-2.5 rounded-xl text-xs font-semibold bg-slate-800 hover:bg-slate-700 text-slate-200 border border-slate-700 transition-colors duration-150 flex items-center gap-1.5 cursor-pointer disabled:opacity-50"
                                 >
                                     <RefreshCw className={`w-3.5 h-3.5 ${syncing ? 'animate-spin' : ''}`} />
                                     <span>{isEn ? 'Re-scan' : 'Pindai Ulang'}</span>
@@ -726,13 +726,13 @@ export function EmployeeSheetSyncModal({ isOpen, onClose, onSyncSuccess }) {
                                         || (previewData.changes?.length || 0) === 0
                                         || ((previewData.security_alerts?.length || 0) > 0 && !securityConfirmed)
                                     }
-                                    className={`px-4 py-2.5 rounded-xl text-xs font-bold text-white transition-all shadow-md flex items-center gap-2 cursor-pointer disabled:opacity-50 disabled:cursor-not-allowed ${
+                                    className={`px-4 py-2.5 rounded-xl text-xs font-semibold text-white keep-white transition-colors duration-150 shadow-sm flex items-center gap-2 cursor-pointer disabled:opacity-50 disabled:cursor-not-allowed ${
                                         (previewData.security_alerts?.length || 0) > 0
-                                            ? 'bg-rose-600 hover:bg-rose-500 shadow-rose-600/20'
-                                            : 'bg-emerald-600 hover:bg-emerald-500 shadow-emerald-600/20'
+                                            ? 'bg-rose-600 hover:bg-rose-500'
+                                            : 'bg-emerald-600 hover:bg-emerald-500'
                                     }`}
                                 >
-                                    <CheckCircle2 className={`w-4 h-4 ${applying ? 'animate-pulse' : ''}`} />
+                                    {applying ? <RefreshCw className="w-4 h-4 animate-spin" /> : <CheckCircle2 className="w-4 h-4" />}
                                     <span>
                                         {applying
                                             ? (isEn ? 'Applying Changes...' : 'Menerapkan Perubahan...')
@@ -758,7 +758,7 @@ export function EmployeeSheetSyncModal({ isOpen, onClose, onSyncSuccess }) {
                                     type="button"
                                     onClick={handleExportAll}
                                     disabled={exporting || syncing || applying || !urlInput.trim()}
-                                    className="px-3.5 py-2.5 rounded-xl text-xs font-bold bg-slate-800 hover:bg-slate-700 text-emerald-300 border border-emerald-500/30 transition-all flex items-center gap-1.5 cursor-pointer disabled:opacity-50"
+                                    className="px-3.5 py-2.5 rounded-xl text-xs font-semibold bg-slate-800 hover:bg-slate-700 text-emerald-300 border border-emerald-500/30 transition-colors duration-150 flex items-center gap-1.5 cursor-pointer disabled:opacity-50"
                                     title={isEn ? 'Send and update all employee records in Google Sheet from Web' : 'Kirim dan perbarui seluruh data karyawan di Google Sheet dari Web'}
                                 >
                                     <Upload className={`w-3.5 h-3.5 ${exporting ? 'animate-bounce' : ''}`} />
@@ -772,7 +772,7 @@ export function EmployeeSheetSyncModal({ isOpen, onClose, onSyncSuccess }) {
                                     type="button"
                                     onClick={handleStartSync}
                                     disabled={syncing || exporting || applying || !urlInput.trim()}
-                                    className="px-4 py-2.5 rounded-xl text-xs font-bold bg-emerald-600 hover:bg-emerald-500 text-white transition-all shadow-md shadow-emerald-600/20 flex items-center gap-2 cursor-pointer disabled:opacity-50 disabled:cursor-not-allowed hover:scale-[1.02] active:scale-95"
+                                    className="px-4 py-2.5 rounded-xl text-xs font-semibold bg-emerald-600 hover:bg-emerald-500 text-white keep-white transition-colors duration-150 shadow-sm flex items-center gap-2 cursor-pointer disabled:opacity-50 disabled:cursor-not-allowed"
                                     title={isEn ? 'Preview and update Web accounts from Google Sheet (auto-hashes new passwords)' : 'Pratinjau lalu perbarui akun karyawan di Web dari Google Sheet (otomatis hash password baru)'}
                                 >
                                     <RefreshCw className={`w-4 h-4 ${syncing ? 'animate-spin' : ''}`} />
