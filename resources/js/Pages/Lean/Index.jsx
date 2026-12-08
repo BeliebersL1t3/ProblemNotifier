@@ -20,7 +20,6 @@ import {
     Check,
     ArrowLeft,
     ArrowUpDown,
-    Image as ImageIcon,
     AlertCircle,
     ExternalLink,
     LogIn,
@@ -4951,15 +4950,15 @@ export default function LeanIndex({
                                                                     : 'bg-slate-100/60 border-slate-300/80 text-slate-400'
                                                             }`}
                                                         >
-                                                            <div
-                                                                className={`w-8 h-8 rounded-full flex items-center justify-center border ${
-                                                                    isDark
-                                                                        ? 'bg-slate-800/60 border-slate-700/70 text-slate-400'
-                                                                        : 'bg-white/80 border-slate-200 text-slate-400'
+                                                            <img
+                                                                src="/logo.png"
+                                                                alt=""
+                                                                loading="lazy"
+                                                                decoding="async"
+                                                                className={`${isCompactCard ? 'h-9' : 'h-11'} w-auto max-w-[110px] object-contain pointer-events-none ${
+                                                                    isDark ? 'brightness-0 invert opacity-35' : 'opacity-30'
                                                                 }`}
-                                                            >
-                                                                <ImageIcon className="w-4 h-4" />
-                                                            </div>
+                                                            />
                                                             <span className="text-[10.5px] font-medium tracking-wide">
                                                                 {isEn ? 'No Evidence Photo' : 'Tanpa Foto Bukti'}
                                                             </span>
@@ -7958,7 +7957,13 @@ export default function LeanIndex({
                                             {item.imagePreview ? (
                                                 <img src={item.imagePreview} alt={isEn ? 'Photo' : 'Foto'} className="w-full h-full object-cover" />
                                             ) : (
-                                                <ImageIcon className="w-5 h-5 text-slate-500" />
+                                                <img
+                                                    src="/logo.png"
+                                                    alt=""
+                                                    loading="lazy"
+                                                    decoding="async"
+                                                    className="w-8 h-8 object-contain brightness-0 invert opacity-45 pointer-events-none"
+                                                />
                                             )}
                                         </div>
 
