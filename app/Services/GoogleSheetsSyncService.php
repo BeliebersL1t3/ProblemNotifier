@@ -10,6 +10,14 @@ use Illuminate\Support\Facades\Log;
 class GoogleSheetsSyncService
 {
     /**
+     * Determine whether Google Sheets synchronization is enabled.
+     */
+    protected function isSyncEnabled(): bool
+    {
+        return (bool) config('telunas.google_sheets.sync_enabled', true);
+    }
+
+    /**
      * Get webhook URL for Issues Log sheet.
      */
     protected function getIssuesWebhookUrl(): ?string
@@ -233,6 +241,11 @@ class GoogleSheetsSyncService
      */
     public function syncIssue(LeanIssue $issue, bool $isDeleted = false, ?string $deletedByName = null): bool
     {
+        if (!$this->isSyncEnabled()) {
+            Log::info('Google Sheets sync disabled via GOOGLE_SHEETS_SYNC_ENABLED=false.');
+            return false;
+        }
+
         $webhookUrl = $this->getIssuesWebhookUrl();
         if (!$webhookUrl) {
             Log::info('Google Sheets sync skipped: GOOGLE_SHEET_ISSUES_WEBHOOK_URL not configured.');
@@ -270,6 +283,10 @@ class GoogleSheetsSyncService
      */
     public function syncLocationsSummary(): bool
     {
+        if (!$this->isSyncEnabled()) {
+            return false;
+        }
+
         $webhookUrl = $this->getLocationsWebhookUrl();
         if (!$webhookUrl) {
             return false;
@@ -400,6 +417,15 @@ class GoogleSheetsSyncService
      */
     public function syncStaffDirectory(): array
     {
+        if (!$this->isSyncEnabled()) {
+            return [
+                'success' => false,
+                'skipped' => true,
+                'count'   => 0,
+                'message' => 'Google Sheets sync is disabled (GOOGLE_SHEETS_SYNC_ENABLED=false).',
+            ];
+        }
+
         $webhookUrl = $this->getIssuesWebhookUrl();
         if (!$webhookUrl) {
             return ['success' => false, 'message' => 'Issues webhook URL is not configured.'];
@@ -447,6 +473,18 @@ class GoogleSheetsSyncService
      */
     public function syncAll(): array
     {
+        if (!$this->isSyncEnabled()) {
+            return [
+                'success'          => false,
+                'skipped'          => true,
+                'total_issues'     => 0,
+                'issues_synced'    => false,
+                'staff_synced'     => false,
+                'locations_synced' => false,
+                'message'          => 'Google Sheets sync is disabled (GOOGLE_SHEETS_SYNC_ENABLED=false).',
+            ];
+        }
+
         $issuesWebhookUrl = $this->getIssuesWebhookUrl();
 
         if (!$issuesWebhookUrl) {

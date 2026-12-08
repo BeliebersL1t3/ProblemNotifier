@@ -34,6 +34,14 @@ class EmployeeSheetService
     }
 
     /**
+     * Determine whether Google Sheets synchronization is enabled.
+     */
+    protected function isSyncEnabled(): bool
+    {
+        return (bool) config('telunas.google_sheets.sync_enabled', true);
+    }
+
+    /**
      * Load spreadsheet ID from persistent storage or config fallback.
      */
     private function loadConfiguredSpreadsheetId(): ?string
@@ -445,6 +453,14 @@ class EmployeeSheetService
         bool $dryRun = false,
         ?string $expectedPreviewHash = null
     ): array {
+        if (!$this->isSyncEnabled()) {
+            return [
+                'success' => false,
+                'skipped' => true,
+                'message' => 'Google Sheets sync is disabled (GOOGLE_SHEETS_SYNC_ENABLED=false).',
+            ];
+        }
+
         $tabName = $this->ensureSheetAndHeaders();
         $service = $this->getSheetsService();
 
@@ -1364,6 +1380,16 @@ class EmployeeSheetService
      */
     public function exportAllEmployeesToSheet(): array
     {
+        if (!$this->isSyncEnabled()) {
+            return [
+                'success'         => false,
+                'skipped'         => true,
+                'count'           => 0,
+                'spreadsheet_url' => $this->getSpreadsheetUrl(),
+                'message'         => 'Google Sheets sync is disabled (GOOGLE_SHEETS_SYNC_ENABLED=false).',
+            ];
+        }
+
         $tabName = $this->ensureSheetAndHeaders(true);
         $service = $this->getSheetsService();
 
@@ -1461,6 +1487,11 @@ class EmployeeSheetService
      */
     public function syncSingleEmployeeToSheet(User $user): bool
     {
+        if (!$this->isSyncEnabled()) {
+            Log::info("EmployeeSheetService: syncSingleEmployeeToSheet skipped for user #{$user->id} (GOOGLE_SHEETS_SYNC_ENABLED=false).");
+            return false;
+        }
+
         if (!$this->spreadsheetId) {
             return false;
         }

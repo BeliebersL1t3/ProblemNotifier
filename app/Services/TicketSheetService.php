@@ -23,6 +23,14 @@ class TicketSheetService
             ?: env('GOOGLE_TICKETS_SPREADSHEET_ID', ''));
     }
 
+    /**
+     * Determine whether Google Sheets synchronization is enabled.
+     */
+    protected function isSyncEnabled(): bool
+    {
+        return (bool) config('telunas.google_sheets.sync_enabled', true);
+    }
+
     private function getSheetsService(): Sheets
     {
         if ($this->sheets === null) {
@@ -439,6 +447,11 @@ class TicketSheetService
      */
     public function syncTicket(ApprovalTicket $ticket): bool
     {
+        if (!$this->isSyncEnabled()) {
+            Log::info("TicketSheetService: syncTicket skipped for ticket #{$ticket->id} (GOOGLE_SHEETS_SYNC_ENABLED=false).");
+            return false;
+        }
+
         if (empty($this->spreadsheetId)) {
             return false;
         }
@@ -558,6 +571,11 @@ class TicketSheetService
      */
     public function syncAllTickets(): int
     {
+        if (!$this->isSyncEnabled()) {
+            Log::info('TicketSheetService: syncAllTickets skipped (GOOGLE_SHEETS_SYNC_ENABLED=false).');
+            return 0;
+        }
+
         if (empty($this->spreadsheetId)) {
             throw new \Exception("Ticket Spreadsheet ID is not configured.");
         }

@@ -37,6 +37,14 @@ class LeanSheetDirectService
             ?: env('GOOGLE_LEAN_SPREADSHEET_ID', '1hF2X6DrcWvOv4h77T_B4pmcNklO2-Zq2CzAiAR-UYIg'));
     }
 
+    /**
+     * Determine whether Google Sheets synchronization is enabled.
+     */
+    protected function isSyncEnabled(): bool
+    {
+        return (bool) config('telunas.google_sheets.sync_enabled', true);
+    }
+
     private function getSheetsService(): Sheets
     {
         if ($this->sheets === null) {
@@ -358,6 +366,18 @@ class LeanSheetDirectService
 
     public function syncIssuesForYear(int $year, ?string $targetSheetId = null): array
     {
+        if (!$this->isSyncEnabled()) {
+            Log::info('LeanSheetDirectService: Google Sheets sync disabled via GOOGLE_SHEETS_SYNC_ENABLED=false.');
+            return [
+                'success'        => false,
+                'skipped'        => true,
+                'year'           => $year,
+                'total_synced'   => 0,
+                'spreadsheet_id' => $targetSheetId,
+                'message'        => 'Google Sheets sync is disabled.',
+            ];
+        }
+
         $targetSheetId = $targetSheetId ?: $this->getSpreadsheetIdForYear($year);
         $service = $this->getSheetsService();
         $meta = $service->spreadsheets->get($targetSheetId);
@@ -475,6 +495,10 @@ class LeanSheetDirectService
      */
     public function getMonthGids(?string $targetSheetId = null, bool $refresh = false): array
     {
+        if (!$this->isSyncEnabled()) {
+            return [];
+        }
+
         $targetSheetId = $targetSheetId ?: $this->spreadsheetId;
         $cacheKey = "lean_sheet_gids_{$targetSheetId}";
         if (!$refresh && Cache::has($cacheKey)) {
@@ -872,6 +896,18 @@ class LeanSheetDirectService
      */
     public function syncAllIssues(?int $year = null): array
     {
+        if (!$this->isSyncEnabled()) {
+            Log::info('LeanSheetDirectService: Google Sheets sync disabled via GOOGLE_SHEETS_SYNC_ENABLED=false.');
+            return [
+                'success'         => false,
+                'skipped'         => true,
+                'total_issues'    => 0,
+                'by_month'        => [],
+                'spreadsheet_url' => $this->getSpreadsheetUrl(),
+                'message'         => 'Google Sheets sync is disabled.',
+            ];
+        }
+
         $year = $year ?: (int) Carbon::now('Asia/Jakarta')->format('Y');
         $targetSpreadsheetId = $this->getSpreadsheetIdForYear($year);
         $service = $this->getSheetsService();
@@ -970,6 +1006,11 @@ class LeanSheetDirectService
      */
     public function syncIssueTransfer(LeanIssue $issue, string $oldDept, string $newDept, string $actorName, string $reason): bool
     {
+        if (!$this->isSyncEnabled()) {
+            Log::info("LeanSheetDirectService: transfer sync skipped for issue #{$issue->id} (GOOGLE_SHEETS_SYNC_ENABLED=false).");
+            return false;
+        }
+
         try {
             $service = $this->getSheetsService();
             $monthName = self::getMonthNameForDate($issue->created_at);
@@ -1161,6 +1202,11 @@ class LeanSheetDirectService
      */
     public function syncSingleIssue(LeanIssue $issue): bool
     {
+        if (!$this->isSyncEnabled()) {
+            Log::info("LeanSheetDirectService: single issue sync skipped for issue #{$issue->id} (GOOGLE_SHEETS_SYNC_ENABLED=false).");
+            return false;
+        }
+
         try {
             $service = $this->getSheetsService();
             $monthName = self::getMonthNameForDate($issue->created_at);
@@ -1236,6 +1282,11 @@ class LeanSheetDirectService
      */
     public function deleteSingleIssue(LeanIssue $issue, string $deletedBy = 'Supervisor'): bool
     {
+        if (!$this->isSyncEnabled()) {
+            Log::info("LeanSheetDirectService: delete sync skipped for issue #{$issue->id} (GOOGLE_SHEETS_SYNC_ENABLED=false).");
+            return false;
+        }
+
         try {
             $service = $this->getSheetsService();
             $monthName = self::getMonthNameForDate($issue->created_at);
@@ -1294,6 +1345,11 @@ class LeanSheetDirectService
      */
     public function clearAllMonthlyData(): bool
     {
+        if (!$this->isSyncEnabled()) {
+            Log::info('LeanSheetDirectService: clearAllMonthlyData skipped (GOOGLE_SHEETS_SYNC_ENABLED=false).');
+            return false;
+        }
+
         try {
             $service = $this->getSheetsService();
             $gids = $this->getMonthGids(null, true);
@@ -1339,6 +1395,17 @@ class LeanSheetDirectService
      */
     public function reconcilePendingIssues(int $limit = 30): array
     {
+        if (!$this->isSyncEnabled()) {
+            return [
+                'success'   => true,
+                'skipped'   => true,
+                'reason'    => 'Google Sheets sync is disabled.',
+                'synced'    => 0,
+                'failed'    => 0,
+                'remaining' => 0,
+            ];
+        }
+
         $lock = Cache::lock('lean_sheets_reconcile_lock', 30);
         if (!$lock->get()) {
             return [

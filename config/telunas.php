@@ -91,6 +91,7 @@ return [
     | - locations_webhook_url: Webhook for Issue Locations (Resort Hotspots)
     */
     'google_sheets' => [
+        'sync_enabled' => filter_var(env('GOOGLE_SHEETS_SYNC_ENABLED', true), FILTER_VALIDATE_BOOLEAN),
         'issues_webhook_url' => env('GOOGLE_SHEET_ISSUES_WEBHOOK_URL', ''),
         'locations_webhook_url' => env('GOOGLE_SHEET_LOCATIONS_WEBHOOK_URL', ''),
     ],

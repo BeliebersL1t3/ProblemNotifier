@@ -26,6 +26,14 @@ class AuditSheetService
             ?: env('GOOGLE_AUDIT_SPREADSHEET_ID', '11FJllelJdd37tR9dUnCawgU1iycm6bQOLMgHM2t-z84'));
     }
 
+    /**
+     * Determine whether Google Sheets synchronization is enabled.
+     */
+    protected function isSyncEnabled(): bool
+    {
+        return (bool) config('telunas.google_sheets.sync_enabled', true);
+    }
+
     private function getSheetsService(): Sheets
     {
         if ($this->sheets === null) {
@@ -1097,6 +1105,11 @@ class AuditSheetService
      */
     public function appendLog(UserAuditLog $log): bool
     {
+        if (!$this->isSyncEnabled()) {
+            Log::info("AuditSheetService: appendLog skipped for log #{$log->id} (GOOGLE_SHEETS_SYNC_ENABLED=false).");
+            return false;
+        }
+
         try {
             $service = $this->getSheetsService();
             $sheetTitle = self::getSheetTitleForDate($log->created_at ? (string) $log->created_at : null);
@@ -1126,6 +1139,11 @@ class AuditSheetService
      */
     public function appendLogsBatch(array $logs): bool
     {
+        if (!$this->isSyncEnabled()) {
+            Log::info('AuditSheetService: appendLogsBatch skipped (GOOGLE_SHEETS_SYNC_ENABLED=false).');
+            return false;
+        }
+
         if (empty($logs)) {
             return true;
         }
@@ -1165,6 +1183,18 @@ class AuditSheetService
      */
     public function reconcileDeletionsFromSheet(bool $allowWipeAll = false, int $graceSeconds = 20): array
     {
+        if (!$this->isSyncEnabled()) {
+            return [
+                'success'       => false,
+                'skipped'       => true,
+                'wipe_blocked'  => false,
+                'deleted_count' => 0,
+                'deleted_ids'   => [],
+                'valid_tabs'    => [],
+                'message'       => 'Google Sheets sync is disabled.',
+            ];
+        }
+
         $sheetsMap = $this->getSpreadsheetSheets();
         if (empty($sheetsMap)) {
             return [
@@ -1327,6 +1357,17 @@ class AuditSheetService
      */
     public function syncAllLogs(bool $reconcileDeletions = true, bool $allowWipeAll = false): array
     {
+        if (!$this->isSyncEnabled()) {
+            return [
+                'success'       => false,
+                'skipped'       => true,
+                'deleted_count' => 0,
+                'deleted_ids'   => [],
+                'synced_count'  => 0,
+                'message'       => 'Google Sheets sync is disabled.',
+            ];
+        }
+
         $service = $this->getSheetsService();
 
         $deletedCount = 0;
