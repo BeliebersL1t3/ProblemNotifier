@@ -10,17 +10,34 @@ abstract class TestCase extends BaseTestCase
 {
     public function createApplication()
     {
-        putenv('CACHE_STORE=array');
-        $_ENV['CACHE_STORE'] = 'array';
-        $_SERVER['CACHE_STORE'] = 'array';
+        foreach ([
+            'CACHE_STORE' => 'array',
+            'MAIL_MAILER' => 'array',
+            'SESSION_DRIVER' => 'array',
+            'QUEUE_CONNECTION' => 'sync',
+        ] as $envKey => $envVal) {
+            putenv("{$envKey}={$envVal}");
+            $_ENV[$envKey] = $envVal;
+            $_SERVER[$envKey] = $envVal;
+        }
 
         $app = parent::createApplication();
 
-        // Enforce in-memory SQLite and array cache for all tests so dev database/cache is never touched or leaked
+        // Enforce in-memory SQLite, array mail/cache/session, and disabled external services for all tests
         $app['config']->set('database.default', 'sqlite');
         $app['config']->set('database.connections.sqlite.database', ':memory:');
         $app['config']->set('cache.default', 'array');
         $app['config']->set('cache.limiter', 'array');
+        $app['config']->set('mail.default', 'array');
+        $app['config']->set('session.driver', 'array');
+        $app['config']->set('queue.default', 'sync');
+        $app['config']->set('services.google.credentials_path', 'app/__testing_disabled_google_credentials__.json');
+        $app['config']->set('services.google.lean_spreadsheet_id', '');
+        $app['config']->set('services.google.tickets_spreadsheet_id', '');
+        $app['config']->set('services.google.audit_spreadsheet_id', '');
+        $app['config']->set('services.google.employee_spreadsheet_id', '');
+        $app['config']->set('telunas.google_sheets.issues_webhook_url', '');
+        $app['config']->set('telunas.google_sheets.locations_webhook_url', '');
 
         if ($app->resolved(\Illuminate\Cache\RateLimiter::class)) {
             $limiter = $app->make(\Illuminate\Cache\RateLimiter::class);

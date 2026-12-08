@@ -18,20 +18,29 @@
         </include>
     </source>
     <php>
-        <env name="APP_ENV" value="testing"/>
-        <env name="APP_MAINTENANCE_DRIVER" value="file"/>
-        <env name="BCRYPT_ROUNDS" value="4"/>
-        <env name="BROADCAST_CONNECTION" value="null"/>
-        <env name="CACHE_STORE" value="array"/>
+        <env name="APP_ENV" value="testing" force="true"/>
+        <env name="APP_MAINTENANCE_DRIVER" value="file" force="true"/>
+        <env name="BCRYPT_ROUNDS" value="4" force="true"/>
+        <env name="BROADCAST_CONNECTION" value="null" force="true"/>
+        <env name="CACHE_STORE" value="array" force="true"/>
         <env name="DB_CONNECTION" value="sqlite" force="true"/>
         <env name="DB_DATABASE" value=":memory:" force="true"/>
-        <env name="DB_URL" value=""/>
-        <env name="MAIL_MAILER" value="array"/>
-        <env name="QUEUE_CONNECTION" value="sync"/>
-        <env name="SESSION_DRIVER" value="array"/>
-        <env name="PULSE_ENABLED" value="false"/>
-        <env name="TELESCOPE_ENABLED" value="false"/>
-        <env name="NIGHTWATCH_ENABLED" value="false"/>
+        <env name="DB_URL" value="" force="true"/>
+        <env name="MAIL_MAILER" value="array" force="true"/>
+        <env name="QUEUE_CONNECTION" value="sync" force="true"/>
+        <env name="SESSION_DRIVER" value="array" force="true"/>
+        <env name="PULSE_ENABLED" value="false" force="true"/>
+        <env name="TELESCOPE_ENABLED" value="false" force="true"/>
+        <env name="NIGHTWATCH_ENABLED" value="false" force="true"/>
+        <env name="GOOGLE_CREDENTIALS_PATH" value="app/__testing_disabled_google_credentials__.json" force="true"/>
+        <env name="GOOGLE_LEAN_SPREADSHEET_ID" value="" force="true"/>
+        <env name="GOOGLE_TICKETS_SPREADSHEET_ID" value="" force="true"/>
+        <env name="GOOGLE_AUDIT_SPREADSHEET_ID" value="" force="true"/>
+        <env name="GOOGLE_EMPLOYEE_SPREADSHEET_ID" value="" force="true"/>
+        <env name="GOOGLE_SHEET_ISSUES_WEBHOOK_URL" value="" force="true"/>
+        <env name="GOOGLE_SHEET_LOCATIONS_WEBHOOK_URL" value="" force="true"/>
+        <env name="VAPID_PUBLIC_KEY" value="" force="true"/>
+        <env name="VAPID_PRIVATE_KEY" value="" force="true"/>
         <env name="BOT_API_KEY" value="testing-bot-secret" force="true"/>
         <env name="BOT_DEFAULT_VERSION" value="v2" force="true"/>
         <env name="RESTRICT_TELUNAS_WIFI" value="false" force="true"/>
