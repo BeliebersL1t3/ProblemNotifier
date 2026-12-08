@@ -145,6 +145,7 @@ Route::middleware(['auth', 'active'])->group(function () {
     Route::get('/lapangan', [LeanController::class, 'index'])->name('lean.index');
     Route::get('/lapangan/peta', [LeanController::class, 'map'])->name('lean.map');
     Route::get('/lapangan/analisis', [LeanController::class, 'analytics'])->name('lean.analytics');
+    Route::get('/lapangan/issues-version', [LeanController::class, 'issuesVersion'])->name('lean.issues.version');
     Route::redirect('/peta', '/lapangan/peta');
     Route::redirect('/analisis', '/lapangan/analisis');
     Route::middleware('throttle:issue-mutations')->group(function () {

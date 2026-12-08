@@ -1,6 +1,4 @@
-import React, { useMemo, useState, useEffect, useCallback, useRef } from 'react';
-import jsPDF from 'jspdf';
-import autoTable from 'jspdf-autotable';
+import React, { useMemo, useState, useEffect, useCallback, useRef, lazy, Suspense } from 'react';
 import {
     ResponsiveContainer,
     BarChart,
@@ -74,7 +72,10 @@ import axios from 'axios';
 import { getEtaBadgeInfo, formatEtaDisplayWib } from '@/Components/CampusFix/EtaPickerField';
 import { useLanguage } from '@/context/LanguageContext';
 import { useAuth } from '@/hooks/useAuth';
-import { ExportPdfModal } from '@/Components/CampusFix/ExportPdfModal';
+
+const ExportPdfModal = lazy(() =>
+    import('@/Components/CampusFix/ExportPdfModal').then((m) => ({ default: m.ExportPdfModal }))
+);
 
 const DEPARTMENT_COLORS = {
     'Engineer': '#38bdf8',          // Sky
@@ -305,7 +306,7 @@ const getWibDateParts = (dateInput) => {
 // =========================================================================
 // EXPORT PDF REKAP OPERASIONAL TELUNAS (100% Client-side via jsPDF & AutoTable)
 // =========================================================================
-export function exportTelunasPdfReport({
+export async function exportTelunasPdfReport({
     filteredIssues = [],
     stats = {},
     timeLabel,
@@ -314,6 +315,10 @@ export function exportTelunasPdfReport({
     lang = 'id',
     nowMs = Date.now(),
 }) {
+    const [{ default: jsPDF }, { default: autoTable }] = await Promise.all([
+        import('jspdf'),
+        import('jspdf-autotable'),
+    ]);
     const isEn = lang === 'en';
     const resolvedTimeLabel = timeLabel || (isEn ? 'All Months' : 'Semua Bulan');
     const doc = new jsPDF('p', 'mm', 'a4');
@@ -5194,20 +5199,24 @@ export function LeanAnalyticsView({
             )}
 
             {/* OFFICIAL TELUNAS LANDSCAPE PDF EXPORT MODAL WITH LIVE PREVIEW */}
-            <ExportPdfModal
-                open={isExportPdfModalOpen}
-                onOpenChange={setIsExportPdfModalOpen}
-                issues={filteredIssues}
-                allIssues={issues}
-                initialYear={selectedYear}
-                initialTimeRange={timeRange}
-                availableYears={availableYears}
-                departments={departments}
-                timeLabel={timeLabels[timeRange] || timeRange}
-                stats={stats}
-                deptTargetData={deptMetrics.targetList}
-                hotspotList={[]}
-            />
+            {isExportPdfModalOpen && (
+                <Suspense fallback={null}>
+                    <ExportPdfModal
+                        open={isExportPdfModalOpen}
+                        onOpenChange={setIsExportPdfModalOpen}
+                        issues={filteredIssues}
+                        allIssues={issues}
+                        initialYear={selectedYear}
+                        initialTimeRange={timeRange}
+                        availableYears={availableYears}
+                        departments={departments}
+                        timeLabel={timeLabels[timeRange] || timeRange}
+                        stats={stats}
+                        deptTargetData={deptMetrics.targetList}
+                        hotspotList={[]}
+                    />
+                </Suspense>
+            )}
         </div>
     );
 }

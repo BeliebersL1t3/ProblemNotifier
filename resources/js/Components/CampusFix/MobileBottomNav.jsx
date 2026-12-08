@@ -1,5 +1,5 @@
 import React from 'react';
-import { router } from '@inertiajs/react';
+import { Link, router } from '@inertiajs/react';
 import { LayoutGrid, MapPin, Plus, BarChart3, User } from 'lucide-react';
 import { useLanguage } from '@/context/LanguageContext';
 import { useLeanTheme } from '@/hooks/useLeanTheme';
@@ -18,26 +18,27 @@ export function MobileBottomNav({
     const isEn = lang === 'en';
 
     const handleNav = (e, item) => {
-        e.preventDefault();
         if (item.id === 'dashboard') {
             if (typeof onSelectDashboard === 'function') {
+                e.preventDefault();
                 onSelectDashboard();
                 return;
             }
             if (typeof onSelectCards === 'function') {
+                e.preventDefault();
                 onSelectCards();
                 return;
             }
         }
         if (item.id === 'map' && typeof onSelectMap === 'function') {
+            e.preventDefault();
             onSelectMap();
             return;
         }
         if (item.id === 'analytics' && typeof onSelectAnalytics === 'function') {
+            e.preventDefault();
             onSelectAnalytics();
-            return;
         }
-        router.visit(item.href);
     };
 
     const handleReportClick = (e) => {
@@ -133,9 +134,11 @@ export function MobileBottomNav({
                             (item.id === 'dashboard' && (currentTab === 'dashboard' || currentTab === 'cards' || currentTab === 'table'));
 
                         return (
-                            <a
+                            <Link
                                 key={item.id}
                                 href={item.href}
+                                prefetch
+                                cacheFor="30s"
                                 onClick={(e) => handleNav(e, item)}
                                 className={`flex flex-col items-center justify-center w-full py-1.5 px-1 rounded-[20px] transition-all duration-200 select-none group ${
                                     isActive
@@ -169,7 +172,7 @@ export function MobileBottomNav({
                                 >
                                     {item.label}
                                 </span>
-                            </a>
+                            </Link>
                         );
                     })}
                 </div>

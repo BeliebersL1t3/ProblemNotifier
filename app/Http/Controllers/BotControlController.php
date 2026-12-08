@@ -184,18 +184,17 @@ class BotControlController extends Controller
 
         $port = $this->botPort();
         $apiKey = $this->botApiKey();
+        $url = "http://127.0.0.1:{$port}/auth-state";
 
-        foreach (["http://127.0.0.1:{$port}/auth-state", "http://localhost:{$port}/auth-state"] as $url) {
-            try {
-                $response = Http::timeout(3.0)
-                    ->withHeaders(['X-Bot-Key' => $apiKey])
-                    ->get($url);
-                if ($response->successful()) {
-                    return response()->json($response->json());
-                }
-            } catch (\Throwable $e) {
-                Log::debug("[BotControlController] auth-state probe failed for {$url}: " . $e->getMessage());
+        try {
+            $response = Http::connectTimeout(0.6)->timeout(1.5)
+                ->withHeaders(['X-Bot-Key' => $apiKey])
+                ->get($url);
+            if ($response->successful()) {
+                return response()->json($response->json());
             }
+        } catch (\Throwable $e) {
+            Log::debug("[BotControlController] auth-state probe failed for {$url}: " . $e->getMessage());
         }
 
         return response()->json([
@@ -314,25 +313,43 @@ class BotControlController extends Controller
 
     public function getPublicBotContact(Request $request)
     {
+        $cached = Cache::get(self::BOT_STATUS_CACHE_KEY);
+        if (is_array($cached)) {
+            return response()->json([
+                'success' => true,
+                'connected' => (bool) ($cached['connected'] ?? false),
+                'phone' => $cached['phone'] ?? null,
+                'name' => $cached['name'] ?? null,
+                'wa_url' => $cached['wa_url'] ?? null,
+            ]);
+        }
+
         $port = $this->botPort();
-        foreach (["http://127.0.0.1:{$port}/status", "http://localhost:{$port}/status"] as $url) {
-            try {
-                $response = Http::timeout(1.5)->get($url);
-                if ($response->successful()) {
-                    $json = $response->json();
+        $url = "http://127.0.0.1:{$port}/status";
+        try {
+            $response = Http::connectTimeout(0.5)->timeout(0.8)->get($url);
+            if ($response->successful()) {
+                $json = $response->json();
+                if (is_array($json)) {
                     $phone = $json['phone'] ?? null;
                     $clean = $phone ? preg_replace('/[^0-9]/', '', (string) $phone) : null;
+                    $waUrl = $clean ? "https://wa.me/{$clean}" : null;
+                    Cache::put(
+                        self::BOT_STATUS_CACHE_KEY,
+                        [...$json, 'wa_url' => $waUrl],
+                        now()->addSeconds(self::BOT_STATUS_CACHE_TTL_SECONDS)
+                    );
                     return response()->json([
                         'success' => true,
                         'connected' => (bool) ($json['connected'] ?? false),
                         'phone' => $phone,
                         'name' => $json['name'] ?? null,
-                        'wa_url' => $clean ? "https://wa.me/{$clean}" : null
+                        'wa_url' => $waUrl,
                     ]);
                 }
-            } catch (\Throwable $e) {
-                Log::debug("[BotControlController] Public contact probe failed for {$url}: " . $e->getMessage());
             }
+        } catch (\Throwable $e) {
+            Log::debug("[BotControlController] Public contact probe failed for {$url}: " . $e->getMessage());
         }
 
         return response()->json([

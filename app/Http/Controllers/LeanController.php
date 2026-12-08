@@ -611,6 +611,25 @@ class LeanController extends Controller
     }
 
     /**
+     * Lightweight endpoint returning a compact issues version signature for polling.
+     */
+    public function issuesVersion()
+    {
+        $row = LeanIssue::query()
+            ->selectRaw('COUNT(*) as total_count, MAX(updated_at) as last_updated, MAX(id) as max_id')
+            ->first();
+
+        return response()->json([
+            'version' => sprintf(
+                '%d:%d:%s',
+                (int) ($row->total_count ?? 0),
+                (int) ($row->max_id ?? 0),
+                (string) ($row->last_updated ?? '')
+            ),
+        ]);
+    }
+
+    /**
      * Display the dedicated operational analytics & statistics page.
      */
     public function analytics(Request $request)

@@ -571,15 +571,37 @@ export default function LeanIndex({
         return Object.values(visibleColumns).filter(Boolean).length;
     }, [visibleColumns]);
 
-    // --- Real-time Auto-refresh Polling (Every 4 seconds, online-only and serialized) ---
+    // --- Real-time Auto-refresh Polling (Every 4 seconds, version-checked, online-only) ---
     const isPollingRef = useRef(false);
+    const lastIssuesVersionRef = useRef(null);
     useEffect(() => {
-        const pollTimer = setInterval(() => {
+        const pollTimer = setInterval(async () => {
             if (typeof document === 'undefined' || document.visibilityState !== 'visible') return;
             if (typeof navigator !== 'undefined' && !navigator.onLine) return;
             if (isPollingRef.current) return;
 
             isPollingRef.current = true;
+            try {
+                const res = await axios.get('/lapangan/issues-version');
+                const nextVersion = res?.data?.version || null;
+                if (nextVersion) {
+                    if (lastIssuesVersionRef.current === null) {
+                        lastIssuesVersionRef.current = nextVersion;
+                        isPollingRef.current = false;
+                        return;
+                    }
+                    if (nextVersion === lastIssuesVersionRef.current) {
+                        isPollingRef.current = false;
+                        return;
+                    }
+                    lastIssuesVersionRef.current = nextVersion;
+                }
+            } catch (err) {
+                console.warn('[LeanDashboard] Version poll failed:', err?.message || err);
+                isPollingRef.current = false;
+                return;
+            }
+
             router.reload({
                 only: ['issues'],
                 preserveScroll: true,
@@ -4088,7 +4110,7 @@ export default function LeanIndex({
                                                                                 : 'border-slate-300 bg-white/90 text-emerald-700'
                                                                         }`}
                                                                     >
-                                                                        <img src={issue.image_url} alt="" className="w-8 h-8 rounded object-cover" />
+                                                                        <img src={issue.image_url} alt="" loading="lazy" decoding="async" className="w-8 h-8 rounded object-cover" />
                                                                         <span className="inline-flex items-center gap-1">
                                                                             <Eye className="w-3 h-3" />
                                                                             {isEn ? 'View Evidence Photo' : 'Lihat Foto Bukti'}
@@ -4319,7 +4341,7 @@ export default function LeanIndex({
                                                                                 isDark ? 'border-slate-700' : 'border-slate-300'
                                                                             }`}
                                                                         >
-                                                                            <img src={issue.image_url} alt="" className="w-full h-full object-cover" />
+                                                                            <img src={issue.image_url} alt="" loading="lazy" decoding="async" className="w-full h-full object-cover" />
                                                                         </button>
                                                                     ) : (
                                                                         <span className="text-slate-400 text-[10px]">-</span>
@@ -4437,7 +4459,7 @@ export default function LeanIndex({
                                                                 }`}
                                                                 title={isEn ? 'Click to view photo' : 'Klik untuk lihat foto'}
                                                             >
-                                                                <img src={issue.image_url} alt="" className="w-full h-full object-cover" />
+                                                                <img src={issue.image_url} alt="" loading="lazy" decoding="async" className="w-full h-full object-cover" />
                                                             </button>
                                                         ) : (
                                                             <span className="text-slate-400 text-[10px] italic">-</span>
@@ -7150,9 +7172,11 @@ export default function LeanIndex({
                                         }`}
                                         title={isEn ? 'Click to enlarge photo' : 'Klik untuk perbesar foto'}
                                     >
-                                        <img
+                                        <ImageWithSkeleton
                                             src={activeDetailIssue.image_url}
                                             alt={isEn ? 'Photo proof' : 'Bukti'}
+                                            isDark={isDark}
+                                            containerClassName="w-full"
                                             className="max-h-56 w-full object-cover group-hover:scale-105 transition-transform"
                                         />
                                         <div className="absolute inset-0 bg-black/30 opacity-0 group-hover:opacity-100 transition-opacity flex items-center justify-center">
@@ -7281,9 +7305,11 @@ export default function LeanIndex({
                                                             className="relative rounded-lg overflow-hidden border border-emerald-500/30 cursor-pointer max-h-40 flex items-center justify-center bg-black/40"
                                                             title={isEn ? 'Click to enlarge resolution photo' : 'Klik untuk perbesar foto bukti selesai'}
                                                         >
-                                                            <img
+                                                            <ImageWithSkeleton
                                                                 src={activeDetailIssue.resolution_image_url}
                                                                 alt={isEn ? 'Resolution proof' : 'Bukti Penyelesaian'}
+                                                                isDark={isDark}
+                                                                containerClassName="w-full"
                                                                 className="max-h-40 w-full object-cover"
                                                             />
                                                         </div>

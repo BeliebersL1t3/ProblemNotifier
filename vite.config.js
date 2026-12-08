@@ -37,7 +37,7 @@ export default defineConfig({
         react(),
     ],
     build: {
-        rollupOptions: {
+        rolldownOptions: {
             output: {
                 manualChunks(id) {
                     if (id.includes('node_modules')) {
