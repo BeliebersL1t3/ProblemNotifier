@@ -6,6 +6,7 @@ import LeanHeader from '@/Components/CampusFix/LeanHeader';
 import LeanBottomNav from '@/Components/CampusFix/LeanBottomNav';
 import { LeanAnalyticsView } from '@/Components/CampusFix/LeanAnalyticsView';
 import { AnalyticsSkeleton, InitialDeferred } from '@/Components/CampusFix/SkeletonUI';
+import { TravelingIssueModal, useTravelingModal } from '@/Components/CampusFix/TravelingIssueModal';
 import {
     getOutboxCount,
     registerOutboxAutoSync,
@@ -33,6 +34,12 @@ export default function LeanAnalytics({
 
     const [activeAnalyticsTab, setActiveAnalyticsTab] = useState('executive');
     const [selectedDetailIssue, setSelectedDetailIssue] = useState(null);
+    const {
+        openIssue: openDetailIssue,
+        closeIssue: closeDetailIssue,
+        originRect: detailOriginRect,
+        isClosing: isDetailModalClosing,
+    } = useTravelingModal(setSelectedDetailIssue);
 
     // Mobile & Offline Outbox State for LeanHeader
     const [isOnline, setIsOnline] = useState(typeof navigator !== 'undefined' ? navigator.onLine : true);
@@ -92,7 +99,7 @@ export default function LeanAnalytics({
                         theme={theme}
                         activeTab={activeAnalyticsTab}
                         onTabChange={setActiveAnalyticsTab}
-                        onSelectIssue={setSelectedDetailIssue}
+                        onSelectIssue={openDetailIssue}
                         focusMapRequest={(issue) => {
                             if (issue?.id) {
                                 router.visit(`/lapangan/peta?focus_map=${issue.id}`);
@@ -106,11 +113,18 @@ export default function LeanAnalytics({
             </main>
 
             {/* DETAIL MODAL FROM ANALYTICS SELECTION */}
-            {selectedDetailIssue && (
-                <div className="fixed inset-0 z-50 flex items-center justify-center p-3 sm:p-4 bg-black/80 backdrop-blur-sm animate-in fade-in">
-                    <div className={`w-full max-w-lg border rounded-2xl shadow-2xl max-h-[90vh] flex flex-col overflow-hidden liquid-glass-modal ${
-                        isDark ? 'liquid-glass-dark' : 'liquid-glass-light'
-                    }`}>
+            <TravelingIssueModal
+                isOpen={Boolean(selectedDetailIssue)}
+                originRect={detailOriginRect}
+                isClosing={isDetailModalClosing}
+                onRequestClose={closeDetailIssue}
+                panelClassName={`w-full max-w-lg border rounded-2xl shadow-2xl max-h-[90vh] flex flex-col overflow-hidden liquid-glass-modal ${
+                    isDark ? 'liquid-glass-dark' : 'liquid-glass-light'
+                }`}
+            >
+                {({ contentStyle }) =>
+                    selectedDetailIssue ? (
+                        <>
                         <div className={`p-4 border-b flex items-start justify-between gap-3 ${
                             isDark ? 'border-slate-800' : 'border-slate-200'
                         }`}>
@@ -126,7 +140,7 @@ export default function LeanAnalytics({
                             </div>
                             <button
                                 type="button"
-                                onClick={() => setSelectedDetailIssue(null)}
+                                onClick={closeDetailIssue}
                                 className={`w-8 h-8 rounded-lg flex items-center justify-center transition-colors shrink-0 ${
                                     isDark ? 'bg-slate-800 hover:bg-slate-700 text-slate-400 hover:text-white' : 'bg-slate-100 hover:bg-slate-200 text-slate-500 hover:text-slate-900'
                                 }`}
@@ -135,7 +149,7 @@ export default function LeanAnalytics({
                             </button>
                         </div>
 
-                        <div className="p-4 overflow-y-auto space-y-4 flex-1 text-xs">
+                        <div className="p-4 overflow-y-auto space-y-4 flex-1 text-xs" style={contentStyle}>
                             <div className="grid grid-cols-2 gap-2">
                                 <div className={`p-2.5 rounded-xl border ${isDark ? 'bg-slate-800/80 border-slate-700' : 'bg-slate-50 border-slate-200'}`}>
                                     <span className="text-[10px] text-slate-400 block">{isEn ? 'Location' : 'Lokasi'}</span>
@@ -181,9 +195,10 @@ export default function LeanAnalytics({
                                 </button>
                             </div>
                         </div>
-                    </div>
-                </div>
-            )}
+                        </>
+                    ) : null
+                }
+            </TravelingIssueModal>
 
             {/* Mobile Bottom Navigation Bar */}
             <LeanBottomNav activePage="analytics" />

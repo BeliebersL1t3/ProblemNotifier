@@ -4768,9 +4768,10 @@ export function LeanAnalyticsView({
                                     {onSelectIssue && (
                                         <button
                                             type="button"
-                                            onClick={() => {
+                                            onClick={(e) => {
+                                                const originEl = e.currentTarget;
+                                                onSelectIssue(iss, originEl);
                                                 setSelectedPerfModal(null);
-                                                onSelectIssue(iss);
                                             }}
                                             className="shrink-0 px-3 py-1.5 rounded-lg bg-sky-600 hover:bg-sky-500 text-white font-bold text-xs transition-all flex items-center gap-1 self-end sm:self-center cursor-pointer"
                                         >

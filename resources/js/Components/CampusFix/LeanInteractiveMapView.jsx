@@ -1493,8 +1493,8 @@ export default function LeanInteractiveMapView({
                                                         }`}>
                                                             <button
                                                                 type="button"
-                                                                onClick={() => {
-                                                                    onSelectIssue(iss);
+                                                                onClick={(e) => {
+                                                                    onSelectIssue(iss, e);
                                                                     if (typeof window !== 'undefined' && window.innerWidth < 1024) {
                                                                         setShowSidebar(false);
                                                                     }
@@ -1758,8 +1758,8 @@ export default function LeanInteractiveMapView({
                                                         }`}>
                                                             <button
                                                                 type="button"
-                                                                onClick={() => {
-                                                                    onSelectIssue(iss);
+                                                                onClick={(e) => {
+                                                                    onSelectIssue(iss, e);
                                                                     if (typeof window !== 'undefined' && window.innerWidth < 1024) {
                                                                         setShowSidebar(false);
                                                                     }
@@ -1881,8 +1881,8 @@ export default function LeanInteractiveMapView({
                                                         }`}>
                                                             <button
                                                                 type="button"
-                                                                onClick={() => {
-                                                                    onSelectIssue(iss);
+                                                                onClick={(e) => {
+                                                                    onSelectIssue(iss, e);
                                                                     if (typeof window !== 'undefined' && window.innerWidth < 1024) {
                                                                         setShowSidebar(false);
                                                                     }

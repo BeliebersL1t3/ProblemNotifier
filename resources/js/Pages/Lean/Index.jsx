@@ -61,6 +61,7 @@ import { LeanHeader } from '@/Components/CampusFix/LeanHeader';
 import LeanBottomNav from '@/Components/CampusFix/LeanBottomNav';
 import IssueActivityTimeline from '@/Components/CampusFix/IssueActivityTimeline';
 import { DashboardIssuesSkeleton, ImageWithSkeleton, InitialDeferred } from '@/Components/CampusFix/SkeletonUI';
+import { TravelingIssueModal, useTravelingModal } from '@/Components/CampusFix/TravelingIssueModal';
 import { useLeanTheme } from '@/hooks/useLeanTheme';
 import {
     EtaPickerField,
@@ -594,6 +595,12 @@ export default function LeanIndex({
 
     // --- Modal States ---
     const [selectedDetailIssue, setSelectedDetailIssue] = useState(null);
+    const {
+        openIssue: openDetailIssue,
+        closeIssue: closeDetailIssue,
+        originRect: detailOriginRect,
+        isClosing: isDetailModalClosing,
+    } = useTravelingModal(setSelectedDetailIssue);
     const [showReportModal, setShowReportModal] = useState(false);
     const [showResolveModal, setShowResolveModal] = useState(null); // issue object
     const [showClaimModal, setShowClaimModal] = useState(null);
@@ -3829,9 +3836,11 @@ export default function LeanIndex({
                                             return (
                                                 <React.Fragment key={`m-compact-${issue.id}`}>
                                                     <tr
-                                                        onClick={() => setSelectedDetailIssue(issue)}
-                                                        className={`border-l-[3px] cursor-pointer transition-colors ${statusStripe} ${
-                                                            isExpanded
+                                                        onClick={(e) => openDetailIssue(issue, e)}
+                                                        className={`border-l-[3px] cursor-pointer transition-all duration-200 ${statusStripe} ${
+                                                            selectedDetailIssue?.id === issue.id && !isDetailModalClosing
+                                                                ? 'opacity-45'
+                                                                : isExpanded
                                                                 ? isDark
                                                                     ? 'bg-slate-800/70'
                                                                     : 'bg-emerald-50/40'
@@ -4092,7 +4101,7 @@ export default function LeanIndex({
                                                                 }`}>
                                                                     <button
                                                                         type="button"
-                                                                        onClick={() => setSelectedDetailIssue(issue)}
+                                                                        onClick={(e) => openDetailIssue(issue, e)}
                                                                         className="inline-flex items-center gap-1 px-3 py-1.5 rounded-lg bg-emerald-600 hover:bg-emerald-500 text-white keep-white font-bold text-[10.5px] shadow-xs cursor-pointer"
                                                                     >
                                                                         <Eye className="w-3 h-3" />
@@ -4171,9 +4180,11 @@ export default function LeanIndex({
                                                     return (
                                                         <tr
                                                             key={`m-sheet-${issue.id}`}
-                                                            onClick={() => setSelectedDetailIssue(issue)}
-                                                            className={`cursor-pointer transition-colors ${
-                                                                isDark ? 'hover:bg-slate-800/60' : 'hover:bg-slate-50'
+                                                            onClick={(e) => openDetailIssue(issue, e)}
+                                                            className={`cursor-pointer transition-all duration-200 ${
+                                                                selectedDetailIssue?.id === issue.id && !isDetailModalClosing
+                                                                    ? 'opacity-45'
+                                                                    : isDark ? 'hover:bg-slate-800/60' : 'hover:bg-slate-50'
                                                             }`}
                                                         >
                                                             {/* Sticky First Column: ID + Title */}
@@ -4394,9 +4405,11 @@ export default function LeanIndex({
                                         return (
                                             <tr
                                                 key={issue.id}
-                                                onClick={() => setSelectedDetailIssue(issue)}
-                                                className={`cursor-pointer transition-colors group ${
-                                                    isDark ? 'hover:bg-slate-700/50' : 'hover:bg-slate-50'
+                                                onClick={(e) => openDetailIssue(issue, e)}
+                                                className={`cursor-pointer transition-all duration-200 group ${
+                                                    selectedDetailIssue?.id === issue.id && !isDetailModalClosing
+                                                        ? 'opacity-45'
+                                                        : isDark ? 'hover:bg-slate-700/50' : 'hover:bg-slate-50'
                                                 }`}
                                                 title={isEn ? 'Click row to view full issue details' : 'Klik baris untuk melihat rincian lengkap isu'}
                                             >
@@ -4664,10 +4677,15 @@ export default function LeanIndex({
                             return (
                                 <div
                                     key={issue.id}
-                                    onClick={() => setSelectedDetailIssue(issue)}
+                                    data-issue-card={issue.id}
+                                    onClick={(e) => openDetailIssue(issue, e)}
                                     className={`relative border-2 transition-all duration-200 cursor-pointer flex flex-col overflow-hidden group hover:-translate-y-1.5 liquid-glass-card liquid-glass-interactive ${
                                         isCompactCard ? 'rounded-xl border-l-[5px]' : 'rounded-2xl border-l-[6px]'
-                                    } ${statusTheme.borderLeft}`}
+                                    } ${statusTheme.borderLeft} ${
+                                        selectedDetailIssue?.id === issue.id && !isDetailModalClosing
+                                            ? 'opacity-35 scale-[0.98] pointer-events-none'
+                                            : ''
+                                    }`}
                                     title={isEn ? 'Click card to view full issue details' : 'Klik kartu untuk melihat rincian lengkap isu'}
                                 >
                                     {/* Option 2: Top Status Accent Bar */}
@@ -6266,11 +6284,29 @@ export default function LeanIndex({
 
 
             {/* MODAL: DETAIL ISU LENGKAP (SESUAI PREFERENSI KOLOM ERP) */}
-            {activeDetailIssue && (
-                <div className="fixed inset-0 z-50 flex items-center justify-center p-3 sm:p-4 bg-black/80 backdrop-blur-sm animate-in fade-in">
-                    <div className={`relative w-full max-w-xl rounded-2xl border shadow-2xl overflow-hidden max-h-[90vh] flex flex-col animate-in zoom-in-95 liquid-glass-modal ${
-                        isDark ? 'liquid-glass-dark text-white' : 'liquid-glass-light text-slate-900'
-                    }`}>
+            <TravelingIssueModal
+                isOpen={Boolean(activeDetailIssue)}
+                originRect={detailOriginRect}
+                isClosing={isDetailModalClosing}
+                onRequestClose={closeDetailIssue}
+                disableEscape={Boolean(
+                    lightboxImage ||
+                        issueToDelete ||
+                        showResolveModal ||
+                        showClaimModal ||
+                        showProgressModal ||
+                        showPendingModal ||
+                        showTransferModal ||
+                        showRejectTransferModal ||
+                        showReopenModal
+                )}
+                panelClassName={`relative w-full max-w-xl rounded-2xl border shadow-2xl overflow-hidden max-h-[90vh] flex flex-col liquid-glass-modal ${
+                    isDark ? 'liquid-glass-dark text-white' : 'liquid-glass-light text-slate-900'
+                }`}
+            >
+                {({ contentStyle }) =>
+                    activeDetailIssue ? (
+                        <>
                         {renderModalBufferOverlay('acc')}
                         {/* Header Modal */}
                         <div className={`p-4 border-b flex items-start justify-between gap-3 liquid-glass-subtle ${
@@ -6378,7 +6414,7 @@ export default function LeanIndex({
                                 )}
                                 <button
                                     type="button"
-                                    onClick={() => setSelectedDetailIssue(null)}
+                                    onClick={closeDetailIssue}
                                     className={`w-8 h-8 rounded-lg flex items-center justify-center transition-colors shrink-0 ${
                                         isDark ? 'bg-slate-800 hover:bg-slate-700 text-slate-400 hover:text-white' : 'bg-slate-100 hover:bg-slate-200 text-slate-500 hover:text-slate-900'
                                     }`}
@@ -6389,7 +6425,7 @@ export default function LeanIndex({
                         </div>
 
                         {/* Body Modal (Scrollable) */}
-                        <div className="p-4 overflow-y-auto space-y-4 flex-1">
+                        <div className="p-4 overflow-y-auto space-y-4 flex-1" style={contentStyle}>
                             {/* BANNER PENGAJUAN PENGALIHAN MENUNGGU ACC */}
                             {activeDetailIssue.status !== 'resolved' && activeDetailIssue.pending_transfer && (() => {
                                 const pt = activeDetailIssue.pending_transfer;
@@ -7426,7 +7462,7 @@ export default function LeanIndex({
                             </div>
                             <button
                                 type="button"
-                                onClick={() => setSelectedDetailIssue(null)}
+                                onClick={closeDetailIssue}
                                 className={`px-4 py-1.5 rounded-lg text-xs font-semibold transition-all ${
                                     isDark ? 'bg-slate-800 hover:bg-slate-700 text-slate-200' : 'bg-slate-200 hover:bg-slate-300 text-slate-800'
                                 }`}
@@ -7434,9 +7470,10 @@ export default function LeanIndex({
                                 {isEn ? 'Close' : 'Tutup'}
                             </button>
                         </div>
-                    </div>
-                </div>
-            )}
+                        </>
+                    ) : null
+                }
+            </TravelingIssueModal>
 
             {/* LIGHTBOX MODAL */}
             {lightboxImage && (
