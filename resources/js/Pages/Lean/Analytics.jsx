@@ -1,11 +1,11 @@
 import React, { useState, useEffect } from 'react';
-import { Head, router, Deferred } from '@inertiajs/react';
+import { Head, router } from '@inertiajs/react';
 import { useLeanTheme } from '@/hooks/useLeanTheme';
 import { useLanguage } from '@/context/LanguageContext';
 import LeanHeader from '@/Components/CampusFix/LeanHeader';
 import LeanBottomNav from '@/Components/CampusFix/LeanBottomNav';
 import { LeanAnalyticsView } from '@/Components/CampusFix/LeanAnalyticsView';
-import { AnalyticsSkeleton } from '@/Components/CampusFix/SkeletonUI';
+import { AnalyticsSkeleton, InitialDeferred } from '@/Components/CampusFix/SkeletonUI';
 import {
     getOutboxCount,
     registerOutboxAutoSync,
@@ -85,7 +85,7 @@ export default function LeanAnalytics({
             />
 
             <main className="w-full px-2 sm:px-4 lg:px-8 pt-2 sm:pt-4 flex-1">
-                <Deferred data="issues" fallback={<AnalyticsSkeleton isDark={isDark} />}>
+                <InitialDeferred data="issues" fallback={<AnalyticsSkeleton isDark={isDark} />}>
                     <LeanAnalyticsView
                         issues={issues}
                         departments={departments}
@@ -102,7 +102,7 @@ export default function LeanAnalytics({
                         monthGids={monthGids}
                         unconnectedYearAlerts={unconnectedYearAlerts}
                     />
-                </Deferred>
+                </InitialDeferred>
             </main>
 
             {/* DETAIL MODAL FROM ANALYTICS SELECTION */}

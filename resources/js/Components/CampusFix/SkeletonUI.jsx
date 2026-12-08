@@ -1,4 +1,35 @@
-import React, { useEffect, useRef, useState } from 'react';
+import React, { useEffect, useMemo, useRef, useState } from 'react';
+import { usePage } from '@inertiajs/react';
+
+const MAX_LOADED_IMAGE_CACHE = 500;
+const loadedImageSrcs = new Set();
+
+function markImageLoaded(url) {
+    if (!url || loadedImageSrcs.has(url)) return;
+    if (loadedImageSrcs.size >= MAX_LOADED_IMAGE_CACHE) {
+        const oldest = loadedImageSrcs.values().next().value;
+        if (oldest !== undefined) {
+            loadedImageSrcs.delete(oldest);
+        }
+    }
+    loadedImageSrcs.add(url);
+}
+
+/**
+ * Shows fallback only while deferred props are missing on initial load,
+ * preventing background partial reloads (e.g. polling) from flickering back to skeletons.
+ */
+export function InitialDeferred({ data, fallback = null, children }) {
+    const { props: pageProps } = usePage();
+    const keys = useMemo(() => (Array.isArray(data) ? data : [data]), [data]);
+    const isReady = keys.every((key) => pageProps?.[key] !== undefined);
+
+    if (!isReady) {
+        return typeof fallback === 'function' ? fallback() : fallback;
+    }
+
+    return typeof children === 'function' ? children() : children;
+}
 
 export function SkeletonBlock({ className = '', isDark = true }) {
     return (
@@ -18,17 +49,29 @@ export function ImageWithSkeleton({
     containerClassName = '',
     isDark = true,
     loading = 'lazy',
-    ...imgProps
+    onLoad,
+    onError,
+    ...restImgProps
 }) {
     const imgRef = useRef(null);
-    const [loaded, setLoaded] = useState(false);
+    const [loaded, setLoaded] = useState(() => Boolean(src && loadedImageSrcs.has(src)));
 
     useEffect(() => {
-        setLoaded(false);
+        if (!src) {
+            setLoaded(true);
+            return;
+        }
+        if (loadedImageSrcs.has(src)) {
+            setLoaded(true);
+            return;
+        }
         const el = imgRef.current;
         if (el && el.complete && el.naturalWidth > 0) {
+            markImageLoaded(src);
             setLoaded(true);
+            return;
         }
+        setLoaded(false);
     }, [src]);
 
     return (
@@ -46,13 +89,15 @@ export function ImageWithSkeleton({
                 src={src}
                 alt={alt}
                 loading={loading}
+                {...restImgProps}
                 onLoad={(e) => {
+                    markImageLoaded(src);
                     setLoaded(true);
-                    imgProps.onLoad?.(e);
+                    onLoad?.(e);
                 }}
                 onError={(e) => {
                     setLoaded(true);
-                    imgProps.onError?.(e);
+                    onError?.(e);
                 }}
                 className={`transition-opacity duration-300 ${
                     loaded ? 'opacity-100' : 'opacity-0'

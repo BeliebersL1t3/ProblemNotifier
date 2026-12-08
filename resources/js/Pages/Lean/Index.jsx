@@ -1,5 +1,5 @@
 import React, { useState, useEffect, useMemo, useRef } from 'react';
-import { Head, Link, router, usePage, Deferred } from '@inertiajs/react';
+import { Head, Link, router, usePage } from '@inertiajs/react';
 import { 
     AlertTriangle, 
     CheckCircle2, 
@@ -60,7 +60,7 @@ import axios from 'axios';
 import { LeanHeader } from '@/Components/CampusFix/LeanHeader';
 import LeanBottomNav from '@/Components/CampusFix/LeanBottomNav';
 import IssueActivityTimeline from '@/Components/CampusFix/IssueActivityTimeline';
-import { DashboardIssuesSkeleton, ImageWithSkeleton } from '@/Components/CampusFix/SkeletonUI';
+import { DashboardIssuesSkeleton, ImageWithSkeleton, InitialDeferred } from '@/Components/CampusFix/SkeletonUI';
 import { useLeanTheme } from '@/hooks/useLeanTheme';
 import {
     EtaPickerField,
@@ -3703,7 +3703,7 @@ export default function LeanIndex({
                 </div>
 
                 {/* DATA PRESENTATION: EMPTY STATE OR ERP TABLE / CARDS */}
-                <Deferred
+                <InitialDeferred
                     data="issues"
                     fallback={<DashboardIssuesSkeleton viewMode={viewMode} isDark={isDark} isCompactCard={isCompactCard} />}
                 >
@@ -5006,7 +5006,7 @@ export default function LeanIndex({
                         })}
                     </div>
                 )}
-                </Deferred>
+                </InitialDeferred>
             </main>
 
             {/* MODAL 1: REPORT ISSUE MODAL (DISCUSSION-VERIFIED WORKFLOW) */}

@@ -1,12 +1,12 @@
 import React, { useState, useEffect, useRef, useMemo } from 'react';
-import { Head, router, usePage, Deferred } from '@inertiajs/react';
+import { Head, router, usePage } from '@inertiajs/react';
 import { useLeanTheme } from '@/hooks/useLeanTheme';
 import { useLanguage } from '@/context/LanguageContext';
 import LeanHeader from '@/Components/CampusFix/LeanHeader';
 import LeanBottomNav from '@/Components/CampusFix/LeanBottomNav';
 import LeanInteractiveMapView from '@/Components/CampusFix/LeanInteractiveMapView';
 import IssueActivityTimeline from '@/Components/CampusFix/IssueActivityTimeline';
-import { MapCanvasSkeleton, ImageWithSkeleton } from '@/Components/CampusFix/SkeletonUI';
+import { MapCanvasSkeleton, ImageWithSkeleton, InitialDeferred } from '@/Components/CampusFix/SkeletonUI';
 import {
     getOutboxCount,
     getOutboxTickets,
@@ -162,7 +162,7 @@ export default function LeanMap({
             />
 
             <main className="w-full px-2 sm:px-4 lg:px-8 pt-2 sm:pt-4 flex-1">
-                <Deferred data="issues" fallback={<MapCanvasSkeleton isDark={isDark} />}>
+                <InitialDeferred data="issues" fallback={<MapCanvasSkeleton isDark={isDark} />}>
                     <LeanInteractiveMapView
                         issues={issues}
                         currentUser={currentUser}
@@ -175,7 +175,7 @@ export default function LeanMap({
                         isDark={isDark}
                         isEn={isEn}
                     />
-                </Deferred>
+                </InitialDeferred>
             </main>
 
             {/* DETAIL MODAL FROM MAP SELECTION */}
