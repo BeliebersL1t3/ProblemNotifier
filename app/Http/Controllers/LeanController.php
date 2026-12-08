@@ -478,14 +478,9 @@ class LeanController extends Controller
         return $path;
     }
 
-    protected function buildSharedLeanData(): array
+    protected function buildIssuesPayload(User $authUser)
     {
-        $authUser = auth()->user();
-        if (!$authUser) {
-            abort(401, __('telunas.lean_dashboard_auth'));
-        }
-
-        $issues = LeanIssue::orderBy('created_at', 'desc')->get()->map(function ($item) use ($authUser) {
+        return LeanIssue::orderBy('created_at', 'desc')->get()->map(function ($item) use ($authUser) {
             $code = self::formatIssueCode($item);
             $imageUrl = self::appendLocalUploadVersion($item->image_url);
             $resImageUrl = self::appendLocalUploadVersion($item->resolution_image_url);
@@ -541,6 +536,31 @@ class LeanController extends Controller
                 'map_label'            => $item->map_label,
             ];
         });
+    }
+
+    protected function buildStaffDirectoryPayload()
+    {
+        return User::activeApproved()
+            ->select('id', 'name', 'staff_name', 'department', 'subdivision', 'whatsapp_number')
+            ->orderBy('name')
+            ->get()
+            ->map(function ($u) {
+                return [
+                    'id'              => $u->id,
+                    'name'            => $u->staff_name ?: $u->name,
+                    'department'      => $u->department,
+                    'subdivision'     => $u->subdivision,
+                    'whatsapp_number' => $u->whatsapp_number,
+                ];
+            });
+    }
+
+    protected function buildSharedLeanData(): array
+    {
+        $authUser = auth()->user();
+        if (!$authUser) {
+            abort(401, __('telunas.lean_dashboard_auth'));
+        }
 
         $currentUser = $authUser ? [
             'id'          => $authUser->id,
@@ -557,36 +577,20 @@ class LeanController extends Controller
         $isAdmin = $authUser ? $authUser->isAdmin() : false;
         $spreadsheetId = config('services.google.lean_spreadsheet_id') ?: '1hF2X6DrcWvOv4h77T_B4pmcNklO2-Zq2CzAiAR-UYIg';
         $spreadsheetUrl = $isAdmin ? "https://docs.google.com/spreadsheets/d/{$spreadsheetId}/edit?usp=sharing" : null;
-        $monthGids = $isAdmin ? app(\App\Services\LeanSheetDirectService::class)->getMonthGids() : [];
-
-        $staffDirectory = User::activeApproved()
-            ->select('id', 'name', 'staff_name', 'department', 'subdivision', 'whatsapp_number')
-            ->orderBy('name')
-            ->get()
-            ->map(function ($u) {
-                return [
-                    'id'              => $u->id,
-                    'name'            => $u->staff_name ?: $u->name,
-                    'department'      => $u->department,
-                    'subdivision'     => $u->subdivision,
-                    'whatsapp_number' => $u->whatsapp_number,
-                ];
-            });
 
         $pendingSyncCount = LeanIssue::withTrashed()->where('needs_sheets_sync', true)->count();
         $needsAutoReconcile = $pendingSyncCount > 0 || \App\Services\LeanSheetDirectService::hasPendingClear();
-        $unconnectedYearAlerts = $isAdmin ? app(\App\Services\LeanSheetDirectService::class)->getUnconnectedYearsWithPendingIssues() : [];
 
         return [
-            'issues'                => $issues,
+            'issues'                => Inertia::defer(fn () => $this->buildIssuesPayload($authUser), 'issues'),
             'departments'           => self::DEPARTMENTS,
             'locations'             => self::MAIN_LOCATIONS,
             'currentUser'           => $currentUser,
-            'staffDirectory'        => $staffDirectory,
+            'staffDirectory'        => Inertia::defer(fn () => $this->buildStaffDirectoryPayload(), 'meta'),
             'spreadsheetUrl'        => $spreadsheetUrl,
-            'monthGids'             => $monthGids,
+            'monthGids'             => Inertia::defer(fn () => $isAdmin ? app(\App\Services\LeanSheetDirectService::class)->getMonthGids() : [], 'meta'),
             'needsAutoReconcile'    => $needsAutoReconcile,
-            'unconnectedYearAlerts' => $unconnectedYearAlerts,
+            'unconnectedYearAlerts' => Inertia::defer(fn () => $isAdmin ? app(\App\Services\LeanSheetDirectService::class)->getUnconnectedYearsWithPendingIssues() : [], 'meta'),
         ];
     }
 

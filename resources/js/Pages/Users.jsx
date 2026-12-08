@@ -19,6 +19,7 @@ import { BatchPermissionsModal } from '@/Components/Users/BatchPermissionsModal'
 import { EmployeeSheetSyncModal } from '@/Components/Users/EmployeeSheetSyncModal';
 import { DEPARTMENTS, getDepartmentTheme } from '@/constants/departments';
 import SubdivisionTag from '@/Components/CampusFix/SubdivisionTag';
+import { UsersListSkeleton } from '@/Components/CampusFix/SkeletonUI';
 
 export default function UsersPage({ initialUsers = [], initialStats = {} }) {
     return <UsersInner initialUsers={initialUsers} initialStats={initialStats} />;
@@ -806,14 +807,7 @@ function UsersInner({ initialUsers, initialStats }) {
                             )}
 
                             {loading && users.length === 0 ? (
-                                <div
-                                    className={`rounded-2xl border p-8 text-center liquid-glass-card ${
-                                        isDark ? 'text-slate-400' : 'text-slate-500'
-                                    }`}
-                                >
-                                    <RefreshCw className="h-6 w-6 animate-spin text-emerald-500 mx-auto mb-2" />
-                                    <span>Memuat daftar akun...</span>
-                                </div>
+                                <UsersListSkeleton isDark={isDark} variant="mobile" />
                             ) : users.length === 0 ? (
                                 <div
                                     className={`rounded-2xl border p-8 text-center space-y-2 liquid-glass-card ${
@@ -1053,12 +1047,7 @@ function UsersInner({ initialUsers, initialStats }) {
                                     </thead>
                                     <tbody className={`divide-y ${isDark ? 'divide-slate-800/80' : 'divide-slate-100'}`}>
                                         {loading && users.length === 0 ? (
-                                            <tr>
-                                                <td colSpan={6} className={`py-16 text-center ${isDark ? 'text-slate-400' : 'text-slate-500'}`}>
-                                                    <RefreshCw className="h-6 w-6 animate-spin text-emerald-500 mx-auto mb-2" />
-                                                    <span>Memuat daftar akun...</span>
-                                                </td>
-                                            </tr>
+                                            <UsersListSkeleton isDark={isDark} variant="table" />
                                         ) : users.length === 0 ? (
                                             <tr>
                                                 <td colSpan={6} className={`py-16 text-center space-y-2 ${isDark ? 'text-slate-400' : 'text-slate-500'}`}>

@@ -110,10 +110,12 @@ class LeanEstimatedCompletionTest extends TestCase
             ->get('/lapangan')
             ->assertInertia(fn (Assert $page) => $page
                 ->component('Lean/Index')
-                ->where('issues.0.status', 'in_progress')
-                ->where('issues.0.last_progress_at', $issue->last_progress_at->toIso8601String())
-                ->where('issues.0.escalation_group_count', 0)
-                ->where('issues.0.escalation_owner_count', 0)
+                ->loadDeferredProps('issues', fn (Assert $reload) => $reload
+                    ->where('issues.0.status', 'in_progress')
+                    ->where('issues.0.last_progress_at', $issue->last_progress_at->toIso8601String())
+                    ->where('issues.0.escalation_group_count', 0)
+                    ->where('issues.0.escalation_owner_count', 0)
+                )
             );
     }
 

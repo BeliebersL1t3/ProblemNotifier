@@ -34,8 +34,8 @@ const DESTINATIONS = {
     },
 };
 
-const MIN_DWELL_MS = 400;
-const EXIT_DURATION_MS = 250;
+const MIN_DWELL_MS = 120;
+const EXIT_DURATION_MS = 180;
 const FAILSAFE_MS = 2500;
 
 export function resolveDestinationKey(pathname) {

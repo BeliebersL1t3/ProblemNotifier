@@ -9,6 +9,7 @@ import {
 import { AuditDiffViewer, extractDifferences } from './AuditDiffViewer';
 import { useLanguage } from '@/context/LanguageContext';
 import { useLeanTheme } from '@/hooks/useLeanTheme';
+import { AuditTrailSkeleton } from '@/Components/CampusFix/SkeletonUI';
 
 export function AuditTrailTab() {
     const { lang } = useLanguage();
@@ -901,13 +902,7 @@ export function AuditTrailTab() {
 
             {/* 4. Logs List: Desktop Table & Mobile Cards */}
             {loading && logs.length === 0 ? (
-                <div className={`rounded-2xl border p-12 text-center ${
-                    isDark ? 'border-slate-800 bg-slate-900/70' : 'border-slate-200 bg-white/90'
-                }`}>
-                    <RefreshCw className={`h-7 w-7 animate-spin mx-auto mb-3 ${isDark ? 'text-emerald-400' : 'text-emerald-600'}`} />
-                    <p className={`text-sm font-semibold ${isDark ? 'text-white' : 'text-slate-900'}`}>Memuat riwayat keamanan audit...</p>
-                    <p className={`text-xs mt-1 ${isDark ? 'text-slate-400' : 'text-slate-500'}`}>Mengambil log dari database dan cloud spreadsheet</p>
-                </div>
+                <AuditTrailSkeleton isDark={isDark} />
             ) : filteredLogs.length === 0 ? (
                 <div className={`rounded-2xl border p-12 text-center space-y-2 ${
                     isDark ? 'border-slate-800 bg-slate-900/70' : 'border-slate-200 bg-white/90'

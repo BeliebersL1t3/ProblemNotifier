@@ -1,5 +1,5 @@
 import React, { useState, useEffect, useMemo, useRef } from 'react';
-import { Head, Link, router, usePage } from '@inertiajs/react';
+import { Head, Link, router, usePage, Deferred } from '@inertiajs/react';
 import { 
     AlertTriangle, 
     CheckCircle2, 
@@ -60,6 +60,7 @@ import axios from 'axios';
 import { LeanHeader } from '@/Components/CampusFix/LeanHeader';
 import LeanBottomNav from '@/Components/CampusFix/LeanBottomNav';
 import IssueActivityTimeline from '@/Components/CampusFix/IssueActivityTimeline';
+import { DashboardIssuesSkeleton, ImageWithSkeleton } from '@/Components/CampusFix/SkeletonUI';
 import { useLeanTheme } from '@/hooks/useLeanTheme';
 import {
     EtaPickerField,
@@ -117,6 +118,7 @@ export default function LeanIndex({
     unconnectedYearAlerts = {},
 }) {
     const { props: pageProps } = usePage();
+    const isIssuesLoaded = pageProps?.issues !== undefined;
     const authUser = pageProps?.auth?.user || null;
     const { lang, setLang } = useLanguage();
     const isEn = lang === 'en';
@@ -967,13 +969,14 @@ export default function LeanIndex({
     }, [issues, selectedDetailIssue]);
 
     useEffect(() => {
+        if (!isIssuesLoaded) return;
         if (selectedDetailIssue && !issues.some((i) => i.id === selectedDetailIssue.id)) {
             setSelectedDetailIssue(null);
             showNotice('info', isEn
                 ? 'This ticket is no longer available (removed or archived).'
                 : 'Tiket ini sudah tidak tersedia (telah dihapus atau diarsipkan).');
         }
-    }, [issues, selectedDetailIssue, isEn]);
+    }, [issues, selectedDetailIssue, isEn, isIssuesLoaded]);
 
     // --- Report Form State ---
     const [formMainLoc, setFormMainLoc] = useState(() => {
@@ -3542,7 +3545,7 @@ export default function LeanIndex({
                             <span className={`text-[9px] sm:text-[10px] px-1 sm:px-1.5 py-0.2 rounded-full font-bold shrink-0 ${
                                 isDark ? 'bg-slate-900/80 text-white' : 'bg-rose-100 text-rose-800 border border-rose-200'
                             }`}>
-                                {counts.open}
+                                {isIssuesLoaded ? counts.open : <span className="inline-block w-3 h-2.5 rounded bg-current opacity-30 animate-pulse" />}
                             </span>
                         </button>
 
@@ -3570,7 +3573,7 @@ export default function LeanIndex({
                             <span className={`text-[9px] sm:text-[10px] px-1 sm:px-1.5 py-0.2 rounded-full font-bold shrink-0 ${
                                 isDark ? 'bg-slate-900/80 text-white' : 'bg-amber-100 text-amber-800 border border-amber-200'
                             }`}>
-                                {counts.inProgress}
+                                {isIssuesLoaded ? counts.inProgress : <span className="inline-block w-3 h-2.5 rounded bg-current opacity-30 animate-pulse" />}
                             </span>
                         </button>
 
@@ -3598,7 +3601,7 @@ export default function LeanIndex({
                             <span className={`text-[9px] sm:text-[10px] px-1 sm:px-1.5 py-0.2 rounded-full font-bold shrink-0 ${
                                 isDark ? 'bg-slate-900/80 text-white' : 'bg-orange-100 text-orange-800 border border-orange-200'
                             }`}>
-                                {counts.pending}
+                                {isIssuesLoaded ? counts.pending : <span className="inline-block w-3 h-2.5 rounded bg-current opacity-30 animate-pulse" />}
                             </span>
                         </button>
 
@@ -3625,7 +3628,7 @@ export default function LeanIndex({
                             <span className={`text-[9px] sm:text-[10px] px-1 sm:px-1.5 py-0.2 rounded-full font-bold shrink-0 ${
                                 isDark ? 'bg-slate-900/80 text-white' : 'bg-emerald-100 text-emerald-800 border border-emerald-200'
                             }`}>
-                                {counts.resolved}
+                                {isIssuesLoaded ? counts.resolved : <span className="inline-block w-3 h-2.5 rounded bg-current opacity-30 animate-pulse" />}
                             </span>
                         </button>
                     </div>
@@ -3700,6 +3703,10 @@ export default function LeanIndex({
                 </div>
 
                 {/* DATA PRESENTATION: EMPTY STATE OR ERP TABLE / CARDS */}
+                <Deferred
+                    data="issues"
+                    fallback={<DashboardIssuesSkeleton viewMode={viewMode} isDark={isDark} isCompactCard={isCompactCard} />}
+                >
                 {filteredIssues.length === 0 ? (
                     <div className="py-16 text-center border rounded-2xl p-6 liquid-glass-card">
                         <div className="w-12 h-12 rounded-full bg-slate-800 text-slate-500 flex items-center justify-center mx-auto mb-3">
@@ -4869,9 +4876,11 @@ export default function LeanIndex({
                                                                       }`
                                                             }
                                                         >
-                                                            <img
+                                                            <ImageWithSkeleton
                                                                 src={issue.image_url}
                                                                 alt={isEn ? 'Issue Evidence' : 'Bukti Masalah'}
+                                                                isDark={isDark}
+                                                                containerClassName={isOriginalPhotoMode ? 'w-full' : 'w-full h-full'}
                                                                 className={
                                                                     isOriginalPhotoMode
                                                                         ? 'w-full h-auto max-h-[420px] object-contain group-hover/img:scale-[1.02] transition-transform duration-300'
@@ -4997,6 +5006,7 @@ export default function LeanIndex({
                         })}
                     </div>
                 )}
+                </Deferred>
             </main>
 
             {/* MODAL 1: REPORT ISSUE MODAL (DISCUSSION-VERIFIED WORKFLOW) */}

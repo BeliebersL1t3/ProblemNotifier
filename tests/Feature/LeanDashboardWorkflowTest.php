@@ -86,13 +86,15 @@ class LeanDashboardWorkflowTest extends TestCase
         $response->assertStatus(200)
             ->assertInertia(fn (Assert $page) => $page
                 ->component('Lean/Index')
-                ->has('issues', 2)
-                ->where('issues', function ($issues) use ($engIssue, $itIssue) {
-                    $eng = collect($issues)->firstWhere('id', $engIssue->id);
-                    $it  = collect($issues)->firstWhere('id', $itIssue->id);
-                    return $eng && $eng['can_manage'] === false
-                        && $it  && $it['can_manage'] === true;
-                })
+                ->loadDeferredProps('issues', fn (Assert $reload) => $reload
+                    ->has('issues', 2)
+                    ->where('issues', function ($issues) use ($engIssue, $itIssue) {
+                        $eng = collect($issues)->firstWhere('id', $engIssue->id);
+                        $it  = collect($issues)->firstWhere('id', $itIssue->id);
+                        return $eng && $eng['can_manage'] === false
+                            && $it  && $it['can_manage'] === true;
+                    })
+                )
             );
 
         // 2. Engineering alias ("Engineering" user managing "Engineer" issue) is permitted
@@ -101,7 +103,9 @@ class LeanDashboardWorkflowTest extends TestCase
             ->withServerVariables(['REMOTE_ADDR' => '127.0.0.1'])
             ->get('/lapangan')
             ->assertInertia(fn (Assert $page) => $page
-                ->where('issues', fn ($issues) => collect($issues)->firstWhere('id', $engIssue->id)['can_manage'] === true)
+                ->loadDeferredProps('issues', fn (Assert $reload) => $reload
+                    ->where('issues', fn ($issues) => collect($issues)->firstWhere('id', $engIssue->id)['can_manage'] === true)
+                )
             );
 
         // 3. IT user gets 403 on every mutating endpoint for Engineer issue

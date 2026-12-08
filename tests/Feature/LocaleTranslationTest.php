@@ -99,28 +99,60 @@ class LocaleTranslationTest extends TestCase
         $issue->created_at = Carbon::now()->subHours(2);
         $issue->save();
 
-        $this->actingAs($user)
+        $enRes = $this->actingAs($user)
             ->withUnencryptedCookie('telunas_locale', 'id')
-            ->withHeaders(['X-Telunas-Locale' => ' EN '])
-            ->get('/lapangan')
+            ->get('/lapangan', ['X-Telunas-Locale' => ' EN '])
             ->assertStatus(200)
             ->assertInertia(fn (Assert $page) => $page
                 ->component('Lean/Index')
                 ->where('locale', 'en')
-                ->where('issues.0.created_at_human', fn ($human) => str_contains(strtolower((string) $human), 'ago'))
             );
 
+        $enVersion = (string) ($enRes->viewData('page')['version'] ?? '');
+        $enPartial = $this->actingAs($user)
+            ->withUnencryptedCookie('telunas_locale', 'id')
+            ->get('/lapangan', [
+                'X-Telunas-Locale'            => ' EN ',
+                'X-Inertia'                   => 'true',
+                'X-Inertia-Version'           => $enVersion,
+                'X-Inertia-Partial-Component' => 'Lean/Index',
+                'X-Inertia-Partial-Data'      => 'issues',
+            ])
+            ->assertStatus(200)
+            ->assertHeader('X-Inertia', 'true');
+
+        $this->assertStringContainsString(
+            'ago',
+            strtolower((string) $enPartial->json('props.issues.0.created_at_human'))
+        );
+
         // Switching back to Indonesian via header overrides an 'en' cookie
-        $this->actingAs($user)
+        $idRes = $this->actingAs($user)
             ->withUnencryptedCookie('telunas_locale', 'en')
-            ->withHeaders(['X-Telunas-Locale' => 'id'])
-            ->get('/lapangan')
+            ->get('/lapangan', ['X-Telunas-Locale' => 'id'])
             ->assertStatus(200)
             ->assertInertia(fn (Assert $page) => $page
                 ->component('Lean/Index')
                 ->where('locale', 'id')
-                ->where('issues.0.created_at_human', fn ($human) => str_contains(strtolower((string) $human), 'yang lalu'))
             );
+
+        $idVersion = (string) ($idRes->viewData('page')['version'] ?? '');
+        $idPartial = $this->actingAs($user)
+            ->withUnencryptedCookie('telunas_locale', 'en')
+            ->get('/lapangan', [
+                'X-Telunas-Locale'            => 'id',
+                'X-Inertia'                   => 'true',
+                'X-Inertia-Version'           => $idVersion,
+                'X-Inertia-Partial-Component' => 'Lean/Index',
+                'X-Inertia-Partial-Data'      => 'issues',
+            ])
+            ->assertStatus(200)
+            ->assertHeader('X-Inertia', 'true');
+
+        $this->assertStringContainsString(
+            'yang lalu',
+            strtolower((string) $idPartial->json('props.issues.0.created_at_human'))
+        );
     }
 
     public function test_login_and_registration_disabled_messages_respect_locale(): void

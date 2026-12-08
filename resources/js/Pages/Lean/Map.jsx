@@ -1,11 +1,12 @@
 import React, { useState, useEffect, useRef, useMemo } from 'react';
-import { Head, router } from '@inertiajs/react';
+import { Head, router, usePage, Deferred } from '@inertiajs/react';
 import { useLeanTheme } from '@/hooks/useLeanTheme';
 import { useLanguage } from '@/context/LanguageContext';
 import LeanHeader from '@/Components/CampusFix/LeanHeader';
 import LeanBottomNav from '@/Components/CampusFix/LeanBottomNav';
 import LeanInteractiveMapView from '@/Components/CampusFix/LeanInteractiveMapView';
 import IssueActivityTimeline from '@/Components/CampusFix/IssueActivityTimeline';
+import { MapCanvasSkeleton, ImageWithSkeleton } from '@/Components/CampusFix/SkeletonUI';
 import {
     getOutboxCount,
     getOutboxTickets,
@@ -42,6 +43,8 @@ export default function LeanMap({
     needsAutoReconcile = false,
     unconnectedYearAlerts = [],
 }) {
+    const { props: pageProps } = usePage();
+    const isIssuesLoaded = pageProps?.issues !== undefined;
     const { theme, isDark } = useLeanTheme();
     const { lang } = useLanguage();
     const isEn = lang === 'en';
@@ -87,6 +90,8 @@ export default function LeanMap({
             shouldClean = true;
         }
 
+        if (!isIssuesLoaded) return;
+
         const pinParam = params.get('pin_issue');
         if (pinParam) {
             const target = issues.find(i => String(i.id) === String(pinParam) || (i.issue_code && i.issue_code.toLowerCase() === pinParam.toLowerCase()));
@@ -102,7 +107,7 @@ export default function LeanMap({
             const cleanPath = url.pathname + (nextSearch ? `?${nextSearch}` : '') + url.hash;
             window.history.replaceState(window.history.state, '', cleanPath);
         }
-    }, [issues]);
+    }, [issues, isIssuesLoaded]);
 
     // Formatters
     const formatDeptDisplay = (dept) => {
@@ -157,18 +162,20 @@ export default function LeanMap({
             />
 
             <main className="w-full px-2 sm:px-4 lg:px-8 pt-2 sm:pt-4 flex-1">
-                <LeanInteractiveMapView
-                    issues={issues}
-                    currentUser={currentUser}
-                    onSelectIssue={setSelectedDetailIssue}
-                    onOpenCreateIssue={handleOpenCreateIssueFromMap}
-                    focusedIssueId={focusedMapIssueId}
-                    onClearFocusIssue={() => setFocusedMapIssueId(null)}
-                    initialPendingPinIssue={pendingPinIssue}
-                    onClearPendingPinIssue={() => setPendingPinIssue(null)}
-                    isDark={isDark}
-                    isEn={isEn}
-                />
+                <Deferred data="issues" fallback={<MapCanvasSkeleton isDark={isDark} />}>
+                    <LeanInteractiveMapView
+                        issues={issues}
+                        currentUser={currentUser}
+                        onSelectIssue={setSelectedDetailIssue}
+                        onOpenCreateIssue={handleOpenCreateIssueFromMap}
+                        focusedIssueId={focusedMapIssueId}
+                        onClearFocusIssue={() => setFocusedMapIssueId(null)}
+                        initialPendingPinIssue={pendingPinIssue}
+                        onClearPendingPinIssue={() => setPendingPinIssue(null)}
+                        isDark={isDark}
+                        isEn={isEn}
+                    />
+                </Deferred>
             </main>
 
             {/* DETAIL MODAL FROM MAP SELECTION */}
@@ -247,8 +254,14 @@ export default function LeanMap({
                             {activeDetailIssue.image_url && (
                                 <div className="space-y-1">
                                     <span className="text-[11px] font-bold text-slate-400">{isEn ? 'Photo Evidence' : 'Foto Bukti'}</span>
-                                    <div className="rounded-xl overflow-hidden border border-slate-700 max-h-56 bg-black/40 flex items-center justify-center">
-                                        <img src={activeDetailIssue.image_url} alt="Proof" className="w-full max-h-56 object-cover" />
+                                    <div className="rounded-xl overflow-hidden border border-slate-700 max-h-56 bg-black/40">
+                                        <ImageWithSkeleton
+                                            src={activeDetailIssue.image_url}
+                                            alt="Proof"
+                                            isDark={isDark}
+                                            containerClassName="w-full"
+                                            className="w-full max-h-56 object-cover"
+                                        />
                                     </div>
                                 </div>
                             )}

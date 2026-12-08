@@ -12,6 +12,7 @@ import { Button } from '@/Components/UI/Button';
 import { useLanguage } from '@/context/LanguageContext';
 import { useLeanTheme } from '@/hooks/useLeanTheme';
 import { formatToLocalPhone } from '@/utils/phone';
+import { BotLogsSkeleton } from '@/Components/CampusFix/SkeletonUI';
 import {
     MessageSquare, Play, Square, RefreshCw, Terminal,
     CheckCircle2, AlertCircle, Loader2, Phone, Clock,
@@ -952,10 +953,7 @@ export function BotControlModal({ open, onOpenChange, botStatus, onRefreshStatus
                             <div className="mt-2 space-y-1.5">
                                 <div className="p-2.5 rounded-lg bg-slate-950 border border-slate-800 font-mono text-[10px] text-slate-300 max-h-36 overflow-y-auto space-y-0.5 leading-relaxed">
                                     {loadingLogs ? (
-                                        <div className="flex items-center gap-2 text-slate-400 py-2">
-                                            <Loader2 className="w-3.5 h-3.5 animate-spin" />
-                                            <span>{lang === 'id' ? 'Memuat log...' : 'Loading logs...'}</span>
-                                        </div>
+                                        <BotLogsSkeleton />
                                     ) : logs.length === 0 ? (
                                         <span className="text-slate-500 italic">{lang === 'id' ? 'Tidak ada log yang tercatat.' : 'No logs recorded.'}</span>
                                     ) : (
