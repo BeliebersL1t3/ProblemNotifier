@@ -440,3 +440,46 @@ export function BotLogsSkeleton() {
         </div>
     );
 }
+
+export function AdminBotCardSkeleton({ isDark = true }) {
+    return (
+        <div
+            aria-busy="true"
+            aria-label="Loading bot status card"
+            className="rounded-2xl border-2 p-6 sm:p-8 shadow-lg space-y-5 relative overflow-hidden liquid-glass-card liquid-glass-tint-emerald"
+        >
+            <div className={`flex items-center justify-between gap-4 pb-4 border-b flex-wrap ${isDark ? 'border-slate-800' : 'border-slate-200'}`}>
+                <div className="flex items-center gap-3 flex-1 min-w-0">
+                    <SkeletonBlock isDark={isDark} className="w-10 h-10 rounded-xl shrink-0" />
+                    <div className="space-y-2 flex-1 min-w-0">
+                        <div className="flex items-center gap-2">
+                            <SkeletonBlock isDark={isDark} className="h-5 w-56 max-w-full" />
+                            <SkeletonBlock isDark={isDark} className="h-4 w-20 rounded-full" />
+                        </div>
+                        <SkeletonBlock isDark={isDark} className="h-3 w-72 max-w-full" />
+                    </div>
+                </div>
+                <SkeletonBlock isDark={isDark} className="h-6 w-36 rounded-full shrink-0" />
+            </div>
+
+            <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                <div className="p-3.5 rounded-xl border space-y-2 liquid-glass-subtle">
+                    <SkeletonBlock isDark={isDark} className="h-3 w-28" />
+                    <SkeletonBlock isDark={isDark} className="h-6 w-40" />
+                    <SkeletonBlock isDark={isDark} className="h-2.5 w-full" />
+                </div>
+                <div className="p-3.5 rounded-xl border flex flex-col justify-center space-y-2 liquid-glass-subtle">
+                    <SkeletonBlock isDark={isDark} className="h-3 w-28" />
+                    <div className="flex items-center gap-2">
+                        <SkeletonBlock isDark={isDark} className="h-8 flex-1 rounded-xl" />
+                        <SkeletonBlock isDark={isDark} className="h-8 w-28 rounded-xl" />
+                    </div>
+                </div>
+            </div>
+
+            <div className={`border-t pt-3 ${isDark ? 'border-slate-800' : 'border-slate-200'}`}>
+                <SkeletonBlock isDark={isDark} className="h-3 w-5/6" />
+            </div>
+        </div>
+    );
+}

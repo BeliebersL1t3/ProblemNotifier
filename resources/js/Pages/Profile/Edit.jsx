@@ -1,5 +1,5 @@
 import { Head, useForm, router, Link, usePage } from '@inertiajs/react';
-import { useState, useRef, useEffect, useCallback } from 'react';
+import { useState, useRef, useEffect, useCallback, lazy, Suspense } from 'react';
 import axios from 'axios';
 import { 
     User, Lock, KeyRound, LogOut, Shield, Building2, CheckCircle2, 
@@ -25,14 +25,24 @@ import {
 import { useLanguage } from '@/context/LanguageContext';
 import { LeanHeader } from '@/Components/CampusFix/LeanHeader';
 import { MobileBottomNav } from '@/Components/CampusFix/MobileBottomNav';
-import { BotControlModal } from '@/Components/CampusFix/BotControlModal';
+import { AdminBotCardSkeleton } from '@/Components/CampusFix/SkeletonUI';
 import { useLeanTheme } from '@/hooks/useLeanTheme';
 import { useAuth } from '@/hooks/useAuth';
-import { getDepartmentTheme, ALL_DEPARTMENTS, DEPARTMENT_SUBDIVISIONS } from '@/constants/departments';
+import { getDepartmentTheme } from '@/constants/departments';
 import { getStaffForDepartment } from '@/constants/staff';
 import SubdivisionTag from '@/Components/CampusFix/SubdivisionTag';
-import { Dialog, DialogContent, DialogHeader, DialogTitle } from '@/Components/UI/Dialog';
 import { formatToLocalPhone } from '@/utils/phone';
+import { getCachedBotStatus, fetchBotStatusShared, subscribeBotStatus } from '@/services/botStatusCache';
+
+const BotControlModal = lazy(() =>
+    import('@/Components/CampusFix/BotControlModal').then((m) => ({ default: m.BotControlModal }))
+);
+const AdminBotManagementCard = lazy(() =>
+    import('@/Components/Profile/AdminBotManagementCard').then((m) => ({ default: m.AdminBotManagementCard }))
+);
+const ProfileTicketModals = lazy(() =>
+    import('@/Components/Profile/ProfileTicketModals').then((m) => ({ default: m.ProfileTicketModals }))
+);
 
 export default function ProfilePage(props) {
     return <ProfileInner {...props} />;
@@ -73,27 +83,26 @@ function ProfileInner({ pendingTicket, pendingTransferTicket, pendingNameTicket,
         };
     }, []);
 
-    // Admin WhatsApp Bot Control State
+    // Admin WhatsApp Bot Control State (synced from LeanHeader via shared botStatusCache)
     const [botModalOpen, setBotModalOpen] = useState(false);
     const [botModalTab, setBotModalTab] = useState('pair');
-    const [adminBotStatus, setAdminBotStatus] = useState(null);
+    const [adminBotStatus, setAdminBotStatus] = useState(() => getCachedBotStatus());
 
-    const fetchAdminBotStatus = useCallback(async () => {
-        if (!isAdmin) return;
-        try {
-            const res = await axios.get('/api/bot/status');
-            setAdminBotStatus(res.data);
-        } catch (err) {
-            console.warn('[Profile] Failed to load WhatsApp bot status:', err?.message || err);
-            setAdminBotStatus({ connected: false });
-        }
+    const refreshAdminBotStatus = useCallback(() => {
+        if (!isAdmin) return Promise.resolve(null);
+        return fetchBotStatusShared({ force: true });
     }, [isAdmin]);
 
     useEffect(() => {
-        if (isAdmin) {
-            fetchAdminBotStatus();
+        if (!isAdmin) return undefined;
+        const cached = getCachedBotStatus();
+        if (cached) {
+            setAdminBotStatus(cached);
         }
-    }, [isAdmin, fetchAdminBotStatus]);
+        return subscribeBotStatus((statusPayload) => {
+            setAdminBotStatus(statusPayload);
+        });
+    }, [isAdmin]);
 
     // Profile Photo / Avatar management state
     const avatarInputRef = useRef(null);
@@ -745,6 +754,8 @@ function ProfileInner({ pendingTicket, pendingTransferTicket, pendingNameTicket,
                         </div>
                         <Link
                             href="/users"
+                            prefetch
+                            cacheFor="30s"
                             className="w-full sm:w-auto flex items-center justify-center gap-2 px-5 py-3 rounded-xl text-xs font-bold bg-emerald-600 hover:bg-emerald-500 text-white keep-white transition-all shadow-md hover:shadow-lg cursor-pointer shrink-0 hover:scale-[1.02]"
                         >
                             <ShieldAlert className="h-4 w-4" />
@@ -1678,136 +1689,21 @@ function ProfileInner({ pendingTicket, pendingTransferTicket, pendingNameTicket,
 
                         {/* WhatsApp Bot System Management Card (Admin Only) */}
                         {isAdmin && (
-                            <div
-                                className="rounded-2xl border-2 p-6 sm:p-8 shadow-lg space-y-5 relative overflow-hidden liquid-glass-card liquid-glass-tint-emerald"
-                            >
-                                <div className="absolute top-0 right-0 w-48 h-48 bg-emerald-500/10 rounded-full blur-3xl pointer-events-none" />
-
-                                <div className={`flex items-center justify-between gap-4 pb-4 border-b flex-wrap relative z-10 ${isDark ? 'border-slate-800' : 'border-slate-200'}`}>
-                                    <div className="flex items-center gap-3">
-                                        <div
-                                            className={`w-10 h-10 rounded-xl flex items-center justify-center border shadow-xs shrink-0 ${
-                                                isDark
-                                                    ? 'bg-emerald-500/15 text-emerald-400 border-emerald-500/30'
-                                                    : 'bg-emerald-50 text-emerald-700 border-emerald-200'
-                                            }`}
-                                        >
-                                            <MessageSquare className="h-5 w-5" />
-                                        </div>
-                                        <div>
-                                            <div className="flex items-center gap-2 flex-wrap">
-                                                <h2 className={`text-base sm:text-lg font-bold ${isDark ? 'text-white' : 'text-slate-900'}`}>
-                                                    {lang === 'id' ? 'Pengelolaan Nomor WhatsApp Bot Resmi' : 'Official WhatsApp Bot Number & System'}
-                                                </h2>
-                                                <span
-                                                    className={`px-2 py-0.5 rounded-full text-[10px] font-bold border ${
-                                                        isDark
-                                                            ? 'bg-amber-500/20 text-amber-300 border-amber-500/40'
-                                                            : 'bg-amber-100 text-amber-800 border-amber-300'
-                                                    }`}
-                                                >
-                                                    ADMIN ONLY
-                                                </span>
-                                            </div>
-                                            <p className={`text-xs mt-0.5 ${isDark ? 'text-slate-400' : 'text-slate-500'}`}>
-                                                {lang === 'id'
-                                                    ? 'Kendali penuh untuk mengganti nomor bot, reset sesi yang bermasalah, atau scan QR langsung dari profil Anda.'
-                                                    : 'Full control to change the bot number, re-link problematic sessions, or scan QR directly from your profile.'}
-                                            </p>
-                                        </div>
-                                    </div>
-
-                                    <div
-                                        className={`px-3 py-1 rounded-full text-xs font-bold border flex items-center gap-1.5 shadow-xs ${
-                                            adminBotStatus?.connected
-                                                ? (isDark
-                                                    ? 'bg-emerald-950/60 border-emerald-500/50 text-emerald-300'
-                                                    : 'bg-emerald-50 border-emerald-300 text-emerald-700')
-                                                : (isDark
-                                                    ? 'bg-rose-950/60 border-rose-500/50 text-rose-300 animate-pulse'
-                                                    : 'bg-rose-50 border-rose-300 text-rose-700 animate-pulse')
-                                        }`}
-                                    >
-                                        <span className={`w-2 h-2 rounded-full ${adminBotStatus?.connected ? 'bg-emerald-500' : 'bg-rose-500'}`} />
-                                        <span>{adminBotStatus?.connected ? `Online (+${adminBotStatus.phone || 'Active'})` : 'Bot Terputus / Perlu Ditautkan'}</span>
-                                    </div>
-                                </div>
-
-                                <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 relative z-10">
-                                    <div
-                                        className="p-3.5 rounded-xl border space-y-1 liquid-glass-subtle"
-                                    >
-                                        <span className={`text-[11px] font-semibold flex items-center gap-1.5 ${isDark ? 'text-slate-400' : 'text-slate-500'}`}>
-                                            <Phone className={`w-3.5 h-3.5 ${isDark ? 'text-emerald-400' : 'text-emerald-600'}`} />
-                                            <span>{lang === 'id' ? 'Nomor Bot Saat Ini' : 'Current Bot Number'}</span>
-                                        </span>
-                                        <span className={`text-base font-mono font-extrabold block ${isDark ? 'text-white' : 'text-slate-900'}`}>
-                                            {adminBotStatus?.phone ? `+${adminBotStatus.phone}` : (lang === 'id' ? 'Belum Ada / Nonaktif' : 'None / Inactive')}
-                                        </span>
-                                        <span className={`text-[10px] block pt-0.5 ${isDark ? 'text-slate-400' : 'text-slate-500'}`}>
-                                            {lang === 'id' ? 'Nomor ini yang mengirim laporan tiket & broadcast ke grup WhatsApp staf.' : 'Used to send ticket alerts & broadcast to staff WhatsApp groups.'}
-                                        </span>
-                                    </div>
-
-                                    <div
-                                        className="p-3.5 rounded-xl border flex flex-col justify-center space-y-2 liquid-glass-subtle"
-                                    >
-                                        <span className={`text-[11px] font-semibold ${isDark ? 'text-slate-400' : 'text-slate-500'}`}>
-                                            {lang === 'id' ? 'Aksi Pengelolaan Admin' : 'Admin Actions'}
-                                        </span>
-                                        <div className="flex items-center gap-2 flex-wrap">
-                                            {adminBotStatus?.connected && adminBotStatus?.phone && (
-                                                <a
-                                                    href={`https://wa.me/${String(adminBotStatus.phone).replace(/[^0-9]/g, '')}`}
-                                                    target="_blank"
-                                                    rel="noopener noreferrer"
-                                                    className={`flex-1 min-w-[120px] inline-flex items-center justify-center gap-1.5 px-3 py-2 rounded-xl text-xs font-bold border transition-all shadow-xs ${
-                                                        isDark
-                                                            ? 'bg-emerald-500/15 hover:bg-emerald-500/25 text-emerald-400 border-emerald-500/40'
-                                                            : 'bg-emerald-50 hover:bg-emerald-100 text-emerald-700 border-emerald-300'
-                                                    }`}
-                                                >
-                                                    <ExternalLink className="w-3.5 h-3.5" />
-                                                    <span>{lang === 'id' ? 'Tes Chat Bot' : 'Test Chat'}</span>
-                                                </a>
-                                            )}
-                                            <button
-                                                type="button"
-                                                onClick={() => {
-                                                    setBotModalTab('pair');
-                                                    setBotModalOpen(true);
-                                                }}
-                                                className="flex-1 min-w-[130px] inline-flex items-center justify-center gap-1.5 px-3 py-2 rounded-xl text-xs font-bold bg-emerald-600 hover:bg-emerald-500 text-white keep-white transition-all shadow-md cursor-pointer hover:scale-[1.02] active:scale-[0.98]"
-                                            >
-                                                <KeyRound className="w-3.5 h-3.5" />
-                                                <span>{lang === 'id' ? 'Ganti Nomor Bot' : 'Change Number'}</span>
-                                            </button>
-                                            <button
-                                                type="button"
-                                                onClick={() => {
-                                                    setBotModalTab('status');
-                                                    setBotModalOpen(true);
-                                                }}
-                                                className={`inline-flex items-center justify-center gap-1.5 px-3 py-2 rounded-xl text-xs font-bold border transition-all cursor-pointer ${
-                                                    isDark
-                                                        ? 'bg-slate-800 hover:bg-slate-700 text-slate-200 border-slate-700'
-                                                        : 'bg-white hover:bg-slate-100 text-slate-700 border-slate-300'
-                                                }`}
-                                                title="Buka Menu Kontrol Lengkap"
-                                            >
-                                                <span>{lang === 'id' ? 'Kontrol Layanan' : 'Control Panel'}</span>
-                                            </button>
-                                        </div>
-                                    </div>
-                                </div>
-
-                                <p className={`text-[11px] leading-relaxed border-t pt-3 relative z-10 ${isDark ? 'text-slate-400 border-slate-800' : 'text-slate-500 border-slate-200'}`}>
-                                    📢 <strong>{lang === 'id' ? 'Pemberitahuan Otomatis ke Grup:' : 'Automatic Group Broadcast:'}</strong>{' '}
-                                    {lang === 'id'
-                                        ? 'Setiap kali nomor bot berhasil diganti, bot akan langsung mengirimkan pesan siaran resmi nomor baru ke seluruh grup WhatsApp departemen dan channel.'
-                                        : 'Whenever the bot number is changed, it automatically broadcasts an official announcement with the new number to all staff department groups and channel.'}
-                                </p>
-                            </div>
+                            <Suspense fallback={<AdminBotCardSkeleton isDark={isDark} />}>
+                                <AdminBotManagementCard
+                                    isDark={isDark}
+                                    lang={lang}
+                                    adminBotStatus={adminBotStatus}
+                                    onOpenPairModal={() => {
+                                        setBotModalTab('pair');
+                                        setBotModalOpen(true);
+                                    }}
+                                    onOpenControlModal={() => {
+                                        setBotModalTab('status');
+                                        setBotModalOpen(true);
+                                    }}
+                                />
+                            </Suspense>
                         )}
 
                         {/* Notification Preferences Card (WhatsApp ticket alerts — gated by APPROVAL_TICKETS_ENABLED) */}
@@ -2161,329 +2057,45 @@ function ProfileInner({ pendingTicket, pendingTransferTicket, pendingNameTicket,
 
             <MobileBottomNav currentTab="profile" />
 
-            {approvalTicketsEnabled && (
-                <>
-            {/* Modal: Ajukan Pindah Departemen */}
-            <Dialog open={isTransferModalOpen} onOpenChange={setIsTransferModalOpen}>
-                <DialogContent
-                    className={`max-w-md p-6 rounded-2xl shadow-2xl border liquid-glass-modal ${
-                        isDark
-                            ? 'liquid-glass-dark text-slate-100'
-                            : 'liquid-glass-light text-slate-900'
-                    }`}
-                >
-                    <DialogHeader>
-                        <div className="flex items-center gap-3">
-                            <div
-                                className={`w-10 h-10 rounded-xl border flex items-center justify-center ${
-                                    isDark
-                                        ? 'bg-emerald-500/15 text-emerald-400 border-emerald-500/30'
-                                        : 'bg-emerald-50 text-emerald-700 border-emerald-200'
-                                }`}
-                            >
-                                <Building2 className="w-5 h-5" />
-                            </div>
-                            <div>
-                                <DialogTitle className={`text-base sm:text-lg font-bold ${isDark ? 'text-white' : 'text-slate-900'}`}>
-                                    {lang === 'id' ? 'Ajukan Pindah Departemen' : 'Request Department Transfer'}
-                                </DialogTitle>
-                                <p className={`text-xs ${isDark ? 'text-slate-400' : 'text-slate-500'}`}>
-                                    Departemen saat ini: <strong className={isDark ? 'text-white' : 'text-slate-900'}>{department}</strong> {subdivision ? `(${subdivision})` : ''}
-                                </p>
-                            </div>
-                        </div>
-                    </DialogHeader>
-
-                    <form onSubmit={handleTransferSubmit} className="space-y-4 pt-2 text-xs">
-                        {/* Target Department Select */}
-                        <div className="space-y-1.5">
-                            <label className={`text-xs font-bold ${isDark ? 'text-emerald-300' : 'text-emerald-700'}`}>
-                                Departemen Tujuan <span className="text-rose-500">*</span>
-                            </label>
-                            <select
-                                value={transferData.target_department}
-                                onChange={(e) => {
-                                    setTransferData(prev => ({
-                                        ...prev,
-                                        target_department: e.target.value,
-                                        target_subdivision: '',
-                                    }));
-                                }}
-                                required
-                                className={`w-full rounded-xl border px-3.5 py-2.5 text-xs focus:outline-none focus:ring-1 ${
-                                    isDark
-                                        ? 'bg-slate-950 border-slate-800 text-slate-100 focus:border-emerald-500 focus:ring-emerald-500'
-                                        : 'bg-slate-50 border-slate-300 text-slate-900 focus:border-emerald-500 focus:ring-emerald-500'
-                                }`}
-                            >
-                                <option value="">-- Pilih Departemen Tujuan --</option>
-                                {ALL_DEPARTMENTS.filter(d => d.toLowerCase() !== (department || '').toLowerCase()).map(d => (
-                                    <option key={d} value={d}>{d}</option>
-                                ))}
-                            </select>
-                            {transferErrors.target_department && (
-                                <p className={`text-[11px] ${isDark ? 'text-rose-400' : 'text-rose-600'}`}>{transferErrors.target_department}</p>
-                            )}
-                        </div>
-
-                        {/* Optional Subdivision Select */}
-                        {transferData.target_department && (DEPARTMENT_SUBDIVISIONS[transferData.target_department] || []).length > 1 && (
-                            <div className="space-y-1.5">
-                                <label className={`text-xs font-bold ${isDark ? 'text-emerald-300' : 'text-emerald-700'}`}>
-                                    Subdivisi / Sub-Unit (Opsional)
-                                </label>
-                                <select
-                                    value={transferData.target_subdivision}
-                                    onChange={(e) => setTransferData('target_subdivision', e.target.value)}
-                                    className={`w-full rounded-xl border px-3.5 py-2.5 text-xs focus:outline-none focus:ring-1 ${
-                                        isDark
-                                            ? 'bg-slate-950 border-slate-800 text-slate-100 focus:border-emerald-500 focus:ring-emerald-500'
-                                            : 'bg-slate-50 border-slate-300 text-slate-900 focus:border-emerald-500 focus:ring-emerald-500'
-                                    }`}
-                                >
-                                    <option value="">-- Tanpa Subdivisi Khusus --</option>
-                                    {DEPARTMENT_SUBDIVISIONS[transferData.target_department].map(sub => (
-                                        <option key={sub} value={sub}>{sub}</option>
-                                    ))}
-                                </select>
-                            </div>
-                        )}
-
-                        {/* Reason Textarea */}
-                        <div className="space-y-1.5">
-                            <label className={`text-xs font-bold ${isDark ? 'text-emerald-300' : 'text-emerald-700'}`}>
-                                Alasan Pemindahan / Rotasi <span className="text-rose-500">*</span>
-                            </label>
-                            <textarea
-                                rows={3}
-                                value={transferData.reason}
-                                onChange={(e) => setTransferData('reason', e.target.value)}
-                                placeholder="Jelaskan alasan pengajuan mutasi tugas atau rotasi divisi ini..."
-                                required
-                                className={`w-full rounded-xl border p-3 text-xs leading-relaxed focus:outline-none focus:ring-1 ${
-                                    isDark
-                                        ? 'bg-slate-950 border-slate-800 text-slate-100 placeholder-slate-500 focus:border-emerald-500 focus:ring-emerald-500'
-                                        : 'bg-slate-50 border-slate-300 text-slate-900 placeholder-slate-400 focus:border-emerald-500 focus:ring-emerald-500'
-                                }`}
-                            />
-                            {transferErrors.reason && (
-                                <p className={`text-[11px] ${isDark ? 'text-rose-400' : 'text-rose-600'}`}>{transferErrors.reason}</p>
-                            )}
-                        </div>
-
-                        {/* Workflow info */}
-                        <div
-                            className={`p-3 rounded-xl border text-[11px] space-y-1 leading-relaxed ${
-                                isDark
-                                    ? 'bg-slate-950/80 border-slate-800 text-slate-400'
-                                    : 'bg-slate-50 border-slate-200 text-slate-600'
-                            }`}
-                        >
-                            <p className={`font-bold flex items-center gap-1.5 ${isDark ? 'text-emerald-400' : 'text-emerald-700'}`}>
-                                <ShieldAlert className={`w-3.5 h-3.5 ${isDark ? 'text-emerald-400' : 'text-emerald-600'}`} />
-                                Alur Persetujuan Mutasi:
-                            </p>
-                            <p>1. Permohonan mutasi akan langsung ditinjau & diverifikasi oleh <strong>Admin Resort</strong> untuk persetujuan final.</p>
-                            <p>2. Riwayat isu yang pernah Anda tangani sebelumnya tetap dapat dilihat (Read-Only).</p>
-                        </div>
-
-                        {/* Footer Buttons */}
-                        <div className="pt-2 flex items-center justify-end gap-3">
-                            <button
-                                type="button"
-                                onClick={() => {
-                                    setIsTransferModalOpen(false);
-                                    resetTransfer();
-                                }}
-                                className={`px-4 py-2 rounded-xl text-xs font-semibold transition-all cursor-pointer ${
-                                    isDark
-                                        ? 'text-slate-400 hover:text-white hover:bg-slate-800'
-                                        : 'text-slate-600 hover:text-slate-900 hover:bg-slate-100'
-                                }`}
-                            >
-                                Batal
-                            </button>
-
-                            <button
-                                type="submit"
-                                disabled={transferProcessing || !transferData.target_department || !transferData.reason.trim()}
-                                className="flex items-center gap-2 px-5 py-2 rounded-xl text-xs font-bold bg-emerald-600 hover:bg-emerald-500 text-white keep-white active:scale-95 transition-all shadow-lg cursor-pointer disabled:opacity-50"
-                            >
-                                {transferProcessing ? (
-                                    <>
-                                        <Loader2 className="h-3.5 w-3.5 animate-spin" />
-                                        <span>Mengajukan...</span>
-                                    </>
-                                ) : (
-                                    <>
-                                        <ArrowRightLeft className="h-3.5 w-3.5" />
-                                        <span>Kirim Permohonan ke Admin</span>
-                                    </>
-                                )}
-                            </button>
-                        </div>
-                    </form>
-                </DialogContent>
-            </Dialog>
-
-            {/* Name Change Request Modal */}
-            <Dialog open={isNameModalOpen} onOpenChange={setIsNameModalOpen}>
-                <DialogContent
-                    className={`sm:max-w-md p-6 shadow-2xl rounded-2xl border liquid-glass-modal ${
-                        isDark
-                            ? 'liquid-glass-dark text-slate-100'
-                            : 'liquid-glass-light text-slate-900'
-                    }`}
-                >
-                    <DialogHeader>
-                        <div className="flex items-center gap-3">
-                            <div
-                                className={`p-2.5 rounded-xl border ${
-                                    isDark
-                                        ? 'bg-emerald-500/15 text-emerald-400 border-emerald-500/30'
-                                        : 'bg-emerald-50 text-emerald-700 border-emerald-200'
-                                }`}
-                            >
-                                <User className={`w-5 h-5 ${isDark ? 'text-emerald-400' : 'text-emerald-600'}`} />
-                            </div>
-                            <div>
-                                <DialogTitle className={`text-base sm:text-lg font-extrabold ${isDark ? 'text-white' : 'text-slate-900'}`}>
-                                    {lang === 'id' ? 'Permohonan Perubahan Nama Akun' : 'Name Change Request'}
-                                </DialogTitle>
-                                <p className={`text-xs mt-0.5 ${isDark ? 'text-slate-400' : 'text-slate-500'}`}>
-                                    {lang === 'id' ? 'Ajukan pembaruan nama resmi untuk identitas tugas & profil.' : 'Submit official name update for work identity.'}
-                                </p>
-                            </div>
-                        </div>
-                    </DialogHeader>
-
-                    <form onSubmit={handleNameSubmit} className="space-y-4 pt-2 text-xs">
-                        {/* Current Name Summary */}
-                        <div
-                            className={`p-3 rounded-xl border flex items-center justify-between text-xs ${
-                                isDark
-                                    ? 'bg-slate-950 border-slate-800'
-                                    : 'bg-slate-50 border-slate-200'
-                            }`}
-                        >
-                            <span className={isDark ? 'text-slate-400' : 'text-slate-500'}>Nama Saat Ini:</span>
-                            <span className={`font-bold ${isDark ? 'text-white' : 'text-slate-900'}`}>{user?.name}</span>
-                        </div>
-
-                        {/* New Name Input */}
-                        <div className="space-y-1.5">
-                            <label className={`text-xs font-bold ${isDark ? 'text-emerald-300' : 'text-emerald-700'}`}>
-                                Nama Baru Resmi <span className="text-rose-500">*</span>
-                            </label>
-                            <input
-                                type="text"
-                                value={nameData.new_name}
-                                onChange={(e) => setNameData('new_name', e.target.value)}
-                                placeholder="Masukkan nama lengkap / resmi baru..."
-                                required
-                                minLength={2}
-                                maxLength={100}
-                                className={`w-full rounded-xl border px-3.5 py-2.5 text-xs focus:outline-none focus:ring-1 ${
-                                    isDark
-                                        ? 'bg-slate-950 border-slate-800 text-slate-100 placeholder-slate-500 focus:border-emerald-500 focus:ring-emerald-500'
-                                        : 'bg-slate-50 border-slate-300 text-slate-900 placeholder-slate-400 focus:border-emerald-500 focus:ring-emerald-500'
-                                }`}
-                            />
-                            {nameErrors.new_name && (
-                                <p className={`text-[11px] ${isDark ? 'text-rose-400' : 'text-rose-600'}`}>{nameErrors.new_name}</p>
-                            )}
-                        </div>
-
-                        {/* Reason Textarea */}
-                        <div className="space-y-1.5">
-                            <label className={`text-xs font-bold ${isDark ? 'text-emerald-300' : 'text-emerald-700'}`}>
-                                Alasan Perubahan Nama <span className="text-rose-500">*</span>
-                            </label>
-                            <textarea
-                                rows={3}
-                                value={nameData.reason}
-                                onChange={(e) => setNameData('reason', e.target.value)}
-                                placeholder="Jelaskan alasan pengajuan nama baru (misal: koreksi ejaan resmi HR, penyesuaian nama panggilan dinas, dll)..."
-                                required
-                                minLength={3}
-                                maxLength={500}
-                                className={`w-full rounded-xl border p-3 text-xs leading-relaxed focus:outline-none focus:ring-1 ${
-                                    isDark
-                                        ? 'bg-slate-950 border-slate-800 text-slate-100 placeholder-slate-500 focus:border-emerald-500 focus:ring-emerald-500'
-                                        : 'bg-slate-50 border-slate-300 text-slate-900 placeholder-slate-400 focus:border-emerald-500 focus:ring-emerald-500'
-                                }`}
-                            />
-                            {nameErrors.reason && (
-                                <p className={`text-[11px] ${isDark ? 'text-rose-400' : 'text-rose-600'}`}>{nameErrors.reason}</p>
-                            )}
-                        </div>
-
-                        {/* Workflow info */}
-                        <div
-                            className={`p-3 rounded-xl border text-[11px] space-y-1 leading-relaxed ${
-                                isDark
-                                    ? 'bg-slate-950/80 border-slate-800 text-slate-400'
-                                    : 'bg-slate-50 border-slate-200 text-slate-600'
-                            }`}
-                        >
-                            <p className={`font-bold flex items-center gap-1.5 ${isDark ? 'text-emerald-400' : 'text-emerald-700'}`}>
-                                <ShieldCheck className={`w-3.5 h-3.5 ${isDark ? 'text-emerald-400' : 'text-emerald-600'}`} />
-                                {lang === 'id' ? 'Alur Verifikasi & Sinkronisasi Data:' : 'Verification & Synchronization:'}
-                            </p>
-                            <p>1. Permohonan nama baru akan diverifikasi langsung oleh <strong>Admin Resort</strong>.</p>
-                            <p>2. Begitu disetujui, nama akun dan daftar staf untuk klaim <strong>WhatsApp Bot</strong> otomatis diperbarui.</p>
-                        </div>
-
-                        {/* Footer Buttons */}
-                        <div className="pt-2 flex items-center justify-end gap-3">
-                            <button
-                                type="button"
-                                onClick={() => {
-                                    setIsNameModalOpen(false);
-                                    resetName();
-                                }}
-                                className={`px-4 py-2 rounded-xl text-xs font-semibold transition-all cursor-pointer ${
-                                    isDark
-                                        ? 'text-slate-400 hover:text-white hover:bg-slate-800'
-                                        : 'text-slate-600 hover:text-slate-900 hover:bg-slate-100'
-                                }`}
-                            >
-                                Batal
-                            </button>
-
-                            <button
-                                type="submit"
-                                disabled={nameProcessing || !nameData.new_name.trim() || !nameData.reason.trim()}
-                                className="flex items-center gap-2 px-5 py-2 rounded-xl text-xs font-bold bg-emerald-600 hover:bg-emerald-500 text-white keep-white active:scale-95 transition-all shadow-lg cursor-pointer disabled:opacity-50"
-                            >
-                                {nameProcessing ? (
-                                    <>
-                                        <Loader2 className="h-3.5 w-3.5 animate-spin" />
-                                        <span>Mengajukan...</span>
-                                    </>
-                                ) : (
-                                    <>
-                                        <Check className="h-3.5 w-3.5" />
-                                        <span>Kirim Permohonan</span>
-                                    </>
-                                )}
-                            </button>
-                        </div>
-                    </form>
-                </DialogContent>
-            </Dialog>
-                </>
+            {approvalTicketsEnabled && (isTransferModalOpen || isNameModalOpen) && (
+                <Suspense fallback={null}>
+                    <ProfileTicketModals
+                        isDark={isDark}
+                        lang={lang}
+                        department={department}
+                        subdivision={subdivision}
+                        user={user}
+                        isTransferModalOpen={isTransferModalOpen}
+                        setIsTransferModalOpen={setIsTransferModalOpen}
+                        transferData={transferData}
+                        setTransferData={setTransferData}
+                        transferErrors={transferErrors}
+                        transferProcessing={transferProcessing}
+                        handleTransferSubmit={handleTransferSubmit}
+                        resetTransfer={resetTransfer}
+                        isNameModalOpen={isNameModalOpen}
+                        setIsNameModalOpen={setIsNameModalOpen}
+                        nameData={nameData}
+                        setNameData={setNameData}
+                        nameErrors={nameErrors}
+                        nameProcessing={nameProcessing}
+                        handleNameSubmit={handleNameSubmit}
+                        resetName={resetName}
+                    />
+                </Suspense>
             )}
 
             {/* Admin Bot Control & Number Management Modal */}
-            {isAdmin && (
-                <BotControlModal
-                    open={botModalOpen}
-                    onOpenChange={setBotModalOpen}
-                    botStatus={adminBotStatus}
-                    onRefreshStatus={fetchAdminBotStatus}
-                    initialTab={botModalTab}
-                />
+            {isAdmin && botModalOpen && (
+                <Suspense fallback={null}>
+                    <BotControlModal
+                        open={botModalOpen}
+                        onOpenChange={setBotModalOpen}
+                        botStatus={adminBotStatus}
+                        onRefreshStatus={refreshAdminBotStatus}
+                        initialTab={botModalTab}
+                    />
+                </Suspense>
             )}
         </div>
     );

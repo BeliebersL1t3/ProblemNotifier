@@ -72,12 +72,10 @@ class UserController extends Controller
 
 
     /**
-     * List users (Web view & API).
+     * Build the filtered users payload for /users Inertia defer and /api/users JSON responses.
      */
-    public function index(Request $request)
+    private function buildUsersListPayload(Request $request)
     {
-        $this->ensureAdmin();
-
         $query = User::query();
 
         // Exclude rejected accounts from the main CRUD table so they do not clutter user management
@@ -140,7 +138,7 @@ class UserController extends Controller
             ->unique('user_id')
             ->keyBy('user_id');
 
-        $users = $userModels->map(function (User $user) use ($pendingTickets) {
+        return $userModels->map(function (User $user) use ($pendingTickets) {
             $ticket = $pendingTickets->get($user->id);
             return [
                 'id'                    => $user->id,
@@ -167,8 +165,13 @@ class UserController extends Controller
                 'created_at'            => $user->created_at?->toIso8601String(),
             ];
         });
+    }
 
-        // Summary statistics (Optimized: database aggregate query excluding rejected accounts)
+    /**
+     * Build the summary statistics payload for /users.
+     */
+    private function buildUsersStatsPayload(): array
+    {
         $aggregate = User::query()
             ->where(function ($q) {
                 $q->whereNull('approval_status')
@@ -184,7 +187,7 @@ class UserController extends Controller
             ")
             ->first();
 
-        $stats = [
+        return [
             'total_users'       => (int) ($aggregate->total_users ?? 0),
             'total_admins'      => (int) ($aggregate->total_admins ?? 0),
             'total_departments' => (int) ($aggregate->total_departments ?? 0),
@@ -192,18 +195,26 @@ class UserController extends Controller
             'total_whatsapp'    => (int) ($aggregate->total_whatsapp ?? 0),
             'total_archived'    => User::onlyTrashed()->count(),
         ];
+    }
+
+    /**
+     * List users (Web view & API).
+     */
+    public function index(Request $request)
+    {
+        $this->ensureAdmin();
 
         if ($request->wantsJson() || $request->is('api/*')) {
             return response()->json([
                 'success' => true,
-                'data'    => $users,
-                'stats'   => $stats,
+                'data'    => $this->buildUsersListPayload($request),
+                'stats'   => $this->buildUsersStatsPayload(),
             ]);
         }
 
         return Inertia::render('Users', [
-            'initialUsers' => $users,
-            'initialStats' => $stats,
+            'initialUsers' => Inertia::defer(fn () => $this->buildUsersListPayload($request), 'users'),
+            'initialStats' => Inertia::defer(fn () => $this->buildUsersStatsPayload(), 'users'),
         ]);
     }
 

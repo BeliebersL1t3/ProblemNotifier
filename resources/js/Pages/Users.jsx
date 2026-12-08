@@ -1,4 +1,4 @@
-import { useState, useEffect } from 'react';
+import { useState, useEffect, useRef, lazy, Suspense } from 'react';
 import axios from 'axios';
 import { Head, Link, usePage } from '@inertiajs/react';
 import { 
@@ -13,30 +13,59 @@ import { LeanHeader } from '@/Components/CampusFix/LeanHeader';
 import { MobileBottomNav } from '@/Components/CampusFix/MobileBottomNav';
 import { useLeanTheme } from '@/hooks/useLeanTheme';
 import { useAuth } from '@/hooks/useAuth';
-import { UserModal } from '@/Components/Users/UserModal';
-import { AuditTrailTab } from '@/Components/Users/AuditTrailTab';
-import { BatchPermissionsModal } from '@/Components/Users/BatchPermissionsModal';
-import { EmployeeSheetSyncModal } from '@/Components/Users/EmployeeSheetSyncModal';
 import { DEPARTMENTS, getDepartmentTheme } from '@/constants/departments';
 import SubdivisionTag from '@/Components/CampusFix/SubdivisionTag';
-import { UsersListSkeleton } from '@/Components/CampusFix/SkeletonUI';
+import { UsersListSkeleton, AuditTrailSkeleton, SkeletonBlock } from '@/Components/CampusFix/SkeletonUI';
+
+const UserModal = lazy(() =>
+    import('@/Components/Users/UserModal').then((m) => ({ default: m.UserModal }))
+);
+const AuditTrailTab = lazy(() =>
+    import('@/Components/Users/AuditTrailTab').then((m) => ({ default: m.AuditTrailTab }))
+);
+const BatchPermissionsModal = lazy(() =>
+    import('@/Components/Users/BatchPermissionsModal').then((m) => ({ default: m.BatchPermissionsModal }))
+);
+const EmployeeSheetSyncModal = lazy(() =>
+    import('@/Components/Users/EmployeeSheetSyncModal').then((m) => ({ default: m.EmployeeSheetSyncModal }))
+);
 
 export default function UsersPage({ initialUsers = [], initialStats = {} }) {
     return <UsersInner initialUsers={initialUsers} initialStats={initialStats} />;
 }
 
 function UsersInner({ initialUsers, initialStats }) {
+    const { props: pageProps } = usePage();
+    const isInitialUsersLoaded = pageProps?.initialUsers !== undefined;
+    const isInitialStatsLoaded = pageProps?.initialStats !== undefined;
     const { lang } = useLanguage();
     const { isDark } = useLeanTheme();
     const { user: currentUser } = useAuth();
 
-    const [users, setUsers] = useState(initialUsers);
-    const [stats, setStats] = useState(initialStats);
+    const [users, setUsers] = useState(initialUsers || []);
+    const [stats, setStats] = useState(initialStats || {});
+    const [hasManualFetch, setHasManualFetch] = useState(false);
+    const isFirstFilterRunRef = useRef(true);
     const [searchQuery, setSearchQuery] = useState('');
     const [roleFilter, setRoleFilter] = useState('all');
     const [deptFilter, setDeptFilter] = useState('all');
     const [statusFilter, setStatusFilter] = useState('active'); // 'active' | 'archived'
     const [loading, setLoading] = useState(false);
+
+    useEffect(() => {
+        if (!hasManualFetch && Array.isArray(pageProps?.initialUsers)) {
+            setUsers(pageProps.initialUsers);
+        }
+    }, [pageProps?.initialUsers, hasManualFetch]);
+
+    useEffect(() => {
+        if (!hasManualFetch && pageProps?.initialStats && typeof pageProps.initialStats === 'object') {
+            setStats(pageProps.initialStats);
+        }
+    }, [pageProps?.initialStats, hasManualFetch]);
+
+    const showInitialStatsSkeleton = !isInitialStatsLoaded && !hasManualFetch;
+    const showUsersSkeleton = (!isInitialUsersLoaded && !hasManualFetch) || (loading && users.length === 0);
 
     // Multi-Select & Batch Action State
     const [selectedUserIds, setSelectedUserIds] = useState([]);
@@ -194,6 +223,7 @@ function UsersInner({ initialUsers, initialStats }) {
     };
 
     const fetchUsers = async () => {
+        setHasManualFetch(true);
         setLoading(true);
         try {
             const params = new URLSearchParams();
@@ -215,6 +245,10 @@ function UsersInner({ initialUsers, initialStats }) {
     };
 
     useEffect(() => {
+        if (isFirstFilterRunRef.current) {
+            isFirstFilterRunRef.current = false;
+            return undefined;
+        }
         const timer = setTimeout(() => {
             fetchUsers();
         }, 250);
@@ -455,7 +489,9 @@ function UsersInner({ initialUsers, initialStats }) {
                                         </span>
                                     )}
                                 </div>
-                                <div className={`text-xl font-extrabold ${isDark ? 'text-white' : 'text-slate-900'}`}>{stats.total_users ?? 0}</div>
+                                <div className={`text-xl font-extrabold ${isDark ? 'text-white' : 'text-slate-900'}`}>
+                                    {showInitialStatsSkeleton ? <SkeletonBlock isDark={isDark} className="h-7 w-12 mt-0.5" /> : (stats.total_users ?? 0)}
+                                </div>
                             </div>
 
                             {/* Admin Stat Card */}
@@ -483,7 +519,9 @@ function UsersInner({ initialUsers, initialStats }) {
                                         </span>
                                     )}
                                 </div>
-                                <div className={`text-xl font-extrabold ${isDark ? 'text-emerald-300' : 'text-emerald-700'}`}>{stats.total_admins ?? 0}</div>
+                                <div className={`text-xl font-extrabold ${isDark ? 'text-emerald-300' : 'text-emerald-700'}`}>
+                                    {showInitialStatsSkeleton ? <SkeletonBlock isDark={isDark} className="h-7 w-12 mt-0.5" /> : (stats.total_admins ?? 0)}
+                                </div>
                             </div>
 
                             {/* User Biasa / Departemen Stat Card */}
@@ -511,7 +549,9 @@ function UsersInner({ initialUsers, initialStats }) {
                                         </span>
                                     )}
                                 </div>
-                                <div className={`text-xl font-extrabold ${isDark ? 'text-sky-300' : 'text-sky-700'}`}>{stats.total_departments ?? 0}</div>
+                                <div className={`text-xl font-extrabold ${isDark ? 'text-sky-300' : 'text-sky-700'}`}>
+                                    {showInitialStatsSkeleton ? <SkeletonBlock isDark={isDark} className="h-7 w-12 mt-0.5" /> : (stats.total_departments ?? 0)}
+                                </div>
                             </div>
 
                             {/* Di-Archive Stat Card */}
@@ -538,7 +578,9 @@ function UsersInner({ initialUsers, initialStats }) {
                                         </span>
                                     )}
                                 </div>
-                                <div className={`text-xl font-extrabold ${isDark ? 'text-white' : 'text-slate-900'}`}>{stats.total_archived ?? 0}</div>
+                                <div className={`text-xl font-extrabold ${isDark ? 'text-white' : 'text-slate-900'}`}>
+                                    {showInitialStatsSkeleton ? <SkeletonBlock isDark={isDark} className="h-7 w-12 mt-0.5" /> : (stats.total_archived ?? 0)}
+                                </div>
                             </div>
                         </div>
 
@@ -612,7 +654,7 @@ function UsersInner({ initialUsers, initialStats }) {
                                                     : 'text-slate-600 hover:text-slate-900'
                                         }`}
                                     >
-                                        Aktif ({stats.total_users ?? 0})
+                                        Aktif ({showInitialStatsSkeleton ? '...' : (stats.total_users ?? 0)})
                                     </button>
                                     <button
                                         type="button"
@@ -625,7 +667,7 @@ function UsersInner({ initialUsers, initialStats }) {
                                                     : 'text-slate-600 hover:text-slate-900'
                                         }`}
                                     >
-                                        Archived ({stats.total_archived ?? 0})
+                                        Archived ({showInitialStatsSkeleton ? '...' : (stats.total_archived ?? 0)})
                                     </button>
                                 </div>
                             </div>
@@ -806,7 +848,7 @@ function UsersInner({ initialUsers, initialStats }) {
                                 </div>
                             )}
 
-                            {loading && users.length === 0 ? (
+                            {showUsersSkeleton ? (
                                 <UsersListSkeleton isDark={isDark} variant="mobile" />
                             ) : users.length === 0 ? (
                                 <div
@@ -1046,7 +1088,7 @@ function UsersInner({ initialUsers, initialStats }) {
                                         </tr>
                                     </thead>
                                     <tbody className={`divide-y ${isDark ? 'divide-slate-800/80' : 'divide-slate-100'}`}>
-                                        {loading && users.length === 0 ? (
+                                        {showUsersSkeleton ? (
                                             <UsersListSkeleton isDark={isDark} variant="table" />
                                         ) : users.length === 0 ? (
                                             <tr>
@@ -1257,7 +1299,9 @@ function UsersInner({ initialUsers, initialStats }) {
                         </div>
                     </>
                 ) : (
-                    <AuditTrailTab />
+                    <Suspense fallback={<AuditTrailSkeleton isDark={isDark} />}>
+                        <AuditTrailTab />
+                    </Suspense>
                 )}
             </main>
 
@@ -1265,34 +1309,46 @@ function UsersInner({ initialUsers, initialStats }) {
             <MobileBottomNav currentTab="users" />
 
             {/* User Modal (Create & Edit) */}
-            <UserModal
-                isOpen={isUserModalOpen}
-                onClose={() => setIsUserModalOpen(false)}
-                user={selectedUser}
-                onSaved={() => {
-                    showToast(selectedUser ? 'Akun berhasil diperbarui' : 'Akun baru berhasil dibuat');
-                    fetchUsers();
-                }}
-            />
+            {isUserModalOpen && (
+                <Suspense fallback={null}>
+                    <UserModal
+                        isOpen={isUserModalOpen}
+                        onClose={() => setIsUserModalOpen(false)}
+                        user={selectedUser}
+                        onSaved={() => {
+                            showToast(selectedUser ? 'Akun berhasil diperbarui' : 'Akun baru berhasil dibuat');
+                            fetchUsers();
+                        }}
+                    />
+                </Suspense>
+            )}
 
             {/* Batch Permissions Modal */}
-            <BatchPermissionsModal
-                isOpen={isBatchModalOpen}
-                onClose={() => setIsBatchModalOpen(false)}
-                selectedUsers={users.filter(u => selectedUserIds.includes(u.id) && u.role !== 'admin')}
-                onBatchSuccess={handleBatchSuccess}
-                showToast={showToast}
-            />
+            {isBatchModalOpen && (
+                <Suspense fallback={null}>
+                    <BatchPermissionsModal
+                        isOpen={isBatchModalOpen}
+                        onClose={() => setIsBatchModalOpen(false)}
+                        selectedUsers={users.filter(u => selectedUserIds.includes(u.id) && u.role !== 'admin')}
+                        onBatchSuccess={handleBatchSuccess}
+                        showToast={showToast}
+                    />
+                </Suspense>
+            )}
 
             {/* Employee Spreadsheet Sync Modal (Option B) */}
-            <EmployeeSheetSyncModal
-                isOpen={isEmployeeSheetModalOpen}
-                onClose={() => setIsEmployeeSheetModalOpen(false)}
-                onSyncSuccess={() => {
-                    showToast(lang === 'id' ? 'Sinkronisasi spreadsheet karyawan selesai!' : 'Employee sheet sync complete!');
-                    fetchUsers();
-                }}
-            />
+            {isEmployeeSheetModalOpen && (
+                <Suspense fallback={null}>
+                    <EmployeeSheetSyncModal
+                        isOpen={isEmployeeSheetModalOpen}
+                        onClose={() => setIsEmployeeSheetModalOpen(false)}
+                        onSyncSuccess={() => {
+                            showToast(lang === 'id' ? 'Sinkronisasi spreadsheet karyawan selesai!' : 'Employee sheet sync complete!');
+                            fetchUsers();
+                        }}
+                    />
+                </Suspense>
+            )}
 
             {/* Batch Delete Confirmation Modal */}
             {isBatchDeleteModalOpen && (

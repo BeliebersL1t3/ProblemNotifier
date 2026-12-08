@@ -1,6 +1,6 @@
 import React, { useEffect, useRef, useState } from 'react';
 import { router } from '@inertiajs/react';
-import { LayoutGrid, MapPin, BarChart3, User } from 'lucide-react';
+import { LayoutGrid, MapPin, BarChart3, User, Users } from 'lucide-react';
 import { useLanguage } from '@/context/LanguageContext';
 
 const DESTINATIONS = {
@@ -32,6 +32,13 @@ const DESTINATIONS = {
         subId: 'Akun & Pengaturan',
         subEn: 'Account & Settings',
     },
+    users: {
+        icon: Users,
+        labelId: 'Pengguna',
+        labelEn: 'Users',
+        subId: 'Manajemen Akun & Audit',
+        subEn: 'Accounts & Audit Trail',
+    },
 };
 
 const MIN_DWELL_MS = 120;
@@ -46,6 +53,7 @@ export function resolveDestinationKey(pathname) {
     if (normalized === '/lapangan/peta') return 'map';
     if (normalized === '/lapangan/analisis') return 'analytics';
     if (normalized === '/profile') return 'profile';
+    if (normalized === '/users') return 'users';
     return null;
 }
 

@@ -1,5 +1,4 @@
-import React, { useState, useEffect, useCallback } from 'react';
-import axios from 'axios';
+import React, { useState, useEffect, useCallback, lazy, Suspense } from 'react';
 import { Link, router, usePage } from '@inertiajs/react';
 import {
     Table,
@@ -18,10 +17,18 @@ import {
 import { useLanguage } from '@/context/LanguageContext';
 import { useLeanTheme } from '@/hooks/useLeanTheme';
 import { useTextSize } from '@/hooks/useTextSize';
-import { BotControlModal } from '@/Components/CampusFix/BotControlModal';
 import { MandatoryRealEmailModal } from '@/Components/CampusFix/MandatoryRealEmailModal';
 import NotificationDropdown from '@/Components/CampusFix/NotificationDropdown';
 import NotificationToast from '@/Components/CampusFix/NotificationToast';
+import {
+    getCachedBotStatus,
+    fetchBotStatusShared,
+    subscribeBotStatus,
+} from '@/services/botStatusCache';
+
+const BotControlModal = lazy(() =>
+    import('@/Components/CampusFix/BotControlModal').then((m) => ({ default: m.BotControlModal }))
+);
 
 export function LeanHeader({
     activePage = 'dashboard', // 'dashboard' | 'tickets' | 'users' | 'profile'
@@ -57,41 +64,41 @@ export function LeanHeader({
 
     // --- WhatsApp Bot V2 Status Polling & Control Modal ---
     const [botControlModalOpen, setBotControlModalOpen] = useState(false);
-    const [botStatus, setBotStatus] = useState(null);
+    const [botStatus, setBotStatus] = useState(() => getCachedBotStatus());
 
-    const fetchBotStatus = useCallback(async () => {
-        if (typeof document !== 'undefined' && document.hidden) return;
-        try {
-            let res;
-            try {
-                res = await axios.get('/api/bot/status');
-            } catch (apiErr) {
-                console.warn('[LeanHeader] /api/bot/status fallback to /bot/status:', apiErr?.message || apiErr);
-                res = await axios.get('/bot/status');
-            }
-            if (res?.data) {
-                setBotStatus(res.data);
-                onBotStatusChange?.(res.data);
-            }
-        } catch (err) {
-            console.warn('[LeanHeader] Failed polling bot status:', err?.message || err);
+    const fetchBotStatus = useCallback(async (force = false) => {
+        if (!force && typeof document !== 'undefined' && document.hidden) return;
+        const data = await fetchBotStatusShared({ force });
+        if (data) {
+            setBotStatus(data);
+            onBotStatusChange?.(data);
         }
     }, [onBotStatusChange]);
 
     useEffect(() => {
-        fetchBotStatus();
-        const timer = setInterval(fetchBotStatus, 10000);
+        const cached = getCachedBotStatus();
+        if (cached) {
+            setBotStatus(cached);
+            onBotStatusChange?.(cached);
+        }
+        const unsubscribe = subscribeBotStatus((data) => {
+            setBotStatus(data);
+            onBotStatusChange?.(data);
+        });
+        fetchBotStatus(false);
+        const timer = setInterval(() => fetchBotStatus(false), 10000);
         const handleFocus = () => {
             if (typeof document !== 'undefined' && !document.hidden) {
-                fetchBotStatus();
+                fetchBotStatus(false);
             }
         };
         window.addEventListener('focus', handleFocus);
         return () => {
+            unsubscribe();
             clearInterval(timer);
             window.removeEventListener('focus', handleFocus);
         };
-    }, [fetchBotStatus]);
+    }, [fetchBotStatus, onBotStatusChange]);
 
     const isDashboard = activePage === 'dashboard';
     const isMap = activePage === 'map';
@@ -442,7 +449,11 @@ export function LeanHeader({
                                 type="button"
                                 onClick={() => setBotControlModalOpen(true)}
                                 className={`h-8 hidden sm:flex items-center gap-1 sm:gap-1.5 px-2 sm:px-2.5 rounded-lg border text-xs font-bold transition-all shadow-xs cursor-pointer shrink-0 ${
-                                    botStatus?.connected
+                                    botStatus === null
+                                        ? isDark
+                                            ? 'bg-slate-800/80 border-slate-700 text-slate-300'
+                                            : 'bg-slate-100 border-slate-200 text-slate-600'
+                                        : botStatus?.connected
                                         ? isDark
                                             ? 'bg-emerald-950/70 hover:bg-emerald-900/80 border-emerald-600/50 text-emerald-300'
                                             : 'bg-emerald-50 hover:bg-emerald-100 border-emerald-200 text-emerald-800'
@@ -458,18 +469,26 @@ export function LeanHeader({
                             >
                                 <span
                                     className={`w-2 h-2 rounded-full shrink-0 ${
-                                        botStatus?.connected ? 'bg-emerald-500 animate-pulse' : 'bg-rose-500'
+                                        botStatus === null
+                                            ? 'bg-slate-400 animate-pulse'
+                                            : botStatus?.connected
+                                            ? 'bg-emerald-500 animate-pulse'
+                                            : 'bg-rose-500'
                                     }`}
                                 />
                                 <span className="hidden lg:inline">Bot WA:</span>
                                 <span className="text-[10px] sm:text-xs">
-                                    {botStatus?.connected ? 'Online' : 'Offline'}
+                                    {botStatus === null ? '...' : botStatus?.connected ? 'Online' : 'Offline'}
                                 </span>
                             </button>
                         ) : (
                             <div
                                 className={`h-8 hidden sm:flex items-center gap-1 sm:gap-1.5 px-2 sm:px-2.5 rounded-lg border text-xs font-bold shadow-xs shrink-0 ${
-                                    botStatus?.connected
+                                    botStatus === null
+                                        ? isDark
+                                            ? 'bg-slate-800/80 border-slate-700 text-slate-300'
+                                            : 'bg-slate-100 border-slate-200 text-slate-600'
+                                        : botStatus?.connected
                                         ? isDark
                                             ? 'bg-emerald-950/70 border-emerald-600/50 text-emerald-300'
                                             : 'bg-emerald-50 border-emerald-200 text-emerald-800'
@@ -485,12 +504,16 @@ export function LeanHeader({
                             >
                                 <span
                                     className={`w-2 h-2 rounded-full shrink-0 ${
-                                        botStatus?.connected ? 'bg-emerald-500 animate-pulse' : 'bg-rose-500'
+                                        botStatus === null
+                                            ? 'bg-slate-400 animate-pulse'
+                                            : botStatus?.connected
+                                            ? 'bg-emerald-500 animate-pulse'
+                                            : 'bg-rose-500'
                                     }`}
                                 />
                                 <span className="hidden lg:inline">Bot WA:</span>
                                 <span className="text-[10px] sm:text-xs">
-                                    {botStatus?.connected ? 'Online' : 'Offline'}
+                                    {botStatus === null ? '...' : botStatus?.connected ? 'Online' : 'Offline'}
                                 </span>
                             </div>
                         )}
@@ -527,6 +550,8 @@ export function LeanHeader({
                                 {isAdmin && (
                                     <Link
                                         href="/users"
+                                        prefetch
+                                        cacheFor="30s"
                                         className={`${navChipBase} ${
                                             isUsers
                                                 ? `w-7 sm:w-auto px-0 sm:px-2.5 ${activeEmeraldNavClass}`
@@ -636,14 +661,16 @@ export function LeanHeader({
             </header>
 
             {/* BOT CONTROL MODAL (CONFIGURED FOR BOT V2 - ADMIN ONLY) */}
-            {isAdmin && (
-                <BotControlModal
-                    open={botControlModalOpen}
-                    onOpenChange={setBotControlModalOpen}
-                    botStatus={botStatus}
-                    onRefreshStatus={fetchBotStatus}
-                    botVersion="v2"
-                />
+            {isAdmin && botControlModalOpen && (
+                <Suspense fallback={null}>
+                    <BotControlModal
+                        open={botControlModalOpen}
+                        onOpenChange={setBotControlModalOpen}
+                        botStatus={botStatus}
+                        onRefreshStatus={() => fetchBotStatusShared({ force: true })}
+                        botVersion="v2"
+                    />
+                </Suspense>
             )}
         </>
     );

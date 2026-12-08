@@ -4,11 +4,14 @@ namespace App\Http\Controllers;
 
 use App\Services\WhatsAppBotLauncher;
 use Illuminate\Http\Request;
+use Illuminate\Support\Facades\Cache;
 use Illuminate\Support\Facades\Http;
 use Illuminate\Support\Facades\Log;
 
 class BotControlController extends Controller
 {
+    private const BOT_STATUS_CACHE_KEY = 'telunas_bot_status_probe';
+    private const BOT_STATUS_CACHE_TTL_SECONDS = 3;
     private function botPort(): int
     {
         $port = (int) config('services.bot.port', 3000);
@@ -28,28 +31,48 @@ class BotControlController extends Controller
         return method_exists($user, 'isAdmin') ? $user->isAdmin() : ($user->role === 'admin');
     }
 
-    public function getBotStatus()
+    public function getBotStatus(Request $request)
     {
+        if (!$request->boolean('fresh')) {
+            $cached = Cache::get(self::BOT_STATUS_CACHE_KEY);
+            if (is_array($cached)) {
+                return response()->json($cached);
+            }
+        }
+
         $port = $this->botPort();
-        foreach (["http://127.0.0.1:{$port}/status", "http://localhost:{$port}/status"] as $url) {
-            try {
-                $response = Http::timeout(2.0)->get($url);
-                if ($response->successful()) {
-                    $data = $response->json();
+        $url = "http://127.0.0.1:{$port}/status";
+
+        try {
+            $response = Http::connectTimeout(0.5)->timeout(0.8)->get($url);
+            if ($response->successful()) {
+                $data = $response->json();
+                if (is_array($data)) {
                     if (!empty($data['phone'])) {
                         $clean = preg_replace('/[^0-9]/', '', (string) $data['phone']);
                         $data['wa_url'] = "https://wa.me/{$clean}";
                     } else {
                         $data['wa_url'] = null;
                     }
+                    Cache::put(
+                        self::BOT_STATUS_CACHE_KEY,
+                        $data,
+                        now()->addSeconds(self::BOT_STATUS_CACHE_TTL_SECONDS)
+                    );
                     return response()->json($data);
                 }
-            } catch (\Throwable $e) {
-                Log::debug("[BotControlController] Status probe failed for {$url}: " . $e->getMessage());
             }
+        } catch (\Throwable $e) {
+            Log::debug("[BotControlController] Status probe failed for {$url}: " . $e->getMessage());
         }
 
-        return response()->json(['connected' => false, 'status' => 'offline', 'wa_url' => null], 200);
+        $offlinePayload = ['connected' => false, 'status' => 'offline', 'wa_url' => null];
+        Cache::put(
+            self::BOT_STATUS_CACHE_KEY,
+            $offlinePayload,
+            now()->addSeconds(self::BOT_STATUS_CACHE_TTL_SECONDS)
+        );
+        return response()->json($offlinePayload, 200);
     }
 
     public function startBot(Request $request)
@@ -57,6 +80,8 @@ class BotControlController extends Controller
         if (!$this->isAdminUser($request->user())) {
             return response()->json(['success' => false, 'message' => 'Hanya Admin yang dapat menyalakan bot.'], 403);
         }
+
+        Cache::forget(self::BOT_STATUS_CACHE_KEY);
 
         try {
             $result = app(WhatsAppBotLauncher::class)->start('v2');
@@ -79,6 +104,8 @@ class BotControlController extends Controller
         if (!$this->isAdminUser($request->user())) {
             return response()->json(['success' => false, 'message' => 'Hanya Admin yang dapat mematikan bot.'], 403);
         }
+
+        Cache::forget(self::BOT_STATUS_CACHE_KEY);
 
         $port = $this->botPort();
         $apiKey = $this->botApiKey();
@@ -237,6 +264,8 @@ class BotControlController extends Controller
         if (!$this->isAdminUser($request->user())) {
             return response()->json(['success' => false, 'message' => 'Hanya Admin yang dapat memutuskan sesi bot.'], 403);
         }
+
+        Cache::forget(self::BOT_STATUS_CACHE_KEY);
 
         $port = $this->botPort();
         $apiKey = $this->botApiKey();
@@ -510,6 +539,8 @@ class BotControlController extends Controller
         if (!$this->isAdminUser($request->user())) {
             return response()->json(['success' => false, 'message' => 'Hanya Admin yang dapat membersihkan file sesi bot.'], 403);
         }
+
+        Cache::forget(self::BOT_STATUS_CACHE_KEY);
 
         $port = $this->botPort();
         $apiKey = $this->botApiKey();
