@@ -3,8 +3,10 @@
 namespace Tests\Feature;
 
 use App\Console\Commands\CheckLeanIssueEscalationsCommand;
+use App\Models\DashboardNotification;
 use App\Models\LeanIssue;
 use App\Models\User;
+use App\Models\UserAuditLog;
 use App\Services\GoogleSheetsSyncService;
 use App\Services\LeanSheetDirectService;
 use Illuminate\Foundation\Testing\RefreshDatabase;
@@ -358,6 +360,98 @@ class ReporterDrivenWorkflowTest extends TestCase
 
         $this->assertNotNull($normalTicket->group_escalated_at);
         $this->assertNotNull($normalTicket->owner_escalated_at);
+
+        Carbon::setTestNow();
+    }
+
+    public function test_request_delete_enforces_authorization_validation_cooldown_and_notifies_admins(): void
+    {
+        Carbon::setTestNow(Carbon::parse('2026-12-10 11:00:00', 'Asia/Jakarta'));
+
+        $hkUser = $this->makeUser('department', 'HK', 'Siti HK', '081234567102');
+        $engUser = $this->makeUser('department', 'Engineer', 'Budi Eng', '081234567101');
+        $kitchenUser = $this->makeUser('department', 'Kitchen', 'Dedi Kitchen', '081234567103');
+        $admin1 = $this->makeUser('admin', 'Admin', 'Admin Satu', '08113861133');
+        $this->makeUser('admin', 'Admin', 'Admin Dua (Same Phone)', '628113861133');
+        $this->makeUser('admin', 'Admin', 'Admin Tiga', '081122334455');
+
+        $issue = LeanIssue::create([
+            'reporter_user_id'   => $hkUser->id,
+            'reporter_name'      => 'Siti HK',
+            'reporter_dept'      => 'HK',
+            'reporter_phone'     => '081234567102',
+            'target_departments' => ['Engineer'],
+            'location'           => 'TBR - Villa 08',
+            'title'              => 'Salah input lokasi',
+            'description'        => 'Harusnya tidak dilaporkan',
+            'status'             => 'open',
+        ]);
+
+        // Unrelated department cannot request delete (403)
+        $this->actingAs($kitchenUser)->postJson("/lapangan/issues/{$issue->id}/request-delete", [
+            'reason' => 'Saya departemen lain ingin hapus',
+        ])->assertStatus(403);
+        Http::assertNothingSent();
+
+        // Admin cannot use request-delete (422, Admin deletes directly)
+        $this->actingAs($admin1)->postJson("/lapangan/issues/{$issue->id}/request-delete", [
+            'reason' => 'Admin langsung hapus saja',
+        ])->assertStatus(422);
+
+        // Short reason rejected (422)
+        $this->actingAs($hkUser)->postJson("/lapangan/issues/{$issue->id}/request-delete", [
+            'reason' => 'abcd',
+        ])->assertStatus(422);
+
+        // Reporter submits valid deletion request -> 200, logs timeline, audit, dashboard notif, & 2 deduplicated WA DMs
+        $res = $this->actingAs($hkUser)->postJson("/lapangan/issues/{$issue->id}/request-delete", [
+            'reason' => 'Laporan duplikat dengan tiket sebelumnya',
+        ]);
+        $res->assertStatus(200)
+            ->assertJson([
+                'success'       => true,
+                'wa_sent_count' => 2,
+                'admin_count'   => 2,
+            ]);
+
+        $issue->refresh();
+        $deleteReqLogs = collect($issue->progress_logs ?? [])->where('type', 'delete_requested');
+        $this->assertCount(1, $deleteReqLogs);
+        $this->assertSame($hkUser->id, $deleteReqLogs->first()['actor_user_id']);
+
+        $this->assertDatabaseHas('dashboard_notifications', [
+            'role_target' => 'admin',
+            'type'        => 'issue_delete_request',
+        ]);
+        $this->assertSame(1, DashboardNotification::where('type', 'issue_delete_request')->count());
+        $this->assertSame(1, UserAuditLog::where('action', 'ISSUE_DELETE_REQUESTED')->count());
+
+        $directCalls = collect(Http::recorded())
+            ->filter(fn ($pair) => str_ends_with($pair[0]->url(), '/notify-direct'))
+            ->values();
+        $this->assertCount(2, $directCalls);
+        $this->assertSame(['628113861133', '6281122334455'], $directCalls->map(fn ($p) => $p[0]['phone'])->all());
+        $this->assertStringContainsString('PENGAJUAN HAPUS TIKET KE ADMIN', $directCalls[0][0]['message']);
+
+        // Same user re-requesting within 10 minutes is blocked by cooldown (422)
+        Carbon::setTestNow(Carbon::parse('2026-12-10 11:02:00', 'Asia/Jakarta'));
+        $this->actingAs($hkUser)->postJson("/lapangan/issues/{$issue->id}/request-delete", [
+            'reason' => 'Kirim ulang lagi dalam 2 menit',
+        ])->assertStatus(422);
+
+        // Target department user CAN independently submit request (different actor)
+        $this->actingAs($engUser)->postJson("/lapangan/issues/{$issue->id}/request-delete", [
+            'reason' => 'Konfirmasi dari Engineer memang duplikat',
+        ])->assertStatus(200);
+
+        // After 11 minutes, original reporter can submit again if ticket is still open
+        Carbon::setTestNow(Carbon::parse('2026-12-10 11:11:00', 'Asia/Jakarta'));
+        $this->actingAs($hkUser)->postJson("/lapangan/issues/{$issue->id}/request-delete", [
+            'reason' => 'Follow up penghapusan tiket',
+        ])->assertStatus(200);
+
+        $issue->refresh();
+        $this->assertCount(3, collect($issue->progress_logs ?? [])->where('type', 'delete_requested'));
 
         Carbon::setTestNow();
     }

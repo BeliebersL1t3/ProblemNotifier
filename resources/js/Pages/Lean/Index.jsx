@@ -665,12 +665,26 @@ export default function LeanIndex({
     const [issueToDelete, setIssueToDelete] = useState(null);
     const [deleteReason, setDeleteReason] = useState('');
     const [isDeleting, setIsDeleting] = useState(false);
+    const [showRequestDeleteModal, setShowRequestDeleteModal] = useState(null);
+    const [requestDeleteReason, setRequestDeleteReason] = useState('');
+    const [isRequestingDelete, setIsRequestingDelete] = useState(false);
+
+    const openDeleteModal = (issue, initialReason = '') => {
+        setDeleteReason(initialReason || '');
+        setIssueToDelete(issue);
+    };
+
+    const closeDeleteModal = () => {
+        setIssueToDelete(null);
+        setDeleteReason('');
+    };
 
     useEffect(() => {
-        setDeleteReason('');
-    }, [issueToDelete?.id]);
+        setRequestDeleteReason('');
+    }, [showRequestDeleteModal?.id]);
     const [actionNotice, setActionNotice] = useState(null);
     const [nowMs, setNowMs] = useState(() => Date.now());
+    const [editNowMs, setEditNowMs] = useState(() => Date.now());
 
     // Keep latest issues accessible to global event listeners & deep-link handlers
     const issuesRef = useRef(issues);
@@ -1020,6 +1034,33 @@ export default function LeanIndex({
                 : 'Tiket ini sudah tidak tersedia (telah dihapus atau diarsipkan).');
         }
     }, [issues, selectedDetailIssue, isEn, isIssuesLoaded]);
+
+    // Dedicated 1s live countdown ticker ONLY while Edit Modal or eligible Open Detail Modal is open
+    const editWatchTarget = showEditModal || activeDetailIssue;
+    const editWatchExpiresAt = editWatchTarget?.edit_window_expires_at || null;
+    const editWatchActive = Boolean(
+        editWatchTarget
+        && editWatchTarget.status === 'open'
+        && editWatchTarget.can_edit_report
+        && editWatchExpiresAt
+    );
+
+    useEffect(() => {
+        setEditNowMs(Date.now());
+        if (!editWatchActive || !editWatchExpiresAt) return;
+        const expiresMs = Date.parse(editWatchExpiresAt);
+        if (!Number.isFinite(expiresMs)) return;
+
+        const intervalId = setInterval(() => {
+            const now = Date.now();
+            setEditNowMs(now);
+            if (now > expiresMs + 1500) {
+                clearInterval(intervalId);
+            }
+        }, 1000);
+
+        return () => clearInterval(intervalId);
+    }, [editWatchActive, editWatchExpiresAt, editWatchTarget?.id, editWatchTarget?.edit_count]);
 
     // --- Report Form State ---
     const [formMainLoc, setFormMainLoc] = useState(() => {
@@ -1876,20 +1917,47 @@ export default function LeanIndex({
         return Boolean(ticketRep && ((userStaff && ticketRep === userStaff) || (userName && ticketRep === userName)));
     };
 
-    const getEditEligibility = (issue) => {
-        if (!issue) return { allowed: false, remainingEdits: 0, remainingMinutes: 0 };
+    const formatEditCountdown = (totalSeconds) => {
+        const safe = Math.max(0, Math.floor(Number(totalSeconds) || 0));
+        const mins = Math.floor(safe / 60);
+        const secs = safe % 60;
+        return `${String(mins).padStart(2, '0')}:${String(secs).padStart(2, '0')}`;
+    };
+
+    const getEditEligibility = (issue, referenceNowMs = editNowMs) => {
+        if (!issue) {
+            return {
+                allowed: false,
+                remainingEdits: 0,
+                remainingMinutes: 0,
+                remainingSeconds: 0,
+                expired: false,
+                isUrgent: false,
+                isCritical: false,
+            };
+        }
         const maxEdits = Number(issue.max_edits || 2);
         const usedEdits = Number(issue.edit_count || 0);
         const remainingEdits = Math.max(0, maxEdits - usedEdits);
         const expiresMs = issue.edit_window_expires_at ? Date.parse(issue.edit_window_expires_at) : null;
-        const remainingMinutes = expiresMs && Number.isFinite(expiresMs)
-            ? Math.max(0, Math.ceil((expiresMs - nowMs) / 60000))
-            : 0;
+        const hasExpires = expiresMs !== null && Number.isFinite(expiresMs);
+        const diffMs = hasExpires ? (expiresMs - referenceNowMs) : 0;
+        const remainingSeconds = hasExpires ? Math.max(0, Math.ceil(diffMs / 1000)) : 0;
+        const remainingMinutes = hasExpires ? Math.max(0, Math.ceil(diffMs / 60000)) : 0;
+        const expired = hasExpires && referenceNowMs > expiresMs;
         const allowed = Boolean(issue.can_edit_report)
             && issue.status === 'open'
             && remainingEdits > 0
-            && (expiresMs === null || nowMs <= expiresMs);
-        return { allowed, remainingEdits, remainingMinutes };
+            && !expired;
+        return {
+            allowed,
+            remainingEdits,
+            remainingMinutes,
+            remainingSeconds,
+            expired,
+            isUrgent: remainingSeconds > 0 && remainingSeconds <= 300,
+            isCritical: remainingSeconds > 0 && remainingSeconds <= 60,
+        };
     };
 
     const openEditModal = (issue) => {
@@ -3011,6 +3079,54 @@ export default function LeanIndex({
                 },
             }),
         });
+    };
+
+    // Submit Formal Request-Delete Notification to Admin
+    const handleRequestDeleteSubmit = async (e) => {
+        e.preventDefault();
+        if (!showRequestDeleteModal || isRequestingDelete) return;
+        const trimmedReason = requestDeleteReason.trim();
+        if (trimmedReason.length < 5) {
+            alert(isEn ? 'Request reason is required (minimum 5 characters).' : 'Alasan pengajuan hapus wajib diisi minimal 5 karakter.');
+            return;
+        }
+
+        setIsRequestingDelete(true);
+        try {
+            const tokenMeta = typeof document !== 'undefined' ? document.querySelector('meta[name="csrf-token"]') : null;
+            const csrfToken = tokenMeta ? tokenMeta.getAttribute('content') : null;
+
+            const res = await axios.post(`/lapangan/issues/${showRequestDeleteModal.id}/request-delete`, {
+                reason: trimmedReason,
+            }, {
+                headers: {
+                    Accept: 'application/json',
+                    'X-Requested-With': 'XMLHttpRequest',
+                    ...(csrfToken ? { 'X-CSRF-TOKEN': csrfToken } : {}),
+                },
+                timeout: 30000,
+            });
+
+            const updatedIssue = res?.data?.issue;
+            if (updatedIssue && selectedDetailIssue && Number(selectedDetailIssue.id) === Number(updatedIssue.id)) {
+                setSelectedDetailIssue((prev) => ({ ...prev, ...updatedIssue }));
+            }
+
+            const waSentCount = Number(res?.data?.wa_sent_count || 0);
+            setShowRequestDeleteModal(null);
+            setRequestDeleteReason('');
+            showNotice(
+                waSentCount > 0 ? 'success' : 'warning',
+                res?.data?.message || (isEn ? 'Deletion request sent to Admin.' : 'Pengajuan hapus berhasil dikirim ke Admin.')
+            );
+            router.reload({ only: ['issues'], preserveScroll: true, preserveState: true });
+        } catch (err) {
+            const errs = err?.response?.data?.errors;
+            const firstErr = errs ? Object.values(errs).flat()[0] : null;
+            showNotice('error', firstErr || err?.response?.data?.message || err.message || (isEn ? 'Failed to send deletion request.' : 'Gagal mengirim pengajuan hapus.'));
+        } finally {
+            setIsRequestingDelete(false);
+        }
     };
 
     // --- Filter & Sort Issues based on Status Checklist, Department, Live Search & Sort Mode ---
@@ -4301,7 +4417,7 @@ export default function LeanIndex({
                                                                             type="button"
                                                                             onClick={(e) => {
                                                                                 e.stopPropagation();
-                                                                                setIssueToDelete(issue);
+                                                                                openDeleteModal(issue);
                                                                             }}
                                                                             className={`inline-flex items-center gap-1 px-2.5 py-1.5 rounded-lg border text-[10.5px] font-semibold cursor-pointer ${
                                                                                 isDark
@@ -4527,7 +4643,7 @@ export default function LeanIndex({
                                                                 {currentUser?.is_admin ? (
                                                                     <button
                                                                         type="button"
-                                                                        onClick={() => setIssueToDelete(issue)}
+                                                                        onClick={() => openDeleteModal(issue)}
                                                                         className={`p-1 rounded-md border ${
                                                                             isDark
                                                                                 ? 'bg-rose-500/10 text-rose-400 border-rose-500/30'
@@ -4795,7 +4911,7 @@ export default function LeanIndex({
                                                     {currentUser?.is_admin ? (
                                                         <button
                                                             type="button"
-                                                            onClick={() => setIssueToDelete(issue)}
+                                                            onClick={() => openDeleteModal(issue)}
                                                             className={`p-1 rounded-md border transition ${
                                                                 isDark
                                                                     ? 'bg-rose-500/10 hover:bg-rose-500/20 text-rose-400 border-rose-500/30 hover:border-rose-500/60'
@@ -4992,7 +5108,7 @@ export default function LeanIndex({
                                                             type="button"
                                                             onClick={(e) => {
                                                                 e.stopPropagation();
-                                                                setIssueToDelete(issue);
+                                                                openDeleteModal(issue);
                                                             }}
                                                             className={`opacity-0 group-hover:opacity-100 p-1 rounded-md transition-opacity ${
                                                                 isDark
@@ -5776,10 +5892,22 @@ export default function LeanIndex({
                                         <Pencil className="w-4 h-4 text-indigo-400" />
                                         <span>{isEn ? 'Edit Report (Reporter Only)' : 'Edit Laporan (Khusus Pelapor)'}</span>
                                     </h3>
-                                    <p className={`text-xs mt-0.5 ${isDark ? 'text-slate-400' : 'text-slate-500'}`}>
-                                        #{showEditModal.issue_code || showEditModal.id} &bull; {isEn
-                                            ? `${editMeta.remainingEdits}/2 edits left • ${editMeta.remainingMinutes} min remaining`
-                                            : `Sisa ${editMeta.remainingEdits}/2 edit • ${editMeta.remainingMinutes} menit tersisa`}
+                                    <p className={`text-xs mt-0.5 flex items-center gap-2 flex-wrap ${isDark ? 'text-slate-400' : 'text-slate-500'}`}>
+                                        <span>#{showEditModal.issue_code || showEditModal.id} &bull; {isEn ? `${editMeta.remainingEdits}/2 edits left` : `Sisa ${editMeta.remainingEdits}/2 edit`}</span>
+                                        <span className={`inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[11px] font-bold tabular-nums border ${
+                                            editMeta.expired || editMeta.isCritical
+                                                ? (isDark ? 'bg-rose-500/20 text-rose-300 border-rose-500/45' : 'bg-rose-100 text-rose-800 border-rose-300')
+                                                : editMeta.isUrgent
+                                                ? (isDark ? 'bg-amber-500/20 text-amber-300 border-amber-500/45' : 'bg-amber-100 text-amber-800 border-amber-300')
+                                                : (isDark ? 'bg-indigo-500/20 text-indigo-300 border-indigo-500/40' : 'bg-indigo-100 text-indigo-800 border-indigo-300')
+                                        } ${editMeta.isCritical ? 'animate-pulse' : ''}`}>
+                                            <Clock className="w-3 h-3" />
+                                            <span>
+                                                {editMeta.expired
+                                                    ? (isEn ? '00:00 (Expired)' : '00:00 (Berakhir)')
+                                                    : `${formatEditCountdown(editMeta.remainingSeconds)} ${isEn ? 'left' : 'tersisa'}`}
+                                            </span>
+                                        </span>
                                     </p>
                                 </div>
                                 <button
@@ -5790,6 +5918,19 @@ export default function LeanIndex({
                                     <X className="w-4 h-4" />
                                 </button>
                             </div>
+
+                            {editMeta.expired && (
+                                <div className={`p-2.5 rounded-xl border text-xs font-semibold flex items-center gap-2 ${
+                                    isDark ? 'bg-rose-950/60 border-rose-500/50 text-rose-200' : 'bg-rose-50 border-rose-300 text-rose-900'
+                                }`}>
+                                    <AlertTriangle className="w-4 h-4 text-rose-400 shrink-0" />
+                                    <span>
+                                        {isEn
+                                            ? 'The 30-minute edit window has expired. Changes can no longer be saved.'
+                                            : 'Batas waktu edit 30 menit telah berakhir. Perubahan tidak dapat disimpan lagi.'}
+                                    </span>
+                                </div>
+                            )}
 
                             <form onSubmit={handleEditSubmit} className="space-y-3.5">
                                 {/* Read-only Title */}
@@ -5941,7 +6082,7 @@ export default function LeanIndex({
                                     </button>
                                     <button
                                         type="submit"
-                                        disabled={isSubmitting}
+                                        disabled={isSubmitting || !editMeta.allowed}
                                         className="flex-1 py-2 rounded-lg bg-indigo-600 hover:bg-indigo-500 disabled:opacity-50 text-white text-xs font-bold shadow-md cursor-pointer inline-flex items-center justify-center gap-1.5"
                                     >
                                         {isSubmitting && <Loader2 className="w-3.5 h-3.5 animate-spin" />}
@@ -6405,7 +6546,7 @@ export default function LeanIndex({
                                     </button>
                                     <button
                                         type="submit"
-                                        disabled={isSubmitting}
+                                        disabled={isSubmitting || !editMeta.allowed}
                                         className="flex-1 py-2 rounded-lg bg-indigo-600 hover:bg-indigo-500 disabled:opacity-50 text-white text-xs font-bold shadow-md cursor-pointer inline-flex items-center justify-center gap-1.5"
                                     >
                                         {isSubmitting && <Loader2 className="w-3.5 h-3.5 animate-spin" />}
@@ -6945,22 +7086,79 @@ export default function LeanIndex({
                                 )
                             )}
 
+                            {/* BANNER PERMINTAAN HAPUS KE ADMIN */}
+                            {(() => {
+                                const logs = Array.isArray(activeDetailIssue.progress_logs) ? activeDetailIssue.progress_logs : [];
+                                const reqLogs = logs.filter((l) => l && l.type === 'delete_requested');
+                                if (reqLogs.length === 0) return null;
+                                const latestReq = reqLogs[reqLogs.length - 1];
+                                const reqReasonText = latestReq.reason || '';
+                                return (
+                                    <div className={`p-3 rounded-xl border flex flex-col sm:flex-row sm:items-center justify-between gap-2.5 ${
+                                        isDark ? 'bg-rose-950/35 border-rose-500/40 text-rose-100' : 'bg-rose-50 border-rose-300 text-rose-950'
+                                    }`}>
+                                        <div className="flex items-start gap-2 min-w-0">
+                                            <Trash2 className="w-4 h-4 text-rose-400 shrink-0 mt-0.5" />
+                                            <div className="text-[11px] leading-snug space-y-0.5">
+                                                <p className="font-bold">
+                                                    {isEn ? 'Deletion Requested to Admin' : 'Pengajuan Hapus Dikirim ke Admin'}
+                                                    {reqLogs.length > 1 ? ` (${reqLogs.length}x)` : ''}
+                                                </p>
+                                                <p className={isDark ? 'text-rose-200/90' : 'text-rose-900/90'}>
+                                                    <strong>{latestReq.actor}</strong>
+                                                    {latestReq.actor_dept ? ` (${formatDeptDisplay(latestReq.actor_dept)})` : ''}: "{reqReasonText || latestReq.message}"
+                                                </p>
+                                                {latestReq.created_at && (
+                                                    <p className={`text-[10px] ${isDark ? 'text-rose-300/70' : 'text-rose-700/75'}`}>
+                                                        {formatDateTimeId(latestReq.created_at)}
+                                                    </p>
+                                                )}
+                                            </div>
+                                        </div>
+                                        {currentUser?.is_admin && (
+                                            <button
+                                                type="button"
+                                                onClick={() => openDeleteModal(
+                                                    activeDetailIssue,
+                                                    `[Permintaan ${latestReq.actor}] ${reqReasonText}`.trim()
+                                                )}
+                                                className="px-3 py-1.5 rounded-lg bg-rose-600 hover:bg-rose-500 text-white keep-white text-[11px] font-bold flex items-center justify-center gap-1.5 shadow-xs shrink-0 cursor-pointer"
+                                            >
+                                                <Trash2 className="w-3.5 h-3.5" />
+                                                <span>{isEn ? 'Delete Ticket Now' : 'Hapus Tiket Sekarang'}</span>
+                                            </button>
+                                        )}
+                                    </div>
+                                );
+                            })()}
+
                             {/* PANEL EDIT LAPORAN KHUSUS PELAPOR (OPEN, <= 30 MENIT, MAKS 2X) */}
                             {(() => {
                                 const editMeta = getEditEligibility(activeDetailIssue);
                                 if (!editMeta.allowed) return null;
+                                const countdownPillClass = editMeta.isCritical
+                                    ? (isDark ? 'bg-rose-500/25 text-rose-200 border-rose-500/50 animate-pulse' : 'bg-rose-100 text-rose-800 border-rose-300 animate-pulse')
+                                    : editMeta.isUrgent
+                                    ? (isDark ? 'bg-amber-500/20 text-amber-300 border-amber-500/45' : 'bg-amber-100 text-amber-800 border-amber-300')
+                                    : (isDark ? 'bg-indigo-500/20 text-indigo-200 border-indigo-500/45' : 'bg-indigo-100 text-indigo-800 border-indigo-300');
                                 return (
                                     <div className={`p-3 rounded-xl border flex flex-col sm:flex-row sm:items-center justify-between gap-2.5 ${
                                         isDark ? 'bg-indigo-950/35 border-indigo-500/35 text-indigo-200' : 'bg-indigo-50 border-indigo-300 text-indigo-900'
                                     }`}>
                                         <div className="flex items-start gap-2 min-w-0">
                                             <Pencil className="w-4 h-4 text-indigo-400 shrink-0 mt-0.5" />
-                                            <div className="text-[11px] leading-snug">
-                                                <p className="font-bold">
-                                                    {isEn
-                                                        ? `Edit Report (${editMeta.remainingEdits}/2 edits left • ${editMeta.remainingMinutes} min remaining)`
-                                                        : `Edit Laporan (Sisa ${editMeta.remainingEdits}/2 edit • ${editMeta.remainingMinutes} menit tersisa)`}
-                                                </p>
+                                            <div className="text-[11px] leading-snug space-y-1">
+                                                <div className="flex items-center gap-2 flex-wrap">
+                                                    <p className="font-bold">
+                                                        {isEn
+                                                            ? `Edit Report (${editMeta.remainingEdits}/2 edits left)`
+                                                            : `Edit Laporan (Sisa ${editMeta.remainingEdits}/2 edit)`}
+                                                    </p>
+                                                    <span className={`inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[10.5px] font-bold tabular-nums border ${countdownPillClass}`}>
+                                                        <Clock className="w-3 h-3" />
+                                                        <span>{formatEditCountdown(editMeta.remainingSeconds)} {isEn ? 'left' : 'tersisa'}</span>
+                                                    </span>
+                                                </div>
                                                 <p className={`text-[10.5px] ${isDark ? 'text-indigo-300/80' : 'text-indigo-800/80'}`}>
                                                     {isEn
                                                         ? 'You can refine description, location, or photo while status is still Open (Title stays locked).'
@@ -7700,8 +7898,8 @@ export default function LeanIndex({
                                 {currentUser?.is_admin && (
                                     <button
                                         type="button"
-                                        onClick={() => setIssueToDelete(activeDetailIssue)}
-                                        className={`px-2.5 py-1 rounded-lg border text-[11px] font-semibold flex items-center gap-1 transition ${
+                                        onClick={() => openDeleteModal(activeDetailIssue)}
+                                        className={`px-2.5 py-1 rounded-lg border text-[11px] font-semibold flex items-center gap-1 transition cursor-pointer ${
                                             isDark
                                                 ? 'bg-rose-500/15 hover:bg-rose-500/25 text-rose-300 border-rose-500/30'
                                                 : 'bg-rose-50 hover:bg-rose-100 text-rose-700 border-rose-200'
@@ -7709,6 +7907,20 @@ export default function LeanIndex({
                                     >
                                         <Trash2 className="w-3 h-3 text-rose-500" />
                                         <span>{isEn ? 'Delete Ticket' : 'Hapus Tiket'}</span>
+                                    </button>
+                                )}
+                                {!currentUser?.is_admin && activeDetailIssue.can_request_delete && (
+                                    <button
+                                        type="button"
+                                        onClick={() => setShowRequestDeleteModal(activeDetailIssue)}
+                                        className={`px-2.5 py-1 rounded-lg border text-[11px] font-semibold flex items-center gap-1 transition cursor-pointer ${
+                                            isDark
+                                                ? 'bg-amber-500/15 hover:bg-amber-500/25 text-amber-300 border-amber-500/35'
+                                                : 'bg-amber-50 hover:bg-amber-100 text-amber-800 border-amber-300'
+                                        }`}
+                                    >
+                                        <Send className="w-3 h-3 text-rose-400" />
+                                        <span>{isEn ? 'Request Admin Delete' : 'Ajukan Hapus ke Admin'}</span>
                                     </button>
                                 )}
                             </div>
@@ -8018,7 +8230,7 @@ export default function LeanIndex({
                                 </div>
                             </div>
                             <button
-                                onClick={() => setIssueToDelete(null)}
+                                onClick={closeDeleteModal}
                                 disabled={isDeleting}
                                 className="w-8 h-8 rounded-lg bg-slate-800 hover:bg-slate-700 text-slate-400 hover:text-white flex items-center justify-center transition-colors"
                             >
@@ -8110,7 +8322,7 @@ export default function LeanIndex({
                         <div className="p-4 border-t border-slate-800 bg-slate-950/80 flex items-center justify-end gap-2.5">
                             <button
                                 type="button"
-                                onClick={() => setIssueToDelete(null)}
+                                onClick={closeDeleteModal}
                                 disabled={isDeleting}
                                 className="px-4 py-2 rounded-xl bg-slate-800 hover:bg-slate-700 text-slate-300 text-xs font-semibold transition"
                             >
@@ -8126,6 +8338,128 @@ export default function LeanIndex({
                                 <span>{isDeleting ? (isEn ? 'Deleting...' : 'Menghapus...') : (isEn ? 'Delete Ticket' : 'Hapus Tiket')}</span>
                             </button>
                         </div>
+                    </div>
+                </div>
+            )}
+
+            {/* MODAL: REQUEST DELETE TO ADMIN */}
+            {showRequestDeleteModal && (
+                <div className="fixed inset-0 z-[65] flex items-center justify-center p-4 bg-black/85 backdrop-blur-sm animate-in fade-in">
+                    <div className={`relative w-full max-w-md border rounded-2xl shadow-2xl overflow-hidden flex flex-col liquid-glass-modal ${
+                        isDark ? 'liquid-glass-dark' : 'liquid-glass-light'
+                    }`}>
+                        <div className="p-4 border-b border-slate-800 bg-amber-950/30 flex items-center justify-between">
+                            <div className="flex items-center gap-2.5">
+                                <div className="w-8 h-8 rounded-lg bg-rose-500/20 text-rose-400 flex items-center justify-center font-bold">
+                                    <Send className="w-4 h-4" />
+                                </div>
+                                <div>
+                                    <h3 className={`font-bold text-sm ${isDark ? 'text-white' : 'text-slate-900'}`}>
+                                        {isEn ? 'Request Admin Delete' : 'Ajukan Hapus ke Admin'} #{showRequestDeleteModal.issue_code || ('LEAN-' + showRequestDeleteModal.id)}
+                                    </h3>
+                                    <p className={`text-[11px] ${isDark ? 'text-slate-400' : 'text-slate-500'}`}>
+                                        {isEn ? 'Sends direct WhatsApp alert & dashboard notification to Admin' : 'Kirim notifikasi WhatsApp langsung & dashboard ke Admin'}
+                                    </p>
+                                </div>
+                            </div>
+                            <button
+                                type="button"
+                                onClick={() => setShowRequestDeleteModal(null)}
+                                disabled={isRequestingDelete}
+                                className="w-8 h-8 rounded-lg bg-slate-800 hover:bg-slate-700 text-slate-400 hover:text-white flex items-center justify-center transition-colors cursor-pointer"
+                            >
+                                <X className="w-4 h-4" />
+                            </button>
+                        </div>
+
+                        <form onSubmit={handleRequestDeleteSubmit} className="p-5 space-y-4">
+                            <div className={`p-3 border rounded-xl space-y-1 ${
+                                isDark ? 'bg-slate-800/80 border-slate-700' : 'bg-slate-50 border-slate-200'
+                            }`}>
+                                <div className={`text-xs font-bold line-clamp-2 ${isDark ? 'text-white' : 'text-slate-900'}`}>
+                                    {showRequestDeleteModal.title}
+                                </div>
+                                <div className={`text-[11px] flex items-center gap-2 flex-wrap ${isDark ? 'text-slate-400' : 'text-slate-600'}`}>
+                                    <span>{isEn ? 'Location:' : 'Lokasi:'} <strong className={isDark ? 'text-slate-300' : 'text-slate-800'}>{showRequestDeleteModal.location}</strong></span>
+                                    <span>&bull;</span>
+                                    <span>{isEn ? 'Status:' : 'Status:'} <strong className={isDark ? 'text-slate-300' : 'text-slate-800'}>{String(showRequestDeleteModal.status || 'open').toUpperCase()}</strong></span>
+                                </div>
+                            </div>
+
+                            <div>
+                                <div className="flex items-center justify-between gap-2 mb-1.5">
+                                    <label htmlFor="lean-request-delete-reason" className={`block text-xs font-semibold ${isDark ? 'text-slate-200' : 'text-slate-800'}`}>
+                                        {isEn ? 'Deletion Request Reason (Required):' : 'Alasan Pengajuan Hapus (Wajib):'} <span className="text-rose-400">*</span>
+                                    </label>
+                                    <span className={`text-[10px] font-semibold tabular-nums ${
+                                        requestDeleteReason.trim().length >= 5 ? 'text-emerald-400' : 'text-amber-300'
+                                    }`}>
+                                        {requestDeleteReason.trim().length}/500 ({isEn ? 'min 5' : 'min. 5'})
+                                    </span>
+                                </div>
+                                <div className="flex flex-wrap gap-1.5 mb-2">
+                                    {(isEn
+                                        ? ['Duplicate report', 'Wrong title / department', 'Wrong entry / test', 'No longer needed']
+                                        : ['Laporan duplikat', 'Salah judul / departemen', 'Salah input / uji coba', 'Tidak jadi dilaporkan']
+                                    ).map((preset) => (
+                                        <button
+                                            key={preset}
+                                            type="button"
+                                            onClick={() => setRequestDeleteReason(preset)}
+                                            disabled={isRequestingDelete}
+                                            className={`px-2 py-1 rounded-lg text-[10.5px] font-semibold border transition cursor-pointer ${
+                                                requestDeleteReason.trim() === preset
+                                                    ? 'bg-rose-600/30 border-rose-400/60 text-rose-200'
+                                                    : isDark
+                                                        ? 'bg-slate-800/80 hover:bg-slate-700 border-slate-700 text-slate-300'
+                                                        : 'bg-slate-100 hover:bg-slate-200 border-slate-300 text-slate-700'
+                                            }`}
+                                        >
+                                            {preset}
+                                        </button>
+                                    ))}
+                                </div>
+                                <textarea
+                                    id="lean-request-delete-reason"
+                                    rows={3}
+                                    maxLength={500}
+                                    value={requestDeleteReason}
+                                    onChange={(e) => setRequestDeleteReason(e.target.value)}
+                                    disabled={isRequestingDelete}
+                                    placeholder={isEn
+                                        ? 'Explain why Admin should delete this ticket (min 5 chars)...'
+                                        : 'Jelaskan mengapa Admin perlu menghapus tiket ini (minimal 5 karakter)...'}
+                                    className={`w-full rounded-xl border px-3 py-2 text-xs focus:outline-none focus:border-rose-500 ${
+                                        isDark
+                                            ? 'bg-slate-900/80 border-slate-700 text-white placeholder-slate-500'
+                                            : 'bg-white border-slate-300 text-slate-900 placeholder-slate-400'
+                                    }`}
+                                />
+                            </div>
+
+                            <div className="pt-1 flex items-center justify-end gap-2.5">
+                                <button
+                                    type="button"
+                                    onClick={() => setShowRequestDeleteModal(null)}
+                                    disabled={isRequestingDelete}
+                                    className="px-4 py-2 rounded-xl bg-slate-800 hover:bg-slate-700 text-slate-300 text-xs font-semibold transition cursor-pointer"
+                                >
+                                    {isEn ? 'Cancel' : 'Batal'}
+                                </button>
+                                <button
+                                    type="submit"
+                                    disabled={isRequestingDelete || requestDeleteReason.trim().length < 5}
+                                    className="px-4 py-2 rounded-xl bg-rose-600 hover:bg-rose-500 text-white text-xs font-bold shadow-md shadow-rose-600/30 flex items-center gap-1.5 transition disabled:opacity-50 cursor-pointer disabled:cursor-not-allowed"
+                                >
+                                    {isRequestingDelete ? (
+                                        <Loader2 className="w-3.5 h-3.5 animate-spin" />
+                                    ) : (
+                                        <Send className="w-3.5 h-3.5" />
+                                    )}
+                                    <span>{isRequestingDelete ? (isEn ? 'Sending...' : 'Mengirim...') : (isEn ? 'Send Request' : 'Kirim Pengajuan')}</span>
+                                </button>
+                            </div>
+                        </form>
                     </div>
                 </div>
             )}

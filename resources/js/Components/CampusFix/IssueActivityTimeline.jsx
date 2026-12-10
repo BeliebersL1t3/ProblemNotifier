@@ -31,6 +31,7 @@ const DARK_BADGE_STYLES = {
     pin_placed: 'bg-teal-500/20 text-teal-300 border-teal-500/30',
     pin_moved: 'bg-cyan-500/20 text-cyan-300 border-cyan-500/30',
     pin_removed: 'bg-slate-500/20 text-slate-300 border-slate-500/30',
+    delete_requested: 'bg-rose-500/20 text-rose-300 border-rose-500/40',
     deleted: 'bg-rose-500/20 text-rose-300 border-rose-500/30',
 };
 
@@ -52,6 +53,7 @@ const LIGHT_BADGE_STYLES = {
     pin_placed: 'bg-teal-100 text-teal-800 border-teal-300',
     pin_moved: 'bg-cyan-100 text-cyan-800 border-cyan-300',
     pin_removed: 'bg-slate-100 text-slate-700 border-slate-300',
+    delete_requested: 'bg-rose-100 text-rose-800 border-rose-300',
     deleted: 'bg-rose-100 text-rose-800 border-rose-300',
 };
 
@@ -165,6 +167,7 @@ export default function IssueActivityTimeline({
             pin_placed: isEn ? 'Pin Placed' : 'Pin Dipasang',
             pin_moved: isEn ? 'Pin Moved' : 'Pin Dipindah',
             pin_removed: isEn ? 'Pin Removed' : 'Pin Dilepas',
+            delete_requested: isEn ? 'Delete Requested' : 'Ajukan Hapus',
             deleted: isEn ? 'Deleted' : 'Dihapus',
         }[effectiveLogType] || effectiveLogType;
 

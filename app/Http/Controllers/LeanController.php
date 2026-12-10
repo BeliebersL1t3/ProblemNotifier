@@ -561,6 +561,7 @@ class LeanController extends Controller
                 'edit_window_expires_at' => $item->getEditWindowExpiresAt()?->toIso8601String(),
                 'can_edit_report'        => $item->canBeEditedBy($authUser),
                 'can_delete'             => $authUser->isAdmin(),
+                'can_request_delete'     => !$authUser->isAdmin() && ($item->isReporter($authUser) || self::canUserManageIssue($authUser, $item)),
                 'transfer_history'       => $item->transfer_history ?? [],
                 'pending_transfer'       => $item->pending_transfer,
                 'can_decide_transfer'    => self::canUserDecidePendingTransfer($authUser, $item),
@@ -2543,6 +2544,217 @@ class LeanController extends Controller
             'message' => 'Pin lokasi berhasil ditautkan ke isu #' . $issue->id,
             'issue'   => $issue,
         ]);
+    }
+
+    /**
+     * Allow the owning reporter or target department to formally request Admin soft-deletion.
+     */
+    public function requestDelete(Request $request, LeanIssue $issue)
+    {
+        $user = $request->user();
+        if (!$user || $user->is_active === false) {
+            return $this->actionErrorResponse($request, 'Akun Anda tidak aktif atau tidak terautentikasi.', 403);
+        }
+        if ($user->isAdmin()) {
+            return $this->actionErrorResponse($request, 'Akun Admin dapat langsung menghapus tiket menggunakan tombol Hapus Tiket.', 422);
+        }
+
+        $isReporter = $issue->isReporter($user);
+        $canManage = self::canUserManageIssue($user, $issue);
+        if (!$isReporter && !$canManage) {
+            return $this->actionErrorResponse(
+                $request,
+                'Hanya pelapor pemilik laporan atau departemen penangan yang dapat mengajukan penghapusan tiket ini.',
+                403
+            );
+        }
+
+        $reason = trim((string) $request->input('reason', ''));
+        if (mb_strlen($reason) < 5) {
+            return $this->actionErrorResponse(
+                $request,
+                'Alasan pengajuan hapus wajib diisi minimal 5 karakter.',
+                422,
+                ['reason' => ['Alasan pengajuan hapus wajib diisi minimal 5 karakter.']]
+            );
+        }
+        if (mb_strlen($reason) > 500) {
+            return $this->actionErrorResponse(
+                $request,
+                'Alasan pengajuan hapus maksimal 500 karakter.',
+                422,
+                ['reason' => ['Alasan pengajuan hapus maksimal 500 karakter.']]
+            );
+        }
+
+        $actorName = $user->staff_name ?: $user->name;
+        $actorDept = self::normalizeDepartment((string) $user->department) ?: ($issue->reporter_dept ?: 'Umum');
+        $roleLabel = $isReporter ? 'Pelapor' : 'Departemen Penangan';
+        $cooldownErr = null;
+        $nowCutoff = Carbon::now('Asia/Jakarta')->subMinutes(10);
+
+        $lockedIssue = DB::transaction(function () use (
+            $request,
+            $issue,
+            $user,
+            $actorName,
+            $actorDept,
+            $reason,
+            $isReporter,
+            $nowCutoff,
+            &$cooldownErr
+        ) {
+            $locked = LeanIssue::whereKey($issue->id)->lockForUpdate()->firstOrFail();
+
+            $logs = is_array($locked->progress_logs) ? $locked->progress_logs : [];
+            foreach ($logs as $entry) {
+                if (!is_array($entry) || ($entry['type'] ?? null) !== 'delete_requested') {
+                    continue;
+                }
+                if ((int) ($entry['actor_user_id'] ?? 0) !== (int) $user->id) {
+                    continue;
+                }
+                $tsVal = $entry['created_at'] ?? null;
+                if (!empty($tsVal)) {
+                    try {
+                        if (Carbon::parse($tsVal)->gt($nowCutoff)) {
+                            $cooldownErr = $this->actionErrorResponse(
+                                $request,
+                                'Pengajuan hapus untuk tiket ini baru saja dikirim ke Admin. Mohon tunggu respon Admin atau coba lagi dalam 10 menit.',
+                                422
+                            );
+                            return $locked;
+                        }
+                    } catch (\Throwable $e) {
+                        Log::warning('Failed parsing delete_requested timestamp during cooldown check', [
+                            'issue_id' => $locked->id,
+                            'error'    => $e->getMessage(),
+                        ]);
+                    }
+                }
+            }
+
+            $locked->addProgressLog(
+                'delete_requested',
+                $actorName,
+                $actorDept,
+                "Mengajukan penghapusan tiket ke Admin: \"{$reason}\"",
+                [
+                    'actor_user_id' => $user->id,
+                    'reason'        => $reason,
+                    'role_context'  => $isReporter ? 'reporter' : 'target_department',
+                ]
+            );
+            $locked->save();
+
+            return $locked;
+        });
+
+        if ($cooldownErr !== null) {
+            return $cooldownErr;
+        }
+
+        $issueCode = self::formatIssueCode($lockedIssue);
+
+        try {
+            UserAuditLog::record(
+                $user,
+                null,
+                'ISSUE_DELETE_REQUESTED',
+                [
+                    'issue_id'           => $lockedIssue->id,
+                    'issue_code'         => $issueCode,
+                    'title'              => $lockedIssue->title,
+                    'location'           => $lockedIssue->location,
+                    'target_departments' => $lockedIssue->target_departments ?? [],
+                    'reporter_dept'      => $lockedIssue->reporter_dept,
+                    'status'             => $lockedIssue->status,
+                    'role_context'       => $isReporter ? 'reporter' : 'target_department',
+                    'reason'             => $reason,
+                ],
+                null,
+                null,
+                "#{$issueCode} — {$lockedIssue->title}"
+            );
+        } catch (\Throwable $e) {
+            Log::warning("Failed recording UserAuditLog on requestDelete #{$lockedIssue->id}: " . $e->getMessage());
+        }
+
+        try {
+            TicketNotificationService::createDashboardNotification([
+                'role_target' => 'admin',
+                'type'        => 'issue_delete_request',
+                'title'       => "Pengajuan Hapus Tiket #{$issueCode}",
+                'message'     => "{$actorName} ({$actorDept}) mengajukan hapus tiket \"{$lockedIssue->title}\": {$reason}",
+                'link'        => "/?focus={$issueCode}",
+            ]);
+        } catch (\Throwable $e) {
+            Log::warning("Failed creating DashboardNotification on requestDelete #{$lockedIssue->id}: " . $e->getMessage());
+        }
+
+        $admins = TicketNotificationService::snapshotActiveAdmins();
+        $targetDepts = is_array($lockedIssue->target_departments) ? $lockedIssue->target_departments : [];
+        $deptDisplay = implode(', ', $targetDepts) ?: 'Umum';
+        $statusUpper = strtoupper((string) ($lockedIssue->status ?: 'open'));
+        $tailscaleLink = TicketNotificationService::getTailscaleAppUrl("/lapangan?focus={$issueCode}");
+        $location = $lockedIssue->location ?: '-';
+
+        $waMessage = "🗑️ *PENGAJUAN HAPUS TIKET KE ADMIN* 🗑️\n\n"
+                   . "• *ID Tiket:* #{$issueCode}\n"
+                   . "• *Masalah:* {$lockedIssue->title}\n"
+                   . "• *Lokasi:* {$location}\n"
+                   . "• *Departemen Diisukan:* {$deptDisplay}\n"
+                   . "• *Status Saat Ini:* {$statusUpper}\n"
+                   . "• *Diajukan Oleh:* {$actorName} ({$actorDept}) — {$roleLabel}\n"
+                   . "• *Alasan Pengajuan:* \"{$reason}\"\n\n"
+                   . "🔗 *Tinjau & Hapus Tiket:* {$tailscaleLink}";
+
+        $seenPhones = [];
+        $adminCount = 0;
+        $waSentCount = 0;
+        foreach ($admins as $admin) {
+            $rawPhone = trim((string) ($admin['whatsapp_number'] ?? ''));
+            if ($rawPhone === '') {
+                continue;
+            }
+            $normDigits = preg_replace('/[^0-9]/', '', $rawPhone);
+            if ($normDigits === '') {
+                continue;
+            }
+            if (str_starts_with($normDigits, '0')) {
+                $normDigits = '62' . substr($normDigits, 1);
+            } elseif (str_starts_with($normDigits, '8')) {
+                $normDigits = '62' . $normDigits;
+            }
+            if (isset($seenPhones[$normDigits])) {
+                continue;
+            }
+            $seenPhones[$normDigits] = true;
+            $adminCount++;
+
+            $res = TicketNotificationService::sendWhatsAppDetailed($rawPhone, $waMessage);
+            if (!empty($res['ok'])) {
+                $waSentCount++;
+            } else {
+                Log::warning("Failed sending delete request WA to Admin {$admin['name']} for #{$issueCode}: " . ($res['error'] ?? 'unknown'));
+            }
+        }
+
+        $message = $waSentCount > 0
+            ? "Pengajuan hapus tiket #{$issueCode} berhasil dikirim ke WhatsApp Admin ({$waSentCount} Admin) dan dicatat di timeline."
+            : "Pengajuan hapus tiket #{$issueCode} dicatat di timeline & notifikasi dashboard Admin, namun WhatsApp Admin belum terkirim (bot offline atau nomor Admin belum diatur).";
+
+        if (!$request->header('X-Inertia') && ($request->wantsJson() || $request->ajax())) {
+            return response()->json([
+                'success'       => true,
+                'message'       => $message,
+                'wa_sent_count' => $waSentCount,
+                'admin_count'   => $adminCount,
+                'issue'         => $lockedIssue->fresh(),
+            ]);
+        }
+
+        return redirect()->back()->with('success', $message);
     }
 
     /**
