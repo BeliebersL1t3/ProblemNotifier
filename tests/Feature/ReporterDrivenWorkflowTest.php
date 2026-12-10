@@ -1,0 +1,364 @@
+<?php
+
+namespace Tests\Feature;
+
+use App\Console\Commands\CheckLeanIssueEscalationsCommand;
+use App\Models\LeanIssue;
+use App\Models\User;
+use App\Services\GoogleSheetsSyncService;
+use App\Services\LeanSheetDirectService;
+use Illuminate\Foundation\Testing\RefreshDatabase;
+use Illuminate\Http\UploadedFile;
+use Illuminate\Support\Carbon;
+use Illuminate\Support\Facades\Http;
+use Tests\TestCase;
+
+class ReporterDrivenWorkflowTest extends TestCase
+{
+    use RefreshDatabase;
+
+    protected function setUp(): void
+    {
+        parent::setUp();
+
+        config([
+            'services.bot.api_key'                  => 'test-bot-secret',
+            'services.bot.port'                     => 3000,
+            'services.bot.owner_whatsapp'           => '08113861133',
+            'telunas.google_sheets.sync_enabled'    => false,
+        ]);
+
+        Http::fake([
+            'http://127.0.0.1:3000/*' => Http::response(['success' => true], 200),
+            '*'                       => Http::response(['success' => true], 200),
+        ]);
+
+        $sheetMock = $this->createMock(LeanSheetDirectService::class);
+        $sheetMock->method('syncSingleIssue')->willReturn(true);
+        $sheetMock->method('deleteSingleIssue')->willReturn(true);
+        $sheetMock->method('syncIssueTransfer')->willReturn(true);
+        $this->app->instance(LeanSheetDirectService::class, $sheetMock);
+
+        $gasMock = $this->createMock(GoogleSheetsSyncService::class);
+        $gasMock->method('syncIssue')->willReturn(true);
+        $this->app->instance(GoogleSheetsSyncService::class, $gasMock);
+    }
+
+    private function makeUser(string $role, ?string $dept, string $name, string $phone): User
+    {
+        return User::factory()->create([
+            'name'                    => $name,
+            'staff_name'              => $name,
+            'role'                    => $role,
+            'department'              => $dept,
+            'whatsapp_number'         => $phone,
+            'notify_whatsapp_tickets' => true,
+            'is_active'               => true,
+            'approval_status'         => 'approved',
+            'permissions'             => [
+                'can_view_all_departments' => $role === 'admin',
+                'can_manage_issues'        => true,
+                'can_export_reports'       => true,
+            ],
+        ]);
+    }
+
+    public function test_cross_dept_report_locks_reporter_starts_open_and_sends_2a_receipt_dm_and_group(): void
+    {
+        $hkUser = $this->makeUser('department', 'HK', 'Siti HK', '081234567102');
+
+        $this->actingAs($hkUser)->postJson('/lapangan/issues', [
+            'location'           => 'TBR - Villa 05',
+            'title'              => 'Pipa bocor',
+            'description'        => 'Air keluar dari bawah wastafel',
+            'target_departments' => ['Engineer'],
+            'reporter_name'      => 'Spoofed Name',
+            'reporter_dept'      => 'IT',
+            'reporter_phone'     => '089999999999',
+        ])->assertStatus(200);
+
+        $issue = LeanIssue::latest('id')->firstOrFail();
+        $this->assertSame('open', $issue->status);
+        $this->assertSame($hkUser->id, $issue->reporter_user_id);
+        $this->assertSame('Siti HK', $issue->reporter_name);
+        $this->assertSame('HK', $issue->reporter_dept);
+        $this->assertSame('081234567102', $issue->reporter_phone);
+        $this->assertNull($issue->claimed_by_name);
+        $this->assertSame(['Engineer'], $issue->target_departments);
+
+        Http::assertSent(fn ($req) => str_ends_with($req->url(), '/notify-direct')
+            && ($req['phone'] ?? '') === '6281234567102'
+            && str_contains($req['message'] ?? '', '*Departemen Penangan:* Engineer')
+            && !str_contains($req['message'] ?? '', 'Penerima Laporan:'));
+
+        Http::assertSent(fn ($req) => str_ends_with($req->url(), '/notify')
+            && ($req['departments'] ?? []) === ['Engineer']
+            && !str_contains($req['message'] ?? '', 'Dicatat Oleh:'));
+    }
+
+    public function test_self_dept_report_skips_reporter_dm_until_transferred_to_another_department(): void
+    {
+        $engReporter = $this->makeUser('department', 'Engineer', 'Wawan Eng', '081234567101');
+        $engHandler = $this->makeUser('department', 'Engineer', 'Budi Eng', '081234567109');
+        $itHandler = $this->makeUser('department', 'IT', 'Rian IT', '081234567105');
+
+        $this->actingAs($engReporter)->postJson('/lapangan/issues', [
+            'location'           => 'TPI - Jetty',
+            'title'              => 'Kabel lampu dermaga longgar',
+            'description'        => 'Perlu pengecekan panel',
+            'target_departments' => ['Engineer'],
+        ])->assertStatus(200);
+
+        $issue = LeanIssue::latest('id')->firstOrFail();
+        $this->assertSame('open', $issue->status);
+
+        // Self-dept create sends group WA but 0 DM to reporter
+        Http::assertSent(fn ($req) => str_ends_with($req->url(), '/notify'));
+        Http::assertNotSent(fn ($req) => str_ends_with($req->url(), '/notify-direct'));
+
+        // Self-dept claim/progress/pending/resolve also send 0 DM to reporter
+        $this->actingAs($engHandler)->postJson("/lapangan/issues/{$issue->id}/claim", [
+            'workers' => ['Budi Eng'],
+        ])->assertStatus(200);
+
+        $this->actingAs($engHandler)->postJson("/lapangan/issues/{$issue->id}/progress", [
+            'comment' => 'Sedang memeriksa panel',
+            'workers' => ['Budi Eng'],
+        ])->assertStatus(200);
+
+        Http::assertNotSent(fn ($req) => str_ends_with($req->url(), '/notify-direct'));
+
+        // Transfer to IT -> once accepted by IT, reporter_dept (Engineer) != target_dept (IT) so DMs resume!
+        $this->actingAs($engHandler)->postJson("/lapangan/issues/{$issue->id}/transfer", [
+            'to_department' => 'IT',
+            'reason'        => 'Masalah modul jaringan Smart Lighting milik IT',
+        ])->assertStatus(200);
+
+        $this->actingAs($itHandler)->postJson("/lapangan/issues/{$issue->id}/transfer/accept")->assertStatus(200);
+
+        $this->actingAs($itHandler)->postJson("/lapangan/issues/{$issue->id}/claim", [
+            'workers' => ['Rian IT'],
+        ])->assertStatus(200);
+
+        Http::assertSent(fn ($req) => str_ends_with($req->url(), '/notify-direct')
+            && ($req['phone'] ?? '') === '6281234567101'
+            && str_contains($req['message'] ?? '', 'Mulai Dikerjakan'));
+    }
+
+    public function test_reporter_edit_enforces_open_status_locked_title_2_edits_and_non_resetting_30_min_window(): void
+    {
+        Carbon::setTestNow(Carbon::parse('2026-12-10 10:00:00', 'Asia/Jakarta'));
+
+        $hkUser = $this->makeUser('department', 'HK', 'Siti HK', '081234567102');
+        $engUser = $this->makeUser('department', 'Engineer', 'Budi Eng', '081234567101');
+        $adminUser = $this->makeUser('admin', 'Admin', 'Admin Telunas', '08113861133');
+
+        $issue = LeanIssue::create([
+            'reporter_user_id'   => $hkUser->id,
+            'reporter_name'      => 'Siti HK',
+            'reporter_dept'      => 'HK',
+            'reporter_phone'     => '081234567102',
+            'target_departments' => ['Engineer'],
+            'location'           => 'TBR - Villa 10',
+            'title'              => 'Kran shower bocor',
+            'description'        => 'Tetesan pelan',
+            'status'             => 'open',
+            'edit_count'         => 0,
+            'edit_history'       => [],
+        ]);
+
+        // Non-reporter (target dept & Admin) cannot edit via /edit
+        $this->actingAs($engUser)->postJson("/lapangan/issues/{$issue->id}/edit", [
+            'location'    => 'TBR - Villa 11',
+            'description' => 'Dicoba oleh Engineer',
+        ])->assertStatus(403);
+
+        $this->actingAs($adminUser)->postJson("/lapangan/issues/{$issue->id}/edit", [
+            'location'    => 'TBR - Villa 11',
+            'description' => 'Dicoba oleh Admin',
+        ])->assertStatus(403);
+
+        // Changing title is rejected (422)
+        $this->actingAs($hkUser)->postJson("/lapangan/issues/{$issue->id}/edit", [
+            'title'       => 'Judul Diubah',
+            'location'    => 'TBR - Villa 11',
+            'description' => 'Updated desc',
+        ])->assertStatus(422);
+
+        // Edit #1 at minute 15 -> allowed; sends ONLY group notification (General + Location + HK + Engineer), NO reporter DM
+        Carbon::setTestNow(Carbon::parse('2026-12-10 10:15:00', 'Asia/Jakarta'));
+        $fakeImg = UploadedFile::fake()->image('updated_photo.jpg');
+        $this->actingAs($hkUser)->post("/lapangan/issues/{$issue->id}/edit", [
+            'location'    => 'TBR - Villa 12',
+            'description' => 'Aliran makin deras di kamar mandi utama',
+            'image'       => $fakeImg,
+        ], ['Accept' => 'application/json'])->assertStatus(200);
+
+        $issue->refresh();
+        $this->assertSame(1, $issue->edit_count);
+        $this->assertSame('TBR - Villa 12', $issue->location);
+        $this->assertSame('Aliran makin deras di kamar mandi utama', $issue->description);
+        $this->assertNotNull($issue->image_url);
+        $this->assertCount(1, $issue->edit_history);
+
+        Http::assertNotSent(fn ($req) => str_ends_with($req->url(), '/notify-direct'));
+
+        Http::assertSent(function ($req) {
+            $depts = $req['departments'] ?? [];
+            return str_ends_with($req->url(), '/notify')
+                && ($req['includeGeneral'] ?? false) === true
+                && ($req['includeLocation'] ?? false) === true
+                && in_array('Engineer', $depts, true)
+                && in_array('HK', $depts, true)
+                && str_contains($req['message'] ?? '', 'EDIT 1/2');
+        });
+
+        // After 30 min from created_at (even though only 20 min since edit #1!) -> Edit #2 MUST fail with 422
+        Carbon::setTestNow(Carbon::parse('2026-12-10 10:35:00', 'Asia/Jakarta'));
+        $this->actingAs($hkUser)->postJson("/lapangan/issues/{$issue->id}/edit", [
+            'location'    => 'TBR - Villa 12',
+            'description' => 'Terlambat melewati 30 menit',
+        ])->assertStatus(422);
+
+        // Fresh ticket for testing max 2 edits limit AND non-open blocking
+        Carbon::setTestNow(Carbon::parse('2026-12-10 11:00:00', 'Asia/Jakarta'));
+        $this->actingAs($hkUser)->postJson('/lapangan/issues', [
+            'location'           => 'TPI - Resto',
+            'title'              => 'Lampu teras mati',
+            'description'        => 'Lampu sebelah kiri',
+            'target_departments' => ['Engineer'],
+        ])->assertStatus(200);
+        $issue2 = LeanIssue::latest('id')->firstOrFail();
+
+        $this->actingAs($hkUser)->postJson("/lapangan/issues/{$issue2->id}/edit", [
+            'location'    => 'TPI - Resto',
+            'description' => 'Edit ke-1',
+        ])->assertStatus(200);
+        $this->actingAs($hkUser)->postJson("/lapangan/issues/{$issue2->id}/edit", [
+            'location'    => 'TPI - Resto',
+            'description' => 'Edit ke-2',
+        ])->assertStatus(200);
+        // 3rd edit rejected
+        $this->actingAs($hkUser)->postJson("/lapangan/issues/{$issue2->id}/edit", [
+            'location'    => 'TPI - Resto',
+            'description' => 'Edit ke-3',
+        ])->assertStatus(422);
+
+        // Claimed ticket (in_progress) blocks edit even at edit_count = 0 within 5 minutes
+        Carbon::setTestNow(Carbon::parse('2026-12-10 11:05:00', 'Asia/Jakarta'));
+        $this->actingAs($hkUser)->postJson('/lapangan/issues', [
+            'location'           => 'TPI - Dermaga',
+            'title'              => 'Lantai kayu goyang',
+            'description'        => 'Ujung kiri',
+            'target_departments' => ['Engineer'],
+        ])->assertStatus(200);
+        $issue3 = LeanIssue::latest('id')->firstOrFail();
+
+        $this->actingAs($engUser)->postJson("/lapangan/issues/{$issue3->id}/claim", [
+            'workers' => ['Budi Eng'],
+        ])->assertStatus(200);
+
+        $this->actingAs($hkUser)->postJson("/lapangan/issues/{$issue3->id}/edit", [
+            'location'    => 'TPI - Dermaga',
+            'description' => 'Coba edit setelah diklaim',
+        ])->assertStatus(422);
+
+        Carbon::setTestNow();
+    }
+
+    public function test_admin_delete_notifies_both_target_and_reporter_departments(): void
+    {
+        $hkUser = $this->makeUser('department', 'HK', 'Siti HK', '081234567102');
+        $adminUser = $this->makeUser('admin', 'Admin', 'Admin Telunas', '08113861133');
+
+        $issue = LeanIssue::create([
+            'reporter_user_id'   => $hkUser->id,
+            'reporter_name'      => 'Siti HK',
+            'reporter_dept'      => 'HK',
+            'reporter_phone'     => '081234567102',
+            'target_departments' => ['Engineer'],
+            'location'           => 'TBR - Villa 09',
+            'title'              => 'Salah input foto',
+            'description'        => 'Foto blur',
+            'status'             => 'open',
+        ]);
+
+        // HK reporter cannot delete directly
+        $this->actingAs($hkUser)->deleteJson("/lapangan/issues/{$issue->id}", [
+            'deletion_reason' => 'Mau hapus sendiri',
+        ])->assertStatus(403);
+
+        // Admin deletes and sends group alert to Engineer + HK AND DM to Siti HK
+        $this->actingAs($adminUser)->deleteJson("/lapangan/issues/{$issue->id}", [
+            'deletion_reason' => 'Permintaan pelapor karena salah foto',
+        ])->assertStatus(200);
+
+        $this->assertSoftDeleted('lean_issues', ['id' => $issue->id]);
+
+        Http::assertSent(function ($req) {
+            $depts = $req['departments'] ?? [];
+            return str_ends_with($req->url(), '/notify')
+                && ($req['departmentOnly'] ?? false) === true
+                && in_array('Engineer', $depts, true)
+                && in_array('HK', $depts, true)
+                && str_contains($req['message'] ?? '', 'TIKET DIHAPUS OLEH ADMIN');
+        });
+
+        Http::assertSent(fn ($req) => str_ends_with($req->url(), '/notify-direct')
+            && ($req['phone'] ?? '') === '6281234567102'
+            && str_contains($req['message'] ?? '', 'Laporan Dihapus oleh Admin'));
+    }
+
+    public function test_escalation_timer_pauses_when_pending_transfer_is_active(): void
+    {
+        Carbon::setTestNow(Carbon::parse('2026-12-10 14:00:00', 'Asia/Jakarta'));
+
+        $this->makeUser('admin', 'Admin', 'Admin Telunas', '08113861133');
+
+        // Ticket aged 4 hours WITH pending_transfer -> paused, must NOT escalate
+        $appTz = config('app.timezone', 'UTC');
+        $pausedTicket = LeanIssue::create([
+            'location'           => 'TBR - Office',
+            'title'              => 'Salah departemen sedang proses transfer',
+            'description'        => 'Dialihkan dari HK ke IT',
+            'target_departments' => ['HK'],
+            'reporter_name'      => 'Siti HK',
+            'reporter_dept'      => 'HK',
+            'status'             => 'open',
+            'pending_transfer'   => [
+                'from_department' => 'HK',
+                'to_department'   => 'IT',
+                'requested_by'    => 'Siti HK',
+                'requested_at'    => Carbon::now('Asia/Jakarta')->subHour()->toIso8601String(),
+                'reason'          => 'Masalah jaringan Wi-Fi',
+            ],
+            'last_progress_at'   => Carbon::now($appTz)->subHours(4),
+        ]);
+
+        // Control ticket aged 4 hours WITHOUT pending_transfer -> MUST escalate to Supervisor & Owner
+        $normalTicket = LeanIssue::create([
+            'location'           => 'TPI - Villa 01',
+            'title'              => 'Kunci pintu rusak',
+            'description'        => 'Macet total',
+            'target_departments' => ['Engineer'],
+            'reporter_name'      => 'Wayan GR',
+            'reporter_dept'      => 'GR',
+            'status'             => 'open',
+            'pending_transfer'   => null,
+            'last_progress_at'   => Carbon::now($appTz)->subHours(4),
+        ]);
+
+        $this->artisan(CheckLeanIssueEscalationsCommand::class)->assertExitCode(0);
+
+        $pausedTicket->refresh();
+        $normalTicket->refresh();
+
+        $this->assertNull($pausedTicket->group_escalated_at);
+        $this->assertNull($pausedTicket->owner_escalated_at);
+
+        $this->assertNotNull($normalTicket->group_escalated_at);
+        $this->assertNotNull($normalTicket->owner_escalated_at);
+
+        Carbon::setTestNow();
+    }
+}

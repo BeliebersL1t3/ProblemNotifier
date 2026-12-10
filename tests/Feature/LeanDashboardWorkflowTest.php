@@ -348,49 +348,73 @@ class LeanDashboardWorkflowTest extends TestCase
         $this->assertEquals(['Hendra', 'Dani'], $issue->contributors);
     }
 
-    public function test_store_with_start_in_progress_populates_workers_contributors_and_logs(): void
+    public function test_store_always_creates_open_issue_and_claim_assigns_workers_and_contributors(): void
     {
+        $hkUser = $this->makeUser('department', 'HK', 'Pelapor HK');
         $engUser = $this->makeUser('department', 'Engineer', 'Spv Budi');
 
-        $this->actingAs($engUser)
+        $this->actingAs($hkUser)
             ->withServerVariables(['REMOTE_ADDR' => '127.0.0.1'])
             ->postJson('/lapangan/issues', [
                 'location'           => 'TBR - Dermaga',
                 'title'              => 'Papan dermaga patah',
                 'description'        => 'Perlu paku dan ganti papan baru',
                 'target_departments' => ['Engineer'],
-                'reporter_name'      => 'Yusuf',
-                'reporter_dept'      => 'Marine',
                 'start_in_progress'  => true,
                 'assigned_workers'   => ['Andi', 'Budi'],
             ])
             ->assertStatus(200);
 
         $issue = LeanIssue::latest('id')->firstOrFail();
+        $this->assertEquals('open', $issue->status);
+        $this->assertEquals($hkUser->id, $issue->reporter_user_id);
+        $this->assertEquals('Pelapor HK', $issue->reporter_name);
+        $this->assertEquals('HK', $issue->reporter_dept);
+        $this->assertNull($issue->claimed_by_name);
+        $this->assertEquals([], $issue->initial_workers);
+        $this->assertEquals([], $issue->active_workers);
+        $this->assertEquals([], $issue->contributors);
+        $this->assertCount(1, $issue->progress_logs);
+        $this->assertEquals('created', $issue->progress_logs[0]['type']);
+
+        $this->actingAs($engUser)
+            ->withServerVariables(['REMOTE_ADDR' => '127.0.0.1'])
+            ->postJson("/lapangan/issues/{$issue->id}/claim", [
+                'workers' => ['Andi', 'Budi'],
+            ])
+            ->assertStatus(200);
+
+        $issue->refresh();
         $this->assertEquals('in_progress', $issue->status);
         $this->assertEquals(['Andi', 'Budi'], $issue->initial_workers);
         $this->assertEquals(['Andi', 'Budi'], $issue->active_workers);
         $this->assertEquals(['Andi', 'Budi'], $issue->progress_workers);
         $this->assertEquals(['Andi', 'Budi'], $issue->contributors);
-        $this->assertCount(1, $issue->progress_logs);
-        $this->assertEquals('claim', $issue->progress_logs[0]['type']);
+        $this->assertEquals('claim', $issue->progress_logs[1]['type']);
     }
 
     public function test_dashboard_actions_dispatch_reporter_dms_and_group_notifications_accurately(): void
     {
+        $nadyaUser = User::factory()->create([
+            'name'                    => 'Nadya',
+            'staff_name'              => 'Nadya',
+            'role'                    => 'department',
+            'department'              => 'GR',
+            'whatsapp_number'         => '081234567890',
+            'notify_whatsapp_tickets' => true,
+            'is_active'               => true,
+            'approval_status'         => 'approved',
+        ]);
         $engUser = $this->makeUser('department', 'Engineer', 'Spv Budi');
 
-        // 1. Dashboard Store -> DM to reporter AND /notify group (Dept + Location + Broadcast)
-        $this->actingAs($engUser)
+        // 1. Cross-dept Dashboard Store -> 2A receipt DM to reporter AND /notify group (Dept + Location + Broadcast)
+        $this->actingAs($nadyaUser)
             ->withServerVariables(['REMOTE_ADDR' => '127.0.0.1'])
             ->postJson('/lapangan/issues', [
                 'location'           => 'TBR - Villa 08',
                 'title'              => 'AC Villa 08 tidak dingin',
                 'description'        => 'Kompresor outdoor berisik dan angin hangat',
                 'target_departments' => ['Engineer'],
-                'reporter_name'      => 'Nadya',
-                'reporter_dept'      => 'GR',
-                'reporter_phone'     => '081234567890',
             ])
             ->assertStatus(200);
 
@@ -399,7 +423,8 @@ class LeanDashboardWorkflowTest extends TestCase
         Http::assertSent(fn ($req) => $req->hasHeader('X-Bot-Key', 'test-bot-secret')
             && str_ends_with($req->url(), '/notify-direct')
             && ($req['phone'] ?? '') === '6281234567890'
-            && str_contains($req['message'] ?? '', 'Laporan Diterima'));
+            && str_contains($req['message'] ?? '', 'Laporan Diterima')
+            && str_contains($req['message'] ?? '', '*Departemen Penangan:* Engineer'));
 
         Http::assertSent(fn ($req) => $req->hasHeader('X-Bot-Key', 'test-bot-secret')
             && str_ends_with($req->url(), '/notify')
@@ -532,6 +557,17 @@ class LeanDashboardWorkflowTest extends TestCase
             'is_active'       => true,
         ]);
 
+        // Duplicate account for Nadya without phone on the login user simulates staff-directory lookup fallback
+        $nadyaNoPhoneAccount = User::factory()->create([
+            'name'            => 'Nadya Pratiwi',
+            'staff_name'      => 'Nadya Pratiwi',
+            'role'            => 'department',
+            'department'      => 'HR',
+            'whatsapp_number' => null,
+            'approval_status' => 'approved',
+            'is_active'       => true,
+        ]);
+
         User::factory()->create([
             'name'            => 'Budi Santoso',
             'staff_name'      => 'Budi Santoso',
@@ -552,41 +588,46 @@ class LeanDashboardWorkflowTest extends TestCase
             'is_active'       => true,
         ]);
 
-        // Case A: Exact single-staff fallback on store() when reporter_phone is empty
-        $this->actingAs($engUser)
+        $budiFinanceNoPhone = User::factory()->create([
+            'name'            => 'Budi Santoso',
+            'staff_name'      => 'Budi Santoso',
+            'role'            => 'department',
+            'department'      => 'Finance',
+            'whatsapp_number' => null,
+            'approval_status' => 'approved',
+            'is_active'       => true,
+        ]);
+
+        // Case A: Exact single-staff fallback on store() when logged-in reporter has empty whatsapp_number
+        $this->actingAs($nadyaNoPhoneAccount)
             ->withServerVariables(['REMOTE_ADDR' => '127.0.0.1'])
             ->postJson('/lapangan/issues', [
                 'location'           => 'Kantor',
                 'title'              => 'AC ruang rapat kurang dingin',
                 'description'        => 'Suhu stabil di 27 derajat',
                 'target_departments' => ['Engineer'],
-                'reporter_name'      => 'Nadya Pratiwi',
-                'reporter_dept'      => 'HR',
-                'reporter_phone'     => '',
             ])
             ->assertStatus(200);
 
-        $nadyaIssue = LeanIssue::where('reporter_name', 'Nadya Pratiwi')->firstOrFail();
+        $nadyaIssue = LeanIssue::where('reporter_user_id', $nadyaNoPhoneAccount->id)->firstOrFail();
         $this->assertEquals('081299988877', $nadyaIssue->reporter_phone);
 
         Http::assertSent(fn ($req) => str_ends_with($req->url(), '/notify-direct')
             && ($req['phone'] ?? '') === '6281299988877'
             && str_contains($req['message'] ?? '', 'AC ruang rapat kurang dingin'));
 
-        // Case B: Duplicate-name disambiguation by reporter_dept
-        $this->actingAs($engUser)
+        // Case B: Duplicate-name disambiguation by reporter_dept (Finance Budi vs Engineer Budi)
+        $this->actingAs($budiFinanceNoPhone)
             ->withServerVariables(['REMOTE_ADDR' => '127.0.0.1'])
             ->postJson('/lapangan/issues', [
                 'location'           => 'Kantor',
                 'title'              => 'Printer Finance macet',
                 'description'        => 'Paper jam pada tray 1',
                 'target_departments' => ['Engineer'],
-                'reporter_name'      => 'Budi Santoso',
-                'reporter_dept'      => 'Finance',
             ])
             ->assertStatus(200);
 
-        $budiIssue = LeanIssue::where('reporter_name', 'Budi Santoso')->firstOrFail();
+        $budiIssue = LeanIssue::where('reporter_user_id', $budiFinanceNoPhone->id)->firstOrFail();
         $this->assertEquals('082222222222', $budiIssue->reporter_phone);
 
         // Case C: Legacy issue already stored in DB without reporter_phone still gets DM fallback on claim

@@ -45,6 +45,7 @@ import {
     ArrowRightLeft,
     History,
     Lock,
+    Pencil,
     Award,
     Calendar,
     CalendarClock,
@@ -156,7 +157,7 @@ export default function LeanIndex({
     const myDept = currentUser?.department || (currentUser?.is_admin ? 'Admin' : 'Supervisor');
     const hasOperationalDept = Boolean(myDept && myDept !== 'Supervisor' && myDept.toLowerCase() !== 'admin');
     const defaultAdminTargetDept = (Array.isArray(departments) && departments.length > 0) ? departments[0] : 'Engineer';
-    const [formAdminTargetDept, setFormAdminTargetDept] = useState(defaultAdminTargetDept);
+    const [formTargetDept, setFormTargetDept] = useState('');
 
     const formatDeptDisplay = (dept) => {
         if (!dept) return dept;
@@ -223,6 +224,7 @@ export default function LeanIndex({
     // Month Tab Switcher: 'all' | 1..12
     const [selectedMonthFilter, setSelectedMonthFilter] = useState('all');
     const [showTransferredOut, setShowTransferredOut] = useState(false);
+    const [showMyReports, setShowMyReports] = useState(false);
 
     // --- ERP Customization States ---
     const [visibleColumns, setVisibleColumns] = useState(() => {
@@ -634,6 +636,17 @@ export default function LeanIndex({
     const [rejectTransferReason, setRejectTransferReason] = useState('');
     const [showReopenModal, setShowReopenModal] = useState(null);
     const [reopenReason, setReopenReason] = useState('');
+    const [showEditModal, setShowEditModal] = useState(null);
+    const [editMainLoc, setEditMainLoc] = useState('TBR');
+    const [editDetailLoc, setEditDetailLoc] = useState('');
+    const [editDescription, setEditDescription] = useState('');
+    const [editImage, setEditImage] = useState(null);
+    const [editImagePreview, setEditImagePreview] = useState(null);
+    const [editRemoveImage, setEditRemoveImage] = useState(false);
+    const [editMapResort, setEditMapResort] = useState(null);
+    const [editMapX, setEditMapX] = useState(null);
+    const [editMapY, setEditMapY] = useState(null);
+    const [editMapLabel, setEditMapLabel] = useState('');
     const [resolveConfirmMultiDept, setResolveConfirmMultiDept] = useState(false);
     const [lightboxImage, setLightboxImage] = useState(null);
     const [lightboxZoomed, setLightboxZoomed] = useState(false);
@@ -1832,12 +1845,133 @@ export default function LeanIndex({
         setStaffReporterDept('');
         setStaffReporterPhone('');
         setStaffSearchQuery('');
-        setFormAdminTargetDept(defaultAdminTargetDept);
-        setAssignedWorkers(myName ? [myName] : []);
+        setFormTargetDept('');
+        setAssignedWorkers([]);
         setCustomWorkerInput('');
         setFormEta('');
-        setStartInProgress(true);
+        setStartInProgress(false);
         setShowStaffDropdown(false);
+    };
+
+    const parseLocationParts = (rawLoc) => {
+        const raw = String(rawLoc || '').trim();
+        const mainOptions = ['TBR', 'TPI', 'Kantor'];
+        for (const prefix of mainOptions) {
+            if (raw === prefix) return { main: prefix, detail: '' };
+            if (raw.startsWith(`${prefix} - `)) {
+                return { main: prefix, detail: raw.slice(prefix.length + 3).trim() };
+            }
+        }
+        return { main: 'TBR', detail: raw };
+    };
+
+    const isMyReportedIssue = (item) => {
+        if (!item || !currentUser) return false;
+        if (item.reporter_user_id && currentUser.id) {
+            return Number(item.reporter_user_id) === Number(currentUser.id);
+        }
+        const ticketRep = String(item.reporter_name || '').trim().toLowerCase();
+        const userStaff = String(currentUser.staff_name || '').trim().toLowerCase();
+        const userName = String(currentUser.name || '').trim().toLowerCase();
+        return Boolean(ticketRep && ((userStaff && ticketRep === userStaff) || (userName && ticketRep === userName)));
+    };
+
+    const getEditEligibility = (issue) => {
+        if (!issue) return { allowed: false, remainingEdits: 0, remainingMinutes: 0 };
+        const maxEdits = Number(issue.max_edits || 2);
+        const usedEdits = Number(issue.edit_count || 0);
+        const remainingEdits = Math.max(0, maxEdits - usedEdits);
+        const expiresMs = issue.edit_window_expires_at ? Date.parse(issue.edit_window_expires_at) : null;
+        const remainingMinutes = expiresMs && Number.isFinite(expiresMs)
+            ? Math.max(0, Math.ceil((expiresMs - nowMs) / 60000))
+            : 0;
+        const allowed = Boolean(issue.can_edit_report)
+            && issue.status === 'open'
+            && remainingEdits > 0
+            && (expiresMs === null || nowMs <= expiresMs);
+        return { allowed, remainingEdits, remainingMinutes };
+    };
+
+    const openEditModal = (issue) => {
+        if (!issue) return;
+        const locParts = parseLocationParts(issue.location);
+        setEditMainLoc(locParts.main);
+        setEditDetailLoc(locParts.detail);
+        setEditDescription(issue.description || '');
+        setEditImage(null);
+        setEditImagePreview(issue.image_url || null);
+        setEditRemoveImage(false);
+        setEditMapResort(issue.map_resort || null);
+        setEditMapX(issue.map_x ?? null);
+        setEditMapY(issue.map_y ?? null);
+        setEditMapLabel(issue.map_label || '');
+        setShowEditModal(issue);
+    };
+
+    const handleEditSubmit = async (e) => {
+        e.preventDefault();
+        if (!showEditModal || isSubmitting) return;
+
+        const nextLocation = editDetailLoc.trim()
+            ? `${editMainLoc} - ${editDetailLoc.trim()}`
+            : editMainLoc;
+
+        setIsSubmitting(true);
+        try {
+            let compressed = null;
+            if (editImage) {
+                try {
+                    compressed = await compressImage(editImage);
+                } catch (cErr) {
+                    console.warn('[EditSubmit] Compression fallback to raw file:', cErr);
+                }
+            }
+
+            const data = new FormData();
+            data.append('location', nextLocation);
+            data.append('description', editDescription);
+            if (editRemoveImage) {
+                data.append('remove_image', '1');
+            }
+            if (compressed?.file) {
+                data.append('image', compressed.file);
+            } else if (editImage) {
+                data.append('image', editImage);
+            }
+            data.append('map_resort', editMapResort || '');
+            data.append('map_x', editMapX !== null && editMapX !== undefined ? String(editMapX) : '');
+            data.append('map_y', editMapY !== null && editMapY !== undefined ? String(editMapY) : '');
+            data.append('map_label', editMapLabel || '');
+
+            const tokenMeta = typeof document !== 'undefined' ? document.querySelector('meta[name="csrf-token"]') : null;
+            const csrfToken = tokenMeta ? tokenMeta.getAttribute('content') : null;
+
+            const res = await axios.post(`/lapangan/issues/${showEditModal.id}/edit`, data, {
+                headers: {
+                    Accept: 'application/json',
+                    'X-Requested-With': 'XMLHttpRequest',
+                    ...(csrfToken ? { 'X-CSRF-TOKEN': csrfToken } : {}),
+                },
+                timeout: 45000,
+            });
+
+            const updatedIssue = res?.data?.issue;
+            if (updatedIssue && selectedDetailIssue && Number(selectedDetailIssue.id) === Number(updatedIssue.id)) {
+                setSelectedDetailIssue((prev) => ({ ...prev, ...updatedIssue }));
+            }
+
+            setShowEditModal(null);
+            setEditImage(null);
+            setEditImagePreview(null);
+            showNotice('success', res?.data?.message || (isEn ? 'Report updated successfully.' : 'Laporan berhasil diperbarui.'));
+            router.reload({ only: ['issues'], preserveScroll: true, preserveState: true });
+        } catch (err) {
+            const errs = err?.response?.data?.errors;
+            const firstErr = errs ? Object.values(errs).flat()[0] : null;
+            showNotice('error', firstErr || err?.response?.data?.message || err.message || (isEn ? 'Failed to update report.' : 'Gagal memperbarui laporan.'));
+        } finally {
+            setIsSubmitting(false);
+        }
     };
 
     // Build shared Inertia visit callbacks that always clear busy & buffering state on finish/cancel/network errors
@@ -1919,10 +2053,15 @@ export default function LeanIndex({
         }
     };
 
-    // Submit Report (Discussion-Verified Workflow with Client-Side Compression & Offline Support)
+    // Submit Report (Reporter-Driven Open Workflow with Client-Side Compression & Offline Support)
     const handleReportSubmit = async (e) => {
         e.preventDefault();
         if (isSubmitting) return;
+
+        if (!formTargetDept) {
+            alert(isEn ? 'Please select the target department that will handle this issue.' : 'Mohon pilih departemen tujuan yang menangani isu ini.');
+            return;
+        }
 
         if (!formTitle.trim()) {
             alert(isEn ? 'Please enter the issue title / problem found.' : 'Mohon isi judul / masalah yang ditemukan.');
@@ -1933,19 +2072,9 @@ export default function LeanIndex({
             ? `${formMainLoc} - ${formDetailLoc.trim()}`
             : formMainLoc;
 
-        // Reporter is the staff who came to discuss; clean name without "(via ...)"
-        const staffNameTrimmed = (staffReporterName || staffSearchQuery).trim();
-        const actualReporter = staffNameTrimmed || myName;
-        const actualReporterDept = staffReporterDept || null;
-
-        // Responsible department: locked for operational dept users, selectable by dept-less Admin
-        const resolvedDept = hasOperationalDept ? myDept : (formAdminTargetDept || defaultAdminTargetDept);
-        const targetDepts = [resolvedDept];
-
-        // Assigned workers string
-        const workersStr = startInProgress
-            ? (assignedWorkers.length > 0 ? assignedWorkers.join(', ') : myName)
-            : null;
+        const actualReporter = myName;
+        const actualReporterDept = hasOperationalDept ? myDept : null;
+        const targetDepts = [formTargetDept];
 
         const clientUuid = (typeof crypto !== 'undefined' && typeof crypto.randomUUID === 'function')
             ? crypto.randomUUID()
@@ -1985,9 +2114,9 @@ export default function LeanIndex({
                 target_departments: targetDepts,
                 reporter_name: actualReporter,
                 reporter_dept: actualReporterDept,
-                reporter_phone: staffReporterPhone.trim(),
-                start_in_progress: startInProgress,
-                assigned_workers: workersStr,
+                reporter_phone: '',
+                start_in_progress: false,
+                assigned_workers: null,
                 map_resort: formMapResort || null,
                 map_x: formMapX ?? null,
                 map_y: formMapY ?? null,
@@ -2032,17 +2161,6 @@ export default function LeanIndex({
             data.append('title', formTitle.trim());
             data.append('description', formDescription);
             targetDepts.forEach((d) => data.append('target_departments[]', d));
-            data.append('reporter_name', actualReporter);
-            if (actualReporterDept) {
-                data.append('reporter_dept', actualReporterDept);
-            }
-            if (staffReporterPhone.trim()) {
-                data.append('reporter_phone', staffReporterPhone.trim());
-            }
-            data.append('start_in_progress', startInProgress ? '1' : '0');
-            if (workersStr) {
-                data.append('assigned_workers', workersStr);
-            }
             if (compressed?.file) {
                 data.append('image', compressed.file);
             } else if (formImage) {
@@ -2142,9 +2260,9 @@ export default function LeanIndex({
                         target_departments: targetDepts,
                         reporter_name: actualReporter,
                         reporter_dept: actualReporterDept,
-                        reporter_phone: staffReporterPhone.trim(),
-                        start_in_progress: startInProgress,
-                        assigned_workers: workersStr,
+                        reporter_phone: '',
+                        start_in_progress: false,
+                        assigned_workers: null,
                         map_resort: formMapResort || null,
                         map_x: formMapX ?? null,
                         map_y: formMapY ?? null,
@@ -2918,8 +3036,10 @@ export default function LeanIndex({
                 }
             }
 
-            // 1. Department filter (all vs 1 normalized dept + optional read-only transferred-out trail)
-            if (normalizedDeptFilter) {
+            // 1. Department filter (or "Laporan Saya" quick filter across all departments)
+            if (showMyReports) {
+                if (!isMyReportedIssue(item)) return false;
+            } else if (normalizedDeptFilter) {
                 const targets = Array.isArray(item.target_departments) ? item.target_departments : [];
                 const matches = targets.some((d) => typeof d === 'string' && normalizeDepartment(d).toLowerCase() === normalizedDeptFilter);
                 const matchesTransferred = showTransferredOut && wasTransferredFromDept(item, normalizedDeptFilter);
@@ -3030,9 +3150,9 @@ export default function LeanIndex({
             // Tie-breaker: newest first
             return new Date(b.created_at || 0) - new Date(a.created_at || 0);
         });
-    }, [issues, selectedMonthFilter, selectedStatuses, selectedDeptFilter, showTransferredOut, searchQuery, sortBy, currentUser, hasOperationalDept, myDept]);
+        }, [issues, selectedMonthFilter, selectedStatuses, selectedDeptFilter, showTransferredOut, showMyReports, searchQuery, sortBy, currentUser, hasOperationalDept, myDept]);
 
-    // Counters for status filters and totals (aligned with Month + normalized Department filters)
+    // Counters for status filters and totals (aligned with Month + normalized Department / My Reports filters)
     const counts = useMemo(() => {
         const targetMonthNum = selectedMonthFilter !== 'all' ? parseInt(selectedMonthFilter, 10) : null;
         const normalizedDeptFilter = selectedDeptFilter !== 'all' ? normalizeDepartment(selectedDeptFilter).toLowerCase() : null;
@@ -3046,6 +3166,8 @@ export default function LeanIndex({
             return true;
         });
 
+        const myReports = monthItems.filter(isMyReportedIssue).length;
+
         const transferredOut = monthItems.filter((item) => {
             if (activeScopeLower) {
                 return wasTransferredFromDept(item, activeScopeLower);
@@ -3054,6 +3176,9 @@ export default function LeanIndex({
         }).length;
 
         const baseItems = monthItems.filter((item) => {
+            if (showMyReports) {
+                return isMyReportedIssue(item);
+            }
             if (normalizedDeptFilter) {
                 const targets = Array.isArray(item.target_departments) ? item.target_departments : [];
                 const matches = targets.some((d) => typeof d === 'string' && normalizeDepartment(d).toLowerCase() === normalizedDeptFilter);
@@ -3075,8 +3200,8 @@ export default function LeanIndex({
         const pending = baseItems.filter((i) => i.status === 'pending').length;
         const resolved = baseItems.filter((i) => i.status === 'resolved').length;
 
-        return { total, open, inProgress, pending, resolved, transferredOut };
-    }, [issues, selectedMonthFilter, selectedDeptFilter, showTransferredOut, currentUser, hasOperationalDept, myDept]);
+        return { total, open, inProgress, pending, resolved, transferredOut, myReports };
+    }, [issues, selectedMonthFilter, selectedDeptFilter, showTransferredOut, showMyReports, currentUser, hasOperationalDept, myDept]);
 
     const formatMainLocDisplay = (loc) => {
         if (isEn && loc === 'Kantor') return 'Office';
@@ -3697,10 +3822,51 @@ export default function LeanIndex({
                         >
                             {isEn ? 'Resolved' : 'Selesai Saja'}
                         </button>
+                        <button
+                            type="button"
+                            onClick={() => {
+                                setShowMyReports((prev) => {
+                                    const next = !prev;
+                                    if (next) setShowTransferredOut(false);
+                                    return next;
+                                });
+                            }}
+                            aria-pressed={showMyReports}
+                            title={isEn
+                                ? 'Show all issues submitted by your account across all departments'
+                                : 'Tampilkan semua laporan yang Anda buat lintas semua departemen'}
+                            className={`col-span-3 sm:col-span-1 px-2 py-1 sm:py-0.5 rounded-lg border text-center text-[10px] sm:text-xs font-semibold transition-all inline-flex items-center justify-center gap-1 cursor-pointer ${
+                                showMyReports
+                                    ? isDark
+                                        ? 'bg-emerald-600/30 border-emerald-400/60 text-emerald-200 shadow-sm'
+                                        : 'bg-emerald-600 border-emerald-600 text-white keep-white shadow-xs'
+                                    : isDark
+                                    ? 'bg-slate-800/80 hover:bg-slate-700 text-emerald-300 border-slate-700'
+                                    : 'bg-emerald-50 hover:bg-emerald-100 text-emerald-800 border-emerald-200 shadow-xs'
+                            }`}
+                        >
+                            <User className="w-3 h-3 shrink-0" />
+                            <span>{isEn ? 'My Reports' : 'Laporan Saya'}</span>
+                            <span className={`px-1.5 py-0.2 rounded-full text-[9px] font-bold ${
+                                showMyReports
+                                    ? 'bg-black/20 text-white'
+                                    : isDark
+                                    ? 'bg-emerald-950 text-emerald-300'
+                                    : 'bg-emerald-100 text-emerald-800'
+                            }`}>
+                                {counts.myReports}
+                            </span>
+                        </button>
                         {(counts.transferredOut > 0 || showTransferredOut) && (
                             <button
                                 type="button"
-                                onClick={() => setShowTransferredOut((prev) => !prev)}
+                                onClick={() => {
+                                    setShowTransferredOut((prev) => {
+                                        const next = !prev;
+                                        if (next) setShowMyReports(false);
+                                        return next;
+                                    });
+                                }}
                                 aria-pressed={showTransferredOut}
                                 title={isEn
                                     ? 'Show read-only tickets transferred out to another department'
@@ -4130,7 +4296,7 @@ export default function LeanIndex({
                                                                         <span>{isEn ? 'Full Details' : 'Lihat Rincian'}</span>
                                                                     </button>
 
-                                                                    {canManageIssue(issue) ? (
+                                                                    {currentUser?.is_admin ? (
                                                                         <button
                                                                             type="button"
                                                                             onClick={(e) => {
@@ -4153,12 +4319,12 @@ export default function LeanIndex({
                                                                             }`}
                                                                             title={
                                                                                 isEn
-                                                                                    ? `Only Admin or the assigned department (${(issue.target_departments || []).map(formatDeptDisplay).join(', ') || 'Assigned Dept'}) can delete this ticket`
-                                                                                    : `Hanya Admin atau departemen penangan (${(issue.target_departments || []).map(formatDeptDisplay).join(', ') || 'Dept Penangan'}) yang dapat menghapus tiket ini`
+                                                                                    ? 'Only Admin can delete (soft delete) tickets. Contact Admin if submitted by mistake.'
+                                                                                    : 'Hanya Admin yang dapat menghapus tiket. Hubungi Admin jika terjadi salah input.'
                                                                             }
                                                                         >
                                                                             <Lock className="w-3 h-3 shrink-0" />
-                                                                            <span>{isEn ? 'Other dept (view only)' : 'Dept lain (hanya lihat)'}</span>
+                                                                            <span>{isEn ? 'Delete: Admin only' : 'Hapus: Khusus Admin'}</span>
                                                                         </span>
                                                                     )}
                                                                 </div>
@@ -4358,7 +4524,7 @@ export default function LeanIndex({
 
                                                             {/* Col 10: Delete Action */}
                                                             <td className="py-2 px-2 text-center whitespace-nowrap" onClick={(e) => e.stopPropagation()}>
-                                                                {canManageIssue(issue) ? (
+                                                                {currentUser?.is_admin ? (
                                                                     <button
                                                                         type="button"
                                                                         onClick={() => setIssueToDelete(issue)}
@@ -4377,10 +4543,10 @@ export default function LeanIndex({
                                                                         }`}
                                                                         title={
                                                                             isEn
-                                                                                ? `Only Admin or the assigned department (${(issue.target_departments || []).map(formatDeptDisplay).join(', ') || 'Assigned Dept'}) can delete this ticket`
-                                                                                : `Hanya Admin atau departemen penangan (${(issue.target_departments || []).map(formatDeptDisplay).join(', ') || 'Dept Penangan'}) yang dapat menghapus tiket ini`
+                                                                                ? 'Only Admin can delete tickets'
+                                                                                : 'Hanya Admin yang dapat menghapus tiket'
                                                                         }
-                                                                        aria-label={isEn ? 'Delete restricted to Admin or assigned department' : 'Hapus dibatasi untuk Admin atau departemen penangan'}
+                                                                        aria-label={isEn ? 'Delete restricted to Admin' : 'Hapus dibatasi khusus Admin'}
                                                                     >
                                                                         <Lock className="w-3 h-3 opacity-65" />
                                                                     </span>
@@ -4626,7 +4792,7 @@ export default function LeanIndex({
 
                                                 {/* AKSI HAPUS */}
                                                 <td className="py-2 px-1.5 text-center whitespace-nowrap" onClick={(e) => e.stopPropagation()}>
-                                                    {canManageIssue(issue) ? (
+                                                    {currentUser?.is_admin ? (
                                                         <button
                                                             type="button"
                                                             onClick={() => setIssueToDelete(issue)}
@@ -4646,10 +4812,10 @@ export default function LeanIndex({
                                                             }`}
                                                             title={
                                                                 isEn
-                                                                    ? `Only Admin or the assigned department (${(issue.target_departments || []).map(formatDeptDisplay).join(', ') || 'Assigned Dept'}) can delete this ticket`
-                                                                    : `Hanya Admin atau departemen penangan (${(issue.target_departments || []).map(formatDeptDisplay).join(', ') || 'Dept Penangan'}) yang dapat menghapus tiket ini`
+                                                                    ? 'Only Admin can delete tickets'
+                                                                    : 'Hanya Admin yang dapat menghapus tiket'
                                                             }
-                                                            aria-label={isEn ? 'Delete restricted to Admin or assigned department' : 'Hapus dibatasi untuk Admin atau departemen penangan'}
+                                                            aria-label={isEn ? 'Delete restricted to Admin' : 'Hapus dibatasi khusus Admin'}
                                                         >
                                                             <Lock className="w-3 h-3 opacity-65" />
                                                         </span>
@@ -4821,7 +4987,7 @@ export default function LeanIndex({
                                                             {formatRelativeTime(issue.created_at, issue.created_at_human)}
                                                         </span>
                                                     )}
-                                                    {canManageIssue(issue) && (
+                                                    {currentUser?.is_admin && (
                                                         <button
                                                             type="button"
                                                             onClick={(e) => {
@@ -5079,43 +5245,27 @@ export default function LeanIndex({
 
                         {/* Form Body */}
                         <form onSubmit={handleReportSubmit} className="p-4 overflow-y-auto space-y-4 flex-1">
-                            {/* IDENTITAS PENCATAT (READONLY BADGE ATAU PILIH DEPT UNTUK ADMIN TANPA DEPT) */}
+                            {/* IDENTITAS PELAPOR (OTOMATIS DARI AKUN LOGIN) */}
                             <div className="p-3 rounded-xl bg-slate-800/80 border border-emerald-500/30 flex items-center justify-between gap-3 flex-wrap">
                                 <div className="flex items-center gap-2.5 min-w-0 flex-1">
                                     <div className="w-8 h-8 rounded-lg bg-emerald-500/20 text-emerald-400 flex items-center justify-center shrink-0">
-                                        <ShieldCheck className="w-4 h-4" />
+                                        <User className="w-4 h-4" />
                                     </div>
                                     <div className="min-w-0 flex-1">
                                         <div className="text-[10px] uppercase font-bold tracking-wider text-emerald-400">
-                                            {isEn ? 'Responsible Department' : 'Departemen Penanggung Jawab'}
+                                            {isEn ? 'Reporter (Auto-filled from Account)' : 'Pelapor (Otomatis dari Akun)'}
                                         </div>
-                                        {hasOperationalDept ? (
-                                            <div className="text-xs font-bold text-white flex items-center gap-1.5">
-                                                <span>{formatDeptDisplay(myDept)}</span>
-                                                <span className="text-slate-500">&bull;</span>
-                                                <span className="text-slate-300 font-normal truncate">{myName}</span>
-                                            </div>
-                                        ) : (
-                                            <div className="mt-1 flex items-center gap-2 flex-wrap">
-                                                <select
-                                                    value={formAdminTargetDept}
-                                                    onChange={(e) => setFormAdminTargetDept(e.target.value)}
-                                                    className="text-xs font-bold bg-slate-900 border border-emerald-500/40 rounded-lg px-2 py-1 text-white focus:outline-none focus:border-emerald-400 cursor-pointer"
-                                                    aria-label={isEn ? 'Select responsible department' : 'Pilih departemen penanggung jawab'}
-                                                >
-                                                    {(departments || []).map((dept) => (
-                                                        <option key={dept} value={dept}>
-                                                            {formatDeptDisplay(dept)}
-                                                        </option>
-                                                    ))}
-                                                </select>
-                                                <span className="text-xs text-slate-300 truncate">{myName}</span>
-                                            </div>
-                                        )}
+                                        <div className="text-xs font-bold text-white flex items-center gap-1.5">
+                                            <span className="truncate">{myName}</span>
+                                            <span className="text-slate-500">&bull;</span>
+                                            <span className="text-slate-300 font-normal truncate">
+                                                {hasOperationalDept ? formatDeptDisplay(myDept) : 'Admin'}
+                                            </span>
+                                        </div>
                                     </div>
                                 </div>
                                 <span className="text-[10px] px-2 py-0.5 rounded-full bg-emerald-500/10 text-emerald-400 border border-emerald-500/20 font-semibold shrink-0">
-                                    {isEn ? 'Official Recorder' : 'Pencatat Resmi'}
+                                    {isEn ? 'Starts Open' : 'Status Awal: Open'}
                                 </span>
                             </div>
 
@@ -5148,104 +5298,40 @@ export default function LeanIndex({
                                 </div>
                             )}
 
-                            {/* 1. STAF PELAPOR (YANG DATANG BERDISKUSI) DENGAN AUTOCOMPLETE */}
+                            {/* 1. DEPARTEMEN TUJUAN (TERBUKA UNTUK SEMUA AKUN, PILIH 1 DEPARTEMEN PENANGAN) */}
                             <div>
                                 <label className="block text-xs font-bold text-slate-300 mb-1.5 flex items-center justify-between">
                                     <span className="flex items-center gap-1">
-                                        <User className="w-3.5 h-3.5 text-indigo-400" />
-                                        {isEn ? '1. Reporting Staff *' : '1. Staf yang Datang Melapor *'}
+                                        <Building2 className="w-3.5 h-3.5 text-indigo-400" />
+                                        {isEn ? '1. Target Department *' : '1. Departemen Tujuan *'}
                                     </span>
                                     <span className="text-[10px] text-slate-400 font-normal">
-                                        {isEn ? 'Search / type staff name' : 'Cari / ketik nama staf'}
+                                        {isEn ? 'Department assigned to fix this' : 'Departemen yang menangani'}
                                     </span>
                                 </label>
-                                <div ref={staffDropdownRef} className="relative">
-                                    <input
-                                        type="text"
-                                        value={staffSearchQuery}
-                                        onChange={(e) => {
-                                            setStaffSearchQuery(e.target.value);
-                                            setStaffReporterName(e.target.value);
-                                            setStaffReporterDept('');
-                                            setStaffReporterPhone('');
-                                            setShowStaffDropdown(true);
-                                        }}
-                                        onFocus={() => setShowStaffDropdown(true)}
-                                        onBlur={(e) => {
-                                            if (!staffDropdownRef.current?.contains(e.relatedTarget)) {
-                                                setShowStaffDropdown(false);
-                                            }
-                                        }}
-                                        placeholder={isEn ? 'Type staff name (e.g., Budi / Siti / Hendra)...' : 'Ketik nama staf (contoh: Budi / Siti / Hendra)...'}
-                                        className="w-full text-xs bg-slate-800 border border-slate-700 rounded-lg px-3 py-2 text-white placeholder-slate-500 focus:outline-none focus:border-indigo-500"
-                                        required
-                                    />
-                                    {staffSearchQuery && (
-                                        <button
-                                            type="button"
-                                            onMouseDown={(e) => e.preventDefault()}
-                                            onClick={() => {
-                                                setStaffSearchQuery('');
-                                                setStaffReporterName('');
-                                                setStaffReporterDept('');
-                                                setStaffReporterPhone('');
-                                                setShowStaffDropdown(false);
-                                            }}
-                                            className="absolute right-2.5 top-2.5 text-slate-400 hover:text-white"
-                                        >
-                                            <X className="w-3.5 h-3.5" />
-                                        </button>
-                                    )}
-
-                                    {/* Autocomplete dropdown (anchored directly below staff name input) */}
-                                    {showStaffDropdown && filteredStaff.length > 0 && (
-                                        <div className="absolute left-0 right-0 top-full mt-1 bg-slate-800 border border-slate-700 rounded-xl shadow-2xl z-30 max-h-48 overflow-y-auto divide-y divide-slate-700/60">
-                                            {filteredStaff.map((staff, idx) => (
-                                                <button
-                                                    type="button"
-                                                    key={idx}
-                                                    onMouseDown={(e) => e.preventDefault()}
-                                                    onClick={() => handleSelectStaff(staff)}
-                                                    className="w-full text-left px-3 py-2 text-xs hover:bg-slate-700 flex items-center justify-between transition-colors"
-                                                >
-                                                    <div>
-                                                        <p className="font-semibold text-white">{staff.name}</p>
-                                                        <p className="text-[10px] text-slate-400">
-                                                            {staff.department ? `${formatDeptDisplay(staff.department)} ` : ''}
-                                                            {staff.subdivision ? `(${staff.subdivision})` : ''}
-                                                        </p>
-                                                    </div>
-                                                    {staff.phone && (
-                                                        <span className="text-[10px] text-emerald-400 font-mono">
-                                                            {staff.phone}
-                                                        </span>
-                                                    )}
-                                                </button>
-                                            ))}
-                                        </div>
-                                    )}
-                                </div>
-
-                                {/* WhatsApp Phone input */}
-                                <div className="mt-2">
-                                    <label className="block text-[11px] font-semibold text-slate-400 mb-1">
-                                        {isEn ? 'Reporter WhatsApp Number (For automatic status notifications):' : 'No. WhatsApp Staf Pelapor (Untuk notifikasi status otomatis):'}
-                                    </label>
-                                    <div className="relative">
-                                        <input
-                                            type="tel"
-                                            value={staffReporterPhone}
-                                            onChange={(e) => setStaffReporterPhone(e.target.value)}
-                                            placeholder={isEn ? 'Example: 08123456789 or 628...' : 'Contoh: 08123456789 atau 628...'}
-                                            className="w-full text-xs bg-slate-800/90 border border-slate-700 rounded-lg px-3 py-2 text-white placeholder-slate-500 focus:outline-none focus:border-emerald-500"
-                                        />
-                                    </div>
-                                    <p className="text-[10px] text-slate-500 mt-0.5">
+                                <select
+                                    value={formTargetDept}
+                                    onChange={(e) => setFormTargetDept(e.target.value)}
+                                    required
+                                    className="w-full text-xs font-semibold bg-slate-800 border border-slate-700 rounded-lg px-3 py-2.5 text-white focus:outline-none focus:border-emerald-500 cursor-pointer"
+                                    aria-label={isEn ? 'Select target department' : 'Pilih departemen tujuan'}
+                                >
+                                    <option value="">
+                                        {isEn ? '-- Select Target Department --' : '-- Pilih Departemen Penangan --'}
+                                    </option>
+                                    {(departments || []).map((dept) => (
+                                        <option key={dept} value={dept}>
+                                            {formatDeptDisplay(dept)}
+                                        </option>
+                                    ))}
+                                </select>
+                                {formTargetDept && hasOperationalDept && normalizeDepartment(formTargetDept).toLowerCase() === normalizeDepartment(myDept).toLowerCase() && (
+                                    <p className="text-[10px] text-slate-400 mt-1">
                                         {isEn
-                                            ? 'WA Bot will send ticket confirmation, progress/pending/transfer updates, and resolution notices to this number.'
-                                            : 'Bot WA akan mengirimkan konfirmasi tiket, update progress/pending/pengalihan, hingga info selesai ke nomor ini.'}
+                                            ? 'Reporting to your own department: enters as Open so your Supervisor can claim and assign a technician (notified via group WA without duplicate DM).'
+                                            : 'Lapor ke departemen sendiri: masuk berstatus Open agar Supervisor bisa claim & tunjuk pekerja (notifikasi dikirim lewat grup WA tanpa DM ganda).'}
                                     </p>
-                                </div>
+                                )}
                             </div>
 
                             {/* 2. LOKASI (TBR, TPI, Kantor + Detail) */}
@@ -5281,9 +5367,14 @@ export default function LeanIndex({
 
                             {/* 3. ISU / JUDUL */}
                             <div>
-                                <label className="block text-xs font-bold text-slate-300 mb-1 flex items-center gap-1">
-                                    <AlertTriangle className="w-3.5 h-3.5 text-amber-400" />
-                                    {isEn ? '3. Issue / Title *' : '3. Isu / Masalah *'}
+                                <label className="block text-xs font-bold text-slate-300 mb-1 flex items-center justify-between gap-2">
+                                    <span className="flex items-center gap-1">
+                                        <AlertTriangle className="w-3.5 h-3.5 text-amber-400" />
+                                        {isEn ? '3. Issue / Title *' : '3. Isu / Masalah *'}
+                                    </span>
+                                    <span className="text-[10px] text-slate-400 font-normal">
+                                        {isEn ? 'Permanent after submit' : 'Judul tidak bisa diedit'}
+                                    </span>
                                 </label>
                                 <input
                                     type="text"
@@ -5298,12 +5389,12 @@ export default function LeanIndex({
                             {/* 4. DESKRIPSI ISU */}
                             <div>
                                 <label className="block text-xs font-bold text-slate-300 mb-1">
-                                    {isEn ? '4. Issue Description (Discussion Details)' : '4. Deskripsi Isu (Rincian Hasil Diskusi)'}
+                                    {isEn ? '4. Issue Description' : '4. Deskripsi Isu'}
                                 </label>
                                 <textarea
                                     value={formDescription}
                                     onChange={(e) => setFormDescription(e.target.value)}
-                                    placeholder={isEn ? 'Explain details discussed (e.g., Water dripping heavily under the sink cabinet)' : 'Jelaskan detail yang dibahas (contoh: Air menetes deras ke lantai kolong wastafel)'}
+                                    placeholder={isEn ? 'Explain the problem clearly (e.g., Water dripping heavily under the sink cabinet)' : 'Jelaskan detail masalah (contoh: Air menetes deras ke lantai kolong wastafel)'}
                                     rows={2}
                                     className="w-full text-xs bg-slate-800 border border-slate-700 rounded-lg px-3 py-2 text-white placeholder-slate-500 focus:outline-none focus:border-emerald-500"
                                 />
@@ -5348,88 +5439,6 @@ export default function LeanIndex({
                                 )}
                             </div>
 
-                            {/* 6. TOGGLE LANGSUNG DIKERJAKAN (IN PROGRESS) & PENUGASAN MULTI-TEKNISI */}
-                            <div className="p-3 rounded-xl bg-slate-800/80 border border-slate-700 hover:border-slate-600 transition-colors space-y-3">
-                                <label className="flex items-start gap-3 cursor-pointer select-none">
-                                    <input
-                                        type="checkbox"
-                                        checked={startInProgress}
-                                        onChange={(e) => {
-                                            const checked = e.target.checked;
-                                            setStartInProgress(checked);
-                                            if (checked && assignedWorkers.length === 0 && myName) {
-                                                setAssignedWorkers([myName]);
-                                            }
-                                        }}
-                                        className="w-4 h-4 mt-0.5 rounded text-amber-500 bg-slate-700 border-slate-600 focus:ring-amber-500 cursor-pointer"
-                                    />
-                                    <div>
-                                        <span className="text-xs font-medium text-amber-300 flex items-center gap-1.5">
-                                            {isEn ? 'Start Working Immediately (In Progress)' : 'Langsung Dikerjakan Sekarang (In Progress)'}
-                                        </span>
-                                        <p className="text-[10px] text-slate-400 mt-0.5 leading-tight">
-                                            {isEn
-                                                ? 'Check this if your department is starting the repair right away without waiting in the Open queue.'
-                                                : 'Centang jika departemen Anda langsung mengeksekusi perbaikan tanpa menunggu antrean Open.'}
-                                        </p>
-                                    </div>
-                                </label>
-
-                                {startInProgress && (() => {
-                                    const resolvedReportDept = hasOperationalDept ? myDept : (formAdminTargetDept || defaultAdminTargetDept);
-                                    const resolvedReportDeptNorm = normalizeDepartment(resolvedReportDept || '').toLowerCase();
-                                    const reportTargetTeammates = (staffDirectory || [])
-                                        .filter((u) => u.name && resolvedReportDeptNorm && normalizeDepartment(u.department || '').toLowerCase() === resolvedReportDeptNorm)
-                                        .map((u) => u.name);
-                                    const reportChipMap = new Map();
-                                    [...myDeptTeammates, ...reportTargetTeammates, ...assignedWorkers].forEach((n) => {
-                                        const key = String(n).toLowerCase().trim();
-                                        if (key && !reportChipMap.has(key)) reportChipMap.set(key, String(n).trim());
-                                    });
-                                    const reportWorkerChips = Array.from(reportChipMap.values());
-
-                                    return (
-                                    <div className="pt-2 border-t border-slate-700/80 space-y-2">
-                                        <label className="block text-[11px] font-bold text-slate-300">
-                                            {isEn ? 'Assigned / Handled by whom? (Select one or more):' : 'Ditugaskan / Dikerjakan oleh siapa? (Pilih satu atau lebih):'}
-                                        </label>
-                                        {renderWorkerChipsPicker({
-                                            chips: reportWorkerChips,
-                                            selectedList: assignedWorkers,
-                                            onToggle: toggleAssignedWorker,
-                                            primaryDepts: resolvedReportDept ? [resolvedReportDept] : [],
-                                            activeClass: 'bg-amber-600 text-white border-amber-500 shadow-sm',
-                                            inactiveClass: 'bg-slate-900/80 text-slate-400 border-slate-700 hover:text-slate-200',
-                                            focusBorderClass: 'focus:border-amber-500',
-                                            chipSizeClass: 'px-2.5 py-1.5 rounded-lg text-xs',
-                                        })}
-
-                                        {/* Cari & tambah rekan staf dari dept lain atau ketik nama eksternal */}
-                                        {renderAddCollaboratorInput({
-                                            value: customWorkerInput,
-                                            setValue: setCustomWorkerInput,
-                                            selectedList: assignedWorkers,
-                                            onAddName: (canonicalName) => {
-                                                const keyLower = canonicalName.toLowerCase();
-                                                setAssignedWorkers((prev) => {
-                                                    if (prev.some((n) => String(n).toLowerCase().trim() === keyLower)) return prev;
-                                                    return [...prev, canonicalName];
-                                                });
-                                            },
-                                            focusBorderClass: 'focus:border-amber-500',
-                                            placeholder: isEn ? 'Search other staff / dept or type name...' : 'Cari staf / dept lain atau ketik nama...',
-                                        })}
-
-                                        {assignedWorkers.length > 0 && (
-                                            <p className="text-[10px] text-amber-300/90 font-medium">
-                                                {isEn ? 'Assigned:' : 'Ditugaskan:'} <span className="font-bold text-white">{assignedWorkers.join(', ')}</span>
-                                            </p>
-                                        )}
-                                    </div>
-                                    );
-                                })()}
-                            </div>
-
                             {/* Offline Notice if connection dropped */}
                             {!isOnline && (
                                 <div className="p-2.5 rounded-xl bg-amber-500/20 border border-amber-500/40 text-amber-300 text-xs flex items-center gap-2">
@@ -5450,30 +5459,23 @@ export default function LeanIndex({
                                     className={`w-full py-3 rounded-xl font-bold text-sm shadow-lg transition-all flex items-center justify-center gap-2 disabled:opacity-50 cursor-pointer keep-white ${
                                         !isOnline
                                             ? 'bg-amber-600 hover:bg-amber-500 text-white shadow-amber-900/40'
-                                            : startInProgress
-                                            ? 'bg-gradient-to-r from-amber-600 to-amber-500 hover:from-amber-500 hover:to-amber-400 text-white shadow-amber-900/40'
                                             : 'bg-emerald-600 hover:bg-emerald-500 text-white shadow-emerald-900/40'
                                     }`}
                                 >
                                     {isSubmitting ? (
                                         <>
                                             <RefreshCw className="w-4 h-4 animate-spin" />
-                                            <span>{isEn ? 'Saving Report...' : 'Menyimpan Laporan...'}</span>
+                                            <span>{isEn ? 'Submitting Report...' : 'Mengirim Laporan...'}</span>
                                         </>
                                     ) : !isOnline ? (
                                         <>
                                             <HardDrive className="w-4 h-4" />
                                             <span>{isEn ? 'Save to Device Queue (Offline)' : 'Simpan di Antrean HP (Offline)'}</span>
                                         </>
-                                    ) : startInProgress ? (
-                                        <>
-                                            <Send className="w-4 h-4" />
-                                            <span>{isEn ? 'Save & Start Working (In Progress)' : 'Simpan & Mulai Kerjakan (In Progress)'}</span>
-                                        </>
                                     ) : (
                                         <>
                                             <Send className="w-4 h-4" />
-                                            <span>{isEn ? 'Save & Submit Report' : 'Simpan & Kirim Laporan'}</span>
+                                            <span>{isEn ? 'Submit Report (Open)' : 'Kirim Laporan (Status Open)'}</span>
                                         </>
                                     )}
                                 </button>
@@ -5759,6 +5761,198 @@ export default function LeanIndex({
                     </div>
                 </div>
             )}
+
+            {/* MODAL 2A-EDIT: EDIT LAPORAN KHUSUS PELAPOR (OPEN, <= 30 MENIT, MAKS 2X) */}
+            {showEditModal && (() => {
+                const editMeta = getEditEligibility(showEditModal);
+                return (
+                    <div className="fixed inset-0 z-[60] flex items-center justify-center p-4 bg-black/80 backdrop-blur-sm">
+                        <div className={`relative w-full max-w-md border rounded-2xl shadow-2xl p-5 space-y-4 max-h-[90vh] overflow-y-auto liquid-glass-modal ${
+                            isDark ? 'liquid-glass-dark text-white' : 'liquid-glass-light text-slate-900'
+                        }`}>
+                            <div className="flex items-start justify-between gap-3">
+                                <div>
+                                    <h3 className={`text-sm font-bold flex items-center gap-2 ${isDark ? 'text-white' : 'text-slate-900'}`}>
+                                        <Pencil className="w-4 h-4 text-indigo-400" />
+                                        <span>{isEn ? 'Edit Report (Reporter Only)' : 'Edit Laporan (Khusus Pelapor)'}</span>
+                                    </h3>
+                                    <p className={`text-xs mt-0.5 ${isDark ? 'text-slate-400' : 'text-slate-500'}`}>
+                                        #{showEditModal.issue_code || showEditModal.id} &bull; {isEn
+                                            ? `${editMeta.remainingEdits}/2 edits left • ${editMeta.remainingMinutes} min remaining`
+                                            : `Sisa ${editMeta.remainingEdits}/2 edit • ${editMeta.remainingMinutes} menit tersisa`}
+                                    </p>
+                                </div>
+                                <button
+                                    type="button"
+                                    onClick={() => setShowEditModal(null)}
+                                    className={isDark ? 'text-slate-400 hover:text-white' : 'text-slate-500 hover:text-slate-800'}
+                                >
+                                    <X className="w-4 h-4" />
+                                </button>
+                            </div>
+
+                            <form onSubmit={handleEditSubmit} className="space-y-3.5">
+                                {/* Read-only Title */}
+                                <div>
+                                    <label className={`block text-xs font-bold mb-1 flex items-center justify-between ${isDark ? 'text-slate-300' : 'text-slate-700'}`}>
+                                        <span>{isEn ? 'Issue Title (Locked)' : 'Judul Masalah (Terkunci)'}</span>
+                                        <Lock className="w-3 h-3 text-slate-400" />
+                                    </label>
+                                    <input
+                                        type="text"
+                                        value={showEditModal.title || ''}
+                                        disabled
+                                        className={`w-full text-xs rounded-lg px-3 py-2 border opacity-75 cursor-not-allowed ${
+                                            isDark ? 'bg-slate-900/70 border-slate-700 text-slate-300' : 'bg-slate-100 border-slate-300 text-slate-600'
+                                        }`}
+                                    />
+                                </div>
+
+                                {/* Editable Location */}
+                                <div>
+                                    <label className={`block text-xs font-bold mb-1.5 flex items-center gap-1 ${isDark ? 'text-slate-300' : 'text-slate-700'}`}>
+                                        <MapPin className="w-3.5 h-3.5 text-emerald-400" />
+                                        <span>{isEn ? 'Location *' : 'Lokasi Masalah *'}</span>
+                                    </label>
+                                    <div className="grid grid-cols-3 gap-2 mb-2">
+                                        {['TBR', 'TPI', 'Kantor'].map((loc) => (
+                                            <button
+                                                type="button"
+                                                key={loc}
+                                                onClick={() => setEditMainLoc(loc)}
+                                                className={`py-2 px-3 rounded-lg text-xs font-bold border text-center transition-all ${
+                                                    editMainLoc === loc
+                                                        ? 'bg-emerald-600 text-white border-emerald-500 shadow-sm'
+                                                        : isDark
+                                                            ? 'bg-slate-800 text-slate-300 border-slate-700 hover:border-slate-600'
+                                                            : 'bg-white text-slate-700 border-slate-300 hover:bg-slate-50'
+                                                }`}
+                                            >
+                                                {formatMainLocDisplay(loc)}
+                                            </button>
+                                        ))}
+                                    </div>
+                                    <input
+                                        type="text"
+                                        value={editDetailLoc}
+                                        onChange={(e) => setEditDetailLoc(e.target.value)}
+                                        placeholder={isEn ? 'Specific detail (e.g., Villa 05 / Jetty)' : 'Detail spesifik (contoh: Villa 05 / Jetty)'}
+                                        className={`w-full text-xs rounded-lg px-3 py-2 border focus:outline-none focus:border-indigo-500 ${
+                                            isDark ? 'bg-slate-800 border-slate-700 text-white placeholder-slate-500' : 'bg-white border-slate-300 text-slate-900'
+                                        }`}
+                                    />
+                                    {editMapResort && (
+                                        <div className="mt-2 p-2 rounded-lg bg-amber-500/10 border border-amber-500/30 flex items-center justify-between text-[11px]">
+                                            <span className="text-amber-300 font-medium">
+                                                Pin: {editMapResort} ({editMapLabel || 'Custom'})
+                                            </span>
+                                            <button
+                                                type="button"
+                                                onClick={() => {
+                                                    setEditMapResort(null);
+                                                    setEditMapX(null);
+                                                    setEditMapY(null);
+                                                    setEditMapLabel('');
+                                                }}
+                                                className="text-rose-400 underline"
+                                            >
+                                                {isEn ? 'Remove Pin' : 'Hapus Pin'}
+                                            </button>
+                                        </div>
+                                    )}
+                                </div>
+
+                                {/* Editable Description */}
+                                <div>
+                                    <label className={`block text-xs font-bold mb-1 ${isDark ? 'text-slate-300' : 'text-slate-700'}`}>
+                                        {isEn ? 'Description' : 'Deskripsi Isu'}
+                                    </label>
+                                    <textarea
+                                        rows={3}
+                                        value={editDescription}
+                                        onChange={(e) => setEditDescription(e.target.value)}
+                                        placeholder={isEn ? 'Update issue details...' : 'Perbarui detail masalah...'}
+                                        className={`w-full text-xs rounded-lg px-3 py-2 border focus:outline-none focus:border-indigo-500 ${
+                                            isDark ? 'bg-slate-800 border-slate-700 text-white placeholder-slate-500' : 'bg-white border-slate-300 text-slate-900'
+                                        }`}
+                                    />
+                                </div>
+
+                                {/* Editable Photo */}
+                                <div>
+                                    <label className={`block text-xs font-bold mb-1.5 flex items-center gap-1 ${isDark ? 'text-slate-300' : 'text-slate-700'}`}>
+                                        <Camera className="w-3.5 h-3.5 text-emerald-400" />
+                                        <span>{isEn ? 'Photo Proof' : 'Foto Bukti'}</span>
+                                    </label>
+                                    {editImagePreview ? (
+                                        <div className="relative rounded-lg overflow-hidden border border-slate-700 max-h-44 bg-black/40 flex items-center justify-center">
+                                            <img src={editImagePreview} alt="Edit Preview" className="max-h-44 object-contain" />
+                                            <button
+                                                type="button"
+                                                onClick={() => {
+                                                    setEditImage(null);
+                                                    setEditImagePreview(null);
+                                                    setEditRemoveImage(true);
+                                                }}
+                                                className="absolute top-2 right-2 p-1.5 rounded-full bg-black/70 hover:bg-black text-white"
+                                                title={isEn ? 'Remove photo' : 'Hapus foto'}
+                                            >
+                                                <X className="w-4 h-4" />
+                                            </button>
+                                        </div>
+                                    ) : (
+                                        <label className={`flex flex-col items-center justify-center p-3 border-2 border-dashed rounded-xl cursor-pointer ${
+                                            isDark ? 'border-slate-700 bg-slate-800/40 hover:bg-slate-800/70' : 'border-slate-300 bg-slate-50 hover:bg-slate-100'
+                                        }`}>
+                                            <Camera className="w-5 h-5 text-slate-400 mb-1" />
+                                            <span className={`text-xs font-semibold ${isDark ? 'text-slate-300' : 'text-slate-700'}`}>
+                                                {isEn ? 'Upload New Photo' : 'Unggah Foto Baru'}
+                                            </span>
+                                            <input
+                                                type="file"
+                                                accept="image/*"
+                                                onChange={(e) => {
+                                                    const f = e.target.files?.[0];
+                                                    if (f) {
+                                                        setEditImage(f);
+                                                        setEditImagePreview(URL.createObjectURL(f));
+                                                        setEditRemoveImage(false);
+                                                    }
+                                                }}
+                                                className="hidden"
+                                            />
+                                        </label>
+                                    )}
+                                </div>
+
+                                <div className="p-2 rounded-lg bg-indigo-500/10 border border-indigo-500/30 text-[10.5px] text-indigo-300">
+                                    {isEn
+                                        ? 'Updates are recorded in the timeline and sent to the General, Reporter, and Target Department WA groups.'
+                                        : 'Perubahan dicatat di timeline & dikirim ke grup WA Besar, Pelapor, dan Departemen Penerima.'}
+                                </div>
+
+                                <div className="pt-1 flex items-center gap-2">
+                                    <button
+                                        type="button"
+                                        onClick={() => setShowEditModal(null)}
+                                        className="flex-1 py-2 rounded-lg bg-slate-800 hover:bg-slate-700 text-slate-300 text-xs font-semibold"
+                                    >
+                                        {isEn ? 'Cancel' : 'Batal'}
+                                    </button>
+                                    <button
+                                        type="submit"
+                                        disabled={isSubmitting}
+                                        className="flex-1 py-2 rounded-lg bg-indigo-600 hover:bg-indigo-500 disabled:opacity-50 text-white text-xs font-bold shadow-md cursor-pointer inline-flex items-center justify-center gap-1.5"
+                                    >
+                                        {isSubmitting && <Loader2 className="w-3.5 h-3.5 animate-spin" />}
+                                        <span>{isSubmitting ? (isEn ? 'Saving...' : 'Menyimpan...') : (isEn ? 'Save Changes' : 'Simpan Perubahan')}</span>
+                                    </button>
+                                </div>
+                            </form>
+                        </div>
+                    </div>
+                );
+            })()}
 
             {/* MODAL 2B: CLAIM / MULAI KERJAKAN */}
             {showClaimModal && (() => {
@@ -6751,6 +6945,41 @@ export default function LeanIndex({
                                 )
                             )}
 
+                            {/* PANEL EDIT LAPORAN KHUSUS PELAPOR (OPEN, <= 30 MENIT, MAKS 2X) */}
+                            {(() => {
+                                const editMeta = getEditEligibility(activeDetailIssue);
+                                if (!editMeta.allowed) return null;
+                                return (
+                                    <div className={`p-3 rounded-xl border flex flex-col sm:flex-row sm:items-center justify-between gap-2.5 ${
+                                        isDark ? 'bg-indigo-950/35 border-indigo-500/35 text-indigo-200' : 'bg-indigo-50 border-indigo-300 text-indigo-900'
+                                    }`}>
+                                        <div className="flex items-start gap-2 min-w-0">
+                                            <Pencil className="w-4 h-4 text-indigo-400 shrink-0 mt-0.5" />
+                                            <div className="text-[11px] leading-snug">
+                                                <p className="font-bold">
+                                                    {isEn
+                                                        ? `Edit Report (${editMeta.remainingEdits}/2 edits left • ${editMeta.remainingMinutes} min remaining)`
+                                                        : `Edit Laporan (Sisa ${editMeta.remainingEdits}/2 edit • ${editMeta.remainingMinutes} menit tersisa)`}
+                                                </p>
+                                                <p className={`text-[10.5px] ${isDark ? 'text-indigo-300/80' : 'text-indigo-800/80'}`}>
+                                                    {isEn
+                                                        ? 'You can refine description, location, or photo while status is still Open (Title stays locked).'
+                                                        : 'Anda dapat memperbaiki deskripsi, lokasi, atau foto selama status masih Open (Judul tetap terkunci).'}
+                                                </p>
+                                            </div>
+                                        </div>
+                                        <button
+                                            type="button"
+                                            onClick={() => openEditModal(activeDetailIssue)}
+                                            className="px-3 py-1.5 rounded-lg bg-indigo-600 hover:bg-indigo-500 text-white keep-white text-[11px] font-bold flex items-center justify-center gap-1.5 shadow-xs shrink-0 cursor-pointer"
+                                        >
+                                            <Pencil className="w-3.5 h-3.5" />
+                                            <span>{isEn ? 'Edit Report' : 'Edit Laporan'}</span>
+                                        </button>
+                                    </div>
+                                );
+                            })()}
+
                             {/* PANEL REOPEN TIKET SELESAI (HANYA ADMIN / HOD DEPARTEMEN) */}
                             {activeDetailIssue.status === 'resolved' && activeDetailIssue.can_reopen && (
                                 <div className={`p-3 rounded-xl border flex flex-col sm:flex-row sm:items-center justify-between gap-2.5 ${
@@ -7468,7 +7697,7 @@ export default function LeanIndex({
                                     <SlidersHorizontal className="w-3.5 h-3.5" />
                                     <span>{isEn ? `Customize View (${activeColumnCount}/${columnDefs.length})` : `Sesuaikan Tampilan Data (${activeColumnCount}/${columnDefs.length})`}</span>
                                 </button>
-                                {canManageIssue(activeDetailIssue) && (
+                                {currentUser?.is_admin && (
                                     <button
                                         type="button"
                                         onClick={() => setIssueToDelete(activeDetailIssue)}

@@ -379,7 +379,7 @@ class SecurityHardeningTest extends TestCase
             ->assertJson(['success' => true]);
     }
 
-    public function test_other_department_cannot_delete_lean_issue_and_owner_or_admin_can(): void
+    public function test_non_admin_departments_cannot_delete_lean_issue_and_only_admin_can(): void
     {
         $sheetMock = $this->createMock(LeanSheetDirectService::class);
         $sheetMock->method('deleteSingleIssue')->willReturn(true);
@@ -427,33 +427,26 @@ class SecurityHardeningTest extends TestCase
         $this->actingAs($adminUser)->postJson('/lapangan/reset')->assertStatus(404);
 
         // Other department user cannot delete Engineer issue
-        $this->actingAs($itUser)->deleteJson("/lapangan/issues/{$engIssue->id}")->assertStatus(403);
+        $this->actingAs($itUser)->deleteJson("/lapangan/issues/{$engIssue->id}", [
+            'deletion_reason' => 'Ingin menghapus isu departemen lain',
+        ])->assertStatus(403);
         $this->assertDatabaseHas('lean_issues', ['id' => $engIssue->id, 'deleted_at' => null]);
 
-        // Owning department can delete with mandatory reason, and deleted_by_name uses authenticated user rather than client input
+        // Owning department non-admin ALSO cannot delete (Admin-only soft delete)
         $this->actingAs($engUser)->deleteJson("/lapangan/issues/{$engIssue->id}", [
             'deleted_by'      => 'Spoofed General Manager',
             'deletion_reason' => 'Duplikat dengan laporan sebelumnya',
+        ])->assertStatus(403);
+        $this->assertDatabaseHas('lean_issues', ['id' => $engIssue->id, 'deleted_at' => null]);
+
+        // Admin CAN delete and deleted_by_name uses authenticated admin
+        $this->actingAs($adminUser)->deleteJson("/lapangan/issues/{$engIssue->id}", [
+            'deletion_reason' => 'Laporan duplikat oleh pelapor yang sama',
         ])->assertOk();
 
         $engIssue->refresh();
         $this->assertSoftDeleted('lean_issues', ['id' => $engIssue->id]);
-        $this->assertEquals('Budi Eng', $engIssue->deleted_by_name);
-
-        // Admin can also delete another department's issue
-        $otherIssue = LeanIssue::create([
-            'location'           => 'TPI Villa 2',
-            'title'              => 'AC tidak dingin',
-            'description'        => 'Periksa freon',
-            'target_departments' => ['Engineer'],
-            'reporter_name'      => 'Andi',
-            'reporter_dept'      => 'HK',
-            'status'             => 'open',
-        ]);
-        $this->actingAs($adminUser)->deleteJson("/lapangan/issues/{$otherIssue->id}", [
-            'deletion_reason' => 'Laporan duplikat oleh pelapor yang sama',
-        ])->assertOk();
-        $this->assertSoftDeleted('lean_issues', ['id' => $otherIssue->id]);
+        $this->assertEquals('Super Admin', $engIssue->deleted_by_name);
     }
 
     public function test_non_admin_cannot_control_bot_even_for_version_v2(): void

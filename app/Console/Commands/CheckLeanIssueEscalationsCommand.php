@@ -29,9 +29,10 @@ class CheckLeanIssueEscalationsCommand extends Command
 
         $ownerPhones = $this->resolveOwnerPhones();
 
-        // Active tickets whose timer is running (open or in_progress; pending is paused, resolved is stopped)
+        // Active tickets whose timer is running (open or in_progress; pending and active 2-stage transfers are paused, resolved is stopped)
         $candidates = LeanIssue::query()
             ->whereIn('status', ['open', 'in_progress'])
+            ->whereNull('pending_transfer')
             ->where(function ($q) use ($groupThreshold, $ownerThreshold) {
                 $q->where(function ($q1) use ($groupThreshold) {
                     $q1->whereNull('group_escalated_at')

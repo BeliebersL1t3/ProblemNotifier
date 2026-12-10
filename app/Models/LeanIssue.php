@@ -10,6 +10,9 @@ class LeanIssue extends Model
 {
     use HasFactory, SoftDeletes;
 
+    public const MAX_REPORTER_EDITS = 2;
+    public const REPORTER_EDIT_WINDOW_MINUTES = 30;
+
     protected $table = 'lean_issues';
 
     protected $fillable = [
@@ -18,6 +21,7 @@ class LeanIssue extends Model
         'title',
         'description',
         'target_departments',
+        'reporter_user_id',
         'reporter_name',
         'reporter_dept',
         'reporter_phone',
@@ -54,6 +58,8 @@ class LeanIssue extends Model
         'pending_reminded_at',
         'reopen_count',
         'reopen_history',
+        'edit_count',
+        'edit_history',
         'last_progress_at',
         'group_escalated_at',
         'owner_escalated_at',
@@ -73,6 +79,7 @@ class LeanIssue extends Model
         'map_x'                   => 'float',
         'map_y'                   => 'float',
         'target_departments' => 'array',
+        'reporter_user_id'   => 'integer',
         'department_accs'    => 'array',
         'transfer_history'   => 'array',
         'pending_transfer'   => 'array',
@@ -93,6 +100,8 @@ class LeanIssue extends Model
         'pending_reminded_at'     => 'datetime',
         'reopen_count'            => 'integer',
         'reopen_history'          => 'array',
+        'edit_count'              => 'integer',
+        'edit_history'            => 'array',
         'last_progress_at'        => 'datetime',
         'group_escalated_at'      => 'datetime',
         'owner_escalated_at'      => 'datetime',
@@ -274,6 +283,82 @@ class LeanIssue extends Model
         $this->pending_reminded_at = null;
 
         return $mins;
+    }
+
+    /**
+     * Determine whether the given user is the original reporter who owns this issue.
+     */
+    public function isReporter(?User $user): bool
+    {
+        if (!$user || $user->is_active === false) {
+            return false;
+        }
+
+        if ($this->reporter_user_id !== null) {
+            return (int) $this->reporter_user_id === (int) $user->id;
+        }
+
+        // Legacy fallback for tickets created before reporter_user_id was tracked
+        $ticketReporter = mb_strtolower(trim((string) $this->reporter_name));
+        if ($ticketReporter === '') {
+            return false;
+        }
+
+        $userStaffName = mb_strtolower(trim((string) ($user->staff_name ?: '')));
+        $userName = mb_strtolower(trim((string) ($user->name ?: '')));
+        $nameMatches = ($userStaffName !== '' && $ticketReporter === $userStaffName)
+            || ($userName !== '' && $ticketReporter === $userName);
+
+        if (!$nameMatches) {
+            return false;
+        }
+
+        $ticketDept = trim((string) ($this->reporter_dept ?? ''));
+        $userDept = trim((string) ($user->department ?? ''));
+        if ($ticketDept !== '' && $userDept !== '') {
+            $normTicketDept = \App\Http\Controllers\LeanController::normalizeDepartment($ticketDept);
+            $normUserDept = \App\Http\Controllers\LeanController::normalizeDepartment($userDept);
+            if ($normTicketDept !== '' && $normUserDept !== '' && strcasecmp($normTicketDept, $normUserDept) !== 0) {
+                return false;
+            }
+        }
+
+        return true;
+    }
+
+    /**
+     * Expiration timestamp of the reporter's 30-minute edit window (strictly from initial creation).
+     */
+    public function getEditWindowExpiresAt(): ?\Illuminate\Support\Carbon
+    {
+        return $this->created_at
+            ? $this->created_at->copy()->addMinutes(self::REPORTER_EDIT_WINDOW_MINUTES)
+            : null;
+    }
+
+    /**
+     * Check whether the given user can edit this report right now (reporter-only, Open, max 2 edits, <= 30 min from created_at).
+     */
+    public function canBeEditedBy(?User $user): bool
+    {
+        if (!$this->isReporter($user)) {
+            return false;
+        }
+
+        if ($this->status !== 'open') {
+            return false;
+        }
+
+        if ((int) ($this->edit_count ?? 0) >= self::MAX_REPORTER_EDITS) {
+            return false;
+        }
+
+        $expiresAt = $this->getEditWindowExpiresAt();
+        if (!$expiresAt) {
+            return false;
+        }
+
+        return now()->lte($expiresAt);
     }
 }
 

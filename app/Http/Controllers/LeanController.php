@@ -289,6 +289,35 @@ class LeanController extends Controller
     }
 
     /**
+     * Determine whether a ticket was reported by and assigned exclusively to the same department
+     * (used to prevent duplicate DM + group WhatsApp notifications on self-department issues).
+     */
+    public static function isSelfDepartmentReport(LeanIssue $issue): bool
+    {
+        $reporterDeptRaw = trim((string) ($issue->reporter_dept ?? ''));
+        if ($reporterDeptRaw === '') {
+            return false;
+        }
+        $reporterDept = self::normalizeDepartment($reporterDeptRaw) ?: $reporterDeptRaw;
+
+        $targets = is_array($issue->target_departments)
+            ? array_values(array_filter(array_map(fn ($d) => trim((string) $d), $issue->target_departments), fn ($d) => $d !== ''))
+            : [];
+        if (empty($targets)) {
+            return false;
+        }
+
+        foreach ($targets as $target) {
+            $normTarget = self::normalizeDepartment($target) ?: $target;
+            if (strcasecmp($normTarget, $reporterDept) !== 0) {
+                return false;
+            }
+        }
+
+        return true;
+    }
+
+    /**
      * Resolve reporter WhatsApp number from active approved staff records when phone input is left blank.
      */
     protected function resolveReporterPhoneFallback(?string $submittedPhone, string $reporterName, ?string $reporterDept = null): ?string
@@ -491,20 +520,21 @@ class LeanController extends Controller
                 'location'             => $item->location,
                 'title'                => $item->title,
                 'description'          => $item->description,
-                'target_departments'   => $item->target_departments ?? [],
-                'reporter_name'        => $item->reporter_name,
-                'reporter_dept'        => $item->reporter_dept,
-                'reporter_phone'       => $item->reporter_phone,
-                'image_url'            => $imageUrl,
-                'status'               => $item->status,
-                'department_accs'      => $item->department_accs ?? [],
-                'claimed_by_name'      => $item->claimed_by_name,
-                'claimed_by_dept'      => $item->claimed_by_dept,
-                'claimed_at'           => $item->claimed_at ? $item->claimed_at->toIso8601String() : null,
-                'initial_workers'      => $item->initial_workers ?? [],
-                'progress_workers'     => $item->progress_workers ?? [],
-                'active_workers'       => $item->active_workers ?? [],
-                'contributors'         => $item->contributors ?? [],
+                'target_departments'     => $item->target_departments ?? [],
+                'reporter_user_id'       => $item->reporter_user_id ? (int) $item->reporter_user_id : null,
+                'reporter_name'          => $item->reporter_name,
+                'reporter_dept'          => $item->reporter_dept,
+                'reporter_phone'         => $item->reporter_phone,
+                'image_url'              => $imageUrl,
+                'status'                 => $item->status,
+                'department_accs'        => $item->department_accs ?? [],
+                'claimed_by_name'        => $item->claimed_by_name,
+                'claimed_by_dept'        => $item->claimed_by_dept,
+                'claimed_at'             => $item->claimed_at ? $item->claimed_at->toIso8601String() : null,
+                'initial_workers'        => $item->initial_workers ?? [],
+                'progress_workers'       => $item->progress_workers ?? [],
+                'active_workers'         => $item->active_workers ?? [],
+                'contributors'           => $item->contributors ?? [],
                 'progress_logs'          => $item->progress_logs ?? [],
                 'pending_reason'         => $item->pending_reason,
                 'pending_since'          => $item->pending_since ? $item->pending_since->toIso8601String() : null,
@@ -514,26 +544,32 @@ class LeanController extends Controller
                 'escalation_group_count' => (int) ($item->escalation_group_count ?? 0),
                 'escalation_owner_count' => (int) ($item->escalation_owner_count ?? 0),
                 'resolved_by_name'       => $item->resolved_by_name,
-                'resolved_by_dept'     => $item->resolved_by_dept,
-                'resolved_at'          => $item->resolved_at ? $item->resolved_at->toIso8601String() : null,
-                'resolution_note'      => $item->resolution_note,
-                'resolution_image_url' => $resImageUrl,
-                'created_at'           => $item->created_at ? $item->created_at->toIso8601String() : null,
-                'created_at_human'     => $item->created_at ? $item->created_at->locale(app()->getLocale())->diffForHumans() : '',
-                'total_pending_minutes'=> (int) ($item->total_pending_minutes ?? 0),
-                'pending_history'      => $item->pending_history ?? [],
-                'reopen_count'         => (int) ($item->reopen_count ?? 0),
-                'reopen_history'       => $item->reopen_history ?? [],
-                'can_reopen'           => $authUser->isAdmin() || ((bool) $authUser->is_hod && self::canUserManageIssue($authUser, $item)),
-                'transfer_history'     => $item->transfer_history ?? [],
-                'pending_transfer'     => $item->pending_transfer,
-                'can_decide_transfer'  => self::canUserDecidePendingTransfer($authUser, $item),
-                'can_cancel_transfer'  => self::canUserCancelPendingTransfer($authUser, $item),
-                'can_manage'           => self::canUserManageIssue($authUser, $item),
-                'map_resort'           => $item->map_resort,
-                'map_x'                => $item->map_x !== null ? (float) $item->map_x : null,
-                'map_y'                => $item->map_y !== null ? (float) $item->map_y : null,
-                'map_label'            => $item->map_label,
+                'resolved_by_dept'       => $item->resolved_by_dept,
+                'resolved_at'            => $item->resolved_at ? $item->resolved_at->toIso8601String() : null,
+                'resolution_note'        => $item->resolution_note,
+                'resolution_image_url'   => $resImageUrl,
+                'created_at'             => $item->created_at ? $item->created_at->toIso8601String() : null,
+                'created_at_human'       => $item->created_at ? $item->created_at->locale(app()->getLocale())->diffForHumans() : '',
+                'total_pending_minutes'  => (int) ($item->total_pending_minutes ?? 0),
+                'pending_history'        => $item->pending_history ?? [],
+                'reopen_count'           => (int) ($item->reopen_count ?? 0),
+                'reopen_history'         => $item->reopen_history ?? [],
+                'can_reopen'             => $authUser->isAdmin() || ((bool) $authUser->is_hod && self::canUserManageIssue($authUser, $item)),
+                'edit_count'             => (int) ($item->edit_count ?? 0),
+                'edit_history'           => $item->edit_history ?? [],
+                'max_edits'              => LeanIssue::MAX_REPORTER_EDITS,
+                'edit_window_expires_at' => $item->getEditWindowExpiresAt()?->toIso8601String(),
+                'can_edit_report'        => $item->canBeEditedBy($authUser),
+                'can_delete'             => $authUser->isAdmin(),
+                'transfer_history'       => $item->transfer_history ?? [],
+                'pending_transfer'       => $item->pending_transfer,
+                'can_decide_transfer'    => self::canUserDecidePendingTransfer($authUser, $item),
+                'can_cancel_transfer'    => self::canUserCancelPendingTransfer($authUser, $item),
+                'can_manage'             => self::canUserManageIssue($authUser, $item),
+                'map_resort'             => $item->map_resort,
+                'map_x'                  => $item->map_x !== null ? (float) $item->map_x : null,
+                'map_y'                  => $item->map_y !== null ? (float) $item->map_y : null,
+                'map_label'              => $item->map_label,
             ];
         });
     }
@@ -642,34 +678,39 @@ class LeanController extends Controller
      */
     public function store(Request $request)
     {
+        $currentUser = auth()->user();
+        if (!$currentUser) {
+            abort(403, __('telunas.lean_auth_required'));
+        }
+        if ($currentUser->is_active === false) {
+            abort(403, 'Akun Anda telah dinonaktifkan. Silakan hubungi Administrator.');
+        }
+
         $validated = $request->validate([
-            'client_uuid'        => 'nullable|string|max:64',
-            'location'           => 'required|string|max:255',
-            'title'              => 'required|string|max:255',
-            'description'        => 'nullable|string|max:5000',
-            'target_departments' => 'nullable|array',
-            'target_departments.*' => 'string|max:50',
-            'reporter_name'      => 'required|string|max:255',
-            'reporter_dept'      => 'nullable|string|max:100',
-            'reporter_phone'     => 'nullable|string|max:30',
-            'assigned_workers'   => ['nullable', function ($attribute, $value, $fail) {
-                if (!is_string($value) && !is_array($value)) {
-                    $fail('Format daftar pekerja tidak valid.');
-                    return;
-                }
-                if (is_string($value) && mb_strlen($value) > 2000) {
-                    $fail('Daftar pekerja terlalu panjang.');
-                }
-            }],
-            'assigned_workers.*' => 'string|max:100',
-            'image'              => 'nullable|image|mimes:jpg,jpeg,png,gif,webp,heic,heif|max:10240',
-            'reported_at'        => 'nullable|date',
-            'start_in_progress'  => 'nullable',
-            'map_resort'         => 'nullable|string|in:TPI,TBR',
-            'map_x'              => 'nullable|numeric|between:0,100',
-            'map_y'              => 'nullable|numeric|between:0,100',
-            'map_label'          => 'nullable|string|max:100',
+            'client_uuid'          => 'nullable|string|max:64',
+            'location'             => 'required|string|max:255',
+            'title'                => 'required|string|max:255',
+            'description'          => 'nullable|string|max:5000',
+            'target_departments'   => 'required|array|min:1|max:1',
+            'target_departments.*' => 'required|string|max:50',
+            'reporter_name'        => 'nullable|string|max:255',
+            'reporter_dept'        => 'nullable|string|max:100',
+            'reporter_phone'       => 'nullable|string|max:30',
+            'image'                => 'nullable|image|mimes:jpg,jpeg,png,gif,webp,heic,heif|max:10240',
+            'reported_at'          => 'nullable|date',
+            'map_resort'           => 'nullable|string|in:TPI,TBR',
+            'map_x'                => 'nullable|numeric|between:0,100',
+            'map_y'                => 'nullable|numeric|between:0,100',
+            'map_label'            => 'nullable|string|max:100',
         ]);
+
+        $reporterName = $currentUser->staff_name ?: $currentUser->name;
+        $reporterDept = !empty($currentUser->department)
+            ? (self::normalizeDepartment((string) $currentUser->department) ?: trim((string) $currentUser->department))
+            : null;
+        $rawTarget = trim((string) ($validated['target_departments'][0] ?? ''));
+        $targetDept = self::normalizeDepartment($rawTarget) ?: $rawTarget;
+        $targetDepts = [$targetDept];
 
         $clientUuid = $request->input('client_uuid');
         if (!empty($clientUuid)) {
@@ -679,11 +720,11 @@ class LeanController extends Controller
                 return $this->deduplicatedStoreResponse($request, $existing);
             }
         } else {
-            // Failsafe deduplication (no client_uuid): catch rapid accidental double-clicks with same title, location, reporter & description
+            // Failsafe deduplication (no client_uuid): catch rapid accidental double-clicks with same title, location & description
             $descVal = $validated['description'] ?? null;
             $recentDuplicate = LeanIssue::where('title', $validated['title'])
                 ->where('location', $validated['location'])
-                ->where('reporter_name', $validated['reporter_name'])
+                ->where('reporter_name', $reporterName)
                 ->where(function ($q) use ($descVal) {
                     if ($descVal === null || $descVal === '') {
                         $q->whereNull('description')->orWhere('description', '');
@@ -706,76 +747,18 @@ class LeanController extends Controller
             $imageUrl = $this->storeSafeUploadImage($request->file('image'), 'lean', 'image');
         }
 
-        $currentUser = auth()->user();
-        if ($currentUser && $currentUser->is_active === false) {
-            abort(403, 'Akun Anda telah dinonaktifkan. Silakan hubungi Administrator.');
-        }
-
-        $receiverName = $currentUser ? ($currentUser->staff_name ?: $currentUser->name) : 'Leader Lapangan';
-        $receiverDept = $currentUser && !empty($currentUser->department)
-            ? $currentUser->department
-            : 'Umum';
-
-        $targetDepts = !empty($validated['target_departments'])
-            ? $validated['target_departments']
-            : [$receiverDept];
-
-        // Determine if creator belongs to target department(s) or is Admin
-        $canAutoClaimTarget = !$currentUser || $currentUser->isAdmin();
-        if (!$canAutoClaimTarget && $currentUser && !empty($currentUser->department)) {
-            $userNormDept = self::normalizeDepartment($currentUser->department);
-            foreach ($targetDepts as $tDept) {
-                if ($userNormDept !== '' && strcasecmp(self::normalizeDepartment((string) $tDept), $userNormDept) === 0) {
-                    $canAutoClaimTarget = true;
-                    break;
-                }
-            }
-        }
-
-        // Dashboard uploads default to In Progress (when creator belongs to target dept or is Admin),
-        // while preventing non-admin cross-department claim/ACC spoofing.
-        $startInProgress = $request->has('start_in_progress')
-            ? filter_var($request->input('start_in_progress'), FILTER_VALIDATE_BOOLEAN)
-            : true;
-        if (!$canAutoClaimTarget) {
-            $startInProgress = false;
-        }
-
-        // Assigned workers resolution (multi-select array or comma-separated string)
-        $rawWorkers = $request->input('assigned_workers');
-        $workersList = $canAutoClaimTarget ? LeanIssue::normalizeWorkerList($rawWorkers) : [];
-        if ($startInProgress && empty($workersList)) {
-            $workersList = [$receiverName];
-        }
-        $workerNames = !empty($workersList) ? implode(', ', $workersList) : null;
-
-        $isCreatorAdminOrGuest = !$currentUser || $currentUser->isAdmin();
-        $userNormDept = ($currentUser && !empty($currentUser->department))
-            ? self::normalizeDepartment($currentUser->department)
-            : '';
-
-        $accs = [];
-        foreach ($targetDepts as $dept) {
-            $deptMatchesUser = $userNormDept !== '' && strcasecmp(self::normalizeDepartment((string) $dept), $userNormDept) === 0;
-            $shouldAccDept = $canAutoClaimTarget && ($isCreatorAdminOrGuest || $deptMatchesUser);
-
-            $accs[$dept] = $shouldAccDept
-                ? [
-                    'is_acc' => true,
-                    'acc_by' => $receiverName,
-                    'acc_at' => Carbon::now('Asia/Jakarta')->toIso8601String(),
-                ]
-                : [
-                    'is_acc' => false,
-                    'acc_by' => null,
-                    'acc_at' => null,
-                ];
-        }
+        $accs = [
+            $targetDept => [
+                'is_acc' => false,
+                'acc_by' => null,
+                'acc_at' => null,
+            ],
+        ];
 
         $resolvedReporterPhone = $this->resolveReporterPhoneFallback(
-            $validated['reporter_phone'] ?? null,
-            $validated['reporter_name'],
-            $validated['reporter_dept'] ?? null
+            $currentUser->whatsapp_number ?: ($validated['reporter_phone'] ?? null),
+            $reporterName,
+            $reporterDept
         );
 
         $tz = config('app.timezone', 'UTC');
@@ -789,7 +772,7 @@ class LeanController extends Controller
                 if ($parsedAnchor->between($minAllowed, $maxAllowed)) {
                     $timerAnchor = $parsedAnchor;
                 } else {
-                    Log::warning("Clamped out-of-range reported_at ({$validated['reported_at']}) to server now for user " . ($currentUser?->id ?? 'guest'));
+                    Log::warning("Clamped out-of-range reported_at ({$validated['reported_at']}) to server now for user {$currentUser->id}");
                 }
             } catch (\Throwable $t) {
                 Log::warning('Failed parsing reported_at for LeanIssue: ' . $t->getMessage());
@@ -802,56 +785,37 @@ class LeanController extends Controller
             'title'                   => $validated['title'],
             'description'             => $validated['description'] ?? null,
             'target_departments'      => $targetDepts,
-            'reporter_name'           => $validated['reporter_name'],
-            'reporter_dept'           => !empty($validated['reporter_dept']) ? $validated['reporter_dept'] : null,
+            'reporter_user_id'        => $currentUser->id,
+            'reporter_name'           => $reporterName,
+            'reporter_dept'           => $reporterDept,
             'reporter_phone'          => $resolvedReporterPhone,
             'image_url'               => $imageUrl,
-            'status'                  => $startInProgress ? 'in_progress' : 'open',
+            'status'                  => 'open',
             'department_accs'         => $accs,
-            'claimed_by_name'         => $workerNames,
-            'claimed_by_dept'         => $startInProgress ? $receiverDept : null,
-            'claimed_at'              => $startInProgress ? $now : null,
+            'claimed_by_name'         => null,
+            'claimed_by_dept'         => null,
+            'claimed_at'              => null,
             'last_progress_at'        => $timerAnchor,
             'estimated_completion_at' => null,
             'map_resort'              => $request->input('map_resort'),
             'map_x'                   => $request->filled('map_x') ? (float) $request->input('map_x') : null,
             'map_y'                   => $request->filled('map_y') ? (float) $request->input('map_y') : null,
             'map_label'               => $request->input('map_label'),
-            'initial_workers'         => !empty($workersList) ? $workersList : [],
-            'progress_workers'        => !empty($workersList) ? $workersList : [],
-            'active_workers'          => !empty($workersList) ? $workersList : [],
-            'contributors'            => !empty($workersList) ? $workersList : [],
+            'initial_workers'         => [],
+            'progress_workers'        => [],
+            'active_workers'          => [],
+            'contributors'            => [],
+            'edit_count'              => 0,
+            'edit_history'            => [],
         ]);
 
-        $createdLogId = null;
-        if ($startInProgress) {
-            $meta = ['workers' => $workersList, 'active_workers' => $workersList, 'created_on_report' => true];
-            $createdLogId = $issue->addProgressLog(
-                'claim',
-                $receiverName,
-                $receiverDept,
-                'Langsung mulai dikerjakan saat laporan dicatat.',
-                $meta
-            );
-        } elseif (!empty($workersList)) {
-            $nowTs = Carbon::now('Asia/Jakarta')->format('d/m/Y H:i');
-            $meta = ['workers' => $workersList, 'active_workers' => $workersList, 'initial_workers' => $workersList];
-            $createdLogId = $issue->addProgressLog(
-                'assignment',
-                $receiverName,
-                $receiverDept,
-                'Ditugaskan sejak awal: ' . $workerNames . " ({$nowTs})",
-                $meta
-            );
-        } else {
-            $createdLogId = $issue->addProgressLog(
-                'created',
-                $receiverName,
-                $receiverDept,
-                'Laporan dicatat ke sistem.',
-                ['created_on_report' => true]
-            );
-        }
+        $createdLogId = $issue->addProgressLog(
+            'created',
+            $reporterName,
+            $reporterDept ?: 'Umum',
+            'Laporan dikirim oleh pelapor.',
+            ['created_on_report' => true, 'actor_user_id' => $currentUser->id]
+        );
 
         if (!empty($validated['reported_at'])) {
             $issue->created_at = $timerAnchor;
@@ -875,10 +839,10 @@ class LeanController extends Controller
         }
 
         // Dispatch automated WhatsApp notifications and Google Sheets sync in background after HTTP response is returned
-        dispatch(function () use ($issue, $receiverName, $receiverDept, $workerNames, $createdLogId) {
+        dispatch(function () use ($issue, $reporterName, $targetDept, $createdLogId) {
             try {
-                $this->notifyReporterCreated($issue, $receiverName, $receiverDept, $workerNames, $createdLogId);
-                $this->notifyGroupsCreated($issue, $receiverName, $receiverDept, $workerNames);
+                $this->notifyReporterCreated($issue, $reporterName, $targetDept, null, $createdLogId);
+                $this->notifyGroupsCreated($issue, $reporterName, $targetDept, null);
             } catch (\Throwable $e) {
                 Log::error('Background notification error on store: ' . $e->getMessage());
             }
@@ -900,6 +864,260 @@ class LeanController extends Controller
         }
 
         return redirect()->back()->with('success', __('telunas.lean_store_success'));
+    }
+
+    /**
+     * Allow ONLY the owning reporter to edit description, location, map pin, or photo
+     * strictly while status is Open, up to 2 times, within 30 minutes of initial creation.
+     */
+    public function updateByReporter(Request $request, LeanIssue $issue)
+    {
+        $user = $request->user();
+        if (!$user || $user->is_active === false || !$issue->isReporter($user)) {
+            $msg = 'Hanya pelapor pemilik laporan yang dapat mengedit isu ini.';
+            if (!$request->header('X-Inertia') && ($request->wantsJson() || $request->ajax())) {
+                return response()->json(['success' => false, 'message' => $msg], 403);
+            }
+            abort(403, $msg);
+        }
+
+        if ($request->filled('title') && trim((string) $request->input('title')) !== trim((string) $issue->title)) {
+            return $this->actionErrorResponse(
+                $request,
+                'Judul masalah bersifat permanen dan tidak dapat diubah.',
+                422,
+                ['title' => ['Judul masalah bersifat permanen dan tidak dapat diubah.']]
+            );
+        }
+
+        if ($request->has('target_departments')) {
+            $incomingDepts = is_array($request->input('target_departments'))
+                ? array_values(array_filter(array_map(fn ($d) => self::normalizeDepartment((string) $d) ?: trim((string) $d), $request->input('target_departments'))))
+                : [];
+            $existingDepts = is_array($issue->target_departments)
+                ? array_values(array_filter(array_map(fn ($d) => self::normalizeDepartment((string) $d) ?: trim((string) $d), $issue->target_departments)))
+                : [];
+            if ($incomingDepts !== $existingDepts) {
+                return $this->actionErrorResponse(
+                    $request,
+                    'Departemen tujuan tidak dapat diubah melalui edit laporan.',
+                    422,
+                    ['target_departments' => ['Departemen tujuan tidak dapat diubah melalui edit laporan.']]
+                );
+            }
+        }
+
+        $validated = $request->validate([
+            'location'     => 'required|string|max:255',
+            'description'  => 'nullable|string|max:5000',
+            'image'        => 'nullable|image|mimes:jpg,jpeg,png,gif,webp,heic,heif|max:10240',
+            'remove_image' => 'nullable|boolean',
+            'map_resort'   => 'nullable|string|in:TPI,TBR',
+            'map_x'        => 'nullable|numeric|between:0,100',
+            'map_y'        => 'nullable|numeric|between:0,100',
+            'map_label'    => 'nullable|string|max:100',
+        ]);
+
+        // Fail fast before storing uploaded image if edit preconditions are already violated
+        if ($issue->status !== 'open') {
+            return $this->actionErrorResponse($request, 'Laporan hanya dapat diedit selama status masih Open (belum diklaim).', 422);
+        }
+        if ((int) ($issue->edit_count ?? 0) >= LeanIssue::MAX_REPORTER_EDITS) {
+            return $this->actionErrorResponse($request, 'Batas maksimal pengeditan (2 kali) telah tercapai.', 422);
+        }
+        $expiresAtCheck = $issue->getEditWindowExpiresAt();
+        if (!$expiresAtCheck || now()->gt($expiresAtCheck)) {
+            return $this->actionErrorResponse($request, 'Batas waktu edit (30 menit sejak laporan dibuat) telah berakhir.', 422);
+        }
+
+        $newImageUrl = null;
+        if ($request->hasFile('image')) {
+            $newImageUrl = $this->storeSafeUploadImage($request->file('image'), 'lean', 'image');
+        }
+
+        $actorName = $user->staff_name ?: $user->name;
+        $actorDept = self::normalizeDepartment((string) $user->department) ?: ($issue->reporter_dept ?: 'Umum');
+        $errorResp = null;
+        $oldImageToDelete = null;
+        $changes = [];
+        $newEditCount = 0;
+        $imageChanged = false;
+
+        try {
+            $lockedIssue = DB::transaction(function () use (
+                $request,
+                $issue,
+                $user,
+                $validated,
+                $newImageUrl,
+                $actorName,
+                $actorDept,
+                &$errorResp,
+                &$oldImageToDelete,
+                &$changes,
+                &$newEditCount,
+                &$imageChanged
+            ) {
+                $locked = LeanIssue::whereKey($issue->id)->lockForUpdate()->firstOrFail();
+
+                if (!$locked->isReporter($user)) {
+                    $errorResp = $this->actionErrorResponse($request, 'Hanya pelapor pemilik laporan yang dapat mengedit isu ini.', 403);
+                    return $locked;
+                }
+                if ($locked->status !== 'open') {
+                    $errorResp = $this->actionErrorResponse($request, 'Laporan hanya dapat diedit selama status masih Open (belum diklaim).', 422);
+                    return $locked;
+                }
+                if ((int) ($locked->edit_count ?? 0) >= LeanIssue::MAX_REPORTER_EDITS) {
+                    $errorResp = $this->actionErrorResponse($request, 'Batas maksimal pengeditan (2 kali) telah tercapai.', 422);
+                    return $locked;
+                }
+                $expiresAt = $locked->getEditWindowExpiresAt();
+                if (!$expiresAt || now()->gt($expiresAt)) {
+                    $errorResp = $this->actionErrorResponse($request, 'Batas waktu edit (30 menit sejak laporan dibuat) telah berakhir.', 422);
+                    return $locked;
+                }
+
+                $nextLocation = trim((string) $validated['location']);
+                if ($nextLocation !== trim((string) $locked->location)) {
+                    $changes['Lokasi'] = [
+                        'from' => (string) $locked->location,
+                        'to'   => $nextLocation,
+                    ];
+                    $locked->location = $nextLocation;
+                }
+
+                $nextDesc = array_key_exists('description', $validated) ? trim((string) ($validated['description'] ?? '')) : trim((string) ($locked->description ?? ''));
+                $prevDesc = trim((string) ($locked->description ?? ''));
+                if ($nextDesc !== $prevDesc) {
+                    $changes['Deskripsi'] = [
+                        'from' => $prevDesc !== '' ? $prevDesc : '(kosong)',
+                        'to'   => $nextDesc !== '' ? $nextDesc : '(kosong)',
+                    ];
+                    $locked->description = $nextDesc !== '' ? $nextDesc : null;
+                }
+
+                if ($request->has('map_resort') || $request->has('map_x') || $request->has('map_y') || $request->has('map_label')) {
+                    $nextResort = $request->input('map_resort');
+                    $nextX = $request->filled('map_x') ? round((float) $request->input('map_x'), 2) : null;
+                    $nextY = $request->filled('map_y') ? round((float) $request->input('map_y'), 2) : null;
+                    $nextLabel = $request->input('map_label') ? trim((string) $request->input('map_label')) : null;
+
+                    $prevX = $locked->map_x !== null ? round((float) $locked->map_x, 2) : null;
+                    $prevY = $locked->map_y !== null ? round((float) $locked->map_y, 2) : null;
+                    if (
+                        $nextResort !== $locked->map_resort
+                        || $nextX !== $prevX
+                        || $nextY !== $prevY
+                        || $nextLabel !== $locked->map_label
+                    ) {
+                        $changes['Pin Peta'] = [
+                            'from' => $locked->map_resort ? "{$locked->map_resort}" : '(tanpa pin)',
+                            'to'   => $nextResort ? "{$nextResort}" : '(tanpa pin)',
+                        ];
+                        $locked->map_resort = $nextResort;
+                        $locked->map_x = $nextX;
+                        $locked->map_y = $nextY;
+                        $locked->map_label = $nextLabel;
+                    }
+                }
+
+                $removeImage = $request->boolean('remove_image');
+                if ($newImageUrl !== null) {
+                    $oldImageToDelete = $locked->image_url;
+                    $locked->image_url = $newImageUrl;
+                    $changes['Foto'] = [
+                        'from' => $oldImageToDelete ? 'Foto lama' : '(tanpa foto)',
+                        'to'   => 'Foto baru diperbarui',
+                    ];
+                    $imageChanged = true;
+                } elseif ($removeImage && !empty($locked->image_url)) {
+                    $oldImageToDelete = $locked->image_url;
+                    $locked->image_url = null;
+                    $changes['Foto'] = [
+                        'from' => 'Ada foto',
+                        'to'   => '(foto dihapus)',
+                    ];
+                    $imageChanged = true;
+                }
+
+                if (empty($changes)) {
+                    $errorResp = $this->actionErrorResponse($request, 'Tidak ada perubahan data untuk disimpan.', 422);
+                    return $locked;
+                }
+
+                $newEditCount = (int) ($locked->edit_count ?? 0) + 1;
+                $locked->edit_count = $newEditCount;
+
+                $nowWibIso = Carbon::now('Asia/Jakarta')->toIso8601String();
+                $history = is_array($locked->edit_history) ? $locked->edit_history : [];
+                $history[] = [
+                    'edit_number'       => $newEditCount,
+                    'edited_by'         => $actorName,
+                    'edited_by_user_id' => $user->id,
+                    'edited_by_dept'    => $actorDept,
+                    'edited_at'         => $nowWibIso,
+                    'changes'           => $changes,
+                ];
+                $locked->edit_history = $history;
+
+                $changedFieldsSummary = implode(', ', array_keys($changes));
+                $locked->addProgressLog(
+                    'edited',
+                    $actorName,
+                    $actorDept,
+                    "Laporan diperbarui pelapor (Edit {$newEditCount}/" . LeanIssue::MAX_REPORTER_EDITS . "): {$changedFieldsSummary}.",
+                    [
+                        'edit_number'   => $newEditCount,
+                        'changes'       => $changes,
+                        'actor_user_id' => $user->id,
+                    ]
+                );
+
+                $locked->save();
+
+                return $locked;
+            });
+        } catch (\Throwable $e) {
+            if ($newImageUrl) {
+                $this->deleteLocalUpload($newImageUrl);
+            }
+            throw $e;
+        }
+
+        if ($errorResp) {
+            if ($newImageUrl) {
+                $this->deleteLocalUpload($newImageUrl);
+            }
+            return $errorResp;
+        }
+
+        if ($oldImageToDelete && $oldImageToDelete !== $lockedIssue->image_url) {
+            $this->deleteLocalUpload($oldImageToDelete);
+        }
+
+        $editedIssue = $lockedIssue->fresh();
+        dispatch(function () use ($editedIssue, $actorName, $actorDept, $newEditCount, $changes, $imageChanged) {
+            try {
+                $this->notifyGroupsEdited($editedIssue, $actorName, $actorDept, $newEditCount, $changes, $imageChanged);
+            } catch (\Throwable $e) {
+                Log::error("Failed sending WhatsApp group edit notice for issue #{$editedIssue->id}: " . $e->getMessage());
+            }
+
+            try {
+                app(GoogleSheetsSyncService::class)->syncIssue($editedIssue);
+                app(\App\Services\LeanSheetDirectService::class)->syncSingleIssue($editedIssue);
+            } catch (\Throwable $e) {
+                Log::error("Google Sheets sync on reporter edit failed for issue #{$editedIssue->id}: " . $e->getMessage());
+            }
+        })->afterResponse();
+
+        $remaining = max(0, LeanIssue::MAX_REPORTER_EDITS - $newEditCount);
+        return $this->actionSuccessResponse(
+            $request,
+            $editedIssue,
+            "Laporan berhasil diperbarui (Edit {$newEditCount}/" . LeanIssue::MAX_REPORTER_EDITS . ", sisa kuota edit: {$remaining})."
+        );
     }
 
     /**
@@ -2332,14 +2550,13 @@ class LeanController extends Controller
      */
     public function destroy(Request $request, LeanIssue $issue, GoogleSheetsSyncService $sheetsService)
     {
-        $user = $this->authorizeDepartmentAction($issue);
-
-        if (!$user->isAdmin() && $issue->status === 'resolved') {
-            $msg = 'Hanya Admin yang dapat menghapus isu yang sudah selesai (Resolved).';
+        $user = $request->user();
+        if (!$user || $user->is_active === false || !$user->isAdmin()) {
+            $msg = 'Hanya Administrator yang memiliki wewenang untuk menghapus (soft delete) isu. Silakan hubungi Admin jika terjadi kesalahan input.';
             if (!$request->header('X-Inertia') && ($request->wantsJson() || $request->ajax())) {
                 return response()->json(['success' => false, 'message' => $msg], 403);
             }
-            return redirect()->back()->with('error', $msg);
+            abort(403, $msg);
         }
 
         $deletionReason = trim((string) $request->input('deletion_reason', ''));
@@ -2361,7 +2578,7 @@ class LeanController extends Controller
         }
 
         $deletedBy = $user->staff_name ?: $user->name;
-        $actorDept = self::normalizeDepartment((string) $user->department) ?: ($issue->target_departments[0] ?? 'Umum');
+        $actorDept = self::normalizeDepartment((string) $user->department) ?: ($issue->target_departments[0] ?? 'Admin');
         $issueCode = self::formatIssueCode($issue);
         $statusBefore = (string) ($issue->status ?: 'open');
         $ageMinutes = $issue->created_at
@@ -2372,11 +2589,11 @@ class LeanController extends Controller
         $wasEscalated = $groupEscCount > 0 || $ownerEscCount > 0;
 
         $issue->deleted_by_name = $deletedBy;
-        $issue->addProgressLog(
+        $deleteLogId = $issue->addProgressLog(
             'deleted',
             $deletedBy,
             $actorDept,
-            "Tiket dihapus: {$deletionReason}",
+            "Tiket dihapus Admin: {$deletionReason}",
             [
                 'deletion_reason'    => $deletionReason,
                 'status_at_deletion' => $statusBefore,
@@ -2399,6 +2616,7 @@ class LeanController extends Controller
                     'title'                  => $issue->title,
                     'location'               => $issue->location,
                     'target_departments'     => $issue->target_departments ?? [],
+                    'reporter_dept'          => $issue->reporter_dept,
                     'status_at_deletion'     => $statusBefore,
                     'age_minutes'            => $ageMinutes,
                     'escalation_group_count' => $groupEscCount,
@@ -2413,17 +2631,14 @@ class LeanController extends Controller
             Log::warning("Failed recording UserAuditLog on ticket destroy #{$issue->id}: " . $e->getMessage());
         }
 
-        if (!$user->isAdmin() && $statusBefore !== 'resolved' && ($wasEscalated || $ageMinutes >= 60)) {
+        dispatch(function () use ($issue, $deletedBy, $deletionReason, $statusBefore, $deleteLogId) {
             try {
-                TicketNotificationService::notifySupervisorTicketDeleted($issue, $user, $deletionReason, [
-                    'age_minutes'        => $ageMinutes,
-                    'was_escalated'      => $wasEscalated,
-                    'status_at_deletion' => $statusBefore,
-                ]);
+                $this->notifyGroupsDeleted($issue, $deletedBy, $deletionReason, $statusBefore);
+                $this->notifyReporterDeleted($issue, $deletedBy, $deletionReason, $statusBefore, $deleteLogId);
             } catch (\Throwable $e) {
-                Log::warning("Failed sending escalated delete alert for ticket #{$issue->id}: " . $e->getMessage());
+                Log::warning("Failed sending WhatsApp delete notifications for ticket #{$issue->id}: " . $e->getMessage());
             }
-        }
+        })->afterResponse();
 
         try {
             $sheetsService->syncIssue($issue, true, $deletedBy);
@@ -3380,6 +3595,10 @@ class LeanController extends Controller
         string $eventType,
         string $message
     ): bool {
+        if (self::isSelfDepartmentReport($issue)) {
+            return false;
+        }
+
         $reporterPhone = $this->resolveIssueReporterPhone($issue);
         if (empty($reporterPhone)) {
             return false;
@@ -3469,9 +3688,12 @@ class LeanController extends Controller
         }
 
         $issueCode = self::formatIssueCode($issue);
+        $targetDeptDisplay = !empty($issue->target_departments)
+            ? implode(', ', $issue->target_departments)
+            : $receiverDept;
         $statusText = $issue->status === 'in_progress'
             ? "⚡ *Sedang Langsung Dikerjakan*"
-            : "🕒 *Masuk Antrean Penanganan*";
+            : "🕒 *Open (Menunggu Penanganan)*";
 
         $workerLine = !empty($assignedWorkers)
             ? "🔧 *Ditugaskan Kepada:* {$assignedWorkers}\n"
@@ -3481,12 +3703,11 @@ class LeanController extends Controller
 
         $message = "📋 *Laporan Diterima - Telunas Tracker*\n\n"
                  . "Halo *{$issue->reporter_name}*,\n"
-                 . "Laporan perbaikan Anda telah resmi dicatat ke sistem:\n\n"
+                 . "Laporan perbaikan Anda telah resmi dikirim dan masuk ke sistem:\n\n"
                  . "📌 *Masalah:* {$issue->title}\n"
                  . "📍 *Lokasi:* {$issue->location}\n"
                  . "🏷️ *Kode Tiket:* #{$issueCode}\n"
-                 . "🏢 *Departemen Penangan:* {$receiverDept}\n"
-                 . "👤 *Penerima Laporan:* {$receiverName}\n"
+                 . "🏢 *Departemen Penangan:* {$targetDeptDisplay}\n"
                  . $workerLine
                  . "📊 *Status Awal:* {$statusText}\n\n"
                  . "Kami akan terus mengabari perkembangan status laporan Anda (*dikerjakan, progress, pending, pengalihan,* hingga *selesai*) melalui WhatsApp ini. Terima kasih!\n\n"
@@ -3757,6 +3978,9 @@ class LeanController extends Controller
         $statusText = $issue->status === 'in_progress'
             ? "⚡ *Langsung Dikerjakan* oleh {$assignedWorkers}"
             : "🕒 *Open (Menunggu Penanganan)*";
+        $recorderLine = (trim($receiverName) !== '' && strcasecmp(trim($receiverName), trim((string) $issue->reporter_name)) !== 0)
+            ? "• *Dicatat Oleh:* {$receiverName}\n"
+            : '';
 
         $message = "📢 *LAPORAN MASALAH BARU (DASHBOARD)* 📢\n\n"
                  . "• *ID Tiket:* #{$issueCode}\n"
@@ -3764,7 +3988,7 @@ class LeanController extends Controller
                  . "• *Lokasi:* {$issue->location}\n"
                  . "• *Departemen Penangan:* {$deptDisplay}\n"
                  . "• *Pelapor:* {$issue->reporter_name}{$reporterDeptDisplay}\n"
-                 . "• *Dicatat Oleh:* {$receiverName}\n"
+                 . $recorderLine
                  . "• *Status Awal:* {$statusText}\n"
                  . "• *Deskripsi:* {$descText}\n\n"
                  . "🔗 *Detail Tiket:* {$tailscaleLink}{$mapLine}";
@@ -3782,6 +4006,119 @@ class LeanController extends Controller
         } catch (\Throwable $t) {
             Log::warning("Failed to send WhatsApp group creation notice: " . $t->getMessage());
         }
+    }
+
+    /**
+     * Notify general/location group, reporter department group, and target department group
+     * when the reporter edits an Open ticket (no reporter DM).
+     */
+    protected function notifyGroupsEdited(
+        LeanIssue $issue,
+        string $actorName,
+        string $actorDept,
+        int $editNumber,
+        array $changes,
+        bool $imageChanged = false
+    ): void {
+        $issueCode = self::formatIssueCode($issue);
+        $tailscaleLink = TicketNotificationService::getTailscaleAppUrl("/lapangan?focus={$issueCode}");
+        $mapLine = self::formatIssueMapLink($issue, 'Buka di Peta');
+        $targetDepts = is_array($issue->target_departments) ? $issue->target_departments : [];
+        $deptDisplay = implode(', ', $targetDepts) ?: 'Umum';
+        $groupDepts = array_values(array_unique(array_filter(array_merge(
+            $targetDepts,
+            !empty($issue->reporter_dept) ? [$issue->reporter_dept] : [$actorDept]
+        ))));
+
+        $diffLines = [];
+        foreach ($changes as $field => $diff) {
+            $fromVal = mb_strimwidth(str_replace(["\r", "\n"], ' ', (string) ($diff['from'] ?? '-')), 0, 120, '...');
+            $toVal = mb_strimwidth(str_replace(["\r", "\n"], ' ', (string) ($diff['to'] ?? '-')), 0, 120, '...');
+            $diffLines[] = "  - *{$field}:* {$fromVal} ➔ *{$toVal}*";
+        }
+        $diffText = implode("\n", $diffLines);
+
+        $message = "✏️ *LAPORAN DIEDIT PELAPOR (EDIT {$editNumber}/" . LeanIssue::MAX_REPORTER_EDITS . ")* ✏️\n\n"
+                 . "• *ID Tiket:* #{$issueCode}\n"
+                 . "• *Masalah:* {$issue->title}\n"
+                 . "• *Departemen Penangan:* {$deptDisplay}\n"
+                 . "• *Pelapor:* {$actorName} ({$actorDept})\n"
+                 . "• *Perubahan:*\n{$diffText}\n\n"
+                 . "🔗 *Lihat Tiket:* {$tailscaleLink}{$mapLine}";
+
+        try {
+            TicketNotificationService::sendWhatsAppGroup([
+                'message'         => $message,
+                'imageUrl'        => $imageChanged ? $issue->image_url : null,
+                'departments'     => $groupDepts,
+                'location'        => $issue->location,
+                'includeLocation' => true,
+                'includeGeneral'  => true,
+                'departmentOnly'  => false,
+            ]);
+        } catch (\Throwable $t) {
+            Log::warning("Failed to send WhatsApp group edit notice: " . $t->getMessage());
+        }
+    }
+
+    /**
+     * Notify target department group and reporter department group when an Admin soft-deletes an issue.
+     */
+    protected function notifyGroupsDeleted(LeanIssue $issue, string $deletedBy, string $deletionReason, string $statusBefore): void
+    {
+        $issueCode = self::formatIssueCode($issue);
+        $targetDepts = is_array($issue->target_departments) ? $issue->target_departments : [];
+        $deptDisplay = implode(', ', $targetDepts) ?: 'Umum';
+        $reporterDeptDisplay = $issue->reporter_dept ? " ({$issue->reporter_dept})" : '';
+        $groupDepts = array_values(array_unique(array_filter(array_merge(
+            $targetDepts,
+            !empty($issue->reporter_dept) ? [$issue->reporter_dept] : []
+        ))));
+        $auditUrl = TicketNotificationService::getTailscaleAppUrl('/users');
+
+        $message = "🗑️ *TIKET DIHAPUS OLEH ADMIN* 🗑️\n\n"
+                 . "• *ID Tiket:* #{$issueCode}\n"
+                 . "• *Masalah:* {$issue->title}\n"
+                 . "• *Lokasi:* " . ($issue->location ?: '-') . "\n"
+                 . "• *Departemen Diisukan:* {$deptDisplay}\n"
+                 . "• *Pelapor:* {$issue->reporter_name}{$reporterDeptDisplay}\n"
+                 . "• *Status Terakhir:* " . strtoupper($statusBefore) . "\n"
+                 . "• *Dihapus Oleh:* {$deletedBy} (Admin)\n"
+                 . "• *Alasan Penghapusan:* \"{$deletionReason}\"\n\n"
+                 . "🔎 *Audit Log:* {$auditUrl}";
+
+        try {
+            TicketNotificationService::sendWhatsAppGroup([
+                'message'        => $message,
+                'departments'    => $groupDepts,
+                'departmentOnly' => true,
+            ]);
+        } catch (\Throwable $t) {
+            Log::warning("Failed to send WhatsApp group delete notice: " . $t->getMessage());
+        }
+    }
+
+    /**
+     * Dispatch direct WhatsApp DM to reporter when Admin deletes a cross-department issue.
+     */
+    protected function notifyReporterDeleted(LeanIssue $issue, string $deletedBy, string $deletionReason, string $statusBefore, ?string $progressLogId = null): bool
+    {
+        $issueCode = self::formatIssueCode($issue);
+        $targetDepts = is_array($issue->target_departments) ? $issue->target_departments : [];
+        $deptDisplay = implode(', ', $targetDepts) ?: 'Umum';
+
+        $message = "🗑️ *Laporan Dihapus oleh Admin - Telunas Tracker*\n\n"
+                 . "Halo *{$issue->reporter_name}*,\n"
+                 . "Laporan Anda telah dihapus (soft delete) oleh Administrator:\n\n"
+                 . "📌 *Masalah:* {$issue->title}\n"
+                 . "📍 *Lokasi:* " . ($issue->location ?: '-') . "\n"
+                 . "🏷️ *Kode Tiket:* #{$issueCode}\n"
+                 . "🏢 *Departemen Diisukan:* {$deptDisplay}\n"
+                 . "📊 *Status Terakhir:* " . strtoupper($statusBefore) . "\n"
+                 . "👤 *Dihapus Oleh:* {$deletedBy} (Admin)\n"
+                 . "📝 *Alasan:* \"{$deletionReason}\"";
+
+        return $this->sendOrQueueReporterNotification($issue, $progressLogId, 'deleted', $message);
     }
 
     protected function notifyGroupsClaimed(LeanIssue $issue, string $workersStr, string $dept, bool $wasPending = false, string $note = ''): void

@@ -15,6 +15,7 @@ import {
 
 const DARK_BADGE_STYLES = {
     created: 'bg-amber-500/20 text-amber-300 border-amber-500/30',
+    edited: 'bg-indigo-500/20 text-indigo-300 border-indigo-500/30',
     assignment: 'bg-indigo-500/20 text-indigo-300 border-indigo-500/30',
     claim: 'bg-amber-500/20 text-amber-300 border-amber-500/30',
     progress: 'bg-sky-500/20 text-sky-300 border-sky-500/30',
@@ -35,6 +36,7 @@ const DARK_BADGE_STYLES = {
 
 const LIGHT_BADGE_STYLES = {
     created: 'bg-amber-100 text-amber-800 border-amber-300',
+    edited: 'bg-indigo-100 text-indigo-800 border-indigo-300',
     assignment: 'bg-indigo-100 text-indigo-800 border-indigo-300',
     claim: 'bg-amber-100 text-amber-800 border-amber-300',
     progress: 'bg-sky-100 text-sky-800 border-sky-300',
@@ -147,6 +149,7 @@ export default function IssueActivityTimeline({
 
         const typeText = {
             created: isEn ? 'Created By' : 'Isu Dibuat Oleh',
+            edited: isEn ? 'Reporter Edit' : 'Diedit Pelapor',
             assignment: isEn ? 'Assignment' : 'Penugasan',
             claim: isEn ? 'Claim / Start' : 'Claim / Kerja',
             progress: 'Progress',

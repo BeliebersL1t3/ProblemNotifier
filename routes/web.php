@@ -150,6 +150,7 @@ Route::middleware(['auth', 'active'])->group(function () {
     Route::redirect('/analisis', '/lapangan/analisis');
     Route::middleware('throttle:issue-mutations')->group(function () {
         Route::post('/lapangan/issues', [LeanController::class, 'store'])->name('lean.store');
+        Route::post('/lapangan/issues/{issue}/edit', [LeanController::class, 'updateByReporter'])->name('lean.edit');
         Route::post('/lapangan/issues/{issue}/acc', [LeanController::class, 'acc'])->name('lean.acc');
         Route::post('/lapangan/issues/{issue}/claim', [LeanController::class, 'claim'])->name('lean.claim');
         Route::post('/lapangan/issues/{issue}/progress', [LeanController::class, 'updateProgress'])->name('lean.progress');
