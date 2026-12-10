@@ -9,6 +9,7 @@ use App\Models\User;
 use App\Models\UserAuditLog;
 use App\Services\GoogleSheetsSyncService;
 use App\Services\LeanSheetDirectService;
+use App\Services\WebPushService;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Http\UploadedFile;
 use Illuminate\Support\Carbon;
@@ -452,6 +453,116 @@ class ReporterDrivenWorkflowTest extends TestCase
 
         $issue->refresh();
         $this->assertCount(3, collect($issue->progress_logs ?? [])->where('type', 'delete_requested'));
+
+        Carbon::setTestNow();
+    }
+
+    public function test_admin_can_reject_delete_request_notifies_requester_and_allows_clarified_resubmit(): void
+    {
+        Carbon::setTestNow(Carbon::parse('2026-12-10 12:00:00', 'Asia/Jakarta'));
+
+        $hkUser = $this->makeUser('department', 'HK', 'Siti HK', '081234567102');
+        $engUser = $this->makeUser('department', 'Engineer', 'Budi Eng', '081234567101');
+        $adminUser = $this->makeUser('admin', 'Admin', 'Admin Telunas', '08113861133');
+
+        $issue = LeanIssue::create([
+            'reporter_user_id'   => $hkUser->id,
+            'reporter_name'      => 'Siti HK',
+            'reporter_dept'      => 'HK',
+            'reporter_phone'     => '081234567102',
+            'target_departments' => ['Engineer'],
+            'location'           => 'TBR - Villa 04',
+            'title'              => 'AC ruang tamu tidak dingin',
+            'description'        => 'Sudah dicek sekilas',
+            'status'             => 'open',
+        ]);
+
+        // Verify structured Web Push payload builder for Admin delete request alerts
+        $pushPayload = WebPushService::buildDeleteRequestPayload(
+            'ENG-001',
+            'AC ruang tamu tidak dingin',
+            'Siti HK',
+            'HK',
+            'Salah input tiket'
+        );
+        $this->assertStringContainsString('Pengajuan Hapus Tiket #ENG-001', $pushPayload['title']);
+        $this->assertStringContainsString('Siti HK (HK)', $pushPayload['body']);
+        $this->assertTrue($pushPayload['requireInteraction']);
+        $this->assertSame('/?focus=ENG-001', $pushPayload['data']['url']);
+        $this->assertSame('issue_delete_request', $pushPayload['data']['type']);
+
+        // Non-admin cannot reject delete requests (403)
+        $this->actingAs($engUser)->postJson("/lapangan/issues/{$issue->id}/reject-delete-request", [
+            'reason' => 'Ditolak bukan admin',
+        ])->assertStatus(403);
+
+        // Admin rejecting when there is NO pending delete request fails cleanly (422)
+        $this->actingAs($adminUser)->postJson("/lapangan/issues/{$issue->id}/reject-delete-request", [
+            'reason' => 'Belum ada pengajuan masuk',
+        ])->assertStatus(422);
+
+        // Reporter submits deletion request (returns webpush_sent_count key cleanly)
+        $reqRes = $this->actingAs($hkUser)->postJson("/lapangan/issues/{$issue->id}/request-delete", [
+            'reason' => 'Salah input tiket',
+        ]);
+        $reqRes->assertStatus(200)
+            ->assertJsonStructure(['success', 'message', 'wa_sent_count', 'admin_count', 'webpush_sent_count', 'issue']);
+
+        // Admin short rejection reason rejected (422)
+        $this->actingAs($adminUser)->postJson("/lapangan/issues/{$issue->id}/reject-delete-request", [
+            'reason' => 'No',
+        ])->assertStatus(422);
+
+        // Reset HTTP recordings before rejection call so we isolate the rejection DM
+        Http::fake([
+            'http://127.0.0.1:3000/*' => Http::response(['success' => true], 200),
+            '*'                       => Http::response(['success' => true], 200),
+        ]);
+
+        // Admin rejects with valid reason -> 200
+        Carbon::setTestNow(Carbon::parse('2026-12-10 12:01:00', 'Asia/Jakarta'));
+        $rejRes = $this->actingAs($adminUser)->postJson("/lapangan/issues/{$issue->id}/reject-delete-request", [
+            'reason' => 'Tiket masih valid dan sudah dijadwalkan ke Engineer',
+        ]);
+        $rejRes->assertStatus(200)
+            ->assertJson([
+                'success' => true,
+                'wa_sent' => true,
+            ]);
+
+        $issue->refresh();
+        $rejLogs = collect($issue->progress_logs ?? [])->where('type', 'delete_rejected');
+        $this->assertCount(1, $rejLogs);
+        $this->assertSame($adminUser->id, $rejLogs->first()['actor_user_id']);
+        $this->assertSame('Tiket masih valid dan sudah dijadwalkan ke Engineer', $rejLogs->first()['rejection_reason']);
+
+        $this->assertDatabaseHas('dashboard_notifications', [
+            'user_id' => $hkUser->id,
+            'type'    => 'issue_delete_rejected',
+        ]);
+        $this->assertSame(1, UserAuditLog::where('action', 'ISSUE_DELETE_REQUEST_REJECTED')->count());
+
+        $directCalls = collect(Http::recorded())
+            ->filter(fn ($pair) => str_ends_with($pair[0]->url(), '/notify-direct'))
+            ->values();
+        $this->assertCount(1, $directCalls);
+        $this->assertSame('6281234567102', $directCalls[0][0]['phone']);
+        $this->assertStringContainsString('PENGAJUAN HAPUS TIKET DITOLAK ADMIN', $directCalls[0][0]['message']);
+
+        // Admin trying to reject again when no active request remains -> 422
+        $this->actingAs($adminUser)->postJson("/lapangan/issues/{$issue->id}/reject-delete-request", [
+            'reason' => 'Tolak dua kali',
+        ])->assertStatus(422);
+
+        // Reporter can immediately submit a clarified delete request within 2 minutes (cooldown reset after Admin rejection)
+        Carbon::setTestNow(Carbon::parse('2026-12-10 12:02:00', 'Asia/Jakarta'));
+        $this->actingAs($hkUser)->postJson("/lapangan/issues/{$issue->id}/request-delete", [
+            'reason' => 'Klarifikasi: ternyata tamu check-out dan AC sudah diganti unit baru',
+        ])->assertStatus(200);
+
+        $issue->refresh();
+        $this->assertCount(2, collect($issue->progress_logs ?? [])->where('type', 'delete_requested'));
+        $this->assertCount(1, collect($issue->progress_logs ?? [])->where('type', 'delete_rejected'));
 
         Carbon::setTestNow();
     }

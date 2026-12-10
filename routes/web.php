@@ -163,6 +163,7 @@ Route::middleware(['auth', 'active'])->group(function () {
         Route::post('/lapangan/issues/{issue}/transfer/cancel', [LeanController::class, 'cancelTransfer'])->name('lean.transfer.cancel');
         Route::post('/lapangan/issues/{issue}/pin', [LeanController::class, 'updateLocationPin'])->name('lean.pin');
         Route::post('/lapangan/issues/{issue}/request-delete', [LeanController::class, 'requestDelete'])->name('lean.requestDelete');
+        Route::post('/lapangan/issues/{issue}/reject-delete-request', [LeanController::class, 'rejectDeleteRequest'])->name('lean.rejectDeleteRequest');
         Route::delete('/lapangan/issues/{issue}', [LeanController::class, 'destroy'])->name('lean.destroy');
     });
     Route::post('/lapangan/issues/{issue}/notifications/{notification}/retry', [LeanController::class, 'retryReporterNotification'])

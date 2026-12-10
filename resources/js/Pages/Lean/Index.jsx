@@ -668,6 +668,9 @@ export default function LeanIndex({
     const [showRequestDeleteModal, setShowRequestDeleteModal] = useState(null);
     const [requestDeleteReason, setRequestDeleteReason] = useState('');
     const [isRequestingDelete, setIsRequestingDelete] = useState(false);
+    const [showRejectDeleteModal, setShowRejectDeleteModal] = useState(null);
+    const [rejectDeleteReason, setRejectDeleteReason] = useState('');
+    const [isRejectingDelete, setIsRejectingDelete] = useState(false);
 
     const openDeleteModal = (issue, initialReason = '') => {
         setDeleteReason(initialReason || '');
@@ -682,6 +685,10 @@ export default function LeanIndex({
     useEffect(() => {
         setRequestDeleteReason('');
     }, [showRequestDeleteModal?.id]);
+
+    useEffect(() => {
+        setRejectDeleteReason('');
+    }, [showRejectDeleteModal?.id]);
     const [actionNotice, setActionNotice] = useState(null);
     const [nowMs, setNowMs] = useState(() => Date.now());
     const [editNowMs, setEditNowMs] = useState(() => Date.now());
@@ -3126,6 +3133,53 @@ export default function LeanIndex({
             showNotice('error', firstErr || err?.response?.data?.message || err.message || (isEn ? 'Failed to send deletion request.' : 'Gagal mengirim pengajuan hapus.'));
         } finally {
             setIsRequestingDelete(false);
+        }
+    };
+
+    // Submit Admin Rejection of Active Ticket Deletion Request
+    const handleRejectDeleteSubmit = async (e) => {
+        e.preventDefault();
+        if (!showRejectDeleteModal || isRejectingDelete) return;
+        const trimmedReason = rejectDeleteReason.trim();
+        if (trimmedReason.length < 5) {
+            alert(isEn ? 'Rejection reason is required (minimum 5 characters).' : 'Alasan penolakan wajib diisi minimal 5 karakter.');
+            return;
+        }
+
+        setIsRejectingDelete(true);
+        try {
+            const tokenMeta = typeof document !== 'undefined' ? document.querySelector('meta[name="csrf-token"]') : null;
+            const csrfToken = tokenMeta ? tokenMeta.getAttribute('content') : null;
+
+            const res = await axios.post(`/lapangan/issues/${showRejectDeleteModal.id}/reject-delete-request`, {
+                reason: trimmedReason,
+            }, {
+                headers: {
+                    Accept: 'application/json',
+                    'X-Requested-With': 'XMLHttpRequest',
+                    ...(csrfToken ? { 'X-CSRF-TOKEN': csrfToken } : {}),
+                },
+                timeout: 30000,
+            });
+
+            const updatedIssue = res?.data?.issue;
+            if (updatedIssue && selectedDetailIssue && Number(selectedDetailIssue.id) === Number(updatedIssue.id)) {
+                setSelectedDetailIssue((prev) => ({ ...prev, ...updatedIssue }));
+            }
+
+            setShowRejectDeleteModal(null);
+            setRejectDeleteReason('');
+            showNotice(
+                'success',
+                res?.data?.message || (isEn ? 'Deletion request rejected and requester notified.' : 'Pengajuan hapus ditolak dan pemohon telah diberi kabar.')
+            );
+            router.reload({ only: ['issues'], preserveScroll: true, preserveState: true });
+        } catch (err) {
+            const errs = err?.response?.data?.errors;
+            const firstErr = errs ? Object.values(errs).flat()[0] : null;
+            showNotice('error', firstErr || err?.response?.data?.message || err.message || (isEn ? 'Failed to reject deletion request.' : 'Gagal menolak pengajuan hapus.'));
+        } finally {
+            setIsRejectingDelete(false);
         }
     };
 
@@ -7086,13 +7140,40 @@ export default function LeanIndex({
                                 )
                             )}
 
-                            {/* BANNER PERMINTAAN HAPUS KE ADMIN */}
+                            {/* BANNER PERMINTAAN HAPUS KE ADMIN (PENDING ATAU DITOLAK) */}
                             {(() => {
                                 const logs = Array.isArray(activeDetailIssue.progress_logs) ? activeDetailIssue.progress_logs : [];
-                                const reqLogs = logs.filter((l) => l && l.type === 'delete_requested');
-                                if (reqLogs.length === 0) return null;
-                                const latestReq = reqLogs[reqLogs.length - 1];
-                                const reqReasonText = latestReq.reason || '';
+                                const deleteEvents = logs.filter((l) => l && (l.type === 'delete_requested' || l.type === 'delete_rejected'));
+                                if (deleteEvents.length === 0) return null;
+                                const latestEvent = deleteEvents[deleteEvents.length - 1];
+                                const reqCount = deleteEvents.filter((l) => l.type === 'delete_requested').length;
+
+                                if (latestEvent.type === 'delete_rejected') {
+                                    const rejReason = latestEvent.rejection_reason || latestEvent.message || '';
+                                    return (
+                                        <div className={`p-3 rounded-xl border flex items-start gap-2.5 ${
+                                            isDark ? 'bg-amber-950/30 border-amber-500/35 text-amber-100' : 'bg-amber-50 border-amber-300 text-amber-950'
+                                        }`}>
+                                            <XCircle className="w-4 h-4 text-amber-400 shrink-0 mt-0.5" />
+                                            <div className="text-[11px] leading-snug space-y-0.5">
+                                                <p className="font-bold">
+                                                    {isEn ? 'Deletion Request Rejected by Admin' : 'Pengajuan Hapus Ditolak Admin'}
+                                                </p>
+                                                <p className={isDark ? 'text-amber-200/90' : 'text-amber-900/90'}>
+                                                    <strong>{latestEvent.actor}</strong> (Admin): "{rejReason}"
+                                                    {latestEvent.rejected_requester ? ` • ${isEn ? 'Requested by:' : 'Pemohon:'} ${latestEvent.rejected_requester}` : ''}
+                                                </p>
+                                                {latestEvent.created_at && (
+                                                    <p className={`text-[10px] ${isDark ? 'text-amber-300/70' : 'text-amber-800/75'}`}>
+                                                        {formatDateTimeId(latestEvent.created_at)}
+                                                    </p>
+                                                )}
+                                            </div>
+                                        </div>
+                                    );
+                                }
+
+                                const reqReasonText = latestEvent.reason || '';
                                 return (
                                     <div className={`p-3 rounded-xl border flex flex-col sm:flex-row sm:items-center justify-between gap-2.5 ${
                                         isDark ? 'bg-rose-950/35 border-rose-500/40 text-rose-100' : 'bg-rose-50 border-rose-300 text-rose-950'
@@ -7102,31 +7183,45 @@ export default function LeanIndex({
                                             <div className="text-[11px] leading-snug space-y-0.5">
                                                 <p className="font-bold">
                                                     {isEn ? 'Deletion Requested to Admin' : 'Pengajuan Hapus Dikirim ke Admin'}
-                                                    {reqLogs.length > 1 ? ` (${reqLogs.length}x)` : ''}
+                                                    {reqCount > 1 ? ` (${reqCount}x)` : ''}
                                                 </p>
                                                 <p className={isDark ? 'text-rose-200/90' : 'text-rose-900/90'}>
-                                                    <strong>{latestReq.actor}</strong>
-                                                    {latestReq.actor_dept ? ` (${formatDeptDisplay(latestReq.actor_dept)})` : ''}: "{reqReasonText || latestReq.message}"
+                                                    <strong>{latestEvent.actor}</strong>
+                                                    {latestEvent.actor_dept ? ` (${formatDeptDisplay(latestEvent.actor_dept)})` : ''}: "{reqReasonText || latestEvent.message}"
                                                 </p>
-                                                {latestReq.created_at && (
+                                                {latestEvent.created_at && (
                                                     <p className={`text-[10px] ${isDark ? 'text-rose-300/70' : 'text-rose-700/75'}`}>
-                                                        {formatDateTimeId(latestReq.created_at)}
+                                                        {formatDateTimeId(latestEvent.created_at)}
                                                     </p>
                                                 )}
                                             </div>
                                         </div>
                                         {currentUser?.is_admin && (
-                                            <button
-                                                type="button"
-                                                onClick={() => openDeleteModal(
-                                                    activeDetailIssue,
-                                                    `[Permintaan ${latestReq.actor}] ${reqReasonText}`.trim()
-                                                )}
-                                                className="px-3 py-1.5 rounded-lg bg-rose-600 hover:bg-rose-500 text-white keep-white text-[11px] font-bold flex items-center justify-center gap-1.5 shadow-xs shrink-0 cursor-pointer"
-                                            >
-                                                <Trash2 className="w-3.5 h-3.5" />
-                                                <span>{isEn ? 'Delete Ticket Now' : 'Hapus Tiket Sekarang'}</span>
-                                            </button>
+                                            <div className="flex items-center gap-2 shrink-0 flex-wrap">
+                                                <button
+                                                    type="button"
+                                                    onClick={() => openDeleteModal(
+                                                        activeDetailIssue,
+                                                        `[Permintaan ${latestEvent.actor}] ${reqReasonText}`.trim()
+                                                    )}
+                                                    className="px-3 py-1.5 rounded-lg bg-rose-600 hover:bg-rose-500 text-white keep-white text-[11px] font-bold flex items-center justify-center gap-1.5 shadow-xs shrink-0 cursor-pointer"
+                                                >
+                                                    <Trash2 className="w-3.5 h-3.5" />
+                                                    <span>{isEn ? 'Delete Ticket Now' : 'Hapus Tiket Sekarang'}</span>
+                                                </button>
+                                                <button
+                                                    type="button"
+                                                    onClick={() => setShowRejectDeleteModal(activeDetailIssue)}
+                                                    className={`px-3 py-1.5 rounded-lg border text-[11px] font-bold flex items-center justify-center gap-1.5 shrink-0 cursor-pointer transition-colors ${
+                                                        isDark
+                                                            ? 'bg-slate-800 hover:bg-slate-700 border-amber-500/40 text-amber-300'
+                                                            : 'bg-white hover:bg-amber-50 border-amber-300 text-amber-800'
+                                                    }`}
+                                                >
+                                                    <XCircle className="w-3.5 h-3.5 text-amber-500" />
+                                                    <span>{isEn ? 'Reject Request' : 'Tolak Permintaan'}</span>
+                                                </button>
+                                            </div>
                                         )}
                                     </div>
                                 );
@@ -8457,6 +8552,128 @@ export default function LeanIndex({
                                         <Send className="w-3.5 h-3.5" />
                                     )}
                                     <span>{isRequestingDelete ? (isEn ? 'Sending...' : 'Mengirim...') : (isEn ? 'Send Request' : 'Kirim Pengajuan')}</span>
+                                </button>
+                            </div>
+                        </form>
+                    </div>
+                </div>
+            )}
+
+            {/* MODAL: REJECT DELETE REQUEST (ADMIN ONLY) */}
+            {showRejectDeleteModal && (
+                <div className="fixed inset-0 z-[66] flex items-center justify-center p-4 bg-black/85 backdrop-blur-sm animate-in fade-in">
+                    <div className={`relative w-full max-w-md border rounded-2xl shadow-2xl overflow-hidden flex flex-col liquid-glass-modal ${
+                        isDark ? 'liquid-glass-dark' : 'liquid-glass-light'
+                    }`}>
+                        <div className="p-4 border-b border-slate-800 bg-amber-950/35 flex items-center justify-between">
+                            <div className="flex items-center gap-2.5">
+                                <div className="w-8 h-8 rounded-lg bg-amber-500/20 text-amber-400 flex items-center justify-center font-bold">
+                                    <XCircle className="w-4 h-4" />
+                                </div>
+                                <div>
+                                    <h3 className={`font-bold text-sm ${isDark ? 'text-white' : 'text-slate-900'}`}>
+                                        {isEn ? 'Reject Deletion Request' : 'Tolak Permintaan Hapus'} #{showRejectDeleteModal.issue_code || ('LEAN-' + showRejectDeleteModal.id)}
+                                    </h3>
+                                    <p className={`text-[11px] ${isDark ? 'text-slate-400' : 'text-slate-500'}`}>
+                                        {isEn ? 'Notifies requester via WhatsApp, Web Push & Dashboard' : 'Memberi tahu pemohon lewat WhatsApp, Web Push & Dashboard'}
+                                    </p>
+                                </div>
+                            </div>
+                            <button
+                                type="button"
+                                onClick={() => setShowRejectDeleteModal(null)}
+                                disabled={isRejectingDelete}
+                                className="w-8 h-8 rounded-lg bg-slate-800 hover:bg-slate-700 text-slate-400 hover:text-white flex items-center justify-center transition-colors cursor-pointer"
+                            >
+                                <X className="w-4 h-4" />
+                            </button>
+                        </div>
+
+                        <form onSubmit={handleRejectDeleteSubmit} className="p-5 space-y-4">
+                            <div className={`p-3 border rounded-xl space-y-1 ${
+                                isDark ? 'bg-slate-800/80 border-slate-700' : 'bg-slate-50 border-slate-200'
+                            }`}>
+                                <div className={`text-xs font-bold line-clamp-2 ${isDark ? 'text-white' : 'text-slate-900'}`}>
+                                    {showRejectDeleteModal.title}
+                                </div>
+                                <div className={`text-[11px] flex items-center gap-2 flex-wrap ${isDark ? 'text-slate-400' : 'text-slate-600'}`}>
+                                    <span>{isEn ? 'Location:' : 'Lokasi:'} <strong className={isDark ? 'text-slate-300' : 'text-slate-800'}>{showRejectDeleteModal.location}</strong></span>
+                                    <span>&bull;</span>
+                                    <span>{isEn ? 'Status:' : 'Status:'} <strong className={isDark ? 'text-slate-300' : 'text-slate-800'}>{String(showRejectDeleteModal.status || 'open').toUpperCase()}</strong></span>
+                                </div>
+                            </div>
+
+                            <div>
+                                <div className="flex items-center justify-between gap-2 mb-1.5">
+                                    <label htmlFor="lean-reject-delete-reason" className={`block text-xs font-semibold ${isDark ? 'text-slate-200' : 'text-slate-800'}`}>
+                                        {isEn ? 'Rejection Reason (Required):' : 'Alasan Penolakan (Wajib):'} <span className="text-rose-400">*</span>
+                                    </label>
+                                    <span className={`text-[10px] font-semibold tabular-nums ${
+                                        rejectDeleteReason.trim().length >= 5 ? 'text-emerald-400' : 'text-amber-300'
+                                    }`}>
+                                        {rejectDeleteReason.trim().length}/500 ({isEn ? 'min 5' : 'min. 5'})
+                                    </span>
+                                </div>
+                                <div className="flex flex-wrap gap-1.5 mb-2">
+                                    {(isEn
+                                        ? ['Valid ticket / needs work', 'Not a duplicate report', 'Reason unclear — please clarify', 'Already being handled']
+                                        : ['Tiket masih valid / perlu dikerjakan', 'Bukan laporan duplikat', 'Alasan kurang jelas — mohon lengkapi', 'Sudah dalam proses penanganan']
+                                    ).map((preset) => (
+                                        <button
+                                            key={preset}
+                                            type="button"
+                                            onClick={() => setRejectDeleteReason(preset)}
+                                            disabled={isRejectingDelete}
+                                            className={`px-2 py-1 rounded-lg text-[10.5px] font-semibold border transition cursor-pointer ${
+                                                rejectDeleteReason.trim() === preset
+                                                    ? 'bg-amber-600/30 border-amber-400/60 text-amber-200'
+                                                    : isDark
+                                                        ? 'bg-slate-800/80 hover:bg-slate-700 border-slate-700 text-slate-300'
+                                                        : 'bg-slate-100 hover:bg-slate-200 border-slate-300 text-slate-700'
+                                            }`}
+                                        >
+                                            {preset}
+                                        </button>
+                                    ))}
+                                </div>
+                                <textarea
+                                    id="lean-reject-delete-reason"
+                                    rows={3}
+                                    maxLength={500}
+                                    value={rejectDeleteReason}
+                                    onChange={(e) => setRejectDeleteReason(e.target.value)}
+                                    disabled={isRejectingDelete}
+                                    placeholder={isEn
+                                        ? 'Explain why this deletion request is rejected (min 5 chars)...'
+                                        : 'Jelaskan alasan penolakan permintaan hapus ini (minimal 5 karakter)...'}
+                                    className={`w-full rounded-xl border px-3 py-2 text-xs focus:outline-none focus:border-amber-500 ${
+                                        isDark
+                                            ? 'bg-slate-900/80 border-slate-700 text-white placeholder-slate-500'
+                                            : 'bg-white border-slate-300 text-slate-900 placeholder-slate-400'
+                                    }`}
+                                />
+                            </div>
+
+                            <div className="pt-1 flex items-center justify-end gap-2.5">
+                                <button
+                                    type="button"
+                                    onClick={() => setShowRejectDeleteModal(null)}
+                                    disabled={isRejectingDelete}
+                                    className="px-4 py-2 rounded-xl bg-slate-800 hover:bg-slate-700 text-slate-300 text-xs font-semibold transition cursor-pointer"
+                                >
+                                    {isEn ? 'Cancel' : 'Batal'}
+                                </button>
+                                <button
+                                    type="submit"
+                                    disabled={isRejectingDelete || rejectDeleteReason.trim().length < 5}
+                                    className="px-4 py-2 rounded-xl bg-amber-600 hover:bg-amber-500 text-white text-xs font-bold shadow-md shadow-amber-600/30 flex items-center gap-1.5 transition disabled:opacity-50 cursor-pointer disabled:cursor-not-allowed"
+                                >
+                                    {isRejectingDelete ? (
+                                        <Loader2 className="w-3.5 h-3.5 animate-spin" />
+                                    ) : (
+                                        <XCircle className="w-3.5 h-3.5" />
+                                    )}
+                                    <span>{isRejectingDelete ? (isEn ? 'Rejecting...' : 'Menolak...') : (isEn ? 'Reject Request' : 'Tolak Permintaan')}</span>
                                 </button>
                             </div>
                         </form>

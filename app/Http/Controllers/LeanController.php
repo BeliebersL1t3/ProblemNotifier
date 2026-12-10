@@ -9,6 +9,7 @@ use App\Models\UserAuditLog;
 use App\Services\GoogleSheetsSyncService;
 use App\Services\ReporterWhatsAppOutboxService;
 use App\Services\TicketNotificationService;
+use App\Services\WebPushService;
 use Carbon\Carbon;
 use Illuminate\Database\UniqueConstraintViolationException;
 use Illuminate\Http\Request;
@@ -2607,7 +2608,17 @@ class LeanController extends Controller
             $locked = LeanIssue::whereKey($issue->id)->lockForUpdate()->firstOrFail();
 
             $logs = is_array($locked->progress_logs) ? $locked->progress_logs : [];
-            foreach ($logs as $entry) {
+            $lastRejectedIdx = -1;
+            foreach ($logs as $idx => $entry) {
+                if (is_array($entry) && ($entry['type'] ?? null) === 'delete_rejected') {
+                    $lastRejectedIdx = (int) $idx;
+                }
+            }
+
+            foreach ($logs as $idx => $entry) {
+                if ((int) $idx <= $lastRejectedIdx) {
+                    continue;
+                }
                 if (!is_array($entry) || ($entry['type'] ?? null) !== 'delete_requested') {
                     continue;
                 }
@@ -2692,6 +2703,20 @@ class LeanController extends Controller
             Log::warning("Failed creating DashboardNotification on requestDelete #{$lockedIssue->id}: " . $e->getMessage());
         }
 
+        $webpushSentCount = 0;
+        try {
+            $pushRes = WebPushService::notifyAdminDeleteRequest(
+                $issueCode,
+                (string) $lockedIssue->title,
+                $actorName,
+                $actorDept,
+                $reason
+            );
+            $webpushSentCount = (int) ($pushRes['success'] ?? 0);
+        } catch (\Throwable $e) {
+            Log::warning("Failed sending WebPush on requestDelete #{$lockedIssue->id}: " . $e->getMessage());
+        }
+
         $admins = TicketNotificationService::snapshotActiveAdmins();
         $targetDepts = is_array($lockedIssue->target_departments) ? $lockedIssue->target_departments : [];
         $deptDisplay = implode(', ', $targetDepts) ?: 'Umum';
@@ -2746,11 +2771,217 @@ class LeanController extends Controller
 
         if (!$request->header('X-Inertia') && ($request->wantsJson() || $request->ajax())) {
             return response()->json([
-                'success'       => true,
-                'message'       => $message,
-                'wa_sent_count' => $waSentCount,
-                'admin_count'   => $adminCount,
-                'issue'         => $lockedIssue->fresh(),
+                'success'            => true,
+                'message'            => $message,
+                'wa_sent_count'      => $waSentCount,
+                'admin_count'        => $adminCount,
+                'webpush_sent_count' => $webpushSentCount,
+                'issue'              => $lockedIssue->fresh(),
+            ]);
+        }
+
+        return redirect()->back()->with('success', $message);
+    }
+
+    /**
+     * Allow an Administrator to reject an active ticket deletion request with a mandatory reason.
+     */
+    public function rejectDeleteRequest(Request $request, LeanIssue $issue)
+    {
+        $user = $request->user();
+        if (!$user || $user->is_active === false || !$user->isAdmin()) {
+            $msg = 'Hanya Administrator yang dapat menolak pengajuan penghapusan tiket.';
+            if (!$request->header('X-Inertia') && ($request->wantsJson() || $request->ajax())) {
+                return response()->json(['success' => false, 'message' => $msg], 403);
+            }
+            abort(403, $msg);
+        }
+
+        $reason = trim((string) $request->input('reason', ''));
+        if (mb_strlen($reason) < 5) {
+            return $this->actionErrorResponse(
+                $request,
+                'Alasan penolakan pengajuan hapus wajib diisi minimal 5 karakter.',
+                422,
+                ['reason' => ['Alasan penolakan pengajuan hapus wajib diisi minimal 5 karakter.']]
+            );
+        }
+        if (mb_strlen($reason) > 500) {
+            return $this->actionErrorResponse(
+                $request,
+                'Alasan penolakan maksimal 500 karakter.',
+                422,
+                ['reason' => ['Alasan penolakan maksimal 500 karakter.']]
+            );
+        }
+
+        $adminName = $user->staff_name ?: $user->name;
+        $noPendingErr = null;
+        $pendingMeta = null;
+
+        $lockedIssue = DB::transaction(function () use (
+            $request,
+            $issue,
+            $user,
+            $adminName,
+            $reason,
+            &$noPendingErr,
+            &$pendingMeta
+        ) {
+            $locked = LeanIssue::whereKey($issue->id)->lockForUpdate()->firstOrFail();
+            $logs = is_array($locked->progress_logs) ? $locked->progress_logs : [];
+
+            $latestDeleteEvent = null;
+            for ($i = count($logs) - 1; $i >= 0; $i--) {
+                $entry = $logs[$i] ?? null;
+                if (!is_array($entry)) {
+                    continue;
+                }
+                $type = $entry['type'] ?? null;
+                if ($type === 'delete_requested' || $type === 'delete_rejected') {
+                    $latestDeleteEvent = $entry;
+                    break;
+                }
+            }
+
+            if (!$latestDeleteEvent || ($latestDeleteEvent['type'] ?? null) !== 'delete_requested') {
+                $noPendingErr = $this->actionErrorResponse(
+                    $request,
+                    'Tidak ada pengajuan penghapusan aktif yang menunggu keputusan Admin pada tiket ini.',
+                    422
+                );
+                return $locked;
+            }
+
+            $requesterName = (string) ($latestDeleteEvent['actor'] ?? ($locked->reporter_name ?: 'Pelapor'));
+            $requesterDept = $latestDeleteEvent['actor_dept'] ?? $locked->reporter_dept;
+            $requesterUserId = !empty($latestDeleteEvent['actor_user_id'])
+                ? (int) $latestDeleteEvent['actor_user_id']
+                : ($locked->reporter_user_id ? (int) $locked->reporter_user_id : null);
+            $originalReason = (string) ($latestDeleteEvent['reason'] ?? '');
+
+            $pendingMeta = [
+                'requester_name'    => $requesterName,
+                'requester_dept'    => $requesterDept,
+                'requester_user_id' => $requesterUserId,
+                'original_reason'   => $originalReason,
+            ];
+
+            $locked->addProgressLog(
+                'delete_rejected',
+                $adminName,
+                'Admin',
+                "Menolak pengajuan hapus dari {$requesterName}: \"{$reason}\"",
+                [
+                    'actor_user_id'           => $user->id,
+                    'rejection_reason'        => $reason,
+                    'rejected_requester'      => $requesterName,
+                    'rejected_requester_id'   => $requesterUserId,
+                    'original_request_reason' => $originalReason,
+                ]
+            );
+            $locked->save();
+
+            return $locked;
+        });
+
+        if ($noPendingErr !== null) {
+            return $noPendingErr;
+        }
+
+        $issueCode = self::formatIssueCode($lockedIssue);
+        $requesterUserId = $pendingMeta['requester_user_id'] ?? null;
+        $requesterName = $pendingMeta['requester_name'] ?? 'Pelapor';
+        $requesterUser = $requesterUserId ? User::find($requesterUserId) : null;
+
+        try {
+            UserAuditLog::record(
+                $user,
+                $requesterUser,
+                'ISSUE_DELETE_REQUEST_REJECTED',
+                [
+                    'issue_id'                => $lockedIssue->id,
+                    'issue_code'              => $issueCode,
+                    'title'                   => $lockedIssue->title,
+                    'location'                => $lockedIssue->location,
+                    'rejected_requester'      => $requesterName,
+                    'rejected_requester_id'   => $requesterUserId,
+                    'original_request_reason' => $pendingMeta['original_reason'] ?? '',
+                    'rejection_reason'        => $reason,
+                ],
+                null,
+                null,
+                "#{$issueCode} — {$lockedIssue->title}"
+            );
+        } catch (\Throwable $e) {
+            Log::warning("Failed recording UserAuditLog on rejectDeleteRequest #{$lockedIssue->id}: " . $e->getMessage());
+        }
+
+        if ($requesterUser) {
+            try {
+                TicketNotificationService::createDashboardNotification([
+                    'user_id' => $requesterUser->id,
+                    'type'    => 'issue_delete_rejected',
+                    'title'   => "Pengajuan Hapus Ditolak (#{$issueCode})",
+                    'message' => "Admin {$adminName} menolak pengajuan hapus tiket \"{$lockedIssue->title}\": {$reason}",
+                    'link'    => "/?focus={$issueCode}",
+                ]);
+            } catch (\Throwable $e) {
+                Log::warning("Failed creating DashboardNotification on rejectDeleteRequest #{$lockedIssue->id}: " . $e->getMessage());
+            }
+
+            try {
+                WebPushService::notifyDeleteRequestRejected(
+                    (int) $requesterUser->id,
+                    $issueCode,
+                    (string) $lockedIssue->title,
+                    $adminName,
+                    $reason
+                );
+            } catch (\Throwable $e) {
+                Log::warning("Failed sending WebPush on rejectDeleteRequest #{$lockedIssue->id}: " . $e->getMessage());
+            }
+        }
+
+        $waSent = false;
+        $targetPhone = trim((string) ($requesterUser?->whatsapp_number ?? ''));
+        if ($targetPhone === '' && $requesterUserId && (int) $requesterUserId === (int) $lockedIssue->reporter_user_id) {
+            $targetPhone = trim((string) ($lockedIssue->reporter_phone ?? ''));
+        }
+
+        if ($targetPhone !== '') {
+            $tailscaleLink = TicketNotificationService::getTailscaleAppUrl("/lapangan?focus={$issueCode}");
+            $location = $lockedIssue->location ?: '-';
+            $waMessage = "❌ *PENGAJUAN HAPUS TIKET DITOLAK ADMIN* ❌\n\n"
+                       . "• *ID Tiket:* #{$issueCode}\n"
+                       . "• *Masalah:* {$lockedIssue->title}\n"
+                       . "• *Lokasi:* {$location}\n"
+                       . "• *Ditolak Oleh:* {$adminName} (Admin)\n"
+                       . "• *Alasan Penolakan:* \"{$reason}\"\n\n"
+                       . "Tiket tetap aktif dan dapat ditindaklanjuti atau diajukan ulang dengan klarifikasi.\n"
+                       . "🔗 *Buka Tiket:* {$tailscaleLink}";
+
+            try {
+                $res = TicketNotificationService::sendWhatsAppDetailed($targetPhone, $waMessage);
+                $waSent = !empty($res['ok']);
+                if (!$waSent) {
+                    Log::warning("Failed sending delete rejection WA to {$requesterName} for #{$issueCode}: " . ($res['error'] ?? 'unknown'));
+                }
+            } catch (\Throwable $e) {
+                Log::warning("Exception sending delete rejection WA to {$requesterName} for #{$issueCode}: " . $e->getMessage());
+            }
+        }
+
+        $message = $waSent
+            ? "Pengajuan hapus tiket #{$issueCode} ditolak dan pemberitahuan telah dikirim ke {$requesterName} via WhatsApp & Dashboard."
+            : "Pengajuan hapus tiket #{$issueCode} ditolak dan dicatat di timeline & notifikasi dashboard {$requesterName}.";
+
+        if (!$request->header('X-Inertia') && ($request->wantsJson() || $request->ajax())) {
+            return response()->json([
+                'success' => true,
+                'message' => $message,
+                'wa_sent' => $waSent,
+                'issue'   => $lockedIssue->fresh(),
             ]);
         }
 

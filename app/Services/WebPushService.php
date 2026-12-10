@@ -325,4 +325,90 @@ class WebPushService
         $depts = self::extractDepartments($issue);
         return self::notifyDepartments(!empty($depts) ? $depts : [$issue['department'] ?? ''], $payload, $solverUserId);
     }
+
+    /**
+     * Send Web Push notification to all active, approved Administrators.
+     */
+    public static function notifyAdmins(array $payload): array
+    {
+        $adminIds = User::where('role', 'admin')
+            ->where('is_active', true)
+            ->whereNull('deleted_at')
+            ->get(['id', 'approval_status'])
+            ->filter(fn (User $u) => ($u->approval_status ?? 'approved') === 'approved')
+            ->pluck('id')
+            ->unique()
+            ->values()
+            ->toArray();
+
+        if (empty($adminIds)) {
+            return ['success' => 0, 'failed' => 0, 'cleaned' => 0];
+        }
+
+        return self::notifyUsers($adminIds, $payload);
+    }
+
+    /**
+     * Build structured Web Push payload for Admin ticket deletion requests.
+     */
+    public static function buildDeleteRequestPayload(
+        string $issueCode,
+        string $title,
+        string $requesterName,
+        string $requesterDept,
+        string $reason
+    ): array {
+        return [
+            'title'              => "🗑️ Pengajuan Hapus Tiket #{$issueCode}",
+            'body'               => "{$requesterName} ({$requesterDept}): \"{$reason}\" — {$title}",
+            'icon'               => '/logo.png',
+            'badge'              => '/logo.png',
+            'tag'                => "issue-delete-req-{$issueCode}",
+            'requireInteraction' => true,
+            'data'               => [
+                'url'       => "/?focus={$issueCode}",
+                'issueCode' => $issueCode,
+                'type'      => 'issue_delete_request',
+            ],
+        ];
+    }
+
+    /**
+     * Notify all active Administrators via Web Push when a ticket deletion is requested.
+     */
+    public static function notifyAdminDeleteRequest(
+        string $issueCode,
+        string $title,
+        string $requesterName,
+        string $requesterDept,
+        string $reason
+    ): array {
+        return self::notifyAdmins(
+            self::buildDeleteRequestPayload($issueCode, $title, $requesterName, $requesterDept, $reason)
+        );
+    }
+
+    /**
+     * Notify the requesting user via Web Push when Admin rejects a ticket deletion request.
+     */
+    public static function notifyDeleteRequestRejected(
+        int $requesterUserId,
+        string $issueCode,
+        string $title,
+        string $adminName,
+        string $rejectionReason
+    ): array {
+        return self::notifyUser($requesterUserId, [
+            'title' => "❌ Pengajuan Hapus Ditolak (#{$issueCode})",
+            'body'  => "Admin {$adminName}: \"{$rejectionReason}\" — {$title}",
+            'icon'  => '/logo.png',
+            'badge' => '/logo.png',
+            'tag'   => "issue-delete-rej-{$issueCode}",
+            'data'  => [
+                'url'       => "/?focus={$issueCode}",
+                'issueCode' => $issueCode,
+                'type'      => 'issue_delete_rejected',
+            ],
+        ]);
+    }
 }
