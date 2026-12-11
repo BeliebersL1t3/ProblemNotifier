@@ -5617,7 +5617,7 @@ export default function LeanIndex({
                 return (
                     <div className="fixed inset-0 z-50 flex items-end sm:items-center justify-center p-0 sm:p-4 bg-black/80 backdrop-blur-sm animate-in fade-in">
                         <div className={`relative w-full transition-[max-width] duration-300 ${
-                            showReportMap ? 'max-w-lg lg:max-w-4xl' : 'max-w-lg'
+                            showReportMap ? 'max-w-lg lg:max-w-6xl xl:max-w-7xl' : 'max-w-lg'
                         } border rounded-t-2xl sm:rounded-2xl shadow-2xl overflow-hidden max-h-[92vh] flex flex-col liquid-glass-modal ${
                             isDark ? 'liquid-glass-dark text-white' : 'liquid-glass-light text-slate-900'
                         }`}>
@@ -5659,7 +5659,7 @@ export default function LeanIndex({
                                 <form
                                     onSubmit={handleReportSubmit}
                                     className={`p-4 overflow-y-auto space-y-4 ${
-                                        showReportMap ? 'flex-1 lg:flex-none lg:w-[460px] lg:shrink-0' : 'flex-1 w-full'
+                                        showReportMap ? 'flex-1 lg:flex-none lg:w-[390px] xl:w-[410px] lg:shrink-0' : 'flex-1 w-full'
                                     }`}
                                 >
                                     {/* IDENTITAS PELAPOR (OTOMATIS DARI AKUN LOGIN) */}
@@ -6229,7 +6229,7 @@ export default function LeanIndex({
                 return (
                     <div className="fixed inset-0 z-[60] flex items-center justify-center p-4 bg-black/80 backdrop-blur-sm">
                         <div className={`relative w-full transition-[max-width] duration-300 ${
-                            showEditMap ? 'max-w-md lg:max-w-4xl' : 'max-w-md'
+                            showEditMap ? 'max-w-md lg:max-w-6xl xl:max-w-7xl' : 'max-w-md'
                         } border rounded-2xl shadow-2xl max-h-[90vh] flex flex-col overflow-hidden liquid-glass-modal ${
                             isDark ? 'liquid-glass-dark text-white' : 'liquid-glass-light text-slate-900'
                         }`}>
@@ -6289,7 +6289,7 @@ export default function LeanIndex({
                                 <form
                                     onSubmit={handleEditSubmit}
                                     className={`p-4 sm:p-5 overflow-y-auto space-y-3.5 ${
-                                        showEditMap ? 'flex-1 lg:flex-none lg:w-[440px] lg:shrink-0' : 'flex-1 w-full'
+                                        showEditMap ? 'flex-1 lg:flex-none lg:w-[390px] xl:w-[410px] lg:shrink-0' : 'flex-1 w-full'
                                     }`}
                                 >
                                     {/* Read-only Title */}

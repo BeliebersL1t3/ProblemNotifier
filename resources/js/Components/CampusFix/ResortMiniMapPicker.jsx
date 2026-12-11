@@ -191,7 +191,7 @@ export default function ResortMiniMapPicker({
                 className={`relative overflow-hidden flex items-center justify-center select-none ${
                     isInline
                         ? 'h-52 sm:h-60 p-2'
-                        : 'flex-1 min-h-[300px] p-3'
+                        : 'flex-1 min-h-[320px] p-2'
                 } ${isDark ? 'bg-slate-950/90' : 'bg-slate-200/60'}`}
             >
                 <div
@@ -216,7 +216,7 @@ export default function ResortMiniMapPicker({
                         alt={isEn ? asset.enTitle : asset.title}
                         draggable={false}
                         className={`block w-auto h-auto max-w-full object-contain pointer-events-none select-none ${
-                            isInline ? 'max-h-48 sm:max-h-56' : 'max-h-[60vh]'
+                            isInline ? 'max-h-48 sm:max-h-56' : 'max-h-[68vh]'
                         }`}
                     />
 
@@ -232,7 +232,13 @@ export default function ResortMiniMapPicker({
                             className="absolute z-10 pointer-events-none flex flex-col items-center"
                         >
                             {pinLabel && (
-                                <div className="mb-1 px-2 py-0.5 rounded-full bg-slate-950/90 text-white keep-white border border-white/25 shadow-md text-[10px] font-bold whitespace-nowrap max-w-[160px] truncate">
+                                <div
+                                    className={`mb-1 px-2 py-0.5 rounded-full border shadow-md text-[10px] font-bold whitespace-nowrap max-w-[180px] truncate ${
+                                        isDark
+                                            ? 'bg-slate-900/95 text-white border-white/25'
+                                            : 'bg-white/95 text-slate-900 border-slate-300'
+                                    }`}
+                                >
                                     {pinLabel}
                                 </div>
                             )}
@@ -256,8 +262,14 @@ export default function ResortMiniMapPicker({
 
                 {/* Non-blocking instruction pill when no pin has been set yet */}
                 {!hasPin && (
-                    <div className="pointer-events-none absolute bottom-2.5 left-1/2 -translate-x-1/2 px-2.5 py-1 rounded-full bg-slate-950/80 border border-white/15 text-white keep-white text-[10.5px] font-medium whitespace-nowrap shadow-md flex items-center gap-1.5 backdrop-blur-xs">
-                        <LocateFixed className="w-3 h-3 text-emerald-400 shrink-0" />
+                    <div
+                        className={`pointer-events-none absolute bottom-2.5 left-1/2 -translate-x-1/2 px-2.5 py-1 rounded-full border text-[10.5px] font-medium whitespace-nowrap shadow-md flex items-center gap-1.5 backdrop-blur-xs ${
+                            isDark
+                                ? 'bg-slate-900/90 border-white/15 text-white'
+                                : 'bg-white/95 border-slate-300 text-slate-800'
+                        }`}
+                    >
+                        <LocateFixed className={`w-3 h-3 shrink-0 ${isDark ? 'text-emerald-400' : 'text-emerald-600'}`} />
                         <span>
                             {isEn ? 'Select an Area or click directly on map' : 'Pilih Area atau klik langsung di peta'}
                         </span>
