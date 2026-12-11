@@ -1,4 +1,4 @@
-import React, { useState, useEffect, useRef } from 'react';
+import React, { useState, useEffect, useRef, useCallback } from 'react';
 import { Compass, MapPin, RotateCcw, Trash2, ZoomIn, ZoomOut, LocateFixed } from 'lucide-react';
 
 const RESORT_MAP_ASSETS = {
@@ -14,7 +14,9 @@ const RESORT_MAP_ASSETS = {
     },
 };
 
-const ZOOM_STEPS = [1, 1.5, 1.85, 2.3, 2.8];
+const ZOOM_STEPS = [1, 1.5, 1.85, 2.3, 2.8, 3.2];
+const MIN_ZOOM = 1;
+const MAX_ZOOM = 3.2;
 
 export default function ResortMiniMapPicker({
     resort = 'TPI',
@@ -35,43 +37,199 @@ export default function ResortMiniMapPicker({
     const hasPin = typeof pinX === 'number' && Number.isFinite(pinX) && typeof pinY === 'number' && Number.isFinite(pinY);
 
     const [zoom, setZoom] = useState(1);
+    const [pan, setPan] = useState({ x: 0, y: 0 });
+    const [isDragging, setIsDragging] = useState(false);
+
+    const viewportRef = useRef(null);
     const imgRef = useRef(null);
+    const zoomRef = useRef(zoom);
+    const panRef = useRef(pan);
+    zoomRef.current = zoom;
+    panRef.current = pan;
+
+    const dragStartRef = useRef({ x: 0, y: 0, panX: 0, panY: 0, hasMoved: false });
     const prevPinStateRef = useRef({ resort: activeResort, hasPin: false, pinX: null, pinY: null });
+
+    const clampPan = useCallback((rawX, rawY, targetZoom) => {
+        if (targetZoom <= MIN_ZOOM) {
+            return { x: 0, y: 0 };
+        }
+        const container = viewportRef.current;
+        const img = imgRef.current;
+        if (!container || !img || !img.offsetWidth || !img.offsetHeight) {
+            return { x: Math.round(rawX), y: Math.round(rawY) };
+        }
+        const containerW = container.clientWidth || 500;
+        const containerH = container.clientHeight || 360;
+        const scaledImgW = img.offsetWidth * targetZoom;
+        const scaledImgH = img.offsetHeight * targetZoom;
+
+        const maxPanX = Math.max(containerW * 0.25, scaledImgW / 2 + containerW * 0.1);
+        const maxPanY = Math.max(containerH * 0.25, scaledImgH / 2 + containerH * 0.1);
+
+        return {
+            x: Math.round(Math.max(-maxPanX, Math.min(maxPanX, rawX))),
+            y: Math.round(Math.max(-maxPanY, Math.min(maxPanY, rawY))),
+        };
+    }, []);
+
+    const focusPin = useCallback((targetX, targetY, targetZoom) => {
+        const img = imgRef.current;
+        if (!img || !img.offsetWidth || !img.offsetHeight) {
+            return { x: 0, y: 0 };
+        }
+        const imgW = img.offsetWidth;
+        const imgH = img.offsetHeight;
+        const rawPanX = (imgW / 2 - (targetX / 100) * imgW) * targetZoom;
+        const rawPanY = (imgH / 2 - (targetY / 100) * imgH) * targetZoom;
+        return clampPan(rawPanX, rawPanY, targetZoom);
+    }, [clampPan]);
 
     useEffect(() => {
         const prev = prevPinStateRef.current;
+        let rafId = null;
+
         if (!hasPin) {
-            setZoom(1);
+            zoomRef.current = MIN_ZOOM;
+            panRef.current = { x: 0, y: 0 };
+            setZoom(MIN_ZOOM);
+            setPan({ x: 0, y: 0 });
         } else if (
             pinSource === 'auto' ||
             !prev.hasPin ||
             prev.resort !== activeResort
         ) {
-            setZoom(1.85);
+            const targetZoom = 1.85;
+            const applyFocus = () => {
+                const nextPan = focusPin(pinX, pinY, targetZoom);
+                zoomRef.current = targetZoom;
+                panRef.current = nextPan;
+                setZoom(targetZoom);
+                setPan(nextPan);
+            };
+
+            if (imgRef.current && imgRef.current.offsetWidth > 0) {
+                applyFocus();
+            } else if (typeof requestAnimationFrame === 'function') {
+                rafId = requestAnimationFrame(applyFocus);
+            }
         }
         prevPinStateRef.current = { resort: activeResort, hasPin, pinX, pinY };
-    }, [activeResort, hasPin, pinX, pinY, pinSource]);
+
+        return () => {
+            if (rafId !== null && typeof cancelAnimationFrame === 'function') {
+                cancelAnimationFrame(rafId);
+            }
+        };
+    }, [activeResort, hasPin, pinX, pinY, pinSource, focusPin]);
+
+    useEffect(() => {
+        const viewport = viewportRef.current;
+        if (!viewport) return undefined;
+
+        const handleWheel = (e) => {
+            e.preventDefault();
+            const prevZoom = zoomRef.current;
+            const prevPan = panRef.current;
+            const normalizedDelta = Math.max(-120, Math.min(120, e.deltaY));
+            const factor = Math.exp(-normalizedDelta * 0.0022);
+            const nextZoom = Math.min(
+                MAX_ZOOM,
+                Math.max(MIN_ZOOM, Math.round(prevZoom * factor * 100) / 100)
+            );
+            if (nextZoom === prevZoom) return;
+
+            const rect = viewport.getBoundingClientRect();
+            const cursorX = e.clientX - (rect.left + rect.width / 2);
+            const cursorY = e.clientY - (rect.top + rect.height / 2);
+            const ratio = nextZoom / prevZoom;
+
+            const rawPanX = cursorX - (cursorX - prevPan.x) * ratio;
+            const rawPanY = cursorY - (cursorY - prevPan.y) * ratio;
+            const nextPan = clampPan(rawPanX, rawPanY, nextZoom);
+
+            zoomRef.current = nextZoom;
+            panRef.current = nextPan;
+            setZoom(nextZoom);
+            setPan(nextPan);
+        };
+
+        viewport.addEventListener('wheel', handleWheel, { passive: false });
+        return () => viewport.removeEventListener('wheel', handleWheel);
+    }, [clampPan]);
 
     const handleZoomIn = () => {
-        setZoom((curr) => {
-            const next = ZOOM_STEPS.find((step) => step > curr + 0.05);
-            return next ?? ZOOM_STEPS[ZOOM_STEPS.length - 1];
-        });
+        const prevZoom = zoomRef.current;
+        const nextZoom = ZOOM_STEPS.find((step) => step > prevZoom + 0.05) ?? MAX_ZOOM;
+        const ratio = nextZoom / prevZoom;
+        const nextPan = clampPan(panRef.current.x * ratio, panRef.current.y * ratio, nextZoom);
+        zoomRef.current = nextZoom;
+        panRef.current = nextPan;
+        setZoom(nextZoom);
+        setPan(nextPan);
     };
 
     const handleZoomOut = () => {
-        setZoom((curr) => {
-            const reversed = [...ZOOM_STEPS].reverse();
-            const prev = reversed.find((step) => step < curr - 0.05);
-            return prev ?? ZOOM_STEPS[0];
-        });
+        const prevZoom = zoomRef.current;
+        const reversed = [...ZOOM_STEPS].reverse();
+        const nextZoom = reversed.find((step) => step < prevZoom - 0.05) ?? MIN_ZOOM;
+        const ratio = nextZoom / prevZoom;
+        const nextPan = clampPan(panRef.current.x * ratio, panRef.current.y * ratio, nextZoom);
+        zoomRef.current = nextZoom;
+        panRef.current = nextPan;
+        setZoom(nextZoom);
+        setPan(nextPan);
     };
 
     const handleResetZoom = () => {
-        setZoom(1);
+        zoomRef.current = MIN_ZOOM;
+        panRef.current = { x: 0, y: 0 };
+        setZoom(MIN_ZOOM);
+        setPan({ x: 0, y: 0 });
+    };
+
+    const handleMouseDown = (e) => {
+        if (e.button !== 0 || zoomRef.current <= MIN_ZOOM) {
+            dragStartRef.current.hasMoved = false;
+            return;
+        }
+        setIsDragging(true);
+        dragStartRef.current = {
+            x: e.clientX,
+            y: e.clientY,
+            panX: panRef.current.x,
+            panY: panRef.current.y,
+            hasMoved: false,
+        };
+    };
+
+    const handleMouseMove = (e) => {
+        if (!isDragging) return;
+        const dx = e.clientX - dragStartRef.current.x;
+        const dy = e.clientY - dragStartRef.current.y;
+        if (Math.hypot(dx, dy) > 4) {
+            dragStartRef.current.hasMoved = true;
+        }
+        const nextPan = clampPan(
+            dragStartRef.current.panX + dx,
+            dragStartRef.current.panY + dy,
+            zoomRef.current
+        );
+        panRef.current = nextPan;
+        setPan(nextPan);
+    };
+
+    const handleMouseUp = () => {
+        if (isDragging) {
+            setIsDragging(false);
+        }
     };
 
     const handleMapClick = (e) => {
+        if (dragStartRef.current.hasMoved) {
+            dragStartRef.current.hasMoved = false;
+            return;
+        }
         if (!imgRef.current || typeof onPickCoordinate !== 'function') return;
         const rect = imgRef.current.getBoundingClientRect();
         if (!rect.width || !rect.height) return;
@@ -81,8 +239,13 @@ export default function ResortMiniMapPicker({
         const clampedX = Math.max(0, Math.min(100, Math.round(rawX * 10) / 10));
         const clampedY = Math.max(0, Math.min(100, Math.round(rawY * 10) / 10));
 
-        if (zoom < 1.5) {
-            setZoom(1.85);
+        if (zoomRef.current < 1.5) {
+            const targetZoom = 1.85;
+            const nextPan = focusPin(clampedX, clampedY, targetZoom);
+            zoomRef.current = targetZoom;
+            panRef.current = nextPan;
+            setZoom(targetZoom);
+            setPan(nextPan);
         }
 
         onPickCoordinate({
@@ -93,7 +256,6 @@ export default function ResortMiniMapPicker({
     };
 
     const isInline = variant === 'inline';
-    const originStr = hasPin ? `${pinX}% ${pinY}%` : 'center center';
     const markerCounterScale = zoom > 1 ? 1 / Math.sqrt(zoom) : 1;
 
     const statusBadge = hasPin ? (
@@ -152,7 +314,7 @@ export default function ResortMiniMapPicker({
                     <button
                         type="button"
                         onClick={handleZoomOut}
-                        disabled={zoom <= ZOOM_STEPS[0]}
+                        disabled={zoom <= MIN_ZOOM}
                         className={`p-1 rounded transition-colors cursor-pointer disabled:opacity-35 ${
                             isDark ? 'text-slate-300 hover:bg-slate-800' : 'text-slate-700 hover:bg-white'
                         }`}
@@ -174,7 +336,7 @@ export default function ResortMiniMapPicker({
                     <button
                         type="button"
                         onClick={handleZoomIn}
-                        disabled={zoom >= ZOOM_STEPS[ZOOM_STEPS.length - 1]}
+                        disabled={zoom >= MAX_ZOOM}
                         className={`p-1 rounded transition-colors cursor-pointer disabled:opacity-35 ${
                             isDark ? 'text-slate-300 hover:bg-slate-800' : 'text-slate-700 hover:bg-white'
                         }`}
@@ -188,11 +350,17 @@ export default function ResortMiniMapPicker({
 
             {/* Interactive Map Viewport */}
             <div
-                className={`relative overflow-hidden flex items-center justify-center select-none ${
+                ref={viewportRef}
+                onMouseDown={handleMouseDown}
+                onMouseMove={handleMouseMove}
+                onMouseUp={handleMouseUp}
+                onMouseLeave={handleMouseUp}
+                style={{ backgroundColor: '#ffffff' }}
+                className={`relative overflow-hidden flex items-center justify-center select-none bg-white ${
                     isInline
                         ? 'h-52 sm:h-60 p-2'
                         : 'flex-1 min-h-[320px] p-2'
-                } ${isDark ? 'bg-slate-950/90' : 'bg-slate-200/60'}`}
+                }`}
             >
                 <div
                     onClick={handleMapClick}
@@ -203,19 +371,21 @@ export default function ResortMiniMapPicker({
                             e.preventDefault();
                         }
                     }}
-                    title={isEn ? 'Click anywhere on map to place or adjust pin' : 'Klik di mana saja pada peta untuk meletakkan atau menggeser titik pin'}
+                    title={isEn ? 'Scroll to zoom, drag to pan when zoomed, or click to place pin' : 'Scroll di peta untuk zoom, seret saat zoom untuk geser, atau klik untuk menaruh pin'}
                     style={{
-                        transform: `scale(${zoom})`,
-                        transformOrigin: originStr,
+                        transform: `translate(${pan.x}px, ${pan.y}px) scale(${zoom})`,
+                        transformOrigin: 'center center',
                     }}
-                    className="relative inline-block cursor-crosshair transition-transform duration-300 ease-out rounded-lg overflow-hidden shadow-lg"
+                    className={`relative inline-block ${
+                        isDragging ? 'cursor-grabbing transition-none' : 'cursor-crosshair transition-transform duration-100 ease-out'
+                    }`}
                 >
                     <img
                         ref={imgRef}
                         src={asset.src}
                         alt={isEn ? asset.enTitle : asset.title}
                         draggable={false}
-                        className={`block w-auto h-auto max-w-full object-contain pointer-events-none select-none ${
+                        className={`block w-auto h-auto max-w-full object-contain pointer-events-none select-none bg-white ${
                             isInline ? 'max-h-48 sm:max-h-56' : 'max-h-[68vh]'
                         }`}
                     />

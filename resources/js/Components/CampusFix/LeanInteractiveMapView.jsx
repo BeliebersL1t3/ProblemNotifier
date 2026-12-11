@@ -30,6 +30,9 @@ import axios from 'axios';
 import { router } from '@inertiajs/react';
 import { useTextSize } from '@/hooks/useTextSize';
 
+const MIN_MAP_ZOOM = 0.65;
+const MAX_MAP_ZOOM = 3.5;
+
 export default function LeanInteractiveMapView({
     issues = [],
     currentUser = null,
@@ -106,6 +109,65 @@ export default function LeanInteractiveMapView({
     const dragStartRef = useRef({ x: 0, y: 0, panX: 0, panY: 0, hasMoved: false });
     const canvasContainerRef = useRef(null);
     const mapImageRef = useRef(null);
+    const zoomRef = useRef(zoom);
+    const panRef = useRef(pan);
+    zoomRef.current = zoom;
+    panRef.current = pan;
+
+    const clampPan = useCallback((rawX, rawY, targetZoom) => {
+        const container = canvasContainerRef.current;
+        const img = mapImageRef.current;
+        if (!container || !img) {
+            return { x: Math.round(rawX), y: Math.round(rawY) };
+        }
+        const containerW = container.clientWidth || 800;
+        const containerH = container.clientHeight || 600;
+        const scaledImgW = (img.offsetWidth || 1280) * targetZoom;
+        const scaledImgH = (img.offsetHeight || 600) * targetZoom;
+
+        const maxPanX = Math.max(containerW * 0.35, scaledImgW / 2 + containerW * 0.15);
+        const maxPanY = Math.max(containerH * 0.35, scaledImgH / 2 + containerH * 0.15);
+
+        return {
+            x: Math.round(Math.max(-maxPanX, Math.min(maxPanX, rawX))),
+            y: Math.round(Math.max(-maxPanY, Math.min(maxPanY, rawY))),
+        };
+    }, []);
+
+    useEffect(() => {
+        const container = canvasContainerRef.current;
+        if (!container) return undefined;
+
+        const handleWheel = (e) => {
+            e.preventDefault();
+            const prevZoom = zoomRef.current;
+            const prevPan = panRef.current;
+            const normalizedDelta = Math.max(-120, Math.min(120, e.deltaY));
+            const factor = Math.exp(-normalizedDelta * 0.0022);
+            const nextZoom = Math.min(
+                MAX_MAP_ZOOM,
+                Math.max(MIN_MAP_ZOOM, Math.round(prevZoom * factor * 100) / 100)
+            );
+            if (nextZoom === prevZoom) return;
+
+            const rect = container.getBoundingClientRect();
+            const cursorX = e.clientX - (rect.left + rect.width / 2);
+            const cursorY = e.clientY - (rect.top + rect.height / 2);
+            const ratio = nextZoom / prevZoom;
+
+            const rawPanX = cursorX - (cursorX - prevPan.x) * ratio;
+            const rawPanY = cursorY - (cursorY - prevPan.y) * ratio;
+            const nextPan = clampPan(rawPanX, rawPanY, nextZoom);
+
+            zoomRef.current = nextZoom;
+            panRef.current = nextPan;
+            setZoom(nextZoom);
+            setPan(nextPan);
+        };
+
+        container.addEventListener('wheel', handleWheel, { passive: false });
+        return () => container.removeEventListener('wheel', handleWheel);
+    }, [clampPan]);
 
     // 4. Filters: Time, Department, Status
     const [timeFilter, setTimeFilter] = useState('all_active'); // 'all_active', '24h', '7d', '30d', 'custom'
@@ -216,13 +278,16 @@ export default function LeanInteractiveMapView({
 
                 const newPanX = (imgW / 2 - targetPixelX) * targetZoom;
                 const newPanY = (imgH / 2 - targetPixelY) * targetZoom;
+                const clamped = clampPan(newPanX, newPanY, targetZoom);
 
-                setPan({ x: Math.round(newPanX), y: Math.round(newPanY) });
+                zoomRef.current = targetZoom;
+                panRef.current = clamped;
+                setPan(clamped);
             }
         }, 120);
 
         return () => clearTimeout(timer);
-    }, [isolatedIssue, activeResort]);
+    }, [isolatedIssue, activeResort, clampPan]);
 
     // 7. Toast Notification
     const [toastMessage, setToastMessage] = useState(null);
@@ -429,10 +494,13 @@ export default function LeanInteractiveMapView({
             dragStartRef.current.hasMoved = true;
         }
 
-        setPan({
-            x: dragStartRef.current.panX + dx,
-            y: dragStartRef.current.panY + dy,
-        });
+        const nextPan = clampPan(
+            dragStartRef.current.panX + dx,
+            dragStartRef.current.panY + dy,
+            zoomRef.current
+        );
+        panRef.current = nextPan;
+        setPan(nextPan);
     };
 
     const handleMouseUp = () => {
@@ -469,17 +537,34 @@ export default function LeanInteractiveMapView({
             if (Math.hypot(dx, dy) > 6) {
                 touchStartRef.current.hasMoved = true;
             }
-            setPan({
-                x: touchStartRef.current.panX + dx,
-                y: touchStartRef.current.panY + dy,
-            });
+            const nextPan = clampPan(
+                touchStartRef.current.panX + dx,
+                touchStartRef.current.panY + dy,
+                zoomRef.current
+            );
+            panRef.current = nextPan;
+            setPan(nextPan);
         } else if (e.touches.length === 2 && touchStartRef.current.dist > 0) {
             const newDist = Math.hypot(
                 e.touches[0].clientX - e.touches[1].clientX,
                 e.touches[0].clientY - e.touches[1].clientY
             );
             const scaleFactor = newDist / touchStartRef.current.dist;
-            setZoom((prev) => Math.min(3, Math.max(0.75, prev * scaleFactor)));
+            const prevZoom = zoomRef.current;
+            const nextZoom = Math.min(
+                MAX_MAP_ZOOM,
+                Math.max(MIN_MAP_ZOOM, Math.round(prevZoom * scaleFactor * 100) / 100)
+            );
+            const ratio = nextZoom / prevZoom;
+            const nextPan = clampPan(
+                panRef.current.x * ratio,
+                panRef.current.y * ratio,
+                nextZoom
+            );
+            zoomRef.current = nextZoom;
+            panRef.current = nextPan;
+            setZoom(nextZoom);
+            setPan(nextPan);
             touchStartRef.current.dist = newDist;
         }
     };
@@ -538,9 +623,29 @@ export default function LeanInteractiveMapView({
     };
 
     // Zoom Controls
-    const handleZoomIn = () => setZoom((z) => Math.min(3, Math.round((z + 0.25) * 100) / 100));
-    const handleZoomOut = () => setZoom((z) => Math.max(0.75, Math.round((z - 0.25) * 100) / 100));
+    const handleZoomIn = () => {
+        const prevZoom = zoomRef.current;
+        const nextZoom = Math.min(MAX_MAP_ZOOM, Math.round((prevZoom + 0.25) * 100) / 100);
+        const ratio = nextZoom / prevZoom;
+        const nextPan = clampPan(panRef.current.x * ratio, panRef.current.y * ratio, nextZoom);
+        zoomRef.current = nextZoom;
+        panRef.current = nextPan;
+        setZoom(nextZoom);
+        setPan(nextPan);
+    };
+    const handleZoomOut = () => {
+        const prevZoom = zoomRef.current;
+        const nextZoom = Math.max(MIN_MAP_ZOOM, Math.round((prevZoom - 0.25) * 100) / 100);
+        const ratio = nextZoom / prevZoom;
+        const nextPan = clampPan(panRef.current.x * ratio, panRef.current.y * ratio, nextZoom);
+        zoomRef.current = nextZoom;
+        panRef.current = nextPan;
+        setZoom(nextZoom);
+        setPan(nextPan);
+    };
     const handleResetView = () => {
+        zoomRef.current = 1;
+        panRef.current = { x: 0, y: 0 };
         setZoom(1);
         setPan({ x: 0, y: 0 });
     };
@@ -1103,8 +1208,8 @@ export default function LeanInteractiveMapView({
                 {/* 1. MAP CANVAS */}
                 <div
                     ref={canvasContainerRef}
-                    className={`relative flex-1 h-[580px] sm:h-[640px] lg:h-[680px] rounded-2xl overflow-hidden border shadow-lg flex items-center justify-center select-none transition-colors ${
-                        isDark ? 'bg-[#0a192f] border-slate-700/80' : 'bg-[#e3f2fd] border-slate-300'
+                    className={`relative flex-1 h-[580px] sm:h-[640px] lg:h-[680px] rounded-2xl overflow-hidden border shadow-lg flex items-center justify-center select-none transition-colors bg-white ${
+                        isDark ? 'border-slate-700/80' : 'border-slate-300'
                     } ${
                         pendingIssueToPin || interactionMode === 'pin'
                             ? 'cursor-crosshair'
@@ -1112,9 +1217,11 @@ export default function LeanInteractiveMapView({
                             ? 'cursor-grabbing'
                             : 'cursor-grab'
                     }`}
+                    style={{ backgroundColor: '#ffffff' }}
                     onMouseDown={handleMouseDown}
                     onMouseMove={handleMouseMove}
                     onMouseUp={handleMouseUp}
+                    onMouseLeave={handleMouseUp}
                     onTouchStart={handleTouchStart}
                     onTouchMove={handleTouchMove}
                 >
@@ -1236,7 +1343,7 @@ export default function LeanInteractiveMapView({
                             }
                             alt={`${activeResort} Masterplan`}
                             draggable={false}
-                            className="max-w-none block select-none pointer-events-none filter contrast-[1.08] brightness-[0.98] shadow-2xl rounded-2xl border border-slate-300/60 bg-white"
+                            className="max-w-none block select-none pointer-events-none bg-white"
                             style={{
                                 width: activeResort === 'TPI' ? '1280px' : '1180px',
                                 height: 'auto',
