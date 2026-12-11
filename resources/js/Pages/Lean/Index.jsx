@@ -63,6 +63,7 @@ import { LeanHeader } from '@/Components/CampusFix/LeanHeader';
 import LeanBottomNav from '@/Components/CampusFix/LeanBottomNav';
 import IssueActivityTimeline from '@/Components/CampusFix/IssueActivityTimeline';
 import LocationPickerFields from '@/Components/CampusFix/LocationPickerFields';
+import ResortMiniMapPicker from '@/Components/CampusFix/ResortMiniMapPicker';
 import { DashboardIssuesSkeleton, ImageWithSkeleton, InitialDeferred } from '@/Components/CampusFix/SkeletonUI';
 import { TravelingIssueModal, useTravelingModal } from '@/Components/CampusFix/TravelingIssueModal';
 import { useLeanTheme } from '@/hooks/useLeanTheme';
@@ -1277,7 +1278,7 @@ export default function LeanIndex({
 
     const handleReportMainLocChange = (nextMain) => {
         setFormMainLoc(nextMain);
-        if (formPinSource === 'auto') {
+        if (formPinSource === 'auto' || (formMapResort && nextMain !== formMapResort)) {
             setFormMapResort(null);
             setFormMapX(null);
             setFormMapY(null);
@@ -1304,6 +1305,32 @@ export default function LeanIndex({
                 setFormPinSource(null);
             }
         }
+    };
+
+    const handleReportMapClick = ({ resort, x, y }) => {
+        setFormMapResort(resort);
+        setFormMapX(x);
+        setFormMapY(y);
+        setFormMapLabel(formArea || formMapLabel || resort);
+        setFormPinSource('manual');
+    };
+
+    const handleReportResetToAutoPin = () => {
+        const pin = getAreaMapPin(formMainLoc, formArea);
+        if (!pin) return;
+        setFormMapResort(pin.resort);
+        setFormMapX(pin.x);
+        setFormMapY(pin.y);
+        setFormMapLabel(pin.label || formArea);
+        setFormPinSource('auto');
+    };
+
+    const handleReportClearPin = () => {
+        setFormMapResort(null);
+        setFormMapX(null);
+        setFormMapY(null);
+        setFormMapLabel('');
+        setFormPinSource(null);
     };
 
     const handleOpenCreateIssueFromMap = ({ resort, x, y, label }) => {
@@ -2016,7 +2043,7 @@ export default function LeanIndex({
 
     const handleEditMainLocChange = (nextMain) => {
         setEditMainLoc(nextMain);
-        if (editPinSource === 'auto') {
+        if (editPinSource === 'auto' || (editMapResort && nextMain !== editMapResort)) {
             setEditMapResort(null);
             setEditMapX(null);
             setEditMapY(null);
@@ -2043,6 +2070,32 @@ export default function LeanIndex({
                 setEditPinSource(null);
             }
         }
+    };
+
+    const handleEditMapClick = ({ resort, x, y }) => {
+        setEditMapResort(resort);
+        setEditMapX(x);
+        setEditMapY(y);
+        setEditMapLabel(editArea || editMapLabel || resort);
+        setEditPinSource('manual');
+    };
+
+    const handleEditResetToAutoPin = () => {
+        const pin = getAreaMapPin(editMainLoc, editArea);
+        if (!pin) return;
+        setEditMapResort(pin.resort);
+        setEditMapX(pin.x);
+        setEditMapY(pin.y);
+        setEditMapLabel(pin.label || editArea);
+        setEditPinSource('auto');
+    };
+
+    const handleEditClearPin = () => {
+        setEditMapResort(null);
+        setEditMapX(null);
+        setEditMapY(null);
+        setEditMapLabel('');
+        setEditPinSource(null);
     };
 
     const openEditModal = (issue) => {
@@ -5557,273 +5610,339 @@ export default function LeanIndex({
                 </InitialDeferred>
             </main>
 
-            {/* MODAL 1: REPORT ISSUE MODAL (DISCUSSION-VERIFIED WORKFLOW) */}
-            {showReportModal && (
-                <div className="fixed inset-0 z-50 flex items-end sm:items-center justify-center p-0 sm:p-4 bg-black/80 backdrop-blur-sm animate-in fade-in">
-                    <div className={`relative w-full max-w-lg border rounded-t-2xl sm:rounded-2xl shadow-2xl overflow-hidden max-h-[92vh] flex flex-col liquid-glass-modal ${
-                        isDark ? 'liquid-glass-dark' : 'liquid-glass-light'
-                    }`}>
-                        {renderModalBufferOverlay('report')}
-                        {/* Header */}
-                        <div className={`p-4 border-b flex items-center justify-between liquid-glass-subtle ${
-                            isDark ? 'liquid-glass-dark border-white/10' : 'liquid-glass-light border-slate-200/70'
+            {/* MODAL 1: REPORT ISSUE MODAL (SPLIT MAP ON DESKTOP, INLINE MAP ON MOBILE) */}
+            {showReportModal && (() => {
+                const showReportMap = formMainLoc === 'TBR' || formMainLoc === 'TPI';
+                const hasReportAutoPin = Boolean(getAreaMapPin(formMainLoc, formArea));
+                return (
+                    <div className="fixed inset-0 z-50 flex items-end sm:items-center justify-center p-0 sm:p-4 bg-black/80 backdrop-blur-sm animate-in fade-in">
+                        <div className={`relative w-full transition-[max-width] duration-300 ${
+                            showReportMap ? 'max-w-lg lg:max-w-4xl' : 'max-w-lg'
+                        } border rounded-t-2xl sm:rounded-2xl shadow-2xl overflow-hidden max-h-[92vh] flex flex-col liquid-glass-modal ${
+                            isDark ? 'liquid-glass-dark text-white' : 'liquid-glass-light text-slate-900'
                         }`}>
-                            <div>
-                                <h3 className="font-bold text-base text-white flex items-center gap-1.5">
-                                    <MessageSquare className="w-4 h-4 text-emerald-400" />
-                                    {isEn ? 'Log Field Discussion' : 'Catat Hasil Diskusi Lapangan'}
-                                </h3>
-                                <p className="text-xs text-slate-400">
-                                    {isEn
-                                        ? 'Direct verbal verification → Automatic system entry'
-                                        : 'Verifikasi verbal langsung → Input sistem otomatis'}
-                                </p>
-                            </div>
-                            <button
-                                onClick={() => {
-                                    setShowReportModal(false);
-                                    resetReportForm();
-                                }}
-                                className="w-8 h-8 rounded-lg bg-slate-800 hover:bg-slate-700 text-slate-400 hover:text-white flex items-center justify-center transition-colors"
-                            >
-                                <X className="w-4 h-4" />
-                            </button>
-                        </div>
-
-                        {/* Form Body */}
-                        <form onSubmit={handleReportSubmit} className="p-4 overflow-y-auto space-y-4 flex-1">
-                            {/* IDENTITAS PELAPOR (OTOMATIS DARI AKUN LOGIN) */}
-                            <div className="p-3 rounded-xl bg-slate-800/80 border border-emerald-500/30 flex items-center justify-between gap-3 flex-wrap">
-                                <div className="flex items-center gap-2.5 min-w-0 flex-1">
-                                    <div className="w-8 h-8 rounded-lg bg-emerald-500/20 text-emerald-400 flex items-center justify-center shrink-0">
-                                        <User className="w-4 h-4" />
-                                    </div>
-                                    <div className="min-w-0 flex-1">
-                                        <div className="text-[10px] uppercase font-bold tracking-wider text-emerald-400">
-                                            {isEn ? 'Reporter (Auto-filled from Account)' : 'Pelapor (Otomatis dari Akun)'}
-                                        </div>
-                                        <div className="text-xs font-bold text-white flex items-center gap-1.5">
-                                            <span className="truncate">{myName}</span>
-                                            <span className="text-slate-500">&bull;</span>
-                                            <span className="text-slate-300 font-normal truncate">
-                                                {hasOperationalDept ? formatDeptDisplay(myDept) : 'Admin'}
-                                            </span>
-                                        </div>
-                                    </div>
-                                </div>
-                                <span className="text-[10px] px-2 py-0.5 rounded-full bg-emerald-500/10 text-emerald-400 border border-emerald-500/20 font-semibold shrink-0">
-                                    {isEn ? 'Starts Open' : 'Status Awal: Open'}
-                                </span>
-                            </div>
-
-                            {/* PINNED LOCATION BADGE (FROM MAP OR AUTO-PIN AREA) */}
-                            {formMapResort && (
-                                <div className="p-2.5 rounded-xl bg-amber-500/10 border border-amber-500/30 flex items-center justify-between gap-2 text-xs">
-                                    <div className="flex items-center gap-2 text-amber-300 font-semibold min-w-0">
-                                        <MapPin className="w-4 h-4 text-amber-400 shrink-0" />
-                                        <span className="truncate">
-                                            {isEn ? 'Pinned Location:' : 'Titik Lokasi Peta:'}{' '}
-                                            <strong className="text-white">{formMapResort}</strong> (
-                                            {typeof formMapX === 'number' ? formMapX.toFixed(1) : formMapX}%,{' '}
-                                            {typeof formMapY === 'number' ? formMapY.toFixed(1) : formMapY}%)
-                                            {formMapLabel ? ` • ${formMapLabel}` : ''}
-                                        </span>
-                                        {formPinSource === 'auto' && (
-                                            <span className="px-1.5 py-0.2 rounded bg-emerald-500/20 text-emerald-300 border border-emerald-500/35 text-[9.5px] font-bold shrink-0">
-                                                Auto-Pin
-                                            </span>
-                                        )}
-                                    </div>
-                                    <button
-                                        type="button"
-                                        onClick={() => {
-                                            setFormMapResort(null);
-                                            setFormMapX(null);
-                                            setFormMapY(null);
-                                            setFormMapLabel('');
-                                            setFormPinSource(null);
-                                        }}
-                                        className="text-slate-400 hover:text-rose-400 text-[11px] underline shrink-0 cursor-pointer"
-                                        title={isEn ? 'Remove map pin' : 'Hapus pin lokasi'}
-                                    >
-                                        {isEn ? 'Clear Pin' : 'Hapus Pin'}
-                                    </button>
-                                </div>
-                            )}
-
-                            {/* 1. DEPARTEMEN DITUGASKAN (TERBUKA UNTUK SEMUA AKUN, PILIH 1 DEPARTEMEN PENANGAN) */}
-                            <div>
-                                <label className="block text-xs font-bold text-slate-300 mb-1.5 flex items-center justify-between">
-                                    <span className="flex items-center gap-1">
-                                        <Building2 className="w-3.5 h-3.5 text-indigo-400" />
-                                        {isEn ? '1. Assigned Department *' : '1. Departemen Ditugaskan *'}
-                                    </span>
-                                    <span className="text-[10px] text-slate-400 font-normal">
-                                        {isEn ? 'Department assigned to handle this' : 'Departemen yang ditugaskan'}
-                                    </span>
-                                </label>
-                                <select
-                                    value={formTargetDept}
-                                    onChange={(e) => setFormTargetDept(e.target.value)}
-                                    required
-                                    className="w-full text-xs font-semibold bg-slate-800 border border-slate-700 rounded-lg px-3 py-2.5 text-white focus:outline-none focus:border-emerald-500 cursor-pointer"
-                                    aria-label={isEn ? 'Select assigned department' : 'Pilih departemen ditugaskan'}
-                                >
-                                    <option value="">
-                                        {isEn ? '-- Select Assigned Department --' : '-- Pilih Departemen Ditugaskan --'}
-                                    </option>
-                                    {(departments || []).map((dept) => (
-                                        <option key={dept} value={dept}>
-                                            {formatDeptDisplay(dept)}
-                                        </option>
-                                    ))}
-                                </select>
-                                {formTargetDept && hasOperationalDept && normalizeDepartment(formTargetDept).toLowerCase() === normalizeDepartment(myDept).toLowerCase() && (
-                                    <p className="text-[10px] text-slate-400 mt-1">
+                            {renderModalBufferOverlay('report')}
+                            {/* Header */}
+                            <div className={`p-4 border-b flex items-center justify-between liquid-glass-subtle shrink-0 ${
+                                isDark ? 'liquid-glass-dark border-white/10' : 'liquid-glass-light border-slate-200/70'
+                            }`}>
+                                <div>
+                                    <h3 className={`font-bold text-base flex items-center gap-1.5 ${isDark ? 'text-white' : 'text-slate-900'}`}>
+                                        <MessageSquare className="w-4 h-4 text-emerald-400" />
+                                        {isEn ? 'Report New Issue' : 'Buat Laporan Masalah Baru'}
+                                    </h3>
+                                    <p className={`text-xs ${isDark ? 'text-slate-400' : 'text-slate-500'}`}>
                                         {isEn
-                                            ? 'Reporting to your own department: enters as Open so your Supervisor can claim and assign a technician (notified via group WA without duplicate DM).'
-                                            : 'Lapor ke departemen sendiri: masuk berstatus Open agar Supervisor bisa claim & tunjuk pekerja (notifikasi dikirim lewat grup WA tanpa DM ganda).'}
+                                            ? 'Select assigned department, area & issue details'
+                                            : 'Pilih departemen ditugaskan, area & detail masalah'}
                                     </p>
-                                )}
-                            </div>
-
-                            {/* 2. LOKASI (TBR, TPI, Kantor + Area | Spesifik) */}
-                            <LocationPickerFields
-                                mainLoc={formMainLoc}
-                                onChangeMainLoc={handleReportMainLocChange}
-                                selectedArea={formArea}
-                                onChangeSelectedArea={handleReportAreaChange}
-                                specificLoc={formSpecificLoc}
-                                onChangeSpecificLoc={setFormSpecificLoc}
-                                isDark={true}
-                                isEn={isEn}
-                                accent="emerald"
-                                formatMainLocDisplay={formatMainLocDisplay}
-                                areaInputRef={formAreaInputRef}
-                                errorMessage={formAreaError}
-                                onClearError={() => setFormAreaError('')}
-                                labelText={isEn ? '2. Issue Location *' : '2. Lokasi Masalah *'}
-                            />
-
-                            {/* 3. ISU / JUDUL */}
-                            <div>
-                                <label className="block text-xs font-bold text-slate-300 mb-1 flex items-center justify-between gap-2">
-                                    <span className="flex items-center gap-1">
-                                        <AlertTriangle className="w-3.5 h-3.5 text-amber-400" />
-                                        {isEn ? '3. Issue / Title *' : '3. Isu / Masalah *'}
-                                    </span>
-                                    <span className="text-[10px] text-slate-400 font-normal">
-                                        {isEn ? 'Permanent after submit' : 'Judul tidak bisa diedit'}
-                                    </span>
-                                </label>
-                                <input
-                                    type="text"
-                                    value={formTitle}
-                                    onChange={(e) => setFormTitle(e.target.value)}
-                                    placeholder={isEn ? 'Example: Leaking sink pipe / AC not cooling' : 'Contoh: Pipa wastafel bocor / AC tidak dingin'}
-                                    className="w-full text-xs bg-slate-800 border border-slate-700 rounded-lg px-3 py-2 text-white placeholder-slate-500 focus:outline-none focus:border-emerald-500"
-                                    required
-                                />
-                            </div>
-
-                            {/* 4. DESKRIPSI ISU */}
-                            <div>
-                                <label className="block text-xs font-bold text-slate-300 mb-1">
-                                    {isEn ? '4. Issue Description' : '4. Deskripsi Isu'}
-                                </label>
-                                <textarea
-                                    value={formDescription}
-                                    onChange={(e) => setFormDescription(e.target.value)}
-                                    placeholder={isEn ? 'Explain the problem clearly (e.g., Water dripping heavily under the sink cabinet)' : 'Jelaskan detail masalah (contoh: Air menetes deras ke lantai kolong wastafel)'}
-                                    rows={2}
-                                    className="w-full text-xs bg-slate-800 border border-slate-700 rounded-lg px-3 py-2 text-white placeholder-slate-500 focus:outline-none focus:border-emerald-500"
-                                />
-                            </div>
-
-                            {/* 5. FOTO BUKTI */}
-                            <div>
-                                <label className="block text-xs font-bold text-slate-300 mb-1.5 flex items-center gap-1">
-                                    <Camera className="w-3.5 h-3.5 text-emerald-400" />
-                                    {isEn ? '5. Photo Proof (Phone Camera / Gallery)' : '5. Foto Bukti (Kamera HP / Galeri)'}
-                                </label>
-                                {formImagePreview ? (
-                                    <div className="relative rounded-lg overflow-hidden border border-slate-700 max-h-48 bg-black/40 flex items-center justify-center">
-                                        <img src={formImagePreview} alt="Preview" className="max-h-48 object-contain" />
-                                        <button
-                                            type="button"
-                                            onClick={() => {
-                                                setFormImage(null);
-                                                setFormPreviewSafely(null);
-                                            }}
-                                            className="absolute top-2 right-2 p-1.5 rounded-full bg-black/70 hover:bg-black text-white"
-                                        >
-                                            <X className="w-4 h-4" />
-                                        </button>
-                                    </div>
-                                ) : (
-                                    <label className="flex flex-col items-center justify-center p-4 border-2 border-dashed border-slate-700 hover:border-slate-600 rounded-xl cursor-pointer bg-slate-800/40 hover:bg-slate-800/70 transition-colors">
-                                        <Camera className="w-6 h-6 text-slate-400 mb-1" />
-                                        <span className="text-xs font-semibold text-slate-300">
-                                            {isEn ? 'Take Photo / Choose File' : 'Ambil Foto / Pilih File'}
-                                        </span>
-                                        <span className="text-[10px] text-slate-500 mt-0.5">
-                                            {isEn ? 'Supports phone camera directly' : 'Bisa langsung pakai kamera HP'}
-                                        </span>
-                                        <input
-                                            type="file"
-                                            accept="image/*"
-                                            onChange={handleImageChange}
-                                            className="hidden"
-                                        />
-                                    </label>
-                                )}
-                            </div>
-
-                            {/* Offline Notice if connection dropped */}
-                            {!isOnline && (
-                                <div className="p-2.5 rounded-xl bg-amber-500/20 border border-amber-500/40 text-amber-300 text-xs flex items-center gap-2">
-                                    <WifiOff className="w-4 h-4 shrink-0 text-amber-400" />
-                                    <span className="text-[11px] leading-tight">
-                                        {isEn
-                                            ? 'Device is offline (0 bars). Report & photo will be stored locally and auto-uploaded when signal returns.'
-                                            : 'Perangkat sedang offline (0 bar). Laporan & foto akan disimpan di memori HP dan otomatis di-upload saat mendapatkan sinyal.'}
-                                    </span>
                                 </div>
-                            )}
-
-                            {/* Submit Button */}
-                            <div className="pt-2">
                                 <button
-                                    type="submit"
-                                    disabled={isSubmitting}
-                                    className={`w-full py-3 rounded-xl font-bold text-sm shadow-lg transition-all flex items-center justify-center gap-2 disabled:opacity-50 cursor-pointer keep-white ${
-                                        !isOnline
-                                            ? 'bg-amber-600 hover:bg-amber-500 text-white shadow-amber-900/40'
-                                            : 'bg-emerald-600 hover:bg-emerald-500 text-white shadow-emerald-900/40'
+                                    type="button"
+                                    onClick={() => {
+                                        setShowReportModal(false);
+                                        resetReportForm();
+                                    }}
+                                    className={`w-8 h-8 rounded-lg flex items-center justify-center transition-colors cursor-pointer ${
+                                        isDark
+                                            ? 'bg-slate-800 hover:bg-slate-700 text-slate-400 hover:text-white'
+                                            : 'bg-slate-100 hover:bg-slate-200 text-slate-500 hover:text-slate-900'
                                     }`}
                                 >
-                                    {isSubmitting ? (
-                                        <>
-                                            <RefreshCw className="w-4 h-4 animate-spin" />
-                                            <span>{isEn ? 'Submitting Report...' : 'Mengirim Laporan...'}</span>
-                                        </>
-                                    ) : !isOnline ? (
-                                        <>
-                                            <HardDrive className="w-4 h-4" />
-                                            <span>{isEn ? 'Save to Device Queue (Offline)' : 'Simpan di Antrean HP (Offline)'}</span>
-                                        </>
-                                    ) : (
-                                        <>
-                                            <Send className="w-4 h-4" />
-                                            <span>{isEn ? 'Submit Report (Open)' : 'Kirim Laporan (Status Open)'}</span>
-                                        </>
-                                    )}
+                                    <X className="w-4 h-4" />
                                 </button>
                             </div>
-                        </form>
+
+                            {/* Split Body: Left Form (+ Inline Map on Mobile) | Right Interactive Map on Desktop */}
+                            <div className="flex-1 min-h-0 flex flex-col lg:flex-row overflow-hidden">
+                                {/* Form Body */}
+                                <form
+                                    onSubmit={handleReportSubmit}
+                                    className={`p-4 overflow-y-auto space-y-4 ${
+                                        showReportMap ? 'flex-1 lg:flex-none lg:w-[460px] lg:shrink-0' : 'flex-1 w-full'
+                                    }`}
+                                >
+                                    {/* IDENTITAS PELAPOR (OTOMATIS DARI AKUN LOGIN) */}
+                                    <div className={`p-3 rounded-xl border flex items-center justify-between gap-3 flex-wrap ${
+                                        isDark
+                                            ? 'bg-slate-800/80 border-emerald-500/30'
+                                            : 'bg-emerald-50/70 border-emerald-200'
+                                    }`}>
+                                        <div className="flex items-center gap-2.5 min-w-0 flex-1">
+                                            <div className={`w-8 h-8 rounded-lg flex items-center justify-center shrink-0 ${
+                                                isDark ? 'bg-emerald-500/20 text-emerald-400' : 'bg-emerald-100 text-emerald-700'
+                                            }`}>
+                                                <User className="w-4 h-4" />
+                                            </div>
+                                            <div className="min-w-0 flex-1">
+                                                <div className={`text-[10px] uppercase font-bold tracking-wider ${
+                                                    isDark ? 'text-emerald-400' : 'text-emerald-700'
+                                                }`}>
+                                                    {isEn ? 'Reporter (Auto-filled from Account)' : 'Pelapor (Otomatis dari Akun)'}
+                                                </div>
+                                                <div className={`text-xs font-bold flex items-center gap-1.5 ${
+                                                    isDark ? 'text-white' : 'text-slate-900'
+                                                }`}>
+                                                    <span className="truncate">{myName}</span>
+                                                    <span className="text-slate-400">&bull;</span>
+                                                    <span className={`font-normal truncate ${isDark ? 'text-slate-300' : 'text-slate-600'}`}>
+                                                        {hasOperationalDept ? formatDeptDisplay(myDept) : 'Admin'}
+                                                    </span>
+                                                </div>
+                                            </div>
+                                        </div>
+                                        <span className={`text-[10px] px-2 py-0.5 rounded-full border font-semibold shrink-0 ${
+                                            isDark
+                                                ? 'bg-emerald-500/10 text-emerald-400 border-emerald-500/20'
+                                                : 'bg-white text-emerald-700 border-emerald-300'
+                                        }`}>
+                                            {isEn ? 'Starts Open' : 'Status Awal: Open'}
+                                        </span>
+                                    </div>
+
+                                    {/* 1. DEPARTEMEN DITUGASKAN */}
+                                    <div>
+                                        <label className={`block text-xs font-bold mb-1.5 flex items-center justify-between ${
+                                            isDark ? 'text-slate-300' : 'text-slate-700'
+                                        }`}>
+                                            <span className="flex items-center gap-1">
+                                                <Building2 className="w-3.5 h-3.5 text-indigo-400" />
+                                                {isEn ? '1. Assigned Department *' : '1. Departemen Ditugaskan *'}
+                                            </span>
+                                            <span className={`text-[10px] font-normal ${isDark ? 'text-slate-400' : 'text-slate-500'}`}>
+                                                {isEn ? 'Department assigned to handle this' : 'Departemen yang ditugaskan'}
+                                            </span>
+                                        </label>
+                                        <select
+                                            value={formTargetDept}
+                                            onChange={(e) => setFormTargetDept(e.target.value)}
+                                            required
+                                            className={`w-full text-xs font-semibold border rounded-lg px-3 py-2.5 focus:outline-none focus:border-emerald-500 cursor-pointer ${
+                                                isDark
+                                                    ? 'bg-slate-800 border-slate-700 text-white'
+                                                    : 'bg-white border-slate-300 text-slate-900'
+                                            }`}
+                                            aria-label={isEn ? 'Select assigned department' : 'Pilih departemen ditugaskan'}
+                                        >
+                                            <option value="">
+                                                {isEn ? '-- Select Assigned Department --' : '-- Pilih Departemen Ditugaskan --'}
+                                            </option>
+                                            {(departments || []).map((dept) => (
+                                                <option key={dept} value={dept}>
+                                                    {formatDeptDisplay(dept)}
+                                                </option>
+                                            ))}
+                                        </select>
+                                        {formTargetDept && hasOperationalDept && normalizeDepartment(formTargetDept).toLowerCase() === normalizeDepartment(myDept).toLowerCase() && (
+                                            <p className={`text-[10px] mt-1 ${isDark ? 'text-slate-400' : 'text-slate-500'}`}>
+                                                {isEn
+                                                    ? 'Reporting to your own department: enters as Open so your Supervisor can claim and assign a technician (notified via group WA without duplicate DM).'
+                                                    : 'Lapor ke departemen sendiri: masuk berstatus Open agar Supervisor bisa claim & tunjuk pekerja (notifikasi dikirim lewat grup WA tanpa DM ganda).'}
+                                            </p>
+                                        )}
+                                    </div>
+
+                                    {/* 2. LOKASI (TBR, TPI, Kantor + Area | Spesifik) */}
+                                    <LocationPickerFields
+                                        mainLoc={formMainLoc}
+                                        onChangeMainLoc={handleReportMainLocChange}
+                                        selectedArea={formArea}
+                                        onChangeSelectedArea={handleReportAreaChange}
+                                        specificLoc={formSpecificLoc}
+                                        onChangeSpecificLoc={setFormSpecificLoc}
+                                        isDark={isDark}
+                                        isEn={isEn}
+                                        accent="emerald"
+                                        formatMainLocDisplay={formatMainLocDisplay}
+                                        areaInputRef={formAreaInputRef}
+                                        errorMessage={formAreaError}
+                                        onClearError={() => setFormAreaError('')}
+                                        labelText={isEn ? '2. Issue Location *' : '2. Lokasi Masalah *'}
+                                    />
+
+                                    {/* INLINE MINI MAP ON MOBILE / SMALL SCREENS */}
+                                    {showReportMap && (
+                                        <div className="lg:hidden">
+                                            <ResortMiniMapPicker
+                                                resort={formMainLoc}
+                                                pinX={formMapResort === formMainLoc ? formMapX : null}
+                                                pinY={formMapResort === formMainLoc ? formMapY : null}
+                                                pinLabel={formMapLabel || formArea}
+                                                pinSource={formPinSource}
+                                                canResetToAutoPin={hasReportAutoPin}
+                                                onPickCoordinate={handleReportMapClick}
+                                                onResetToAutoPin={handleReportResetToAutoPin}
+                                                onClearPin={handleReportClearPin}
+                                                isDark={isDark}
+                                                isEn={isEn}
+                                                variant="inline"
+                                            />
+                                        </div>
+                                    )}
+
+                                    {/* 3. ISU / JUDUL */}
+                                    <div>
+                                        <label className={`block text-xs font-bold mb-1 flex items-center justify-between gap-2 ${
+                                            isDark ? 'text-slate-300' : 'text-slate-700'
+                                        }`}>
+                                            <span className="flex items-center gap-1">
+                                                <AlertTriangle className="w-3.5 h-3.5 text-amber-400" />
+                                                {isEn ? '3. Issue / Title *' : '3. Isu / Masalah *'}
+                                            </span>
+                                            <span className={`text-[10px] font-normal ${isDark ? 'text-slate-400' : 'text-slate-500'}`}>
+                                                {isEn ? 'Permanent after submit' : 'Judul tidak bisa diedit'}
+                                            </span>
+                                        </label>
+                                        <input
+                                            type="text"
+                                            value={formTitle}
+                                            onChange={(e) => setFormTitle(e.target.value)}
+                                            placeholder={isEn ? 'Example: Leaking sink pipe / AC not cooling' : 'Contoh: Pipa wastafel bocor / AC tidak dingin'}
+                                            className={`w-full text-xs border rounded-lg px-3 py-2 focus:outline-none focus:border-emerald-500 ${
+                                                isDark
+                                                    ? 'bg-slate-800 border-slate-700 text-white placeholder-slate-500'
+                                                    : 'bg-white border-slate-300 text-slate-900 placeholder-slate-400'
+                                            }`}
+                                            required
+                                        />
+                                    </div>
+
+                                    {/* 4. DESKRIPSI ISU */}
+                                    <div>
+                                        <label className={`block text-xs font-bold mb-1 ${isDark ? 'text-slate-300' : 'text-slate-700'}`}>
+                                            {isEn ? '4. Issue Description' : '4. Deskripsi Isu'}
+                                        </label>
+                                        <textarea
+                                            value={formDescription}
+                                            onChange={(e) => setFormDescription(e.target.value)}
+                                            placeholder={isEn ? 'Explain the problem clearly (e.g., Water dripping heavily under the sink cabinet)' : 'Jelaskan detail masalah (contoh: Air menetes deras ke lantai kolong wastafel)'}
+                                            rows={2}
+                                            className={`w-full text-xs border rounded-lg px-3 py-2 focus:outline-none focus:border-emerald-500 ${
+                                                isDark
+                                                    ? 'bg-slate-800 border-slate-700 text-white placeholder-slate-500'
+                                                    : 'bg-white border-slate-300 text-slate-900 placeholder-slate-400'
+                                            }`}
+                                        />
+                                    </div>
+
+                                    {/* 5. FOTO BUKTI */}
+                                    <div>
+                                        <label className={`block text-xs font-bold mb-1.5 flex items-center gap-1 ${
+                                            isDark ? 'text-slate-300' : 'text-slate-700'
+                                        }`}>
+                                            <Camera className="w-3.5 h-3.5 text-emerald-400" />
+                                            {isEn ? '5. Photo Proof (Phone Camera / Gallery)' : '5. Foto Bukti (Kamera HP / Galeri)'}
+                                        </label>
+                                        {formImagePreview ? (
+                                            <div className={`relative rounded-lg overflow-hidden border max-h-48 flex items-center justify-center ${
+                                                isDark ? 'border-slate-700 bg-black/40' : 'border-slate-300 bg-slate-100'
+                                            }`}>
+                                                <img src={formImagePreview} alt="Preview" className="max-h-48 object-contain" />
+                                                <button
+                                                    type="button"
+                                                    onClick={() => {
+                                                        setFormImage(null);
+                                                        setFormPreviewSafely(null);
+                                                    }}
+                                                    className="absolute top-2 right-2 p-1.5 rounded-full bg-black/70 hover:bg-black text-white cursor-pointer"
+                                                >
+                                                    <X className="w-4 h-4" />
+                                                </button>
+                                            </div>
+                                        ) : (
+                                            <label className={`flex flex-col items-center justify-center p-4 border-2 border-dashed rounded-xl cursor-pointer transition-colors ${
+                                                isDark
+                                                    ? 'border-slate-700 hover:border-slate-600 bg-slate-800/40 hover:bg-slate-800/70'
+                                                    : 'border-slate-300 hover:border-emerald-400 bg-slate-50 hover:bg-slate-100'
+                                            }`}>
+                                                <Camera className="w-6 h-6 text-slate-400 mb-1" />
+                                                <span className={`text-xs font-semibold ${isDark ? 'text-slate-300' : 'text-slate-700'}`}>
+                                                    {isEn ? 'Take Photo / Choose File' : 'Ambil Foto / Pilih File'}
+                                                </span>
+                                                <span className={`text-[10px] mt-0.5 ${isDark ? 'text-slate-500' : 'text-slate-400'}`}>
+                                                    {isEn ? 'Supports phone camera directly' : 'Bisa langsung pakai kamera HP'}
+                                                </span>
+                                                <input
+                                                    type="file"
+                                                    accept="image/*"
+                                                    onChange={handleImageChange}
+                                                    className="hidden"
+                                                />
+                                            </label>
+                                        )}
+                                    </div>
+
+                                    {/* Offline Notice if connection dropped */}
+                                    {!isOnline && (
+                                        <div className="p-2.5 rounded-xl bg-amber-500/20 border border-amber-500/40 text-amber-300 text-xs flex items-center gap-2">
+                                            <WifiOff className="w-4 h-4 shrink-0 text-amber-400" />
+                                            <span className="text-[11px] leading-tight">
+                                                {isEn
+                                                    ? 'Device is offline (0 bars). Report & photo will be stored locally and auto-uploaded when signal returns.'
+                                                    : 'Perangkat sedang offline (0 bar). Laporan & foto akan disimpan di memori HP dan otomatis di-upload saat mendapatkan sinyal.'}
+                                            </span>
+                                        </div>
+                                    )}
+
+                                    {/* Submit Button */}
+                                    <div className="pt-2">
+                                        <button
+                                            type="submit"
+                                            disabled={isSubmitting}
+                                            className={`w-full py-3 rounded-xl font-bold text-sm shadow-lg transition-all flex items-center justify-center gap-2 disabled:opacity-50 cursor-pointer keep-white ${
+                                                !isOnline
+                                                    ? 'bg-amber-600 hover:bg-amber-500 text-white shadow-amber-900/40'
+                                                    : 'bg-emerald-600 hover:bg-emerald-500 text-white shadow-emerald-900/40'
+                                            }`}
+                                        >
+                                            {isSubmitting ? (
+                                                <>
+                                                    <RefreshCw className="w-4 h-4 animate-spin" />
+                                                    <span>{isEn ? 'Submitting Report...' : 'Mengirim Laporan...'}</span>
+                                                </>
+                                            ) : !isOnline ? (
+                                                <>
+                                                    <HardDrive className="w-4 h-4" />
+                                                    <span>{isEn ? 'Save to Device Queue (Offline)' : 'Simpan di Antrean HP (Offline)'}</span>
+                                                </>
+                                            ) : (
+                                                <>
+                                                    <Send className="w-4 h-4" />
+                                                    <span>{isEn ? 'Submit Report (Open)' : 'Kirim Laporan (Status Open)'}</span>
+                                                </>
+                                            )}
+                                        </button>
+                                    </div>
+                                </form>
+
+                                {/* RIGHT DESKTOP INTERACTIVE MAP PANEL */}
+                                {showReportMap && (
+                                    <div className={`hidden lg:flex lg:flex-1 lg:min-w-0 border-l ${
+                                        isDark ? 'border-white/10' : 'border-slate-200/80'
+                                    }`}>
+                                        <div className="w-full h-full">
+                                            <ResortMiniMapPicker
+                                                resort={formMainLoc}
+                                                pinX={formMapResort === formMainLoc ? formMapX : null}
+                                                pinY={formMapResort === formMainLoc ? formMapY : null}
+                                                pinLabel={formMapLabel || formArea}
+                                                pinSource={formPinSource}
+                                                canResetToAutoPin={hasReportAutoPin}
+                                                onPickCoordinate={handleReportMapClick}
+                                                onResetToAutoPin={handleReportResetToAutoPin}
+                                                onClearPin={handleReportClearPin}
+                                                isDark={isDark}
+                                                isEn={isEn}
+                                                variant="side"
+                                            />
+                                        </div>
+                                    </div>
+                                )}
+                            </div>
+                        </div>
                     </div>
-                </div>
-            )}
+                );
+            })()}
 
             {/* MODAL 2: RESOLVE / TANDAI SELESAI */}
             {showResolveModal && (() => {
@@ -6102,15 +6221,22 @@ export default function LeanIndex({
                 </div>
             )}
 
-            {/* MODAL 2A-EDIT: EDIT LAPORAN KHUSUS PELAPOR (OPEN, <= 30 MENIT, MAKS 2X) */}
+            {/* MODAL 2A-EDIT: EDIT LAPORAN KHUSUS PELAPOR (SPLIT MAP ON DESKTOP, INLINE MAP ON MOBILE) */}
             {showEditModal && (() => {
                 const editMeta = getEditEligibility(showEditModal);
+                const showEditMap = editMainLoc === 'TBR' || editMainLoc === 'TPI';
+                const hasEditAutoPin = Boolean(getAreaMapPin(editMainLoc, editArea));
                 return (
                     <div className="fixed inset-0 z-[60] flex items-center justify-center p-4 bg-black/80 backdrop-blur-sm">
-                        <div className={`relative w-full max-w-md border rounded-2xl shadow-2xl p-5 space-y-4 max-h-[90vh] overflow-y-auto liquid-glass-modal ${
+                        <div className={`relative w-full transition-[max-width] duration-300 ${
+                            showEditMap ? 'max-w-md lg:max-w-4xl' : 'max-w-md'
+                        } border rounded-2xl shadow-2xl max-h-[90vh] flex flex-col overflow-hidden liquid-glass-modal ${
                             isDark ? 'liquid-glass-dark text-white' : 'liquid-glass-light text-slate-900'
                         }`}>
-                            <div className="flex items-start justify-between gap-3">
+                            {/* Fixed Header */}
+                            <div className={`p-4 sm:p-5 border-b flex items-start justify-between gap-3 shrink-0 liquid-glass-subtle ${
+                                isDark ? 'liquid-glass-dark border-white/10' : 'liquid-glass-light border-slate-200/70'
+                            }`}>
                                 <div>
                                     <h3 className={`text-sm font-bold flex items-center gap-2 ${isDark ? 'text-white' : 'text-slate-900'}`}>
                                         <Pencil className="w-4 h-4 text-indigo-400" />
@@ -6137,14 +6263,16 @@ export default function LeanIndex({
                                 <button
                                     type="button"
                                     onClick={() => setShowEditModal(null)}
-                                    className={isDark ? 'text-slate-400 hover:text-white' : 'text-slate-500 hover:text-slate-800'}
+                                    className={`w-8 h-8 rounded-lg flex items-center justify-center transition-colors cursor-pointer ${
+                                        isDark ? 'text-slate-400 hover:text-white bg-slate-800/70 hover:bg-slate-700' : 'text-slate-500 hover:text-slate-800 bg-slate-100 hover:bg-slate-200'
+                                    }`}
                                 >
                                     <X className="w-4 h-4" />
                                 </button>
                             </div>
 
                             {editMeta.expired && (
-                                <div className={`p-2.5 rounded-xl border text-xs font-semibold flex items-center gap-2 ${
+                                <div className={`mx-4 sm:mx-5 mt-3 p-2.5 rounded-xl border text-xs font-semibold flex items-center gap-2 shrink-0 ${
                                     isDark ? 'bg-rose-950/60 border-rose-500/50 text-rose-200' : 'bg-rose-50 border-rose-300 text-rose-900'
                                 }`}>
                                     <AlertTriangle className="w-4 h-4 text-rose-400 shrink-0" />
@@ -6156,157 +6284,186 @@ export default function LeanIndex({
                                 </div>
                             )}
 
-                            <form onSubmit={handleEditSubmit} className="space-y-3.5">
-                                {/* Read-only Title */}
-                                <div>
-                                    <label className={`block text-xs font-bold mb-1 flex items-center justify-between ${isDark ? 'text-slate-300' : 'text-slate-700'}`}>
-                                        <span>{isEn ? 'Issue Title (Locked)' : 'Judul Masalah (Terkunci)'}</span>
-                                        <Lock className="w-3 h-3 text-slate-400" />
-                                    </label>
-                                    <input
-                                        type="text"
-                                        value={showEditModal.title || ''}
-                                        disabled
-                                        className={`w-full text-xs rounded-lg px-3 py-2 border opacity-75 cursor-not-allowed ${
-                                            isDark ? 'bg-slate-900/70 border-slate-700 text-slate-300' : 'bg-slate-100 border-slate-300 text-slate-600'
-                                        }`}
-                                    />
-                                </div>
-
-                                {/* Editable Location */}
-                                <div>
-                                    <LocationPickerFields
-                                        mainLoc={editMainLoc}
-                                        onChangeMainLoc={handleEditMainLocChange}
-                                        selectedArea={editArea}
-                                        onChangeSelectedArea={handleEditAreaChange}
-                                        specificLoc={editSpecificLoc}
-                                        onChangeSpecificLoc={setEditSpecificLoc}
-                                        isDark={isDark}
-                                        isEn={isEn}
-                                        accent="indigo"
-                                        formatMainLocDisplay={formatMainLocDisplay}
-                                        areaInputRef={editAreaInputRef}
-                                        errorMessage={editAreaError}
-                                        onClearError={() => setEditAreaError('')}
-                                        labelText={isEn ? 'Location *' : 'Lokasi Masalah *'}
-                                    />
-                                    {editMapResort && (
-                                        <div className="mt-2 p-2 rounded-lg bg-amber-500/10 border border-amber-500/30 flex items-center justify-between gap-2 text-[11px]">
-                                            <div className="flex items-center gap-1.5 min-w-0">
-                                                <span className="text-amber-300 font-medium truncate">
-                                                    Pin: {editMapResort} ({editMapLabel || 'Custom'})
-                                                </span>
-                                                {editPinSource === 'auto' && (
-                                                    <span className="px-1.5 py-0.2 rounded bg-emerald-500/20 text-emerald-300 border border-emerald-500/35 text-[9.5px] font-bold shrink-0">
-                                                        Auto-Pin
-                                                    </span>
-                                                )}
-                                            </div>
-                                            <button
-                                                type="button"
-                                                onClick={() => {
-                                                    setEditMapResort(null);
-                                                    setEditMapX(null);
-                                                    setEditMapY(null);
-                                                    setEditMapLabel('');
-                                                    setEditPinSource(null);
-                                                }}
-                                                className="text-rose-400 underline shrink-0 cursor-pointer"
-                                            >
-                                                {isEn ? 'Remove Pin' : 'Hapus Pin'}
-                                            </button>
-                                        </div>
-                                    )}
-                                </div>
-
-                                {/* Editable Description */}
-                                <div>
-                                    <label className={`block text-xs font-bold mb-1 ${isDark ? 'text-slate-300' : 'text-slate-700'}`}>
-                                        {isEn ? 'Description' : 'Deskripsi Isu'}
-                                    </label>
-                                    <textarea
-                                        rows={3}
-                                        value={editDescription}
-                                        onChange={(e) => setEditDescription(e.target.value)}
-                                        placeholder={isEn ? 'Update issue details...' : 'Perbarui detail masalah...'}
-                                        className={`w-full text-xs rounded-lg px-3 py-2 border focus:outline-none focus:border-indigo-500 ${
-                                            isDark ? 'bg-slate-800 border-slate-700 text-white placeholder-slate-500' : 'bg-white border-slate-300 text-slate-900'
-                                        }`}
-                                    />
-                                </div>
-
-                                {/* Editable Photo */}
-                                <div>
-                                    <label className={`block text-xs font-bold mb-1.5 flex items-center gap-1 ${isDark ? 'text-slate-300' : 'text-slate-700'}`}>
-                                        <Camera className="w-3.5 h-3.5 text-emerald-400" />
-                                        <span>{isEn ? 'Photo Proof' : 'Foto Bukti'}</span>
-                                    </label>
-                                    {editImagePreview ? (
-                                        <div className="relative rounded-lg overflow-hidden border border-slate-700 max-h-44 bg-black/40 flex items-center justify-center">
-                                            <img src={editImagePreview} alt="Edit Preview" className="max-h-44 object-contain" />
-                                            <button
-                                                type="button"
-                                                onClick={() => {
-                                                    setEditImage(null);
-                                                    setEditImagePreview(null);
-                                                    setEditRemoveImage(true);
-                                                }}
-                                                className="absolute top-2 right-2 p-1.5 rounded-full bg-black/70 hover:bg-black text-white"
-                                                title={isEn ? 'Remove photo' : 'Hapus foto'}
-                                            >
-                                                <X className="w-4 h-4" />
-                                            </button>
-                                        </div>
-                                    ) : (
-                                        <label className={`flex flex-col items-center justify-center p-3 border-2 border-dashed rounded-xl cursor-pointer ${
-                                            isDark ? 'border-slate-700 bg-slate-800/40 hover:bg-slate-800/70' : 'border-slate-300 bg-slate-50 hover:bg-slate-100'
-                                        }`}>
-                                            <Camera className="w-5 h-5 text-slate-400 mb-1" />
-                                            <span className={`text-xs font-semibold ${isDark ? 'text-slate-300' : 'text-slate-700'}`}>
-                                                {isEn ? 'Upload New Photo' : 'Unggah Foto Baru'}
-                                            </span>
-                                            <input
-                                                type="file"
-                                                accept="image/*"
-                                                onChange={(e) => {
-                                                    const f = e.target.files?.[0];
-                                                    if (f) {
-                                                        setEditImage(f);
-                                                        setEditImagePreview(URL.createObjectURL(f));
-                                                        setEditRemoveImage(false);
-                                                    }
-                                                }}
-                                                className="hidden"
-                                            />
+                            {/* Split Body: Left Form (+ Inline Map on Mobile) | Right Interactive Map on Desktop */}
+                            <div className="flex-1 min-h-0 flex flex-col lg:flex-row overflow-hidden">
+                                <form
+                                    onSubmit={handleEditSubmit}
+                                    className={`p-4 sm:p-5 overflow-y-auto space-y-3.5 ${
+                                        showEditMap ? 'flex-1 lg:flex-none lg:w-[440px] lg:shrink-0' : 'flex-1 w-full'
+                                    }`}
+                                >
+                                    {/* Read-only Title */}
+                                    <div>
+                                        <label className={`block text-xs font-bold mb-1 flex items-center justify-between ${isDark ? 'text-slate-300' : 'text-slate-700'}`}>
+                                            <span>{isEn ? 'Issue Title (Locked)' : 'Judul Masalah (Terkunci)'}</span>
+                                            <Lock className="w-3 h-3 text-slate-400" />
                                         </label>
-                                    )}
-                                </div>
+                                        <input
+                                            type="text"
+                                            value={showEditModal.title || ''}
+                                            disabled
+                                            className={`w-full text-xs rounded-lg px-3 py-2 border opacity-75 cursor-not-allowed ${
+                                                isDark ? 'bg-slate-900/70 border-slate-700 text-slate-300' : 'bg-slate-100 border-slate-300 text-slate-600'
+                                            }`}
+                                        />
+                                    </div>
 
-                                <div className="p-2 rounded-lg bg-indigo-500/10 border border-indigo-500/30 text-[10.5px] text-indigo-300">
-                                    {isEn
-                                        ? 'Updates are recorded in the timeline and sent to the General, Reporter, and Target Department WA groups.'
-                                        : 'Perubahan dicatat di timeline & dikirim ke grup WA Besar, Pelapor, dan Departemen Penerima.'}
-                                </div>
+                                    {/* Editable Location */}
+                                    <div>
+                                        <LocationPickerFields
+                                            mainLoc={editMainLoc}
+                                            onChangeMainLoc={handleEditMainLocChange}
+                                            selectedArea={editArea}
+                                            onChangeSelectedArea={handleEditAreaChange}
+                                            specificLoc={editSpecificLoc}
+                                            onChangeSpecificLoc={setEditSpecificLoc}
+                                            isDark={isDark}
+                                            isEn={isEn}
+                                            accent="indigo"
+                                            formatMainLocDisplay={formatMainLocDisplay}
+                                            areaInputRef={editAreaInputRef}
+                                            errorMessage={editAreaError}
+                                            onClearError={() => setEditAreaError('')}
+                                            labelText={isEn ? 'Location *' : 'Lokasi Masalah *'}
+                                        />
+                                        {showEditMap && (
+                                            <div className="lg:hidden mt-2.5">
+                                                <ResortMiniMapPicker
+                                                    resort={editMainLoc}
+                                                    pinX={editMapResort === editMainLoc ? editMapX : null}
+                                                    pinY={editMapResort === editMainLoc ? editMapY : null}
+                                                    pinLabel={editMapLabel || editArea}
+                                                    pinSource={editPinSource}
+                                                    canResetToAutoPin={hasEditAutoPin}
+                                                    onPickCoordinate={handleEditMapClick}
+                                                    onResetToAutoPin={handleEditResetToAutoPin}
+                                                    onClearPin={handleEditClearPin}
+                                                    isDark={isDark}
+                                                    isEn={isEn}
+                                                    variant="inline"
+                                                />
+                                            </div>
+                                        )}
+                                    </div>
 
-                                <div className="pt-1 flex items-center gap-2">
-                                    <button
-                                        type="button"
-                                        onClick={() => setShowEditModal(null)}
-                                        className="flex-1 py-2 rounded-lg bg-slate-800 hover:bg-slate-700 text-slate-300 text-xs font-semibold"
-                                    >
-                                        {isEn ? 'Cancel' : 'Batal'}
-                                    </button>
-                                    <button
-                                        type="submit"
-                                        disabled={isSubmitting || !editMeta.allowed}
-                                        className="flex-1 py-2 rounded-lg bg-indigo-600 hover:bg-indigo-500 disabled:opacity-50 text-white text-xs font-bold shadow-md cursor-pointer inline-flex items-center justify-center gap-1.5"
-                                    >
-                                        {isSubmitting && <Loader2 className="w-3.5 h-3.5 animate-spin" />}
-                                        <span>{isSubmitting ? (isEn ? 'Saving...' : 'Menyimpan...') : (isEn ? 'Save Changes' : 'Simpan Perubahan')}</span>
-                                    </button>
-                                </div>
-                            </form>
+                                    {/* Editable Description */}
+                                    <div>
+                                        <label className={`block text-xs font-bold mb-1 ${isDark ? 'text-slate-300' : 'text-slate-700'}`}>
+                                            {isEn ? 'Description' : 'Deskripsi Isu'}
+                                        </label>
+                                        <textarea
+                                            rows={3}
+                                            value={editDescription}
+                                            onChange={(e) => setEditDescription(e.target.value)}
+                                            placeholder={isEn ? 'Update issue details...' : 'Perbarui detail masalah...'}
+                                            className={`w-full text-xs rounded-lg px-3 py-2 border focus:outline-none focus:border-indigo-500 ${
+                                                isDark ? 'bg-slate-800 border-slate-700 text-white placeholder-slate-500' : 'bg-white border-slate-300 text-slate-900'
+                                            }`}
+                                        />
+                                    </div>
+
+                                    {/* Editable Photo */}
+                                    <div>
+                                        <label className={`block text-xs font-bold mb-1.5 flex items-center gap-1 ${isDark ? 'text-slate-300' : 'text-slate-700'}`}>
+                                            <Camera className="w-3.5 h-3.5 text-emerald-400" />
+                                            <span>{isEn ? 'Photo Proof' : 'Foto Bukti'}</span>
+                                        </label>
+                                        {editImagePreview ? (
+                                            <div className="relative rounded-lg overflow-hidden border border-slate-700 max-h-44 bg-black/40 flex items-center justify-center">
+                                                <img src={editImagePreview} alt="Edit Preview" className="max-h-44 object-contain" />
+                                                <button
+                                                    type="button"
+                                                    onClick={() => {
+                                                        setEditImage(null);
+                                                        setEditImagePreview(null);
+                                                        setEditRemoveImage(true);
+                                                    }}
+                                                    className="absolute top-2 right-2 p-1.5 rounded-full bg-black/70 hover:bg-black text-white cursor-pointer"
+                                                    title={isEn ? 'Remove photo' : 'Hapus foto'}
+                                                >
+                                                    <X className="w-4 h-4" />
+                                                </button>
+                                            </div>
+                                        ) : (
+                                            <label className={`flex flex-col items-center justify-center p-3 border-2 border-dashed rounded-xl cursor-pointer ${
+                                                isDark ? 'border-slate-700 bg-slate-800/40 hover:bg-slate-800/70' : 'border-slate-300 bg-slate-50 hover:bg-slate-100'
+                                            }`}>
+                                                <Camera className="w-5 h-5 text-slate-400 mb-1" />
+                                                <span className={`text-xs font-semibold ${isDark ? 'text-slate-300' : 'text-slate-700'}`}>
+                                                    {isEn ? 'Upload New Photo' : 'Unggah Foto Baru'}
+                                                </span>
+                                                <input
+                                                    type="file"
+                                                    accept="image/*"
+                                                    onChange={(e) => {
+                                                        const f = e.target.files?.[0];
+                                                        if (f) {
+                                                            setEditImage(f);
+                                                            setEditImagePreview(URL.createObjectURL(f));
+                                                            setEditRemoveImage(false);
+                                                        }
+                                                    }}
+                                                    className="hidden"
+                                                />
+                                            </label>
+                                        )}
+                                    </div>
+
+                                    <div className={`p-2 rounded-lg border text-[10.5px] ${
+                                        isDark
+                                            ? 'bg-indigo-500/10 border-indigo-500/30 text-indigo-300'
+                                            : 'bg-indigo-50 border-indigo-200 text-indigo-800'
+                                    }`}>
+                                        {isEn
+                                            ? 'Updates are recorded in the timeline and sent to the General, Reporter, and Target Department WA groups.'
+                                            : 'Perubahan dicatat di timeline & dikirim ke grup WA Besar, Pelapor, dan Departemen Penerima.'}
+                                    </div>
+
+                                    <div className="pt-1 flex items-center gap-2">
+                                        <button
+                                            type="button"
+                                            onClick={() => setShowEditModal(null)}
+                                            className={`flex-1 py-2 rounded-lg text-xs font-semibold cursor-pointer ${
+                                                isDark ? 'bg-slate-800 hover:bg-slate-700 text-slate-300' : 'bg-slate-200 hover:bg-slate-300 text-slate-700'
+                                            }`}
+                                        >
+                                            {isEn ? 'Cancel' : 'Batal'}
+                                        </button>
+                                        <button
+                                            type="submit"
+                                            disabled={isSubmitting || !editMeta.allowed}
+                                            className="flex-1 py-2 rounded-lg bg-indigo-600 hover:bg-indigo-500 disabled:opacity-50 text-white text-xs font-bold shadow-md cursor-pointer inline-flex items-center justify-center gap-1.5"
+                                        >
+                                            {isSubmitting && <Loader2 className="w-3.5 h-3.5 animate-spin" />}
+                                            <span>{isSubmitting ? (isEn ? 'Saving...' : 'Menyimpan...') : (isEn ? 'Save Changes' : 'Simpan Perubahan')}</span>
+                                        </button>
+                                    </div>
+                                </form>
+
+                                {/* RIGHT DESKTOP INTERACTIVE MAP PANEL */}
+                                {showEditMap && (
+                                    <div className={`hidden lg:flex lg:flex-1 lg:min-w-0 border-l ${
+                                        isDark ? 'border-white/10' : 'border-slate-200/80'
+                                    }`}>
+                                        <div className="w-full h-full">
+                                            <ResortMiniMapPicker
+                                                resort={editMainLoc}
+                                                pinX={editMapResort === editMainLoc ? editMapX : null}
+                                                pinY={editMapResort === editMainLoc ? editMapY : null}
+                                                pinLabel={editMapLabel || editArea}
+                                                pinSource={editPinSource}
+                                                canResetToAutoPin={hasEditAutoPin}
+                                                onPickCoordinate={handleEditMapClick}
+                                                onResetToAutoPin={handleEditResetToAutoPin}
+                                                onClearPin={handleEditClearPin}
+                                                isDark={isDark}
+                                                isEn={isEn}
+                                                variant="side"
+                                            />
+                                        </div>
+                                    </div>
+                                )}
+                            </div>
                         </div>
                     </div>
                 );
