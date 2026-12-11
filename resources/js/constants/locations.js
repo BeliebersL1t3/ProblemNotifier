@@ -258,9 +258,9 @@ export const TBR_MASTERPLAN_ZONES = [
         num: 1,
         id: 'tbr_dining',
         name: 'Dining Room',
-        enName: 'Main Dining Pavilion',
-        x: 23.5,
-        y: 86.8,
+        enName: 'Dining Room',
+        x: 29.0,
+        y: 90.5,
         keywords: ['dining room', 'restoran', 'dining', 'meja makan', 'makan', 'lodge overwater dining', 'restoran lama'],
     },
     {
@@ -268,27 +268,27 @@ export const TBR_MASTERPLAN_ZONES = [
         id: 'tbr_new_dining',
         name: 'New Dining Room',
         enName: 'New Dining Room',
-        x: 30.2,
-        y: 86.8,
+        x: 23.2,
+        y: 86.0,
         keywords: ['new dining room', 'new dining', 'restoran baru', 'dining baru', 'paviliun makan baru'],
     },
     {
         num: 3,
         id: 'tbr_lounge',
         name: 'Lounge',
-        enName: 'Lounge Deck',
-        x: 23.0,
-        y: 78.5,
+        enName: 'Lounge',
+        x: 28.5,
+        y: 84.5,
         keywords: ['lounge', 'lounge deck', 'balkon santai', 'deck tengah', 'ruang santai'],
     },
     {
         num: 4,
         id: 'tbr_bungalow_inner',
-        name: 'Overwater Bungalow (Tengah)',
-        enName: 'Inner Overwater Bungalow',
-        x: 19.2,
-        y: 59.4,
-        keywords: ['overwater bungalow tengah', 'bungalow tengah', 'inner bungalow', 'chalet tengah'],
+        name: 'Overwater Bungalow',
+        enName: 'Overwater Bungalow',
+        x: 19.5,
+        y: 66.5,
+        keywords: ['overwater bungalow', 'overwater bungalow tengah', 'bungalow tengah', 'inner bungalow', 'chalet tengah'],
     },
     {
         num: 5,
@@ -296,23 +296,23 @@ export const TBR_MASTERPLAN_ZONES = [
         name: 'Overwater Bungalow with Balcony',
         enName: 'Overwater Bungalow with Balcony',
         x: 14.2,
-        y: 67.5,
+        y: 74.5,
         keywords: ['overwater bungalow with balcony', 'overwater bungalow', 'bungalow with balcony', 'chalet balkon', 'villa balkon', 'chalet timur'],
     },
     {
         num: 6,
         id: 'tbr_bungalow_3br',
-        name: 'Overwater 3-Bedroom Bungalow (Loft & Balcony)',
-        enName: '3-Bedroom Bungalow with Loft',
-        x: 14.2,
-        y: 88.0,
+        name: 'Overwater 3 Bedroom Bungalow with Loft & Balcony',
+        enName: 'Overwater 3 Bedroom Bungalow with Loft & Balcony',
+        x: 14.0,
+        y: 52.5,
         keywords: ['3 bedroom', '3-bedroom', 'bungalow loft', '3 br', 'villa 3 kamar', 'family bungalow', 'loft & balcony', 'villa selatan'],
     },
     {
         num: 7,
         id: 'tbr_rooms',
-        name: 'Overwater Rooms',
-        enName: 'Overwater Rooms (West)',
+        name: 'Overwater Room',
+        enName: 'Overwater Room',
         x: 28.0,
         y: 53.5,
         keywords: ['overwater room', 'kamar overwater', 'room 1', 'room 2', 'room 3', 'room 4', 'kamar barat', 'kamar titian'],
@@ -321,9 +321,9 @@ export const TBR_MASTERPLAN_ZONES = [
         num: 8,
         id: 'tbr_dorm',
         name: 'Dorm Room',
-        enName: 'Dormitory Rooms',
+        enName: 'Dorm Room',
         x: 28.0,
-        y: 65.5,
+        y: 68.5,
         keywords: ['dorm room', 'dorm', 'dormitory', 'kamar dorm', 'asrama', 'mes', 'kamar staf titian'],
     },
     {
@@ -332,14 +332,14 @@ export const TBR_MASTERPLAN_ZONES = [
         name: 'Meeting Room',
         enName: 'Meeting Room',
         x: 28.0,
-        y: 43.8,
+        y: 44.0,
         keywords: ['meeting room', 'ruang pertemuan', 'ruang rapat', 'meeting', 'briefing room', 'serbaguna tbr'],
     },
     {
         num: 10,
         id: 'tbr_swimming',
         name: 'Swimming Area',
-        enName: 'Designated Swimming Area',
+        enName: 'Swimming Area',
         x: 51.5,
         y: 78.0,
         keywords: ['swimming area', 'area berenang', 'kolam laut', 'laut renang', 'swimming', 'lagoon'],
@@ -375,11 +375,22 @@ export const TPI_PRESET_LOCATIONS = [
  * Quick selectable presets for TBR (Telunas Beach Resort)
  */
 export const TBR_PRESET_LOCATIONS = [
-    'Dining Room (Overwater)', 'New Dining Room', 'Lounge Deck', 'Meeting Room',
-    'Overwater Bungalow with Balcony', 'Overwater 3-Bedroom Bungalow (Loft)',
-    'Overwater Bungalow (Tengah)', 'Overwater Rooms (Kamar Titian)', 'Dorm Room',
-    'Swimming Area (Laut)', 'Area Pantai & Resepsionis', 'Restoran & Dapur Pantai',
-    'Dermaga Boat TBR', 'Genset & Utilitas TBR', 'Mes Staf TBR', 'Kids Club TBR'
+    'Dining Room',
+    'New Dining Room',
+    'Lounge',
+    'Meeting Room',
+    'Overwater Room',
+    'Dorm Room',
+    'Overwater Bungalow',
+    'Overwater Bungalow with Balcony',
+    'Overwater 3 Bedroom Bungalow with Loft & Balcony',
+    'Swimming Area',
+    'Area Pantai & Resepsionis',
+    'Restoran & Dapur Pantai',
+    'Dermaga Boat TBR',
+    'Genset & Utilitas TBR',
+    'Mes Staf TBR',
+    'Kids Club TBR',
 ];
 
 /**
@@ -445,64 +456,76 @@ export const AREA_OPTIONS_BY_LOCATION = {
     ],
     TBR: [
         {
-            name: 'Dining Room (Overwater)',
+            name: 'Dining Room',
             enName: 'Main Dining Pavilion',
+            aliases: ['Dining Room (Overwater)', 'Main Dining Pavilion'],
             keywords: ['dining room', 'restoran', 'dining', 'meja makan', 'makan', 'lodge overwater dining', 'restoran lama'],
-            mapPin: { resort: 'TBR', x: 23.5, y: 86.8, label: 'Dining Room (Overwater)' },
+            mapPin: { resort: 'TBR', x: 29.0, y: 90.5, label: 'Dining Room' },
         },
         {
             name: 'New Dining Room',
             enName: 'New Dining Room',
+            aliases: ['New Dining'],
             keywords: ['new dining room', 'new dining', 'restoran baru', 'dining baru', 'paviliun makan baru'],
-            mapPin: { resort: 'TBR', x: 30.2, y: 86.8, label: 'New Dining Room' },
+            mapPin: { resort: 'TBR', x: 23.2, y: 86.0, label: 'New Dining Room' },
         },
         {
-            name: 'Lounge Deck',
+            name: 'Lounge',
             enName: 'Lounge Deck',
+            aliases: ['Lounge Deck'],
             keywords: ['lounge', 'lounge deck', 'balkon santai', 'deck tengah', 'ruang santai'],
-            mapPin: { resort: 'TBR', x: 23.0, y: 78.5, label: 'Lounge Deck' },
+            mapPin: { resort: 'TBR', x: 28.5, y: 84.5, label: 'Lounge' },
         },
         {
             name: 'Meeting Room',
             enName: 'Meeting Room',
             keywords: ['meeting room', 'ruang pertemuan', 'ruang rapat', 'meeting', 'briefing room', 'serbaguna tbr'],
-            mapPin: { resort: 'TBR', x: 28.0, y: 43.8, label: 'Meeting Room' },
+            mapPin: { resort: 'TBR', x: 28.0, y: 44.0, label: 'Meeting Room' },
+        },
+        {
+            name: 'Overwater Room',
+            enName: 'Overwater Rooms (West)',
+            aliases: ['Overwater Rooms', 'Overwater Rooms (Kamar Titian)', 'Overwater Rooms (West)'],
+            keywords: ['overwater room', 'overwater rooms', 'kamar overwater', 'room 1', 'room 2', 'room 3', 'room 4', 'kamar barat', 'kamar titian'],
+            mapPin: { resort: 'TBR', x: 28.0, y: 53.5, label: 'Overwater Room' },
+        },
+        {
+            name: 'Dorm Room',
+            enName: 'Dormitory Rooms',
+            aliases: ['Dormitory Rooms'],
+            keywords: ['dorm room', 'dorm', 'dormitory', 'kamar dorm', 'asrama', 'mes', 'kamar staf titian'],
+            mapPin: { resort: 'TBR', x: 28.0, y: 68.5, label: 'Dorm Room' },
+        },
+        {
+            name: 'Overwater Bungalow',
+            enName: 'Inner Overwater Bungalow',
+            aliases: ['Overwater Bungalow (Tengah)', 'Inner Overwater Bungalow'],
+            keywords: ['overwater bungalow', 'overwater bungalow tengah', 'bungalow tengah', 'inner bungalow', 'chalet tengah'],
+            mapPin: { resort: 'TBR', x: 19.5, y: 66.5, label: 'Overwater Bungalow' },
         },
         {
             name: 'Overwater Bungalow with Balcony',
             enName: 'Overwater Bungalow with Balcony',
             keywords: ['overwater bungalow with balcony', 'overwater bungalow', 'bungalow with balcony', 'chalet balkon', 'villa balkon', 'chalet timur'],
-            mapPin: { resort: 'TBR', x: 14.2, y: 67.5, label: 'Overwater Bungalow with Balcony' },
+            mapPin: { resort: 'TBR', x: 14.2, y: 74.5, label: 'Overwater Bungalow with Balcony' },
         },
         {
-            name: 'Overwater 3-Bedroom Bungalow (Loft)',
-            enName: '3-Bedroom Bungalow with Loft',
+            name: 'Overwater 3 Bedroom Bungalow with Loft & Balcony',
+            enName: '3-Bedroom Bungalow with Loft & Balcony',
+            aliases: [
+                'Overwater 3-Bedroom Bungalow (Loft)',
+                'Overwater 3-Bedroom Bungalow (Loft & Balcony)',
+                '3-Bedroom Bungalow with Loft',
+            ],
             keywords: ['3 bedroom', '3-bedroom', 'bungalow loft', '3 br', 'villa 3 kamar', 'family bungalow', 'loft & balcony', 'villa selatan'],
-            mapPin: { resort: 'TBR', x: 14.2, y: 88.0, label: 'Overwater 3-Bedroom Bungalow (Loft)' },
+            mapPin: { resort: 'TBR', x: 14.0, y: 52.5, label: 'Overwater 3 Bedroom Bungalow with Loft & Balcony' },
         },
         {
-            name: 'Overwater Bungalow (Tengah)',
-            enName: 'Inner Overwater Bungalow',
-            keywords: ['overwater bungalow tengah', 'bungalow tengah', 'inner bungalow', 'chalet tengah'],
-            mapPin: { resort: 'TBR', x: 19.2, y: 59.4, label: 'Overwater Bungalow (Tengah)' },
-        },
-        {
-            name: 'Overwater Rooms (Kamar Titian)',
-            enName: 'Overwater Rooms (West)',
-            keywords: ['overwater room', 'kamar overwater', 'room 1', 'room 2', 'room 3', 'room 4', 'kamar barat', 'kamar titian'],
-            mapPin: { resort: 'TBR', x: 28.0, y: 53.5, label: 'Overwater Rooms (Kamar Titian)' },
-        },
-        {
-            name: 'Dorm Room',
-            enName: 'Dormitory Rooms',
-            keywords: ['dorm room', 'dorm', 'dormitory', 'kamar dorm', 'asrama', 'mes', 'kamar staf titian'],
-            mapPin: { resort: 'TBR', x: 28.0, y: 65.5, label: 'Dorm Room' },
-        },
-        {
-            name: 'Swimming Area (Laut)',
+            name: 'Swimming Area',
             enName: 'Designated Swimming Area',
+            aliases: ['Swimming Area (Laut)', 'Designated Swimming Area'],
             keywords: ['swimming area', 'area berenang', 'kolam laut', 'laut renang', 'swimming', 'lagoon'],
-            mapPin: { resort: 'TBR', x: 51.5, y: 78.0, label: 'Swimming Area (Laut)' },
+            mapPin: { resort: 'TBR', x: 51.5, y: 78.0, label: 'Swimming Area' },
         },
         {
             name: 'Area Pantai & Resepsionis',
@@ -629,9 +652,14 @@ export function findMatchingAreaOption(mainLoc, text) {
     const cleaned = String(text || '').trim().toLowerCase();
     if (!cleaned) return null;
     const options = getAreaOptionsForMainLocation(mainLoc);
-    const found = options.find(
-        (opt) => opt.name.toLowerCase() === cleaned || (opt.enName && opt.enName.toLowerCase() === cleaned)
-    );
+    const found = options.find((opt) => {
+        if (opt.name.toLowerCase() === cleaned) return true;
+        if (opt.enName && opt.enName.toLowerCase() === cleaned) return true;
+        if (Array.isArray(opt.aliases) && opt.aliases.some((alias) => String(alias).toLowerCase() === cleaned)) {
+            return true;
+        }
+        return false;
+    });
     return found ? found.name : null;
 }
 
@@ -804,6 +832,8 @@ export function resolveIssueResortAndZone(issue) {
             matchedKey = 'tbr_bungalow_3br';
         } else if (loc.includes('balcony') || loc.includes('balkon') || fullText.includes('bungalow with balcony') || loc.includes('chalet timur')) {
             matchedKey = 'tbr_bungalow_balcony';
+        } else if (loc.includes('overwater bungalow') || loc.includes('bungalow tengah') || loc.includes('inner bungalow') || loc.includes('chalet tengah')) {
+            matchedKey = 'tbr_bungalow_inner';
         } else if (loc.includes('new dining') || loc.includes('dining baru') || loc.includes('restoran baru')) {
             matchedKey = 'tbr_new_dining';
         } else if (loc.includes('dining') || loc.includes('restoran') || loc.includes('lodge')) {
@@ -816,12 +846,8 @@ export function resolveIssueResortAndZone(issue) {
             matchedKey = 'tbr_dorm';
         } else if (loc.includes('swimming') || loc.includes('renang') || loc.includes('laut') || loc.includes('lagoon')) {
             matchedKey = 'tbr_swimming';
-        } else if (loc.includes('chalet') || loc.includes('kamar') || loc.includes('room')) {
-            if (loc.includes('tengah') || loc.includes('inner')) {
-                matchedKey = 'tbr_bungalow_inner';
-            } else {
-                matchedKey = 'tbr_rooms';
-            }
+        } else if (loc.includes('chalet') || loc.includes('kamar') || loc.includes('room') || loc.includes('overwater room')) {
+            matchedKey = 'tbr_rooms';
         } else {
             for (const zone of TBR_MASTERPLAN_ZONES) {
                 const hasKeyword = zone.keywords.some(kw => fullText.includes(kw));
