@@ -331,8 +331,269 @@ export const TBR_PRESET_LOCATIONS = [
     'Overwater Bungalow with Balcony', 'Overwater 3-Bedroom Bungalow (Loft)',
     'Overwater Bungalow (Tengah)', 'Overwater Rooms (Kamar Titian)', 'Dorm Room',
     'Swimming Area (Laut)', 'Area Pantai & Resepsionis', 'Restoran & Dapur Pantai',
-    'Dermaga Boat TBR', 'Genset & Utilitas TBR', 'Mes Staf TBR'
+    'Dermaga Boat TBR', 'Genset & Utilitas TBR', 'Mes Staf TBR', 'Kids Club TBR'
 ];
+
+/**
+ * Quick selectable presets for Kantor (Batam & Office Operational Areas)
+ */
+export const KANTOR_PRESET_LOCATIONS = [
+    'Kantor Operasional Batam',
+    'Kantor HR & General Affair',
+    'Kantor Admin & Keuangan',
+    'Gudang Purchasing Sekupang',
+    'Ruang Server IT & Jaringan Komunikasi',
+    'Dermaga Logistik Telunas',
+    'Dapur Sentral Logistik',
+    'Workshop Teknik & Fabrikasi',
+    'Ruang Rapat Kantor',
+    'Resepsionis / Front Office',
+];
+
+const TPI_VILLA_AREA_OPTIONS = Array.from({ length: 15 }, (_, idx) => {
+    const num = String(idx + 1).padStart(2, '0');
+    const shortNum = String(idx + 1);
+    return {
+        name: `Vila Terapung ${num}`,
+        enName: `Overwater Villa ${num}`,
+        keywords: ['villa', 'vila', 'overwater', 'terapung', 'kamar', 'unit', `villa ${num}`, `villa ${shortNum}`, `vila ${num}`, `vila ${shortNum}`, `kamar ${num}`, `unit ${num}`],
+    };
+});
+
+export const AREA_OPTIONS_BY_LOCATION = {
+    TPI: [
+        ...TPI_VILLA_AREA_OPTIONS,
+        ...TPI_MASTERPLAN_ZONES
+            .filter((z) => z.id !== 'villas_overwater')
+            .map((z) => ({
+                name: z.name,
+                enName: z.enName,
+                keywords: Array.isArray(z.keywords) ? z.keywords : [],
+            })),
+    ],
+    TBR: [
+        {
+            name: 'Dining Room (Overwater)',
+            enName: 'Main Dining Pavilion',
+            keywords: ['dining room', 'restoran', 'dining', 'meja makan', 'makan', 'lodge overwater dining', 'restoran lama'],
+        },
+        {
+            name: 'New Dining Room',
+            enName: 'New Dining Room',
+            keywords: ['new dining room', 'new dining', 'restoran baru', 'dining baru', 'paviliun makan baru'],
+        },
+        {
+            name: 'Lounge Deck',
+            enName: 'Lounge Deck',
+            keywords: ['lounge', 'lounge deck', 'balkon santai', 'deck tengah', 'ruang santai'],
+        },
+        {
+            name: 'Meeting Room',
+            enName: 'Meeting Room',
+            keywords: ['meeting room', 'ruang pertemuan', 'ruang rapat', 'meeting', 'briefing room', 'serbaguna tbr'],
+        },
+        {
+            name: 'Overwater Bungalow with Balcony',
+            enName: 'Overwater Bungalow with Balcony',
+            keywords: ['overwater bungalow with balcony', 'overwater bungalow', 'bungalow with balcony', 'chalet balkon', 'villa balkon', 'chalet timur'],
+        },
+        {
+            name: 'Overwater 3-Bedroom Bungalow (Loft)',
+            enName: '3-Bedroom Bungalow with Loft',
+            keywords: ['3 bedroom', '3-bedroom', 'bungalow loft', '3 br', 'villa 3 kamar', 'family bungalow', 'loft & balcony', 'villa selatan'],
+        },
+        {
+            name: 'Overwater Bungalow (Tengah)',
+            enName: 'Inner Overwater Bungalow',
+            keywords: ['overwater bungalow tengah', 'bungalow tengah', 'inner bungalow', 'chalet tengah'],
+        },
+        {
+            name: 'Overwater Rooms (Kamar Titian)',
+            enName: 'Overwater Rooms (West)',
+            keywords: ['overwater room', 'kamar overwater', 'room 1', 'room 2', 'room 3', 'room 4', 'kamar barat', 'kamar titian'],
+        },
+        {
+            name: 'Dorm Room',
+            enName: 'Dormitory Rooms',
+            keywords: ['dorm room', 'dorm', 'dormitory', 'kamar dorm', 'asrama', 'mes', 'kamar staf titian'],
+        },
+        {
+            name: 'Swimming Area (Laut)',
+            enName: 'Designated Swimming Area',
+            keywords: ['swimming area', 'area berenang', 'kolam laut', 'laut renang', 'swimming', 'lagoon'],
+        },
+        {
+            name: 'Area Pantai & Resepsionis',
+            enName: 'Beachfront & Reception',
+            keywords: ['beach', 'pantai', 'resepsionis', 'reception', 'lobby'],
+        },
+        {
+            name: 'Restoran & Dapur Pantai',
+            enName: 'Beach Restaurant & Kitchen',
+            keywords: ['restoran pantai', 'dapur', 'kitchen', 'bar', 'f&b', 'cooking', 'masak'],
+        },
+        {
+            name: 'Dermaga Boat TBR',
+            enName: 'TBR Boat Jetty',
+            keywords: ['dermaga', 'jetty', 'boat', 'dock', 'kapal', 'kedatangan'],
+        },
+        {
+            name: 'Genset & Utilitas TBR',
+            enName: 'TBR Genset & Utilities',
+            keywords: ['genset', 'utilitas', 'listrik', 'powerhouse', 'panel', 'pompa', 'ro', 'air'],
+        },
+        {
+            name: 'Mes Staf TBR',
+            enName: 'TBR Staff Dormitory',
+            keywords: ['mes staf', 'mess staf', 'mess', 'asrama staf', 'kamar staf'],
+        },
+        {
+            name: 'Kids Club TBR',
+            enName: 'Kids Club TBR',
+            keywords: ['kids club', 'anak', 'playground', 'bermain'],
+        },
+    ],
+    Kantor: [
+        {
+            name: 'Kantor Operasional Batam',
+            enName: 'Batam Operational Office',
+            keywords: ['batam', 'operasional', 'kantor', 'office', 'main office'],
+        },
+        {
+            name: 'Kantor HR & General Affair',
+            enName: 'HR & General Affairs Office',
+            keywords: ['hr', 'hrd', 'ga', 'general affair', 'personalia', 'sdm'],
+        },
+        {
+            name: 'Kantor Admin & Keuangan',
+            enName: 'Admin & Finance Office',
+            keywords: ['admin', 'keuangan', 'finance', 'accounting', 'akunting', 'kasir'],
+        },
+        {
+            name: 'Gudang Purchasing Sekupang',
+            enName: 'Sekupang Purchasing Warehouse',
+            keywords: ['gudang', 'purchasing', 'sekupang', 'warehouse', 'logistik', 'store'],
+        },
+        {
+            name: 'Ruang Server IT & Jaringan Komunikasi',
+            enName: 'IT Server & Network Room',
+            keywords: ['it', 'server', 'jaringan', 'network', 'wifi', 'internet', 'komputer'],
+        },
+        {
+            name: 'Dermaga Logistik Telunas',
+            enName: 'Telunas Logistics Jetty',
+            keywords: ['dermaga', 'jetty', 'logistik', 'pelabuhan', 'boat', 'kargo'],
+        },
+        {
+            name: 'Dapur Sentral Logistik',
+            enName: 'Central Logistics Kitchen',
+            keywords: ['dapur', 'sentral', 'kitchen', 'logistik', 'dry storage', 'chiller'],
+        },
+        {
+            name: 'Workshop Teknik & Fabrikasi',
+            enName: 'Engineering & Fabrication Workshop',
+            keywords: ['workshop', 'teknik', 'engineer', 'fabrikasi', 'bengkel', 'maintenance', 'spare part'],
+        },
+        {
+            name: 'Ruang Rapat Kantor',
+            enName: 'Office Meeting Room',
+            keywords: ['ruang rapat', 'meeting room', 'meeting', 'ruang pertemuan'],
+        },
+        {
+            name: 'Resepsionis / Front Office',
+            enName: 'Reception / Front Office',
+            keywords: ['resepsionis', 'reception', 'front office', 'lobby', 'tamu', 'gr'],
+        },
+    ],
+};
+
+/**
+ * Return structured area options for the selected main location ('TBR' | 'TPI' | 'Kantor').
+ */
+export function getAreaOptionsForMainLocation(mainLoc) {
+    return AREA_OPTIONS_BY_LOCATION[mainLoc] || [];
+}
+
+/**
+ * Filter area options by substring query against Indonesian name, English name, and keywords.
+ */
+export function filterAreaOptions(mainLoc, query = '') {
+    const options = getAreaOptionsForMainLocation(mainLoc);
+    const trimmed = String(query || '').trim().toLowerCase();
+    if (!trimmed) {
+        return options;
+    }
+
+    return options.filter((opt) => {
+        if (opt.name.toLowerCase().includes(trimmed)) return true;
+        if (opt.enName && opt.enName.toLowerCase().includes(trimmed)) return true;
+        if (Array.isArray(opt.keywords) && opt.keywords.some((kw) => String(kw).toLowerCase().includes(trimmed))) {
+            return true;
+        }
+        return false;
+    });
+}
+
+/**
+ * Resolve an exact official Area name (case-insensitive against Indonesian/English label), or null.
+ */
+export function findMatchingAreaOption(mainLoc, text) {
+    const cleaned = String(text || '').trim().toLowerCase();
+    if (!cleaned) return null;
+    const options = getAreaOptionsForMainLocation(mainLoc);
+    const found = options.find(
+        (opt) => opt.name.toLowerCase() === cleaned || (opt.enName && opt.enName.toLowerCase() === cleaned)
+    );
+    return found ? found.name : null;
+}
+
+/**
+ * Compose canonical location string ("TPI - Kolam Renang - Tangga Dek") using ' - ' separators.
+ */
+export function composeLocationString(mainLoc, area, specific = '') {
+    const parts = [String(mainLoc || '').trim(), String(area || '').trim(), String(specific || '').trim()].filter(Boolean);
+    return parts.join(' - ');
+}
+
+/**
+ * Parse a persisted issue location string back into { main, area, specific }.
+ */
+export function parseLocationParts(rawLoc) {
+    const raw = String(rawLoc || '').trim();
+    const mainOptions = ['TBR', 'TPI', 'Kantor'];
+    let main = 'TBR';
+    let remainder = raw;
+
+    for (const prefix of mainOptions) {
+        if (raw === prefix) {
+            return { main: prefix, area: '', specific: '' };
+        }
+        if (raw.startsWith(`${prefix} - `)) {
+            main = prefix;
+            remainder = raw.slice(prefix.length + 3).trim();
+            break;
+        }
+    }
+
+    if (!remainder) {
+        return { main, area: '', specific: '' };
+    }
+
+    const segments = remainder.split(' - ').map((s) => s.trim()).filter(Boolean);
+    if (segments.length > 0) {
+        const matchedArea = findMatchingAreaOption(main, segments[0]);
+        if (matchedArea) {
+            return {
+                main,
+                area: matchedArea,
+                specific: segments.slice(1).join(' - '),
+            };
+        }
+    }
+
+    // Legacy free-text fallback: preserve original string inside specific while requiring an official Area on edit
+    return { main, area: '', specific: remainder };
+}
 
 /**
  * Resolves an issue to its corresponding Resort ('TPI', 'TBR', or 'OFFICE')

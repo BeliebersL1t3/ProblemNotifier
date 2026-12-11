@@ -1,0 +1,335 @@
+import React, { useState, useEffect, useMemo, useRef } from 'react';
+import { Check, ChevronDown, MapPin, Search, X, AlertCircle } from 'lucide-react';
+import {
+    composeLocationString,
+    filterAreaOptions,
+    findMatchingAreaOption,
+} from '@/constants/locations';
+
+const MAIN_LOCATIONS = ['TBR', 'TPI', 'Kantor'];
+
+export default function LocationPickerFields({
+    mainLoc = 'TBR',
+    onChangeMainLoc,
+    selectedArea = '',
+    onChangeSelectedArea,
+    specificLoc = '',
+    onChangeSpecificLoc,
+    isDark = true,
+    isEn = false,
+    accent = 'emerald',
+    formatMainLocDisplay = (loc) => (isEn && loc === 'Kantor' ? 'Office' : loc),
+    areaInputRef = null,
+    errorMessage = '',
+    onClearError = null,
+    labelText = null,
+}) {
+    const [areaQuery, setAreaQuery] = useState(selectedArea || '');
+    const [showAreaDropdown, setShowAreaDropdown] = useState(false);
+    const dropdownContainerRef = useRef(null);
+    const internalInputRef = useRef(null);
+    const inputRef = areaInputRef || internalInputRef;
+
+    useEffect(() => {
+        setAreaQuery(selectedArea || '');
+    }, [selectedArea]);
+
+    useEffect(() => {
+        if (!showAreaDropdown) return;
+        const handleOutsidePointer = (e) => {
+            if (dropdownContainerRef.current && !dropdownContainerRef.current.contains(e.target)) {
+                setShowAreaDropdown(false);
+            }
+        };
+        const handleKeyDown = (e) => {
+            if (e.key === 'Escape') {
+                setShowAreaDropdown(false);
+            }
+        };
+        document.addEventListener('mousedown', handleOutsidePointer);
+        document.addEventListener('touchstart', handleOutsidePointer);
+        document.addEventListener('keydown', handleKeyDown);
+        return () => {
+            document.removeEventListener('mousedown', handleOutsidePointer);
+            document.removeEventListener('touchstart', handleOutsidePointer);
+            document.removeEventListener('keydown', handleKeyDown);
+        };
+    }, [showAreaDropdown]);
+
+    const filteredAreas = useMemo(
+        () => filterAreaOptions(mainLoc, areaQuery),
+        [mainLoc, areaQuery]
+    );
+
+    const matchedOfficialArea = useMemo(
+        () => findMatchingAreaOption(mainLoc, selectedArea),
+        [mainLoc, selectedArea]
+    );
+    const isAreaSelected = Boolean(matchedOfficialArea);
+
+    const handleSelectMainLoc = (loc) => {
+        if (loc !== mainLoc) {
+            onChangeMainLoc?.(loc);
+            onChangeSelectedArea?.('');
+            setAreaQuery('');
+            setShowAreaDropdown(false);
+            onClearError?.();
+        }
+    };
+
+    const handleSelectArea = (areaName) => {
+        onChangeSelectedArea?.(areaName);
+        setAreaQuery(areaName);
+        setShowAreaDropdown(false);
+        onClearError?.();
+    };
+
+    const handleAreaInputChange = (e) => {
+        const val = e.target.value;
+        setAreaQuery(val);
+        setShowAreaDropdown(true);
+        onClearError?.();
+        if (selectedArea && val.trim().toLowerCase() !== selectedArea.trim().toLowerCase()) {
+            onChangeSelectedArea?.('');
+        }
+    };
+
+    const handleAreaInputKeyDown = (e) => {
+        if (e.key === 'Escape') {
+            setShowAreaDropdown(false);
+            return;
+        }
+        if (e.key === 'Enter' && showAreaDropdown) {
+            e.preventDefault();
+            const exact = findMatchingAreaOption(mainLoc, areaQuery);
+            if (exact) {
+                handleSelectArea(exact);
+            } else if (filteredAreas.length > 0) {
+                handleSelectArea(filteredAreas[0].name);
+            }
+        }
+    };
+
+    const handleClearArea = () => {
+        setAreaQuery('');
+        onChangeSelectedArea?.('');
+        setShowAreaDropdown(true);
+        onClearError?.();
+        inputRef.current?.focus();
+    };
+
+    const composedPreview = composeLocationString(mainLoc, selectedArea, specificLoc);
+    const hasUnmatchedTypedText = !showAreaDropdown && areaQuery.trim() !== '' && !isAreaSelected;
+
+    const focusBorderClass = accent === 'indigo' ? 'focus:border-indigo-500' : 'focus:border-emerald-500';
+    const activeMainBtnClass = accent === 'indigo'
+        ? 'bg-emerald-600 text-white border-emerald-500 shadow-sm'
+        : 'bg-emerald-600 text-white border-emerald-500 shadow-md ring-2 ring-emerald-500/30';
+
+    const inputBaseClass = isDark
+        ? `w-full text-xs bg-slate-800 border border-slate-700 rounded-lg text-white placeholder-slate-500 focus:outline-none ${focusBorderClass}`
+        : `w-full text-xs bg-white border border-slate-300 rounded-lg text-slate-900 placeholder-slate-400 focus:outline-none ${focusBorderClass}`;
+
+    return (
+        <div>
+            <label className={`block text-xs font-bold mb-1.5 flex items-center gap-1 ${isDark ? 'text-slate-300' : 'text-slate-700'}`}>
+                <MapPin className="w-3.5 h-3.5 text-emerald-400" />
+                <span>{labelText || (isEn ? 'Issue Location *' : 'Lokasi Masalah *')}</span>
+            </label>
+
+            {/* Row 1: Primary Location Selector (TBR | TPI | Kantor) */}
+            <div className="grid grid-cols-3 gap-2 mb-2.5">
+                {MAIN_LOCATIONS.map((loc) => (
+                    <button
+                        type="button"
+                        key={loc}
+                        onClick={() => handleSelectMainLoc(loc)}
+                        className={`py-2 px-3 rounded-lg text-xs font-bold border text-center transition-all cursor-pointer ${
+                            mainLoc === loc
+                                ? activeMainBtnClass
+                                : isDark
+                                    ? 'bg-slate-800 text-slate-300 border-slate-700 hover:border-slate-600'
+                                    : 'bg-white text-slate-700 border-slate-300 hover:bg-slate-50'
+                        }`}
+                    >
+                        {formatMainLocDisplay(loc)}
+                    </button>
+                ))}
+            </div>
+
+            {/* Row 2: Side-by-Side Area (Strict Searchable Picker) | Spesifik (Free Detail) */}
+            <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
+                {/* Left Column: Area * */}
+                <div ref={dropdownContainerRef} className="relative">
+                    <div className="flex items-center justify-between mb-1">
+                        <span className={`text-[10.5px] font-semibold ${isDark ? 'text-slate-300' : 'text-slate-700'}`}>
+                            {isEn ? 'Area *' : 'Area *'}
+                        </span>
+                        <span className={`text-[10px] ${
+                            isAreaSelected
+                                ? 'text-emerald-400 font-semibold'
+                                : (isDark ? 'text-slate-400' : 'text-slate-500')
+                        }`}>
+                            {isAreaSelected
+                                ? (isEn ? 'Selected' : 'Terpilih')
+                                : (isEn ? 'Type to filter & click' : 'Ketik & pilih dari daftar')}
+                        </span>
+                    </div>
+
+                    <div className="relative">
+                        <Search className={`w-3.5 h-3.5 absolute left-2.5 top-1/2 -translate-y-1/2 pointer-events-none ${
+                            isAreaSelected ? 'text-emerald-400' : (isDark ? 'text-slate-400' : 'text-slate-500')
+                        }`} />
+                        <input
+                            ref={inputRef}
+                            type="text"
+                            value={areaQuery}
+                            onChange={handleAreaInputChange}
+                            onFocus={() => setShowAreaDropdown(true)}
+                            onKeyDown={handleAreaInputKeyDown}
+                            placeholder={isEn ? `Search ${formatMainLocDisplay(mainLoc)} area...` : `Ketik area ${formatMainLocDisplay(mainLoc)}...`}
+                            aria-label={isEn ? 'Search and select area' : 'Cari dan pilih area'}
+                            aria-expanded={showAreaDropdown}
+                            autoComplete="off"
+                            className={`${inputBaseClass} pl-8 ${areaQuery ? 'pr-12' : 'pr-7'} py-2 ${
+                                errorMessage
+                                    ? 'border-rose-500 focus:border-rose-500'
+                                    : isAreaSelected
+                                        ? (isDark ? 'border-emerald-500/50' : 'border-emerald-500')
+                                        : ''
+                            }`}
+                        />
+                        <div className="absolute right-2 top-1/2 -translate-y-1/2 flex items-center gap-1">
+                            {isAreaSelected && (
+                                <Check className="w-3.5 h-3.5 text-emerald-400 pointer-events-none" />
+                            )}
+                            {areaQuery ? (
+                                <button
+                                    type="button"
+                                    onClick={handleClearArea}
+                                    className={`p-0.5 rounded transition-colors cursor-pointer ${
+                                        isDark ? 'text-slate-400 hover:text-white' : 'text-slate-500 hover:text-slate-800'
+                                    }`}
+                                    title={isEn ? 'Clear area' : 'Hapus pilihan area'}
+                                >
+                                    <X className="w-3.5 h-3.5" />
+                                </button>
+                            ) : (
+                                <ChevronDown className={`w-3.5 h-3.5 pointer-events-none transition-transform ${
+                                    showAreaDropdown ? 'rotate-180' : ''
+                                } ${isDark ? 'text-slate-400' : 'text-slate-500'}`} />
+                            )}
+                        </div>
+                    </div>
+
+                    {showAreaDropdown && (
+                        <div className={`absolute left-0 right-0 top-full mt-1 border rounded-xl shadow-2xl z-30 max-h-52 overflow-y-auto divide-y ${
+                            isDark
+                                ? 'bg-slate-800 border-slate-700 divide-slate-700/60'
+                                : 'bg-white border-slate-200 divide-slate-100'
+                        }`}>
+                            {filteredAreas.length > 0 ? (
+                                filteredAreas.map((opt) => {
+                                    const active = selectedArea && opt.name.toLowerCase() === selectedArea.toLowerCase();
+                                    return (
+                                        <button
+                                            type="button"
+                                            key={opt.name}
+                                            onMouseDown={(e) => e.preventDefault()}
+                                            onClick={() => handleSelectArea(opt.name)}
+                                            className={`w-full text-left px-3 py-2 text-xs flex items-center justify-between gap-2 transition-colors cursor-pointer ${
+                                                active
+                                                    ? (isDark ? 'bg-emerald-600/20 text-emerald-300' : 'bg-emerald-50 text-emerald-800')
+                                                    : (isDark ? 'hover:bg-slate-700/80 text-white' : 'hover:bg-slate-100 text-slate-800')
+                                            }`}
+                                        >
+                                            <div className="min-w-0">
+                                                <div className="font-semibold truncate">{opt.name}</div>
+                                                {opt.enName && opt.enName !== opt.name && (
+                                                    <div className={`text-[10px] truncate ${isDark ? 'text-slate-400' : 'text-slate-500'}`}>
+                                                        {opt.enName}
+                                                    </div>
+                                                )}
+                                            </div>
+                                            {active && <Check className="w-3.5 h-3.5 text-emerald-400 shrink-0" />}
+                                        </button>
+                                    );
+                                })
+                            ) : (
+                                <div className="p-3 text-center space-y-1.5">
+                                    <p className={`text-[11px] ${isDark ? 'text-slate-300' : 'text-slate-600'}`}>
+                                        {isEn
+                                            ? `No matching area for "${areaQuery.trim()}" in ${formatMainLocDisplay(mainLoc)}.`
+                                            : `Area "${areaQuery.trim()}" tidak ditemukan di daftar ${formatMainLocDisplay(mainLoc)}.`}
+                                    </p>
+                                    <button
+                                        type="button"
+                                        onMouseDown={(e) => e.preventDefault()}
+                                        onClick={() => {
+                                            setAreaQuery('');
+                                            onChangeSelectedArea?.('');
+                                            setShowAreaDropdown(true);
+                                        }}
+                                        className="text-[11px] font-semibold text-emerald-400 hover:underline cursor-pointer"
+                                    >
+                                        {isEn ? 'Show all areas' : 'Tampilkan semua area'}
+                                    </button>
+                                </div>
+                            )}
+                        </div>
+                    )}
+
+                    {errorMessage ? (
+                        <p className="mt-1 text-[10.5px] text-rose-400 font-semibold flex items-center gap-1">
+                            <AlertCircle className="w-3 h-3 shrink-0" />
+                            <span>{errorMessage}</span>
+                        </p>
+                    ) : hasUnmatchedTypedText ? (
+                        <p className="mt-1 text-[10.5px] text-amber-400 font-medium">
+                            {isEn ? 'Please select an Area from the suggestion list' : 'Pilih Area dari daftar saran yang tersedia'}
+                        </p>
+                    ) : null}
+                </div>
+
+                {/* Right Column: Spesifik (Optional Detail) */}
+                <div>
+                    <div className="flex items-center justify-between mb-1">
+                        <span className={`text-[10.5px] font-semibold ${isDark ? 'text-slate-300' : 'text-slate-700'}`}>
+                            {isEn ? 'Specific Spot' : 'Spesifik'}
+                        </span>
+                        <span className={`text-[10px] ${isDark ? 'text-slate-500' : 'text-slate-400'}`}>
+                            {isEn ? 'Optional' : 'Opsional'}
+                        </span>
+                    </div>
+                    <input
+                        type="text"
+                        value={specificLoc}
+                        onChange={(e) => onChangeSpecificLoc?.(e.target.value)}
+                        placeholder={isEn ? 'e.g., Bathroom / 2nd Floor / Left Door' : 'Contoh: Kamar Mandi / Lantai 2 / Pintu Kiri'}
+                        aria-label={isEn ? 'Specific location detail' : 'Detail lokasi spesifik'}
+                        className={`${inputBaseClass} px-3 py-2`}
+                    />
+                </div>
+            </div>
+
+            {/* Row 3: Live Composed Location Preview */}
+            <div className={`mt-2 px-2.5 py-1.5 rounded-lg border text-[11px] flex items-center justify-between gap-2 ${
+                isDark
+                    ? 'bg-slate-900/70 border-slate-700/80 text-slate-300'
+                    : 'bg-slate-50 border-slate-200 text-slate-700'
+            }`}>
+                <span className={`text-[10px] shrink-0 ${isDark ? 'text-slate-400' : 'text-slate-500'}`}>
+                    {isEn ? 'Final location:' : 'Hasil lokasi:'}
+                </span>
+                <span className={`font-semibold truncate ${
+                    isAreaSelected
+                        ? (isDark ? 'text-emerald-300' : 'text-emerald-700')
+                        : (isDark ? 'text-amber-300' : 'text-amber-700')
+                }`}>
+                    {composedPreview}
+                    {!isAreaSelected ? (isEn ? ' (select Area)' : ' (pilih Area)') : ''}
+                </span>
+            </div>
+        </div>
+    );
+}

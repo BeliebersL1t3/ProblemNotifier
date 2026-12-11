@@ -62,6 +62,7 @@ import axios from 'axios';
 import { LeanHeader } from '@/Components/CampusFix/LeanHeader';
 import LeanBottomNav from '@/Components/CampusFix/LeanBottomNav';
 import IssueActivityTimeline from '@/Components/CampusFix/IssueActivityTimeline';
+import LocationPickerFields from '@/Components/CampusFix/LocationPickerFields';
 import { DashboardIssuesSkeleton, ImageWithSkeleton, InitialDeferred } from '@/Components/CampusFix/SkeletonUI';
 import { TravelingIssueModal, useTravelingModal } from '@/Components/CampusFix/TravelingIssueModal';
 import { useLeanTheme } from '@/hooks/useLeanTheme';
@@ -74,7 +75,12 @@ import {
     getEtaBadgeInfo,
     getAutoTimerBadgeInfo,
 } from '@/Components/CampusFix/EtaPickerField';
-import { resolveIssueResortAndZone } from '@/constants/locations';
+import {
+    resolveIssueResortAndZone,
+    composeLocationString,
+    findMatchingAreaOption,
+    parseLocationParts as parseStructuredLocation,
+} from '@/constants/locations';
 import { normalizeDepartment } from '@/constants/staff';
 import { useLanguage } from '@/context/LanguageContext';
 import { compressImage } from '@/services/imageCompressor';
@@ -638,7 +644,10 @@ export default function LeanIndex({
     const [reopenReason, setReopenReason] = useState('');
     const [showEditModal, setShowEditModal] = useState(null);
     const [editMainLoc, setEditMainLoc] = useState('TBR');
-    const [editDetailLoc, setEditDetailLoc] = useState('');
+    const [editArea, setEditArea] = useState('');
+    const [editSpecificLoc, setEditSpecificLoc] = useState('');
+    const [editAreaError, setEditAreaError] = useState('');
+    const editAreaInputRef = useRef(null);
     const [editDescription, setEditDescription] = useState('');
     const [editImage, setEditImage] = useState(null);
     const [editImagePreview, setEditImagePreview] = useState(null);
@@ -1081,7 +1090,10 @@ export default function LeanIndex({
         }
         return 'TBR';
     });
-    const [formDetailLoc, setFormDetailLoc] = useState('');
+    const [formArea, setFormArea] = useState('');
+    const [formSpecificLoc, setFormSpecificLoc] = useState('');
+    const [formAreaError, setFormAreaError] = useState('');
+    const formAreaInputRef = useRef(null);
     const [formTitle, setFormTitle] = useState('');
     const [formDescription, setFormDescription] = useState('');
     const [formImage, setFormImage] = useState(null);
@@ -1259,6 +1271,7 @@ export default function LeanIndex({
     const [formMapLabel, setFormMapLabel] = useState('');
 
     const handleOpenCreateIssueFromMap = ({ resort, x, y, label }) => {
+        const targetMain = (resort === 'TPI' || resort === 'TBR') ? resort : formMainLoc;
         setFormMapResort(resort || 'TPI');
         setFormMapX(x);
         setFormMapY(y);
@@ -1266,9 +1279,15 @@ export default function LeanIndex({
         if (resort === 'TPI' || resort === 'TBR') {
             setFormMainLoc(resort);
         }
-        if (label) {
-            setFormDetailLoc(label);
+        const matchedArea = label ? findMatchingAreaOption(targetMain, label) : null;
+        if (matchedArea) {
+            setFormArea(matchedArea);
+            setFormSpecificLoc('');
+        } else {
+            setFormArea('');
+            setFormSpecificLoc(label || '');
         }
+        setFormAreaError('');
         setShowReportModal(true);
     };
 
@@ -1880,7 +1899,9 @@ export default function LeanIndex({
 
     // Centralize full reset of report form & map pin state
     const resetReportForm = () => {
-        setFormDetailLoc('');
+        setFormArea('');
+        setFormSpecificLoc('');
+        setFormAreaError('');
         setFormTitle('');
         setFormDescription('');
         setFormMapResort(null);
@@ -1899,18 +1920,6 @@ export default function LeanIndex({
         setFormEta('');
         setStartInProgress(false);
         setShowStaffDropdown(false);
-    };
-
-    const parseLocationParts = (rawLoc) => {
-        const raw = String(rawLoc || '').trim();
-        const mainOptions = ['TBR', 'TPI', 'Kantor'];
-        for (const prefix of mainOptions) {
-            if (raw === prefix) return { main: prefix, detail: '' };
-            if (raw.startsWith(`${prefix} - `)) {
-                return { main: prefix, detail: raw.slice(prefix.length + 3).trim() };
-            }
-        }
-        return { main: 'TBR', detail: raw };
     };
 
     const isMyReportedIssue = (item) => {
@@ -1969,9 +1978,11 @@ export default function LeanIndex({
 
     const openEditModal = (issue) => {
         if (!issue) return;
-        const locParts = parseLocationParts(issue.location);
+        const locParts = parseStructuredLocation(issue.location);
         setEditMainLoc(locParts.main);
-        setEditDetailLoc(locParts.detail);
+        setEditArea(locParts.area);
+        setEditSpecificLoc(locParts.specific);
+        setEditAreaError('');
         setEditDescription(issue.description || '');
         setEditImage(null);
         setEditImagePreview(issue.image_url || null);
@@ -1987,9 +1998,19 @@ export default function LeanIndex({
         e.preventDefault();
         if (!showEditModal || isSubmitting) return;
 
-        const nextLocation = editDetailLoc.trim()
-            ? `${editMainLoc} - ${editDetailLoc.trim()}`
-            : editMainLoc;
+        const matchedEditArea = findMatchingAreaOption(editMainLoc, editArea);
+        if (!matchedEditArea) {
+            setEditAreaError(
+                isEn
+                    ? 'Please choose a valid Area from the dropdown list.'
+                    : 'Mohon pilih Area yang valid dari daftar saran yang tersedia.'
+            );
+            editAreaInputRef.current?.focus();
+            return;
+        }
+        setEditAreaError('');
+
+        const nextLocation = composeLocationString(editMainLoc, matchedEditArea, editSpecificLoc);
 
         setIsSubmitting(true);
         try {
@@ -2134,18 +2155,28 @@ export default function LeanIndex({
         if (isSubmitting) return;
 
         if (!formTargetDept) {
-            alert(isEn ? 'Please select the target department that will handle this issue.' : 'Mohon pilih departemen tujuan yang menangani isu ini.');
+            alert(isEn ? 'Please select the assigned department for this issue.' : 'Mohon pilih departemen ditugaskan untuk isu ini.');
             return;
         }
+
+        const matchedArea = findMatchingAreaOption(formMainLoc, formArea);
+        if (!matchedArea) {
+            setFormAreaError(
+                isEn
+                    ? 'Please choose a valid Area from the dropdown list.'
+                    : 'Mohon pilih Area yang valid dari daftar saran yang tersedia.'
+            );
+            formAreaInputRef.current?.focus();
+            return;
+        }
+        setFormAreaError('');
 
         if (!formTitle.trim()) {
             alert(isEn ? 'Please enter the issue title / problem found.' : 'Mohon isi judul / masalah yang ditemukan.');
             return;
         }
 
-        const fullLocation = formDetailLoc.trim()
-            ? `${formMainLoc} - ${formDetailLoc.trim()}`
-            : formMainLoc;
+        const fullLocation = composeLocationString(formMainLoc, matchedArea, formSpecificLoc);
 
         const actualReporter = myName;
         const actualReporterDept = hasOperationalDept ? myDept : null;
@@ -5468,15 +5499,15 @@ export default function LeanIndex({
                                 </div>
                             )}
 
-                            {/* 1. DEPARTEMEN TUJUAN (TERBUKA UNTUK SEMUA AKUN, PILIH 1 DEPARTEMEN PENANGAN) */}
+                            {/* 1. DEPARTEMEN DITUGASKAN (TERBUKA UNTUK SEMUA AKUN, PILIH 1 DEPARTEMEN PENANGAN) */}
                             <div>
                                 <label className="block text-xs font-bold text-slate-300 mb-1.5 flex items-center justify-between">
                                     <span className="flex items-center gap-1">
                                         <Building2 className="w-3.5 h-3.5 text-indigo-400" />
-                                        {isEn ? '1. Target Department *' : '1. Departemen Tujuan *'}
+                                        {isEn ? '1. Assigned Department *' : '1. Departemen Ditugaskan *'}
                                     </span>
                                     <span className="text-[10px] text-slate-400 font-normal">
-                                        {isEn ? 'Department assigned to fix this' : 'Departemen yang menangani'}
+                                        {isEn ? 'Department assigned to handle this' : 'Departemen yang ditugaskan'}
                                     </span>
                                 </label>
                                 <select
@@ -5484,10 +5515,10 @@ export default function LeanIndex({
                                     onChange={(e) => setFormTargetDept(e.target.value)}
                                     required
                                     className="w-full text-xs font-semibold bg-slate-800 border border-slate-700 rounded-lg px-3 py-2.5 text-white focus:outline-none focus:border-emerald-500 cursor-pointer"
-                                    aria-label={isEn ? 'Select target department' : 'Pilih departemen tujuan'}
+                                    aria-label={isEn ? 'Select assigned department' : 'Pilih departemen ditugaskan'}
                                 >
                                     <option value="">
-                                        {isEn ? '-- Select Target Department --' : '-- Pilih Departemen Penangan --'}
+                                        {isEn ? '-- Select Assigned Department --' : '-- Pilih Departemen Ditugaskan --'}
                                     </option>
                                     {(departments || []).map((dept) => (
                                         <option key={dept} value={dept}>
@@ -5504,36 +5535,23 @@ export default function LeanIndex({
                                 )}
                             </div>
 
-                            {/* 2. LOKASI (TBR, TPI, Kantor + Detail) */}
-                            <div>
-                                <label className="block text-xs font-bold text-slate-300 mb-1.5 flex items-center gap-1">
-                                    <MapPin className="w-3.5 h-3.5 text-emerald-400" />
-                                    {isEn ? '2. Issue Location *' : '2. Lokasi Masalah *'}
-                                </label>
-                                <div className="grid grid-cols-3 gap-2 mb-2">
-                                    {['TBR', 'TPI', 'Kantor'].map((loc) => (
-                                        <button
-                                            type="button"
-                                            key={loc}
-                                            onClick={() => setFormMainLoc(loc)}
-                                            className={`py-2 px-3 rounded-lg text-xs font-bold border text-center transition-all ${
-                                                formMainLoc === loc
-                                                    ? 'bg-emerald-600 text-white border-emerald-500 shadow-md ring-2 ring-emerald-500/30'
-                                                    : 'bg-slate-800 text-slate-300 border-slate-700 hover:border-slate-600'
-                                            }`}
-                                        >
-                                            {formatMainLocDisplay(loc)}
-                                        </button>
-                                    ))}
-                                </div>
-                                <input
-                                    type="text"
-                                    value={formDetailLoc}
-                                    onChange={(e) => setFormDetailLoc(e.target.value)}
-                                    placeholder={isEn ? 'Specific detail (e.g., Villa 05 / Jetty / Room 12)' : 'Detail spesifik (contoh: Villa 05 / Jetty / Kamar 12)'}
-                                    className="w-full text-xs bg-slate-800 border border-slate-700 rounded-lg px-3 py-2 text-white placeholder-slate-500 focus:outline-none focus:border-emerald-500"
-                                />
-                            </div>
+                            {/* 2. LOKASI (TBR, TPI, Kantor + Area | Spesifik) */}
+                            <LocationPickerFields
+                                mainLoc={formMainLoc}
+                                onChangeMainLoc={setFormMainLoc}
+                                selectedArea={formArea}
+                                onChangeSelectedArea={setFormArea}
+                                specificLoc={formSpecificLoc}
+                                onChangeSpecificLoc={setFormSpecificLoc}
+                                isDark={true}
+                                isEn={isEn}
+                                accent="emerald"
+                                formatMainLocDisplay={formatMainLocDisplay}
+                                areaInputRef={formAreaInputRef}
+                                errorMessage={formAreaError}
+                                onClearError={() => setFormAreaError('')}
+                                labelText={isEn ? '2. Issue Location *' : '2. Lokasi Masalah *'}
+                            />
 
                             {/* 3. ISU / JUDUL */}
                             <div>
@@ -6005,36 +6023,21 @@ export default function LeanIndex({
 
                                 {/* Editable Location */}
                                 <div>
-                                    <label className={`block text-xs font-bold mb-1.5 flex items-center gap-1 ${isDark ? 'text-slate-300' : 'text-slate-700'}`}>
-                                        <MapPin className="w-3.5 h-3.5 text-emerald-400" />
-                                        <span>{isEn ? 'Location *' : 'Lokasi Masalah *'}</span>
-                                    </label>
-                                    <div className="grid grid-cols-3 gap-2 mb-2">
-                                        {['TBR', 'TPI', 'Kantor'].map((loc) => (
-                                            <button
-                                                type="button"
-                                                key={loc}
-                                                onClick={() => setEditMainLoc(loc)}
-                                                className={`py-2 px-3 rounded-lg text-xs font-bold border text-center transition-all ${
-                                                    editMainLoc === loc
-                                                        ? 'bg-emerald-600 text-white border-emerald-500 shadow-sm'
-                                                        : isDark
-                                                            ? 'bg-slate-800 text-slate-300 border-slate-700 hover:border-slate-600'
-                                                            : 'bg-white text-slate-700 border-slate-300 hover:bg-slate-50'
-                                                }`}
-                                            >
-                                                {formatMainLocDisplay(loc)}
-                                            </button>
-                                        ))}
-                                    </div>
-                                    <input
-                                        type="text"
-                                        value={editDetailLoc}
-                                        onChange={(e) => setEditDetailLoc(e.target.value)}
-                                        placeholder={isEn ? 'Specific detail (e.g., Villa 05 / Jetty)' : 'Detail spesifik (contoh: Villa 05 / Jetty)'}
-                                        className={`w-full text-xs rounded-lg px-3 py-2 border focus:outline-none focus:border-indigo-500 ${
-                                            isDark ? 'bg-slate-800 border-slate-700 text-white placeholder-slate-500' : 'bg-white border-slate-300 text-slate-900'
-                                        }`}
+                                    <LocationPickerFields
+                                        mainLoc={editMainLoc}
+                                        onChangeMainLoc={setEditMainLoc}
+                                        selectedArea={editArea}
+                                        onChangeSelectedArea={setEditArea}
+                                        specificLoc={editSpecificLoc}
+                                        onChangeSpecificLoc={setEditSpecificLoc}
+                                        isDark={isDark}
+                                        isEn={isEn}
+                                        accent="indigo"
+                                        formatMainLocDisplay={formatMainLocDisplay}
+                                        areaInputRef={editAreaInputRef}
+                                        errorMessage={editAreaError}
+                                        onClearError={() => setEditAreaError('')}
+                                        labelText={isEn ? 'Location *' : 'Lokasi Masalah *'}
                                     />
                                     {editMapResort && (
                                         <div className="mt-2 p-2 rounded-lg bg-amber-500/10 border border-amber-500/30 flex items-center justify-between text-[11px]">
