@@ -251,7 +251,15 @@ export default function LocationPickerFields({
                                                     </div>
                                                 )}
                                             </div>
-                                            {active && <Check className="w-3.5 h-3.5 text-emerald-400 shrink-0" />}
+                                            <div className="flex items-center gap-1.5 shrink-0">
+                                                {opt.mapPin && (
+                                                    <MapPin
+                                                        className="w-3 h-3 text-emerald-400/75"
+                                                        title={isEn ? 'Auto-pins on island map' : 'Otomatis pin di peta pulau'}
+                                                    />
+                                                )}
+                                                {active && <Check className="w-3.5 h-3.5 text-emerald-400" />}
+                                            </div>
                                         </button>
                                     );
                                 })

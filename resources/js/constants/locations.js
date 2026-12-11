@@ -79,11 +79,11 @@ export const TPI_MASTERPLAN_ZONES = [
     {
         num: 9,
         id: 'gudang_hk',
-        name: 'Gudang HK',
-        enName: 'Housekeeping Storage',
+        name: 'Gudang HK / Linen',
+        enName: 'Housekeeping & Linen Storage',
         x: 33.57,
         y: 31.47,
-        keywords: ['gudang hk', 'housekeeping', 'linen', 'laundry', 'store hk', 'gudang housekeeping'],
+        keywords: ['gudang hk', 'gudang hk / linen', 'housekeeping', 'linen', 'laundry', 'store hk', 'gudang housekeeping'],
     },
     {
         num: 10,
@@ -96,12 +96,12 @@ export const TPI_MASTERPLAN_ZONES = [
     },
     {
         num: 11,
-        id: 'workshop_wood',
-        name: 'Bengkel Kayu',
-        enName: 'Carpentry Workshop',
+        id: 'gudang_bokasi',
+        name: 'Gudang Bokasi',
+        enName: 'Bokashi Compost Storage',
         x: 53.60,
         y: 47.68,
-        keywords: ['bengkel kayu', 'carpentry', 'wood workshop', 'pertukangan', 'tukang kayu'],
+        keywords: ['gudang bokasi', 'bokasi', 'bokashi', 'kompos', 'compost', 'organik', 'bengkel kayu'],
     },
     {
         num: 12,
@@ -201,6 +201,51 @@ export const TPI_MASTERPLAN_ZONES = [
         x: 59.04,
         y: 82.42,
         keywords: ['rencana', 'akomodasi rencana', 'pantai selatan', 'vila rencana'],
+    },
+    {
+        num: 23,
+        id: 'elevated_ramp',
+        name: 'Elevated Ramp',
+        enName: 'Elevated Ramp',
+        x: 16.4,
+        y: 46.5,
+        keywords: ['elevated ramp', 'ramp', 'jembatan bukit', 'akses bukit', 'jalan layang', 'tanjakan'],
+    },
+    {
+        num: 24,
+        id: 'solar_farm',
+        name: 'Solar Farm',
+        enName: 'Solar Farm',
+        x: 56.8,
+        y: 58.0,
+        keywords: ['solar farm', 'solar', 'panel surya', 'surya', 'plts', 'solar panel'],
+    },
+    {
+        num: 25,
+        id: 'battery_room',
+        name: 'Battery Room',
+        enName: 'Battery Room',
+        x: 55.6,
+        y: 53.5,
+        keywords: ['battery room', 'baterai', 'battery', 'ruang baterai', 'inverter', 'aki', 'accu'],
+    },
+    {
+        num: 26,
+        id: 'fuel_tank',
+        name: 'Fuel Tank / Gudang BBM',
+        enName: 'Fuel Tank / Fuel Storage',
+        x: 68.5,
+        y: 42.5,
+        keywords: ['fuel tank', 'gudang bbm', 'bbm', 'bensin', 'tangki bahan bakar', 'fuel', 'bahan bakar'],
+    },
+    {
+        num: 27,
+        id: 'ridge_pavilion',
+        name: 'Ridge Pavilion',
+        enName: 'Ridge Pavilion',
+        x: 20.8,
+        y: 55.5,
+        keywords: ['ridge pavilion', 'pavilion', 'pendopo bukit', 'balai bukit', 'puncak bukit', 'ridge'],
     },
 ];
 
@@ -318,9 +363,12 @@ export const TPI_PRESET_LOCATIONS = [
     'Vila Terapung 06', 'Vila Terapung 07', 'Vila Terapung 08', 'Vila Terapung 09', 'Vila Terapung 10',
     'Vila Terapung 11', 'Vila Terapung 12', 'Vila Terapung 13', 'Vila Terapung 14', 'Vila Terapung 15',
     'Restoran & Kantor', 'Kolam Renang', 'Jetty Kedatangan', 'Ruang Pertemuan', 'Spa Pavillion',
-    'Pelantar', 'Vila Bukit Telunas', 'Gudang HK', 'Gudang / Genset', 'Bengkel Kayu',
-    'Jetty Logistik', 'Bengkel Kapal', 'Reservoir Air', 'Asrama Karyawan Pria', 'Asrama Karyawan Wanita',
-    'Rumah Manager', 'Rumah Karyawan', 'Area Rekreasi', 'Area Konservasi & Edukasi'
+    'Pelantar (Boardwalk)', 'Vila Bukit Telunas', 'Ridge Pavilion', 'Elevated Ramp',
+    'Gudang HK / Linen', 'Asrama Karyawan', 'Gudang Bokasi', 'Asrama Karyawan Pria',
+    'Asrama Karyawan Wanita', 'Rumah Karyawan', 'Gudang / Genset', 'Solar Farm', 'Battery Room',
+    'Fuel Tank / Gudang BBM', 'Area Rekreasi', 'Area Konservasi & Edukasi', 'Jetty Logistik',
+    'Bengkel Kapal', 'Reservoir Air', 'Rumah Manager', 'Akomodasi Tamu (Rencana)',
+    'Jalur Treking', 'Area Bakau / Mangrove',
 ];
 
 /**
@@ -353,12 +401,34 @@ export const KANTOR_PRESET_LOCATIONS = [
 const TPI_VILLA_AREA_OPTIONS = Array.from({ length: 15 }, (_, idx) => {
     const num = String(idx + 1).padStart(2, '0');
     const shortNum = String(idx + 1);
+    const label = `Vila Terapung ${num}`;
     return {
-        name: `Vila Terapung ${num}`,
+        name: label,
         enName: `Overwater Villa ${num}`,
         keywords: ['villa', 'vila', 'overwater', 'terapung', 'kamar', 'unit', `villa ${num}`, `villa ${shortNum}`, `vila ${num}`, `vila ${shortNum}`, `kamar ${num}`, `unit ${num}`],
+        mapPin: {
+            resort: 'TPI',
+            x: Number((18.4 + idx * 1.67).toFixed(2)),
+            y: 13.0,
+            label,
+        },
     };
 });
+
+const TPI_EXTRA_AREA_OPTIONS = [
+    {
+        name: 'Jalur Treking',
+        enName: 'Trekking Trail',
+        keywords: ['jalur treking', 'treking', 'trekking', 'hiking', 'trail', 'jogging track', 'jalan setapak'],
+        mapPin: { resort: 'TPI', x: 42.0, y: 38.0, label: 'Jalur Treking' },
+    },
+    {
+        name: 'Area Bakau / Mangrove',
+        enName: 'Mangrove Area',
+        keywords: ['bakau', 'mangrove', 'hutan bakau', 'area bakau', 'mangrove area'],
+        mapPin: { resort: 'TPI', x: 55.0, y: 31.5, label: 'Area Bakau / Mangrove' },
+    },
+];
 
 export const AREA_OPTIONS_BY_LOCATION = {
     TPI: [
@@ -369,88 +439,106 @@ export const AREA_OPTIONS_BY_LOCATION = {
                 name: z.name,
                 enName: z.enName,
                 keywords: Array.isArray(z.keywords) ? z.keywords : [],
+                mapPin: { resort: 'TPI', x: z.x, y: z.y, label: z.name },
             })),
+        ...TPI_EXTRA_AREA_OPTIONS,
     ],
     TBR: [
         {
             name: 'Dining Room (Overwater)',
             enName: 'Main Dining Pavilion',
             keywords: ['dining room', 'restoran', 'dining', 'meja makan', 'makan', 'lodge overwater dining', 'restoran lama'],
+            mapPin: { resort: 'TBR', x: 23.5, y: 86.8, label: 'Dining Room (Overwater)' },
         },
         {
             name: 'New Dining Room',
             enName: 'New Dining Room',
             keywords: ['new dining room', 'new dining', 'restoran baru', 'dining baru', 'paviliun makan baru'],
+            mapPin: { resort: 'TBR', x: 30.2, y: 86.8, label: 'New Dining Room' },
         },
         {
             name: 'Lounge Deck',
             enName: 'Lounge Deck',
             keywords: ['lounge', 'lounge deck', 'balkon santai', 'deck tengah', 'ruang santai'],
+            mapPin: { resort: 'TBR', x: 23.0, y: 78.5, label: 'Lounge Deck' },
         },
         {
             name: 'Meeting Room',
             enName: 'Meeting Room',
             keywords: ['meeting room', 'ruang pertemuan', 'ruang rapat', 'meeting', 'briefing room', 'serbaguna tbr'],
+            mapPin: { resort: 'TBR', x: 28.0, y: 43.8, label: 'Meeting Room' },
         },
         {
             name: 'Overwater Bungalow with Balcony',
             enName: 'Overwater Bungalow with Balcony',
             keywords: ['overwater bungalow with balcony', 'overwater bungalow', 'bungalow with balcony', 'chalet balkon', 'villa balkon', 'chalet timur'],
+            mapPin: { resort: 'TBR', x: 14.2, y: 67.5, label: 'Overwater Bungalow with Balcony' },
         },
         {
             name: 'Overwater 3-Bedroom Bungalow (Loft)',
             enName: '3-Bedroom Bungalow with Loft',
             keywords: ['3 bedroom', '3-bedroom', 'bungalow loft', '3 br', 'villa 3 kamar', 'family bungalow', 'loft & balcony', 'villa selatan'],
+            mapPin: { resort: 'TBR', x: 14.2, y: 88.0, label: 'Overwater 3-Bedroom Bungalow (Loft)' },
         },
         {
             name: 'Overwater Bungalow (Tengah)',
             enName: 'Inner Overwater Bungalow',
             keywords: ['overwater bungalow tengah', 'bungalow tengah', 'inner bungalow', 'chalet tengah'],
+            mapPin: { resort: 'TBR', x: 19.2, y: 59.4, label: 'Overwater Bungalow (Tengah)' },
         },
         {
             name: 'Overwater Rooms (Kamar Titian)',
             enName: 'Overwater Rooms (West)',
             keywords: ['overwater room', 'kamar overwater', 'room 1', 'room 2', 'room 3', 'room 4', 'kamar barat', 'kamar titian'],
+            mapPin: { resort: 'TBR', x: 28.0, y: 53.5, label: 'Overwater Rooms (Kamar Titian)' },
         },
         {
             name: 'Dorm Room',
             enName: 'Dormitory Rooms',
             keywords: ['dorm room', 'dorm', 'dormitory', 'kamar dorm', 'asrama', 'mes', 'kamar staf titian'],
+            mapPin: { resort: 'TBR', x: 28.0, y: 65.5, label: 'Dorm Room' },
         },
         {
             name: 'Swimming Area (Laut)',
             enName: 'Designated Swimming Area',
             keywords: ['swimming area', 'area berenang', 'kolam laut', 'laut renang', 'swimming', 'lagoon'],
+            mapPin: { resort: 'TBR', x: 51.5, y: 78.0, label: 'Swimming Area (Laut)' },
         },
         {
             name: 'Area Pantai & Resepsionis',
             enName: 'Beachfront & Reception',
             keywords: ['beach', 'pantai', 'resepsionis', 'reception', 'lobby'],
+            mapPin: { resort: 'TBR', x: 45.0, y: 18.5, label: 'Area Pantai & Resepsionis' },
         },
         {
             name: 'Restoran & Dapur Pantai',
             enName: 'Beach Restaurant & Kitchen',
             keywords: ['restoran pantai', 'dapur', 'kitchen', 'bar', 'f&b', 'cooking', 'masak'],
+            mapPin: { resort: 'TBR', x: 45.0, y: 18.5, label: 'Restoran & Dapur Pantai' },
         },
         {
             name: 'Dermaga Boat TBR',
             enName: 'TBR Boat Jetty',
             keywords: ['dermaga', 'jetty', 'boat', 'dock', 'kapal', 'kedatangan'],
+            mapPin: { resort: 'TBR', x: 45.0, y: 18.5, label: 'Dermaga Boat TBR' },
         },
         {
             name: 'Genset & Utilitas TBR',
             enName: 'TBR Genset & Utilities',
             keywords: ['genset', 'utilitas', 'listrik', 'powerhouse', 'panel', 'pompa', 'ro', 'air'],
+            mapPin: { resort: 'TBR', x: 45.0, y: 18.5, label: 'Genset & Utilitas TBR' },
         },
         {
             name: 'Mes Staf TBR',
             enName: 'TBR Staff Dormitory',
             keywords: ['mes staf', 'mess staf', 'mess', 'asrama staf', 'kamar staf'],
+            mapPin: { resort: 'TBR', x: 45.0, y: 18.5, label: 'Mes Staf TBR' },
         },
         {
             name: 'Kids Club TBR',
             enName: 'Kids Club TBR',
             keywords: ['kids club', 'anak', 'playground', 'bermain'],
+            mapPin: { resort: 'TBR', x: 45.0, y: 18.5, label: 'Kids Club TBR' },
         },
     ],
     Kantor: [
@@ -596,6 +684,67 @@ export function parseLocationParts(rawLoc) {
 }
 
 /**
+ * Resolve automatic map pin coordinates { resort, x, y, label } for an official Area, or null.
+ */
+export function getAreaMapPin(mainLoc, areaName) {
+    const canonical = findMatchingAreaOption(mainLoc, areaName);
+    if (!canonical) return null;
+    const options = getAreaOptionsForMainLocation(mainLoc);
+    const found = options.find((opt) => opt.name === canonical);
+    if (!found || !found.mapPin) return null;
+    return { ...found.mapPin };
+}
+
+/**
+ * Resolve high-level dashboard location bucket ('TPI' | 'TBR' | 'Kantor' | null) for an issue.
+ */
+export function resolveIssueMainLocation(issue) {
+    if (!issue) return null;
+    const rawLoc = String(issue.location || '').trim();
+    const loc = rawLoc.toLowerCase();
+
+    if (loc === 'tbr' || loc.startsWith('tbr -') || loc.startsWith('tbr ')) return 'TBR';
+    if (loc === 'tpi' || loc.startsWith('tpi -') || loc.startsWith('tpi ')) return 'TPI';
+    if (
+        loc === 'kantor' ||
+        loc.startsWith('kantor -') ||
+        loc.startsWith('kantor ') ||
+        loc === 'office' ||
+        loc.startsWith('office -') ||
+        loc.startsWith('office ')
+    ) {
+        return 'Kantor';
+    }
+
+    if (issue.map_resort === 'TBR' || issue.map_resort === 'TPI') {
+        return issue.map_resort;
+    }
+
+    const resolved = resolveIssueResortAndZone(issue);
+    if (resolved.isOffice) return 'Kantor';
+    if (resolved.resort === 'TBR' || resolved.resort === 'TPI') return resolved.resort;
+
+    const title = String(issue.title || '').toLowerCase();
+    const full = `${loc} ${title}`;
+    if (
+        full.includes('kantor') ||
+        full.includes('office') ||
+        full.includes('batam') ||
+        full.includes('sekupang') ||
+        full.includes('purchasing') ||
+        full.includes('hr & general affair') ||
+        full.includes('admin & keuangan') ||
+        full.includes('ruang server')
+    ) {
+        return 'Kantor';
+    }
+    if (loc.includes('tbr') || loc.includes('beach resort') || title.includes('tbr')) return 'TBR';
+    if (loc.includes('tpi') || loc.includes('private island') || title.includes('tpi')) return 'TPI';
+
+    return null;
+}
+
+/**
  * Resolves an issue to its corresponding Resort ('TPI', 'TBR', or 'OFFICE')
  * and matching spatial masterplan zone.
  */
@@ -684,10 +833,12 @@ export function resolveIssueResortAndZone(issue) {
         }
         matchedZone = matchedKey ? TBR_MASTERPLAN_ZONES.find(z => z.id === matchedKey) : null;
     } else {
-        // TPI matching against 22 official masterplan facilities
-        if (loc.includes('bukit') || fullText.includes('vila bukit') || fullText.includes('villa bukit') || fullText.includes('ridge')) {
+        // TPI matching against 27 official masterplan facilities
+        if (loc.includes('ridge pavilion') || fullText.includes('ridge pavilion') || fullText.includes('pendopo bukit') || fullText.includes('balai bukit')) {
+            matchedKey = 'ridge_pavilion';
+        } else if (loc.includes('bukit') || fullText.includes('vila bukit') || fullText.includes('villa bukit') || fullText.includes('ridge')) {
             matchedKey = 'villas_ridge';
-        } else if (loc.includes('villa') || loc.includes('kamar') || loc.includes('overwater')) {
+        } else if (loc.includes('villa') || loc.includes('vila terapung') || loc.includes('kamar') || loc.includes('overwater')) {
             matchedKey = 'villas_overwater';
         } else {
             for (const zone of TPI_MASTERPLAN_ZONES) {

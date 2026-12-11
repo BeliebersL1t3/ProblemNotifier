@@ -79,6 +79,8 @@ import {
     resolveIssueResortAndZone,
     composeLocationString,
     findMatchingAreaOption,
+    getAreaMapPin,
+    resolveIssueMainLocation,
     parseLocationParts as parseStructuredLocation,
 } from '@/constants/locations';
 import { normalizeDepartment } from '@/constants/staff';
@@ -231,6 +233,7 @@ export default function LeanIndex({
     const [selectedMonthFilter, setSelectedMonthFilter] = useState('all');
     const [showTransferredOut, setShowTransferredOut] = useState(false);
     const [showMyReports, setShowMyReports] = useState(false);
+    const [selectedLocationFilter, setSelectedLocationFilter] = useState('all'); // 'all' | 'TBR' | 'TPI' | 'Kantor'
 
     // --- ERP Customization States ---
     const [visibleColumns, setVisibleColumns] = useState(() => {
@@ -656,6 +659,7 @@ export default function LeanIndex({
     const [editMapX, setEditMapX] = useState(null);
     const [editMapY, setEditMapY] = useState(null);
     const [editMapLabel, setEditMapLabel] = useState('');
+    const [editPinSource, setEditPinSource] = useState(null); // 'manual' | 'auto' | null
     const [resolveConfirmMultiDept, setResolveConfirmMultiDept] = useState(false);
     const [lightboxImage, setLightboxImage] = useState(null);
     const [lightboxZoomed, setLightboxZoomed] = useState(false);
@@ -1269,6 +1273,38 @@ export default function LeanIndex({
     const [formMapX, setFormMapX] = useState(null);
     const [formMapY, setFormMapY] = useState(null);
     const [formMapLabel, setFormMapLabel] = useState('');
+    const [formPinSource, setFormPinSource] = useState(null); // 'manual' | 'auto' | null
+
+    const handleReportMainLocChange = (nextMain) => {
+        setFormMainLoc(nextMain);
+        if (formPinSource === 'auto') {
+            setFormMapResort(null);
+            setFormMapX(null);
+            setFormMapY(null);
+            setFormMapLabel('');
+            setFormPinSource(null);
+        }
+    };
+
+    const handleReportAreaChange = (areaName) => {
+        setFormArea(areaName);
+        if (formPinSource !== 'manual') {
+            const pin = areaName ? getAreaMapPin(formMainLoc, areaName) : null;
+            if (pin) {
+                setFormMapResort(pin.resort);
+                setFormMapX(pin.x);
+                setFormMapY(pin.y);
+                setFormMapLabel(pin.label || areaName);
+                setFormPinSource('auto');
+            } else if (formPinSource === 'auto') {
+                setFormMapResort(null);
+                setFormMapX(null);
+                setFormMapY(null);
+                setFormMapLabel('');
+                setFormPinSource(null);
+            }
+        }
+    };
 
     const handleOpenCreateIssueFromMap = ({ resort, x, y, label }) => {
         const targetMain = (resort === 'TPI' || resort === 'TBR') ? resort : formMainLoc;
@@ -1276,6 +1312,7 @@ export default function LeanIndex({
         setFormMapX(x);
         setFormMapY(y);
         setFormMapLabel(label || '');
+        setFormPinSource('manual');
         if (resort === 'TPI' || resort === 'TBR') {
             setFormMainLoc(resort);
         }
@@ -1908,6 +1945,7 @@ export default function LeanIndex({
         setFormMapX(null);
         setFormMapY(null);
         setFormMapLabel('');
+        setFormPinSource(null);
         setFormImage(null);
         setFormPreviewSafely(null);
         setStaffReporterName('');
@@ -1976,6 +2014,37 @@ export default function LeanIndex({
         };
     };
 
+    const handleEditMainLocChange = (nextMain) => {
+        setEditMainLoc(nextMain);
+        if (editPinSource === 'auto') {
+            setEditMapResort(null);
+            setEditMapX(null);
+            setEditMapY(null);
+            setEditMapLabel('');
+            setEditPinSource(null);
+        }
+    };
+
+    const handleEditAreaChange = (areaName) => {
+        setEditArea(areaName);
+        if (editPinSource !== 'manual') {
+            const pin = areaName ? getAreaMapPin(editMainLoc, areaName) : null;
+            if (pin) {
+                setEditMapResort(pin.resort);
+                setEditMapX(pin.x);
+                setEditMapY(pin.y);
+                setEditMapLabel(pin.label || areaName);
+                setEditPinSource('auto');
+            } else if (editPinSource === 'auto') {
+                setEditMapResort(null);
+                setEditMapX(null);
+                setEditMapY(null);
+                setEditMapLabel('');
+                setEditPinSource(null);
+            }
+        }
+    };
+
     const openEditModal = (issue) => {
         if (!issue) return;
         const locParts = parseStructuredLocation(issue.location);
@@ -1991,6 +2060,7 @@ export default function LeanIndex({
         setEditMapX(issue.map_x ?? null);
         setEditMapY(issue.map_y ?? null);
         setEditMapLabel(issue.map_label || '');
+        setEditPinSource(issue.map_resort ? 'manual' : null);
         setShowEditModal(issue);
     };
 
@@ -3253,6 +3323,13 @@ export default function LeanIndex({
                 }
             }
 
+            // 1B. Main Location Filter (Semua | TBR | TPI | Kantor)
+            if (selectedLocationFilter !== 'all') {
+                if (resolveIssueMainLocation(item) !== selectedLocationFilter) {
+                    return false;
+                }
+            }
+
             // 2. Status checklist filtering
             if (!selectedStatuses[item.status]) {
                 return false;
@@ -3351,9 +3428,9 @@ export default function LeanIndex({
             // Tie-breaker: newest first
             return new Date(b.created_at || 0) - new Date(a.created_at || 0);
         });
-        }, [issues, selectedMonthFilter, selectedStatuses, selectedDeptFilter, showTransferredOut, showMyReports, searchQuery, sortBy, currentUser, hasOperationalDept, myDept]);
+        }, [issues, selectedMonthFilter, selectedStatuses, selectedDeptFilter, selectedLocationFilter, showTransferredOut, showMyReports, searchQuery, sortBy, currentUser, hasOperationalDept, myDept]);
 
-    // Counters for status filters and totals (aligned with Month + normalized Department / My Reports filters)
+    // Counters for status filters and totals (aligned with Month + normalized Department / My Reports / Location filters)
     const counts = useMemo(() => {
         const targetMonthNum = selectedMonthFilter !== 'all' ? parseInt(selectedMonthFilter, 10) : null;
         const normalizedDeptFilter = selectedDeptFilter !== 'all' ? normalizeDepartment(selectedDeptFilter).toLowerCase() : null;
@@ -3376,7 +3453,7 @@ export default function LeanIndex({
             return Array.isArray(item.transfer_history) && item.transfer_history.length > 0;
         }).length;
 
-        const baseItems = monthItems.filter((item) => {
+        const scopeBaseItems = monthItems.filter((item) => {
             if (showMyReports) {
                 return isMyReportedIssue(item);
             }
@@ -3395,14 +3472,25 @@ export default function LeanIndex({
             return true;
         });
 
+        const locationCounts = {
+            all: scopeBaseItems.length,
+            TBR: scopeBaseItems.filter((i) => resolveIssueMainLocation(i) === 'TBR').length,
+            TPI: scopeBaseItems.filter((i) => resolveIssueMainLocation(i) === 'TPI').length,
+            Kantor: scopeBaseItems.filter((i) => resolveIssueMainLocation(i) === 'Kantor').length,
+        };
+
+        const baseItems = selectedLocationFilter !== 'all'
+            ? scopeBaseItems.filter((i) => resolveIssueMainLocation(i) === selectedLocationFilter)
+            : scopeBaseItems;
+
         const total = baseItems.length;
         const open = baseItems.filter((i) => i.status === 'open').length;
         const inProgress = baseItems.filter((i) => i.status === 'in_progress').length;
         const pending = baseItems.filter((i) => i.status === 'pending').length;
         const resolved = baseItems.filter((i) => i.status === 'resolved').length;
 
-        return { total, open, inProgress, pending, resolved, transferredOut, myReports };
-    }, [issues, selectedMonthFilter, selectedDeptFilter, showTransferredOut, showMyReports, currentUser, hasOperationalDept, myDept]);
+        return { total, open, inProgress, pending, resolved, transferredOut, myReports, locationCounts };
+    }, [issues, selectedMonthFilter, selectedDeptFilter, selectedLocationFilter, showTransferredOut, showMyReports, currentUser, hasOperationalDept, myDept]);
 
     const formatMainLocDisplay = (loc) => {
         if (isEn && loc === 'Kantor') return 'Office';
@@ -3874,8 +3962,9 @@ export default function LeanIndex({
                     </div>
                 </div>
 
-                {/* Row 3: MULTI-SELECT STATUS CHECKLIST PILLS & PRESETS */}
-                <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2 mb-3 p-2 rounded-xl border liquid-glass-subtle">
+                {/* Row 3: MULTI-SELECT STATUS CHECKLIST PILLS, LOCATION FILTER CHIPS & PRESETS */}
+                <div className="flex flex-col gap-2 mb-3 p-2 rounded-xl border liquid-glass-subtle">
+                    <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2">
                     {/* Status Checklist Pills: 4-Column Grid on Mobile (Non-scrollable, fits 100% width), Flex on Desktop */}
                     <div className="grid grid-cols-4 gap-1.5 sm:flex sm:items-center sm:gap-1.5 w-full sm:w-auto">
                         {/* Open Checkbox Pill */}
@@ -4096,6 +4185,60 @@ export default function LeanIndex({
                             </button>
                         )}
                     </div>
+                    </div>
+
+                    {/* Island / Office Quick Filter Chips (Semua | TBR | TPI | Kantor) */}
+                    <div className={`pt-2 border-t flex items-center gap-1.5 flex-wrap ${
+                        isDark ? 'border-slate-700/40' : 'border-slate-200/80'
+                    }`}>
+                        <span className={`inline-flex items-center gap-1 text-[10.5px] font-semibold mr-1 ${
+                            isDark ? 'text-slate-400' : 'text-slate-500'
+                        }`}>
+                            <MapPin className="w-3 h-3 text-emerald-400" />
+                            <span>{isEn ? 'Location:' : 'Lokasi:'}</span>
+                        </span>
+                        {[
+                            { key: 'all', label: isEn ? 'All' : 'Semua' },
+                            { key: 'TBR', label: 'TBR' },
+                            { key: 'TPI', label: 'TPI' },
+                            { key: 'Kantor', label: isEn ? 'Office' : 'Kantor' },
+                        ].map((locOpt) => {
+                            const isActive = selectedLocationFilter === locOpt.key;
+                            const locCount = counts.locationCounts?.[locOpt.key] ?? 0;
+                            return (
+                                <button
+                                    key={locOpt.key}
+                                    type="button"
+                                    onClick={() => {
+                                        if (locOpt.key === 'all') {
+                                            setSelectedLocationFilter('all');
+                                        } else {
+                                            setSelectedLocationFilter((prev) => (prev === locOpt.key ? 'all' : locOpt.key));
+                                        }
+                                    }}
+                                    aria-pressed={isActive}
+                                    className={`px-2.5 py-1 rounded-lg border text-[11px] font-semibold inline-flex items-center gap-1.5 transition-all cursor-pointer ${
+                                        isActive
+                                            ? isDark
+                                                ? 'bg-emerald-600/25 border-emerald-400/60 text-emerald-200 shadow-xs'
+                                                : 'bg-emerald-600 border-emerald-600 text-white keep-white shadow-xs'
+                                            : isDark
+                                            ? 'bg-white/5 hover:bg-white/10 border-white/10 text-slate-300'
+                                            : 'bg-white hover:bg-slate-50 border-slate-200 text-slate-700'
+                                    }`}
+                                >
+                                    <span>{locOpt.label}</span>
+                                    <span className={`font-mono text-[10px] px-1.5 py-0.2 rounded-full tabular-nums ${
+                                        isActive
+                                            ? (isDark ? 'bg-black/25 text-emerald-200' : 'bg-black/20 text-white')
+                                            : (isDark ? 'bg-slate-900/70 text-slate-400' : 'bg-slate-100 text-slate-500')
+                                    }`}>
+                                        {isIssuesLoaded ? locCount : '-'}
+                                    </span>
+                                </button>
+                            );
+                        })}
+                    </div>
                 </div>
 
                 {/* DATA PRESENTATION: EMPTY STATE OR ERP TABLE / CARDS */}
@@ -4114,25 +4257,28 @@ export default function LeanIndex({
                         <p className="text-xs text-slate-500 mt-1 max-w-sm mx-auto">
                             {searchQuery
                                 ? (isEn ? `No issues matched the keyword "${searchQuery}".` : `Tidak ditemukan isu yang cocok dengan kata kunci "${searchQuery}".`)
+                                : selectedLocationFilter !== 'all'
+                                ? (isEn ? `No issues found in ${formatMainLocDisplay(selectedLocationFilter)} under active status filters.` : `Tidak ada masalah di lokasi ${formatMainLocDisplay(selectedLocationFilter)} untuk filter status aktif.`)
                                 : selectedDeptFilter !== 'all'
                                 ? (isEn ? `No issues found for ${formatDeptDisplay(selectedDeptFilter)} department.` : `Tidak ada masalah untuk departemen ${selectedDeptFilter}.`)
                                 : (isEn ? 'No issues in the list yet.' : 'Belum ada masalah di dalam daftar.')}
                         </p>
-                        <div className="mt-4 flex items-center justify-center gap-2">
+                        <div className="mt-4 flex items-center justify-center gap-2 flex-wrap">
                             {searchQuery ? (
                                 <button
                                     onClick={() => setSearchQuery('')}
-                                    className="px-3.5 py-1.5 rounded-xl bg-slate-800 hover:bg-slate-700 text-slate-300 text-xs font-semibold"
+                                    className="px-3.5 py-1.5 rounded-xl bg-slate-800 hover:bg-slate-700 text-slate-300 text-xs font-semibold cursor-pointer"
                                 >
                                     {isEn ? 'Reset Search' : 'Reset Pencarian'}
                                 </button>
-                            ) : (
-                                <p className="text-[11px] text-slate-500 italic">
-                                    {isEn
-                                        ? 'New issue reporting is centrally managed via the WhatsApp Bot.'
-                                        : 'Pelaporan isu baru dilakukan secara terpusat melalui WhatsApp Bot.'}
-                                </p>
-                            )}
+                            ) : selectedLocationFilter !== 'all' ? (
+                                <button
+                                    onClick={() => setSelectedLocationFilter('all')}
+                                    className="px-3.5 py-1.5 rounded-xl bg-slate-800 hover:bg-slate-700 text-slate-300 text-xs font-semibold cursor-pointer"
+                                >
+                                    {isEn ? 'Show All Locations' : 'Tampilkan Semua Lokasi'}
+                                </button>
+                            ) : null}
                         </div>
                     </div>
                 ) : viewMode === 'table' ? (
@@ -5470,18 +5616,23 @@ export default function LeanIndex({
                                 </span>
                             </div>
 
-                            {/* PINNED LOCATION BADGE IF OPENED FROM MAP */}
+                            {/* PINNED LOCATION BADGE (FROM MAP OR AUTO-PIN AREA) */}
                             {formMapResort && (
-                                <div className="p-2.5 rounded-xl bg-amber-500/10 border border-amber-500/30 flex items-center justify-between text-xs">
-                                    <div className="flex items-center gap-2 text-amber-300 font-semibold">
+                                <div className="p-2.5 rounded-xl bg-amber-500/10 border border-amber-500/30 flex items-center justify-between gap-2 text-xs">
+                                    <div className="flex items-center gap-2 text-amber-300 font-semibold min-w-0">
                                         <MapPin className="w-4 h-4 text-amber-400 shrink-0" />
-                                        <span>
+                                        <span className="truncate">
                                             {isEn ? 'Pinned Location:' : 'Titik Lokasi Peta:'}{' '}
                                             <strong className="text-white">{formMapResort}</strong> (
                                             {typeof formMapX === 'number' ? formMapX.toFixed(1) : formMapX}%,{' '}
                                             {typeof formMapY === 'number' ? formMapY.toFixed(1) : formMapY}%)
                                             {formMapLabel ? ` • ${formMapLabel}` : ''}
                                         </span>
+                                        {formPinSource === 'auto' && (
+                                            <span className="px-1.5 py-0.2 rounded bg-emerald-500/20 text-emerald-300 border border-emerald-500/35 text-[9.5px] font-bold shrink-0">
+                                                Auto-Pin
+                                            </span>
+                                        )}
                                     </div>
                                     <button
                                         type="button"
@@ -5490,8 +5641,9 @@ export default function LeanIndex({
                                             setFormMapX(null);
                                             setFormMapY(null);
                                             setFormMapLabel('');
+                                            setFormPinSource(null);
                                         }}
-                                        className="text-slate-400 hover:text-rose-400 text-[11px] underline"
+                                        className="text-slate-400 hover:text-rose-400 text-[11px] underline shrink-0 cursor-pointer"
                                         title={isEn ? 'Remove map pin' : 'Hapus pin lokasi'}
                                     >
                                         {isEn ? 'Clear Pin' : 'Hapus Pin'}
@@ -5538,9 +5690,9 @@ export default function LeanIndex({
                             {/* 2. LOKASI (TBR, TPI, Kantor + Area | Spesifik) */}
                             <LocationPickerFields
                                 mainLoc={formMainLoc}
-                                onChangeMainLoc={setFormMainLoc}
+                                onChangeMainLoc={handleReportMainLocChange}
                                 selectedArea={formArea}
-                                onChangeSelectedArea={setFormArea}
+                                onChangeSelectedArea={handleReportAreaChange}
                                 specificLoc={formSpecificLoc}
                                 onChangeSpecificLoc={setFormSpecificLoc}
                                 isDark={true}
@@ -6025,9 +6177,9 @@ export default function LeanIndex({
                                 <div>
                                     <LocationPickerFields
                                         mainLoc={editMainLoc}
-                                        onChangeMainLoc={setEditMainLoc}
+                                        onChangeMainLoc={handleEditMainLocChange}
                                         selectedArea={editArea}
-                                        onChangeSelectedArea={setEditArea}
+                                        onChangeSelectedArea={handleEditAreaChange}
                                         specificLoc={editSpecificLoc}
                                         onChangeSpecificLoc={setEditSpecificLoc}
                                         isDark={isDark}
@@ -6040,10 +6192,17 @@ export default function LeanIndex({
                                         labelText={isEn ? 'Location *' : 'Lokasi Masalah *'}
                                     />
                                     {editMapResort && (
-                                        <div className="mt-2 p-2 rounded-lg bg-amber-500/10 border border-amber-500/30 flex items-center justify-between text-[11px]">
-                                            <span className="text-amber-300 font-medium">
-                                                Pin: {editMapResort} ({editMapLabel || 'Custom'})
-                                            </span>
+                                        <div className="mt-2 p-2 rounded-lg bg-amber-500/10 border border-amber-500/30 flex items-center justify-between gap-2 text-[11px]">
+                                            <div className="flex items-center gap-1.5 min-w-0">
+                                                <span className="text-amber-300 font-medium truncate">
+                                                    Pin: {editMapResort} ({editMapLabel || 'Custom'})
+                                                </span>
+                                                {editPinSource === 'auto' && (
+                                                    <span className="px-1.5 py-0.2 rounded bg-emerald-500/20 text-emerald-300 border border-emerald-500/35 text-[9.5px] font-bold shrink-0">
+                                                        Auto-Pin
+                                                    </span>
+                                                )}
+                                            </div>
                                             <button
                                                 type="button"
                                                 onClick={() => {
@@ -6051,8 +6210,9 @@ export default function LeanIndex({
                                                     setEditMapX(null);
                                                     setEditMapY(null);
                                                     setEditMapLabel('');
+                                                    setEditPinSource(null);
                                                 }}
-                                                className="text-rose-400 underline"
+                                                className="text-rose-400 underline shrink-0 cursor-pointer"
                                             >
                                                 {isEn ? 'Remove Pin' : 'Hapus Pin'}
                                             </button>
