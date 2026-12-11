@@ -42,12 +42,38 @@ const DESTINATIONS = {
 };
 
 const MIN_DWELL_MS = 120;
-const EXIT_DURATION_MS = 180;
-const FAILSAFE_MS = 2500;
+const EXIT_DURATION_MS = 250;
+
+export function normalizePathname(pathname) {
+    if (!pathname || typeof pathname !== 'string') return null;
+    return pathname.length > 1 ? pathname.replace(/\/+$/, '') : pathname;
+}
+
+export function extractPathname(urlLike) {
+    if (!urlLike) return null;
+    try {
+        const parsed =
+            urlLike instanceof URL
+                ? urlLike
+                : new URL(String(urlLike), window.location.origin);
+        return normalizePathname(parsed.pathname);
+    } catch (err) {
+        console.warn('[PageTransitionOverlay] Failed to extract pathname:', err);
+        return null;
+    }
+}
+
+function isPartialVisit(visit) {
+    return Boolean(
+        (Array.isArray(visit?.only) && visit.only.length > 0) ||
+            (Array.isArray(visit?.except) && visit.except.length > 0) ||
+            (Array.isArray(visit?.reset) && visit.reset.length > 0)
+    );
+}
 
 export function resolveDestinationKey(pathname) {
-    if (!pathname || typeof pathname !== 'string') return null;
-    const normalized = pathname.length > 1 ? pathname.replace(/\/+$/, '') : pathname;
+    const normalized = normalizePathname(pathname);
+    if (!normalized) return null;
 
     if (normalized === '/' || normalized === '/lapangan') return 'dashboard';
     if (normalized === '/lapangan/peta') return 'map';
@@ -65,10 +91,10 @@ export function PageTransitionOverlay() {
     const [destKey, setDestKey] = useState(null);
 
     const startedAtRef = useRef(0);
-    const activeTransitionRef = useRef(false);
+    // null | { fromPath: string, targetPath: string, targetKey: string, navigated: boolean }
+    const activeTransitionRef = useRef(null);
     const dwellTimerRef = useRef(null);
     const exitTimerRef = useRef(null);
-    const failsafeTimerRef = useRef(null);
     const raf1Ref = useRef(null);
     const raf2Ref = useRef(null);
 
@@ -81,10 +107,6 @@ export function PageTransitionOverlay() {
             clearTimeout(exitTimerRef.current);
             exitTimerRef.current = null;
         }
-        if (failsafeTimerRef.current) {
-            clearTimeout(failsafeTimerRef.current);
-            failsafeTimerRef.current = null;
-        }
         if (raf1Ref.current && typeof cancelAnimationFrame === 'function') {
             cancelAnimationFrame(raf1Ref.current);
             raf1Ref.current = null;
@@ -96,18 +118,10 @@ export function PageTransitionOverlay() {
     };
 
     const finishTransition = (immediate = false) => {
-        if (dwellTimerRef.current) {
-            clearTimeout(dwellTimerRef.current);
-            dwellTimerRef.current = null;
-        }
-        if (failsafeTimerRef.current) {
-            clearTimeout(failsafeTimerRef.current);
-            failsafeTimerRef.current = null;
-        }
+        clearTimers();
 
         if (immediate) {
-            clearTimers();
-            activeTransitionRef.current = false;
+            activeTransitionRef.current = null;
             setPhase('idle');
             setDestKey(null);
             return;
@@ -123,7 +137,7 @@ export function PageTransitionOverlay() {
                 setPhase('leaving');
                 exitTimerRef.current = setTimeout(() => {
                     exitTimerRef.current = null;
-                    activeTransitionRef.current = false;
+                    activeTransitionRef.current = null;
                     setPhase('idle');
                     setDestKey(null);
                 }, EXIT_DURATION_MS);
@@ -154,61 +168,104 @@ export function PageTransitionOverlay() {
             const visit = event?.detail?.visit;
             if (!visit) return;
             if (visit.method && visit.method.toLowerCase() !== 'get') return;
-            if (visit.prefetch) return;
-            if (Array.isArray(visit.only) && visit.only.length > 0) return;
+            if (visit.prefetch || visit.async || isPartialVisit(visit)) return;
 
             try {
-                const targetUrl =
-                    visit.url instanceof URL
-                        ? visit.url
-                        : new URL(String(visit.url || ''), window.location.origin);
+                const fromPath = normalizePathname(window.location.pathname);
+                const targetPath = extractPathname(visit.url);
 
-                const fromKey = resolveDestinationKey(window.location.pathname);
-                const toKey = resolveDestinationKey(targetUrl.pathname);
+                const fromKey = resolveDestinationKey(fromPath);
+                const toKey = resolveDestinationKey(targetPath);
 
                 if (!toKey || fromKey === toKey) {
                     return;
                 }
 
                 clearTimers();
-                activeTransitionRef.current = true;
+                activeTransitionRef.current = {
+                    fromPath,
+                    targetPath,
+                    targetKey: toKey,
+                    navigated: false,
+                };
                 startedAtRef.current = Date.now();
                 setDestKey(toKey);
                 setPhase('active');
-
-                failsafeTimerRef.current = setTimeout(() => {
-                    failsafeTimerRef.current = null;
-                    if (activeTransitionRef.current) {
-                        finishTransition(false);
-                    }
-                }, FAILSAFE_MS);
             } catch (err) {
                 console.warn('[PageTransitionOverlay] Failed to inspect navigation target:', err);
             }
         });
 
-        const offFinish = router.on('finish', (event) => {
-            if (!activeTransitionRef.current) return;
-            if (event?.detail?.visit?.prefetch) return;
+        const offNavigate = router.on('navigate', () => {
+            if (!activeTransitionRef.current || activeTransitionRef.current.navigated) return;
+            activeTransitionRef.current.navigated = true;
             finishTransition(false);
         });
 
-        const handleAbort = () => {
-            if (activeTransitionRef.current) {
+        const offSuccess = router.on('success', (event) => {
+            if (!activeTransitionRef.current || activeTransitionRef.current.navigated) return;
+            const pagePath = extractPathname(event?.detail?.page?.url || window.location.pathname);
+            if (pagePath && pagePath !== activeTransitionRef.current.fromPath) {
+                activeTransitionRef.current.navigated = true;
+                finishTransition(false);
+            }
+        });
+
+        const offFinish = router.on('finish', (event) => {
+            const visit = event?.detail?.visit;
+            if (!activeTransitionRef.current || activeTransitionRef.current.navigated || !visit) return;
+            if (visit.prefetch || visit.async || isPartialVisit(visit) || visit.interrupted) return;
+
+            const visitPath = extractPathname(visit.url);
+            const visitKey = resolveDestinationKey(visitPath);
+            const matchesTarget =
+                (visitPath && visitPath === activeTransitionRef.current.targetPath) ||
+                (visitKey && visitKey === activeTransitionRef.current.targetKey);
+
+            if (!matchesTarget) return;
+
+            if (visit.cancelled) {
+                finishTransition(true);
+            } else {
+                activeTransitionRef.current.navigated = true;
+                finishTransition(false);
+            }
+        });
+
+        const offInvalid = router.on('invalid', () => {
+            if (activeTransitionRef.current && !activeTransitionRef.current.navigated) {
                 finishTransition(true);
             }
-        };
+        });
 
-        const offError = router.on('error', handleAbort);
-        const offCancel = router.on('cancel', handleAbort);
-        const offInvalid = router.on('invalid', handleAbort);
-        const offException = router.on('exception', handleAbort);
+        const offException = router.on('exception', (event) => {
+            if (!activeTransitionRef.current || activeTransitionRef.current.navigated) return;
+
+            const err = event?.detail?.exception;
+            const headers = err?.config?.headers || {};
+            if (headers['X-Inertia-Partial-Data'] || headers['x-inertia-partial-data']) {
+                return;
+            }
+
+            if (err?.config?.url) {
+                const errPath = extractPathname(err.config.url);
+                const errKey = resolveDestinationKey(errPath);
+                const matchesTarget =
+                    (errPath && errPath === activeTransitionRef.current.targetPath) ||
+                    (errKey && errKey === activeTransitionRef.current.targetKey);
+                if (errPath && !matchesTarget) {
+                    return;
+                }
+            }
+
+            finishTransition(true);
+        });
 
         return () => {
             offBefore();
+            offNavigate();
+            offSuccess();
             offFinish();
-            offError();
-            offCancel();
             offInvalid();
             offException();
             clearTimers();
