@@ -105,6 +105,66 @@ const URGENCY_COLORS = {
     'Rendah': '#10b981',
 };
 
+const WIB_DATE_KEY_FORMATTER = new Intl.DateTimeFormat('en-CA', {
+    timeZone: 'Asia/Jakarta',
+    year: 'numeric',
+    month: '2-digit',
+    day: '2-digit',
+});
+
+const SHORT_DATE_KEY_FORMATTER_ID = new Intl.DateTimeFormat('id-ID', {
+    timeZone: 'UTC',
+    day: 'numeric',
+    month: 'short',
+});
+
+const SHORT_DATE_KEY_FORMATTER_EN = new Intl.DateTimeFormat('en-US', {
+    timeZone: 'UTC',
+    month: 'short',
+    day: 'numeric',
+});
+
+const MONTH_OPTIONS_TIME_FILTER = [
+    { value: '1', labelId: 'Jan', labelEn: 'Jan', fullId: 'Januari', fullEn: 'January' },
+    { value: '2', labelId: 'Feb', labelEn: 'Feb', fullId: 'Februari', fullEn: 'February' },
+    { value: '3', labelId: 'Mar', labelEn: 'Mar', fullId: 'Maret', fullEn: 'March' },
+    { value: '4', labelId: 'Apr', labelEn: 'Apr', fullId: 'April', fullEn: 'April' },
+    { value: '5', labelId: 'Mei', labelEn: 'May', fullId: 'Mei', fullEn: 'May' },
+    { value: '6', labelId: 'Jun', labelEn: 'Jun', fullId: 'Juni', fullEn: 'June' },
+    { value: '7', labelId: 'Jul', labelEn: 'Jul', fullId: 'Juli', fullEn: 'July' },
+    { value: '8', labelId: 'Agu', labelEn: 'Aug', fullId: 'Agustus', fullEn: 'August' },
+    { value: '9', labelId: 'Sep', labelEn: 'Sep', fullId: 'September', fullEn: 'September' },
+    { value: '10', labelId: 'Okt', labelEn: 'Oct', fullId: 'Oktober', fullEn: 'October' },
+    { value: '11', labelId: 'Nov', labelEn: 'Nov', fullId: 'November', fullEn: 'November' },
+    { value: '12', labelId: 'Des', labelEn: 'Dec', fullId: 'Desember', fullEn: 'December' },
+];
+
+const isValidDateKey = (val) => typeof val === 'string' && /^\d{4}-\d{2}-\d{2}$/.test(val);
+
+const getWibDateKey = (dateInput) => {
+    if (!dateInput) return null;
+    const dt = dateInput instanceof Date ? dateInput : new Date(dateInput);
+    if (isNaN(dt.getTime())) return null;
+    const formatted = WIB_DATE_KEY_FORMATTER.format(dt);
+    return isValidDateKey(formatted) ? formatted : null;
+};
+
+const shiftDateKeyDays = (ymdStr, deltaDays) => {
+    if (!isValidDateKey(ymdStr)) return null;
+    const [y, m, d] = ymdStr.split('-').map((n) => parseInt(n, 10));
+    const shifted = new Date(Date.UTC(y, m - 1, d + deltaDays));
+    if (isNaN(shifted.getTime())) return null;
+    return shifted.toISOString().slice(0, 10);
+};
+
+const formatShortDateKey = (ymdStr, isEn = false) => {
+    if (!isValidDateKey(ymdStr)) return '';
+    const [y, m, d] = ymdStr.split('-').map((n) => parseInt(n, 10));
+    const dt = new Date(Date.UTC(y, m - 1, d));
+    if (isNaN(dt.getTime())) return ymdStr;
+    return (isEn ? SHORT_DATE_KEY_FORMATTER_EN : SHORT_DATE_KEY_FORMATTER_ID).format(dt);
+};
+
 const DEFAULT_COLUMNS = {
     id: true,
     photo: true,
@@ -350,8 +410,20 @@ export default function LeanIndex({
             }
         }
     }, [selectedDeptFilter]);
-    // Month Tab Switcher: 'all' | 1..12
+    // Time Filter Mode: 'all' | 'today' | '1w' | '2w' | '3w' | '4w' | 'custom_date' | '1'..'12'
     const [selectedMonthFilter, setSelectedMonthFilter] = useState('all');
+    const [customStartDate, setCustomStartDate] = useState(''); // YYYY-MM-DD (WIB)
+    const [customEndDate, setCustomEndDate] = useState(''); // YYYY-MM-DD (WIB, optional for range)
+    const [showTimeFilterMenu, setShowTimeFilterMenu] = useState(false);
+    const mobileTimeMenuRef = useRef(null);
+    const desktopTimeMenuRef = useRef(null);
+
+    const resetTimeFilter = () => {
+        setSelectedMonthFilter('all');
+        setCustomStartDate('');
+        setCustomEndDate('');
+        setShowTimeFilterMenu(false);
+    };
     const [showTransferredOut, setShowTransferredOut] = useState(false);
     const [showMyReports, setShowMyReports] = useState(false);
     const [selectedLocationFilter, setSelectedLocationFilter] = useState('all'); // 'all' | 'TBR' | 'TPI' | 'Kantor'
@@ -737,6 +809,31 @@ export default function LeanIndex({
             document.removeEventListener('touchstart', handleOutsideClick);
         };
     }, [showMobilePresetMenu]);
+
+    useEffect(() => {
+        if (!showTimeFilterMenu) return undefined;
+        const handleOutsideOrEsc = (event) => {
+            if (event.type === 'keydown') {
+                if (event.key === 'Escape') {
+                    setShowTimeFilterMenu(false);
+                }
+                return;
+            }
+            const clickedMobile = mobileTimeMenuRef.current?.contains(event.target);
+            const clickedDesktop = desktopTimeMenuRef.current?.contains(event.target);
+            if (!clickedMobile && !clickedDesktop) {
+                setShowTimeFilterMenu(false);
+            }
+        };
+        document.addEventListener('mousedown', handleOutsideOrEsc);
+        document.addEventListener('touchstart', handleOutsideOrEsc, { passive: true });
+        document.addEventListener('keydown', handleOutsideOrEsc);
+        return () => {
+            document.removeEventListener('mousedown', handleOutsideOrEsc);
+            document.removeEventListener('touchstart', handleOutsideOrEsc);
+            document.removeEventListener('keydown', handleOutsideOrEsc);
+        };
+    }, [showTimeFilterMenu]);
 
     const activeStatusPresetKey = useMemo(() => {
         const { open, in_progress, pending, resolved } = selectedStatuses;
@@ -1158,6 +1255,80 @@ export default function LeanIndex({
         const mNum = parseInt(mStr, 10);
         return Number.isNaN(mNum) ? null : mNum;
     };
+
+    const createTimeFilterMatcher = (mode, startDate, endDate) => {
+        if (!mode || mode === 'all') {
+            return () => true;
+        }
+        const todayWibKey = getWibDateKey(new Date());
+        if (mode === 'today') {
+            if (!todayWibKey) return () => true;
+            return (item) => getWibDateKey(item.created_at) === todayWibKey;
+        }
+        const weekOffsets = { '1w': -6, '2w': -13, '3w': -20, '4w': -27 };
+        if (Object.prototype.hasOwnProperty.call(weekOffsets, mode)) {
+            if (!todayWibKey) return () => true;
+            const minDateKey = shiftDateKeyDays(todayWibKey, weekOffsets[mode]);
+            if (!minDateKey) return () => true;
+            return (item) => {
+                const itemKey = getWibDateKey(item.created_at);
+                return Boolean(itemKey && itemKey >= minDateKey && itemKey <= todayWibKey);
+            };
+        }
+        if (mode === 'custom_date') {
+            const startOk = isValidDateKey(startDate);
+            const endOk = isValidDateKey(endDate);
+            if (startOk && endOk) {
+                const minD = startDate <= endDate ? startDate : endDate;
+                const maxD = startDate <= endDate ? endDate : startDate;
+                return (item) => {
+                    const itemKey = getWibDateKey(item.created_at);
+                    return Boolean(itemKey && itemKey >= minD && itemKey <= maxD);
+                };
+            }
+            if (startOk || endOk) {
+                const singleKey = startOk ? startDate : endDate;
+                return (item) => getWibDateKey(item.created_at) === singleKey;
+            }
+            return () => true;
+        }
+        const targetMonthNum = parseInt(mode, 10);
+        if (!Number.isNaN(targetMonthNum) && targetMonthNum >= 1 && targetMonthNum <= 12) {
+            return (item) => {
+                const mNum = getWibMonthNumber(item.created_at);
+                return mNum !== null && mNum === targetMonthNum;
+            };
+        }
+        return () => true;
+    };
+
+    const timeFilterDisplayLabel = useMemo(() => {
+        if (selectedMonthFilter === 'all') return isEn ? 'All Time' : 'Semua Waktu';
+        if (selectedMonthFilter === 'today') return isEn ? 'Today' : 'Hari Ini';
+        const weekLabels = {
+            '1w': isEn ? 'Last 1 Wk' : '1 Minggu',
+            '2w': isEn ? 'Last 2 Wks' : '2 Minggu',
+            '3w': isEn ? 'Last 3 Wks' : '3 Minggu',
+            '4w': isEn ? 'Last 4 Wks' : '4 Minggu',
+        };
+        if (weekLabels[selectedMonthFilter]) return weekLabels[selectedMonthFilter];
+        if (selectedMonthFilter === 'custom_date') {
+            const startOk = isValidDateKey(customStartDate);
+            const endOk = isValidDateKey(customEndDate);
+            if (startOk && endOk) {
+                const minD = customStartDate <= customEndDate ? customStartDate : customEndDate;
+                const maxD = customStartDate <= customEndDate ? customEndDate : customStartDate;
+                if (minD === maxD) return formatShortDateKey(minD, isEn);
+                return `${formatShortDateKey(minD, isEn)} – ${formatShortDateKey(maxD, isEn)}`;
+            }
+            if (startOk) return formatShortDateKey(customStartDate, isEn);
+            if (endOk) return formatShortDateKey(customEndDate, isEn);
+            return isEn ? 'Pick Date' : 'Pilih Tanggal';
+        }
+        const monthMeta = MONTH_OPTIONS_TIME_FILTER.find((m) => m.value === String(selectedMonthFilter));
+        if (monthMeta) return isEn ? monthMeta.fullEn : monthMeta.fullId;
+        return isEn ? 'All Time' : 'Semua Waktu';
+    }, [selectedMonthFilter, customStartDate, customEndDate, isEn]);
 
     const formatDateTimeId = (isoStr, withShortDateStyle = false) => {
         if (!isoStr) return '';
@@ -3515,17 +3686,14 @@ export default function LeanIndex({
             'Rendah': 1,
         };
 
-        const targetMonthNum = selectedMonthFilter !== 'all' ? parseInt(selectedMonthFilter, 10) : null;
+        const matchesTime = createTimeFilterMatcher(selectedMonthFilter, customStartDate, customEndDate);
         const normalizedDeptFilter = selectedDeptFilter !== 'all' ? normalizeDepartment(selectedDeptFilter).toLowerCase() : null;
         const myDeptLower = !currentUser?.is_admin && hasOperationalDept ? normalizeDepartment(myDept).toLowerCase() : null;
 
         const result = issues.filter((item) => {
-            // Month tab switcher filter (12 tab bulanan Google Sheet, WIB)
-            if (targetMonthNum !== null) {
-                const mNum = getWibMonthNumber(item.created_at);
-                if (mNum === null || mNum !== targetMonthNum) {
-                    return false;
-                }
+            // Unified time filter (All / Today / 1-4 Weeks / Specific Date Range / Month, WIB)
+            if (!matchesTime(item)) {
+                return false;
             }
 
             // 1. Department filter (or "Laporan Saya" quick filter across all departments)
@@ -3649,21 +3817,15 @@ export default function LeanIndex({
             // Tie-breaker: newest first
             return new Date(b.created_at || 0) - new Date(a.created_at || 0);
         });
-        }, [issues, selectedMonthFilter, selectedStatuses, selectedDeptFilter, selectedLocationFilter, showTransferredOut, showMyReports, searchQuery, sortBy, currentUser, hasOperationalDept, myDept]);
+        }, [issues, selectedMonthFilter, customStartDate, customEndDate, selectedStatuses, selectedDeptFilter, selectedLocationFilter, showTransferredOut, showMyReports, searchQuery, sortBy, currentUser, hasOperationalDept, myDept]);
 
-    // Counters for status filters and totals (aligned with Month + normalized Department / My Reports / Location filters)
+    // Counters for status filters and totals (aligned with Time + normalized Department / My Reports / Location filters)
     const counts = useMemo(() => {
-        const targetMonthNum = selectedMonthFilter !== 'all' ? parseInt(selectedMonthFilter, 10) : null;
+        const matchesTime = createTimeFilterMatcher(selectedMonthFilter, customStartDate, customEndDate);
         const normalizedDeptFilter = selectedDeptFilter !== 'all' ? normalizeDepartment(selectedDeptFilter).toLowerCase() : null;
         const activeScopeLower = normalizedDeptFilter || (!currentUser?.is_admin && hasOperationalDept ? normalizeDepartment(myDept).toLowerCase() : null);
 
-        const monthItems = issues.filter((item) => {
-            if (targetMonthNum !== null) {
-                const mNum = getWibMonthNumber(item.created_at);
-                if (mNum === null || mNum !== targetMonthNum) return false;
-            }
-            return true;
-        });
+        const monthItems = issues.filter(matchesTime);
 
         const myReports = monthItems.filter(isMyReportedIssue).length;
 
@@ -3711,7 +3873,222 @@ export default function LeanIndex({
         const resolved = baseItems.filter((i) => i.status === 'resolved').length;
 
         return { total, open, inProgress, pending, resolved, transferredOut, myReports, locationCounts };
-    }, [issues, selectedMonthFilter, selectedDeptFilter, selectedLocationFilter, showTransferredOut, showMyReports, currentUser, hasOperationalDept, myDept]);
+    }, [issues, selectedMonthFilter, customStartDate, customEndDate, selectedDeptFilter, selectedLocationFilter, showTransferredOut, showMyReports, currentUser, hasOperationalDept, myDept]);
+
+    const handleCustomDateChange = (which, nextVal) => {
+        const nextStart = which === 'start' ? nextVal : customStartDate;
+        const nextEnd = which === 'end' ? nextVal : customEndDate;
+        if (which === 'start') {
+            setCustomStartDate(nextVal);
+        } else {
+            setCustomEndDate(nextVal);
+        }
+        if (nextStart || nextEnd) {
+            setSelectedMonthFilter('custom_date');
+        } else if (selectedMonthFilter === 'custom_date') {
+            setSelectedMonthFilter('all');
+        }
+    };
+
+    const renderTimeFilterPopover = (widthClass) => {
+        const quickOptions = [
+            { key: 'all', label: isEn ? 'All Time' : 'Semua' },
+            { key: 'today', label: isEn ? 'Today' : 'Hari Ini' },
+            { key: '1w', label: isEn ? '1 Week' : '1 Minggu' },
+            { key: '2w', label: isEn ? '2 Weeks' : '2 Minggu' },
+            { key: '3w', label: isEn ? '3 Weeks' : '3 Minggu' },
+            { key: '4w', label: isEn ? '4 Weeks' : '4 Minggu' },
+        ];
+
+        return (
+            <div
+                role="dialog"
+                aria-label={isEn ? 'Time Filter' : 'Filter Waktu'}
+                className={`absolute top-full left-0 mt-2 z-50 rounded-2xl border p-3 max-h-[75vh] overflow-y-auto backdrop-blur-xl ${widthClass} ${
+                    isDark
+                        ? 'bg-slate-900/95 border-white/15 text-slate-200 shadow-2xl'
+                        : 'bg-white/95 border-slate-200/90 text-slate-800 shadow-[0_18px_44px_rgba(15,23,42,0.18)]'
+                }`}
+            >
+                <div className="flex items-center justify-between gap-2 mb-2.5">
+                    <span className="text-[11px] font-bold uppercase tracking-wider flex items-center gap-1.5">
+                        <Calendar className="w-3.5 h-3.5 text-emerald-500" />
+                        <span>{isEn ? 'Time Filter' : 'Filter Waktu'}</span>
+                    </span>
+                    {selectedMonthFilter !== 'all' && (
+                        <button
+                            type="button"
+                            onClick={resetTimeFilter}
+                            className={`px-2 py-0.5 rounded-lg text-[10.5px] font-semibold transition-colors cursor-pointer ${
+                                isDark
+                                    ? 'bg-white/10 hover:bg-white/15 text-slate-300'
+                                    : 'bg-slate-100 hover:bg-slate-200 text-slate-700'
+                            }`}
+                        >
+                            Reset
+                        </button>
+                    )}
+                </div>
+
+                {/* Section 1: Quick Rolling Presets */}
+                <div className="mb-2.5">
+                    <div
+                        className={`text-[10px] font-bold uppercase tracking-wider mb-1.5 ${
+                            isDark ? 'text-slate-400' : 'text-slate-500'
+                        }`}
+                    >
+                        {isEn ? 'Quick Range' : 'Cepat'}
+                    </div>
+                    <div className="grid grid-cols-3 gap-1.5">
+                        {quickOptions.map((opt) => {
+                            const isActive = selectedMonthFilter === opt.key;
+                            return (
+                                <button
+                                    key={opt.key}
+                                    type="button"
+                                    onClick={() => {
+                                        setSelectedMonthFilter(opt.key);
+                                        setShowTimeFilterMenu(false);
+                                    }}
+                                    className={`px-2 py-1.5 rounded-xl border text-[11px] font-semibold text-center transition-colors cursor-pointer ${
+                                        isActive
+                                            ? 'bg-emerald-600 border-emerald-500 text-white keep-white'
+                                            : isDark
+                                            ? 'bg-white/5 border-white/10 hover:bg-white/10 text-slate-200'
+                                            : 'bg-slate-50 border-slate-200 hover:bg-slate-100 text-slate-700'
+                                    }`}
+                                >
+                                    {opt.label}
+                                </button>
+                            );
+                        })}
+                    </div>
+                </div>
+
+                <div className={`my-2.5 h-px ${isDark ? 'bg-white/10' : 'bg-slate-200'}`} />
+
+                {/* Section 2: Specific Date or Optional Range */}
+                <div className="mb-2.5">
+                    <div className="flex items-center justify-between gap-2 mb-1.5">
+                        <span
+                            className={`text-[10px] font-bold uppercase tracking-wider ${
+                                isDark ? 'text-slate-400' : 'text-slate-500'
+                            }`}
+                        >
+                            {isEn ? 'Specific Date / Range' : 'Tanggal Spesifik / Rentang'}
+                        </span>
+                    </div>
+                    <p className={`text-[10px] mb-2 leading-snug ${isDark ? 'text-slate-400' : 'text-slate-500'}`}>
+                        {isEn
+                            ? 'Pick 1 date or a From–To range (WIB).'
+                            : 'Isi 1 tanggal atau rentang Dari–Sampai (WIB).'}
+                    </p>
+                    <div className="grid grid-cols-2 gap-1.5">
+                        <label className="flex flex-col gap-1 min-w-0">
+                            <span className={`text-[10px] font-semibold ${isDark ? 'text-slate-300' : 'text-slate-600'}`}>
+                                {isEn ? 'Date / From' : 'Tanggal / Dari'}
+                            </span>
+                            <input
+                                type="date"
+                                value={customStartDate}
+                                onChange={(e) => handleCustomDateChange('start', e.target.value)}
+                                style={{ colorScheme: isDark ? 'dark' : 'light' }}
+                                className={`w-full rounded-lg border px-2 py-1 text-[11px] font-medium focus:outline-none focus:ring-1 focus:ring-emerald-500 ${
+                                    isDark
+                                        ? 'bg-slate-950/70 border-white/15 text-slate-100'
+                                        : 'bg-slate-50 border-slate-200 text-slate-800'
+                                }`}
+                            />
+                        </label>
+                        <label className="flex flex-col gap-1 min-w-0">
+                            <span className={`text-[10px] font-semibold ${isDark ? 'text-slate-300' : 'text-slate-600'}`}>
+                                {isEn ? 'To (Optional)' : 'Sampai (Opsional)'}
+                            </span>
+                            <input
+                                type="date"
+                                value={customEndDate}
+                                onChange={(e) => handleCustomDateChange('end', e.target.value)}
+                                style={{ colorScheme: isDark ? 'dark' : 'light' }}
+                                className={`w-full rounded-lg border px-2 py-1 text-[11px] font-medium focus:outline-none focus:ring-1 focus:ring-emerald-500 ${
+                                    isDark
+                                        ? 'bg-slate-950/70 border-white/15 text-slate-100'
+                                        : 'bg-slate-50 border-slate-200 text-slate-800'
+                                }`}
+                            />
+                        </label>
+                    </div>
+                    {(customStartDate || customEndDate) && (
+                        <div className="mt-2 flex items-center justify-end gap-1.5">
+                            <button
+                                type="button"
+                                onClick={() => {
+                                    setCustomStartDate('');
+                                    setCustomEndDate('');
+                                    if (selectedMonthFilter === 'custom_date') {
+                                        setSelectedMonthFilter('all');
+                                    }
+                                }}
+                                className={`px-2.5 py-1 rounded-lg text-[10.5px] font-semibold transition-colors cursor-pointer ${
+                                    isDark
+                                        ? 'bg-white/10 hover:bg-white/15 text-slate-300'
+                                        : 'bg-slate-100 hover:bg-slate-200 text-slate-700'
+                                }`}
+                            >
+                                {isEn ? 'Clear Dates' : 'Hapus Tanggal'}
+                            </button>
+                            <button
+                                type="button"
+                                onClick={() => {
+                                    setSelectedMonthFilter('custom_date');
+                                    setShowTimeFilterMenu(false);
+                                }}
+                                className="px-2.5 py-1 rounded-lg bg-emerald-600 hover:bg-emerald-500 text-white keep-white text-[10.5px] font-semibold transition-colors cursor-pointer"
+                            >
+                                {isEn ? 'Apply' : 'Terapkan'}
+                            </button>
+                        </div>
+                    )}
+                </div>
+
+                <div className={`my-2.5 h-px ${isDark ? 'bg-white/10' : 'bg-slate-200'}`} />
+
+                {/* Section 3: Per Calendar Month */}
+                <div>
+                    <div
+                        className={`text-[10px] font-bold uppercase tracking-wider mb-1.5 ${
+                            isDark ? 'text-slate-400' : 'text-slate-500'
+                        }`}
+                    >
+                        {isEn ? 'By Month' : 'Per Bulan'}
+                    </div>
+                    <div className="grid grid-cols-4 gap-1.5">
+                        {MONTH_OPTIONS_TIME_FILTER.map((mOpt) => {
+                            const isActive = selectedMonthFilter === mOpt.value;
+                            return (
+                                <button
+                                    key={mOpt.value}
+                                    type="button"
+                                    onClick={() => {
+                                        setSelectedMonthFilter(mOpt.value);
+                                        setShowTimeFilterMenu(false);
+                                    }}
+                                    className={`px-2 py-1.5 rounded-xl border text-[11px] font-semibold text-center transition-colors cursor-pointer ${
+                                        isActive
+                                            ? 'bg-emerald-600 border-emerald-500 text-white keep-white'
+                                            : isDark
+                                            ? 'bg-white/5 border-white/10 hover:bg-white/10 text-slate-200'
+                                            : 'bg-slate-50 border-slate-200 hover:bg-slate-100 text-slate-700'
+                                    }`}
+                                >
+                                    {isEn ? mOpt.labelEn : mOpt.labelId}
+                                </button>
+                            );
+                        })}
+                    </div>
+                </div>
+            </div>
+        );
+    };
 
     const formatMainLocDisplay = (loc) => {
         if (isEn && loc === 'Kantor') return 'Office';
@@ -3838,7 +4215,7 @@ export default function LeanIndex({
 
 
                 {/* ERP CONTROLS BAR: SEARCH, DEPT, SORT, VIEW MODE, STATUS CHECKLIST */}
-                <div className="space-y-2 mb-3">
+                <div className="space-y-2 mb-3 relative z-30">
                             {/* MOBILE ROW 1: MASTER SEARCH + ICON-ONLY VIEW SWITCHER & COLUMN CUSTOMIZER (ICON-FIRST) */}
                             <div className="flex sm:hidden items-center gap-1.5">
                                 <div className="relative flex-1 min-w-0">
@@ -3900,33 +4277,29 @@ export default function LeanIndex({
                                 </button>
                             </div>
 
-                            {/* MOBILE ROW 2: 3-COLUMN COMPACT STRIP (BULAN, DEPT, URUTKAN) */}
+                            {/* MOBILE ROW 2: 3-COLUMN COMPACT STRIP (WAKTU, DEPT, URUTKAN) */}
                             <div className="grid grid-cols-3 sm:hidden gap-1.5">
-                                {/* 1. Month Tab */}
-                                <div className="relative flex items-center min-w-0">
-                                    <Calendar className="w-3 h-3 text-emerald-500 absolute left-2 pointer-events-none z-10 shrink-0" />
-                                    <select
-                                        value={selectedMonthFilter}
-                                        onChange={(e) => setSelectedMonthFilter(e.target.value)}
-                                        className={`w-full text-[11px] font-semibold rounded-xl pl-6 pr-2 py-1.5 focus:ring-1 focus:ring-emerald-500 cursor-pointer shadow-sm border truncate liquid-glass-control ${
-                                            isDark ? 'text-slate-200' : 'text-slate-800'
-                                        }`}
-                                        title={isEn ? 'Select Month' : 'Pilih Bulan'}
+                                {/* 1. Time Filter Popover Trigger */}
+                                <div ref={mobileTimeMenuRef} className="relative min-w-0">
+                                    <button
+                                        type="button"
+                                        onClick={() => setShowTimeFilterMenu((prev) => !prev)}
+                                        aria-expanded={showTimeFilterMenu}
+                                        aria-haspopup="dialog"
+                                        title={isEn ? 'Filter by Time, Week, Date or Month' : 'Filter Waktu, Minggu, Tanggal atau Bulan'}
+                                        className={`w-full text-[11px] font-semibold rounded-xl pl-6 pr-5 py-1.5 focus:ring-1 focus:ring-emerald-500 cursor-pointer shadow-sm border flex items-center text-left relative liquid-glass-control ${
+                                            selectedMonthFilter !== 'all' ? 'border-emerald-500/60' : ''
+                                        } ${isDark ? 'text-slate-200' : 'text-slate-800'}`}
                                     >
-                                        <option value="all">{isEn ? 'All Months' : 'Semua Bulan'}</option>
-                                        <option value="1">{isEn ? 'Jan' : 'Januari'}</option>
-                                        <option value="2">{isEn ? 'Feb' : 'Februari'}</option>
-                                        <option value="3">{isEn ? 'Mar' : 'Maret'}</option>
-                                        <option value="4">April</option>
-                                        <option value="5">{isEn ? 'May' : 'Mei'}</option>
-                                        <option value="6">{isEn ? 'Jun' : 'Juni'}</option>
-                                        <option value="7">{isEn ? 'Jul' : 'Juli'}</option>
-                                        <option value="8">{isEn ? 'Aug' : 'Agustus'}</option>
-                                        <option value="9">September</option>
-                                        <option value="10">{isEn ? 'Oct' : 'Oktober'}</option>
-                                        <option value="11">November</option>
-                                        <option value="12">{isEn ? 'Dec' : 'Desember'}</option>
-                                    </select>
+                                        <Calendar className="w-3 h-3 text-emerald-500 absolute left-2 pointer-events-none shrink-0" />
+                                        <span className="truncate">{timeFilterDisplayLabel}</span>
+                                        <ChevronDown
+                                            className={`w-3 h-3 opacity-65 absolute right-1.5 pointer-events-none shrink-0 transition-transform ${
+                                                showTimeFilterMenu ? 'rotate-180' : ''
+                                            }`}
+                                        />
+                                    </button>
+                                    {showTimeFilterMenu && renderTimeFilterPopover('w-[min(320px,calc(100vw-24px))]')}
                                 </div>
 
                                 {/* 2. Department */}
@@ -3993,34 +4366,29 @@ export default function LeanIndex({
                                 )}
                             </div>
 
-                            {/* DESKTOP ROW 2: MONTH, DEPT, CARDS/TABLE, COLUMNS, SORT & DESKTOP TOOLS (SM AND UP) */}
+                            {/* DESKTOP ROW 2: TIME FILTER, DEPT, CARDS/TABLE, COLUMNS, SORT & DESKTOP TOOLS (SM AND UP) */}
                             <div className="hidden sm:flex sm:flex-wrap items-center gap-2">
-                                {/* 1. Month Tab Switcher */}
-                                <div className="w-auto order-1">
-                                    <select
-                                        value={selectedMonthFilter}
-                                        onChange={(e) => setSelectedMonthFilter(e.target.value)}
-                                        className={`w-auto h-9 text-xs font-medium rounded-lg px-3 py-1.5 focus:ring-1 focus:ring-emerald-500 cursor-pointer border truncate liquid-glass-control ${
-                                            isDark
-                                                ? 'text-slate-200'
-                                                : 'text-slate-800'
-                                        }`}
-                                        title={isEn ? 'Select Month Tab (12 Monthly Tabs)' : 'Pilih Tab Bulan (12 Tab Bulanan)'}
+                                {/* 1. Time Filter Popover Trigger */}
+                                <div ref={desktopTimeMenuRef} className="relative w-auto order-1">
+                                    <button
+                                        type="button"
+                                        onClick={() => setShowTimeFilterMenu((prev) => !prev)}
+                                        aria-expanded={showTimeFilterMenu}
+                                        aria-haspopup="dialog"
+                                        title={isEn ? 'Filter by Time, Week, Date or Month' : 'Filter Waktu, Minggu, Tanggal atau Bulan'}
+                                        className={`w-auto h-9 text-xs font-medium rounded-lg pl-8 pr-7 py-1.5 focus:ring-1 focus:ring-emerald-500 cursor-pointer border inline-flex items-center gap-1.5 relative liquid-glass-control ${
+                                            selectedMonthFilter !== 'all' ? 'border-emerald-500/60' : ''
+                                        } ${isDark ? 'text-slate-200' : 'text-slate-800'}`}
                                     >
-                                        <option value="all">{isEn ? 'All Months' : 'Semua Bulan'}</option>
-                                        <option value="1">{isEn ? 'January' : 'Januari'}</option>
-                                        <option value="2">{isEn ? 'February' : 'Februari'}</option>
-                                        <option value="3">{isEn ? 'March' : 'Maret'}</option>
-                                        <option value="4">April</option>
-                                        <option value="5">{isEn ? 'May' : 'Mei'}</option>
-                                        <option value="6">{isEn ? 'June' : 'Juni'}</option>
-                                        <option value="7">{isEn ? 'July' : 'Juli'}</option>
-                                        <option value="8">{isEn ? 'August' : 'Agustus'}</option>
-                                        <option value="9">September</option>
-                                        <option value="10">{isEn ? 'October' : 'Oktober'}</option>
-                                        <option value="11">November</option>
-                                        <option value="12">{isEn ? 'December' : 'Desember'}</option>
-                                    </select>
+                                        <Calendar className="w-3.5 h-3.5 text-emerald-500 absolute left-2.5 pointer-events-none shrink-0" />
+                                        <span className="truncate max-w-[160px]">{timeFilterDisplayLabel}</span>
+                                        <ChevronDown
+                                            className={`w-3.5 h-3.5 opacity-65 absolute right-2 pointer-events-none shrink-0 transition-transform ${
+                                                showTimeFilterMenu ? 'rotate-180' : ''
+                                            }`}
+                                        />
+                                    </button>
+                                    {showTimeFilterMenu && renderTimeFilterPopover('w-[332px]')}
                                 </div>
 
                                 {/* 2. Department Filter */}
@@ -4478,6 +4846,8 @@ export default function LeanIndex({
                         <p className="text-xs text-slate-500 mt-1 max-w-sm mx-auto">
                             {searchQuery
                                 ? (isEn ? `No issues matched the keyword "${searchQuery}".` : `Tidak ditemukan isu yang cocok dengan kata kunci "${searchQuery}".`)
+                                : selectedMonthFilter !== 'all'
+                                ? (isEn ? `No issues found in period "${timeFilterDisplayLabel}".` : `Tidak ada masalah pada periode "${timeFilterDisplayLabel}".`)
                                 : selectedLocationFilter !== 'all'
                                 ? (isEn ? `No issues found in ${formatMainLocDisplay(selectedLocationFilter)} under active status filters.` : `Tidak ada masalah di lokasi ${formatMainLocDisplay(selectedLocationFilter)} untuk filter status aktif.`)
                                 : selectedDeptFilter !== 'all'
@@ -4491,6 +4861,13 @@ export default function LeanIndex({
                                     className="px-3.5 py-1.5 rounded-xl bg-slate-800 hover:bg-slate-700 text-slate-300 text-xs font-semibold cursor-pointer"
                                 >
                                     {isEn ? 'Reset Search' : 'Reset Pencarian'}
+                                </button>
+                            ) : selectedMonthFilter !== 'all' ? (
+                                <button
+                                    onClick={resetTimeFilter}
+                                    className="px-3.5 py-1.5 rounded-xl bg-slate-800 hover:bg-slate-700 text-slate-300 text-xs font-semibold cursor-pointer"
+                                >
+                                    {isEn ? 'Show All Time' : 'Tampilkan Semua Waktu'}
                                 </button>
                             ) : selectedLocationFilter !== 'all' ? (
                                 <button
