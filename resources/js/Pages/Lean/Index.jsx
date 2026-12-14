@@ -5607,7 +5607,7 @@ export default function LeanIndex({
                                         )}
 
                                         {/* Card Body Content */}
-                                        <div className={`${isCompactCard ? 'p-3 space-y-2' : 'p-4 space-y-3'} flex-1 flex flex-col`}>
+                                        <div className={`${isCompactCard ? 'p-3 gap-2' : 'p-4 gap-3'} flex-1 flex flex-col`}>
                                             {/* Title & Location Meta */}
                                             <div className={isCompactCard ? 'space-y-1' : 'space-y-1.5'}>
                                                 {visibleColumns.title && (
@@ -5684,7 +5684,7 @@ export default function LeanIndex({
 
                                             {/* Photo Thumbnail Preview (Landscape with View Badge or Subtle Empty Placeholder) */}
                                             {visibleColumns.photo && (
-                                                <div className={`pt-0.5 ${!issue.image_url && isOriginalPhotoMode ? 'flex-1 flex flex-col' : ''}`}>
+                                                <div className="pt-0.5 flex-1 flex flex-col">
                                                     {issue.image_url ? (
                                                         <div
                                                             onClick={(e) => {
@@ -5693,30 +5693,38 @@ export default function LeanIndex({
                                                             }}
                                                             className={
                                                                 isOriginalPhotoMode
-                                                                    ? `group/img relative rounded-lg overflow-hidden border border-slate-300 dark:border-slate-700/60 w-full flex items-center justify-center shadow-xs ${
+                                                                    ? `group/img relative flex-1 rounded-lg overflow-hidden border border-slate-300 dark:border-slate-700/60 w-full flex items-center justify-center shadow-xs ${
                                                                           isDark ? 'bg-slate-950/75' : 'bg-slate-100/90'
                                                                       }`
-                                                                    : `group/img relative rounded-lg overflow-hidden border border-slate-300 dark:border-slate-700/60 w-full bg-slate-950/50 block shadow-xs ${
-                                                                          isCompactCard ? 'h-24' : 'h-32'
+                                                                    : `group/img relative flex-1 rounded-lg overflow-hidden border border-slate-300 dark:border-slate-700/60 w-full bg-slate-950/50 block shadow-xs ${
+                                                                          isCompactCard ? 'min-h-[6rem]' : 'min-h-[8rem]'
                                                                       }`
                                                             }
                                                         >
-                                                            <ImageWithSkeleton
-                                                                src={issue.image_url}
-                                                                alt={isEn ? 'Issue Evidence' : 'Bukti Masalah'}
-                                                                isDark={isDark}
-                                                                containerClassName={isOriginalPhotoMode ? 'w-full' : 'w-full h-full'}
-                                                                className={
-                                                                    isOriginalPhotoMode
-                                                                        ? 'w-full h-auto max-h-[420px] object-contain'
-                                                                        : 'w-full h-full object-cover'
-                                                                }
-                                                            />
+                                                            {isOriginalPhotoMode ? (
+                                                                <ImageWithSkeleton
+                                                                    src={issue.image_url}
+                                                                    alt={isEn ? 'Issue Evidence' : 'Bukti Masalah'}
+                                                                    isDark={isDark}
+                                                                    containerClassName="w-full flex items-center justify-center"
+                                                                    className="w-full h-auto max-h-[420px] object-contain"
+                                                                />
+                                                            ) : (
+                                                                <div className="absolute inset-0">
+                                                                    <ImageWithSkeleton
+                                                                        src={issue.image_url}
+                                                                        alt={isEn ? 'Issue Evidence' : 'Bukti Masalah'}
+                                                                        isDark={isDark}
+                                                                        containerClassName="w-full h-full"
+                                                                        className="w-full h-full object-cover"
+                                                                    />
+                                                                </div>
+                                                            )}
                                                             <div
                                                                 className={
                                                                     isOriginalPhotoMode
                                                                         ? 'absolute inset-x-0 bottom-0 bg-gradient-to-t from-black/60 via-black/15 to-transparent flex items-end justify-between p-2 pointer-events-none'
-                                                                        : 'absolute inset-0 bg-gradient-to-t from-black/60 via-transparent to-transparent flex items-end justify-between p-2'
+                                                                        : 'absolute inset-0 bg-gradient-to-t from-black/60 via-transparent to-transparent flex items-end justify-between p-2 pointer-events-none'
                                                                 }
                                                             >
                                                                 <span className="text-[11px] text-white keep-white font-medium bg-black/55 px-2 py-0.5 rounded-md flex items-center gap-1">
@@ -5727,8 +5735,12 @@ export default function LeanIndex({
                                                     ) : (
                                                         <div
                                                             aria-hidden="true"
-                                                            className={`rounded-lg border border-dashed w-full flex flex-col items-center justify-center gap-1.5 select-none ${
-                                                                isOriginalPhotoMode ? 'min-h-[160px] flex-1' : (isCompactCard ? 'h-24' : 'h-32')
+                                                            className={`rounded-lg border border-dashed w-full flex-1 flex flex-col items-center justify-center gap-1.5 select-none ${
+                                                                isOriginalPhotoMode
+                                                                    ? 'min-h-[160px]'
+                                                                    : isCompactCard
+                                                                    ? 'min-h-[6rem]'
+                                                                    : 'min-h-[8rem]'
                                                             } ${
                                                                 isDark
                                                                     ? 'bg-slate-900/35 border-slate-700/60 text-slate-500'
@@ -8016,6 +8028,125 @@ export default function LeanIndex({
                                             <span className={`text-xs font-bold block mt-0.5 truncate ${isDark ? 'text-white' : 'text-slate-900'}`}>
                                                 {activeDetailIssue.reporter_name}
                                             </span>
+                                            {activeDetailIssue.reporter_dept && (
+                                                <span className={`inline-flex items-center gap-1 mt-1 px-1.5 py-0.5 rounded-md text-[10px] font-semibold border ${
+                                                    isDark ? 'bg-slate-900/70 border-slate-700 text-slate-300' : 'bg-white border-slate-200 text-slate-600'
+                                                }`}>
+                                                    <Building2 className="w-2.5 h-2.5 opacity-80 shrink-0" />
+                                                    <span>{formatDeptDisplay(activeDetailIssue.reporter_dept)}</span>
+                                                </span>
+                                            )}
+                                        </div>
+                                    </div>
+                                )}
+
+                                {visibleColumns.eta && (() => {
+                                    const etaBadge = getEtaBadgeInfo(activeDetailIssue, nowMs, isEn);
+                                    const badgeState = etaBadge?.state;
+                                    const isEscalatedOrWarn = badgeState === 'group_escalated'
+                                        || badgeState === 'warning_soon'
+                                        || badgeState === 'resolved_owner_escalated'
+                                        || badgeState === 'resolved_group_escalated';
+
+                                    let iconBoxClass = isDark
+                                        ? 'bg-slate-700/40 border-slate-600/50 text-slate-400'
+                                        : 'bg-slate-100 border-slate-200 text-slate-500';
+                                    let TimerIcon = Bell;
+
+                                    if (etaBadge) {
+                                        if (badgeState === 'owner_escalated') {
+                                            iconBoxClass = isDark
+                                                ? 'bg-rose-500/15 border-rose-500/35 text-rose-400'
+                                                : 'bg-rose-100 border-rose-200 text-rose-600';
+                                            TimerIcon = BellRing;
+                                        } else if (isEscalatedOrWarn) {
+                                            iconBoxClass = isDark
+                                                ? 'bg-amber-500/15 border-amber-500/35 text-amber-400'
+                                                : 'bg-amber-100 border-amber-200 text-amber-700';
+                                            TimerIcon = BellRing;
+                                        } else if (badgeState === 'resolved_clean') {
+                                            iconBoxClass = isDark
+                                                ? 'bg-emerald-500/15 border-emerald-500/35 text-emerald-400'
+                                                : 'bg-emerald-100 border-emerald-200 text-emerald-700';
+                                            TimerIcon = CheckCircle2;
+                                        } else if (badgeState === 'paused') {
+                                            iconBoxClass = isDark
+                                                ? 'bg-orange-500/15 border-orange-500/35 text-orange-400'
+                                                : 'bg-orange-100 border-orange-200 text-orange-700';
+                                            TimerIcon = PauseCircle;
+                                        } else {
+                                            iconBoxClass = isDark
+                                                ? 'bg-sky-500/15 border-sky-500/35 text-sky-400'
+                                                : 'bg-sky-100 border-sky-200 text-sky-700';
+                                            TimerIcon = Bell;
+                                        }
+                                    }
+
+                                    const mainTimerText = etaBadge ? (etaBadge.primaryLabel || etaBadge.formattedFullTarget) : '';
+                                    const showSubBadge = Boolean(
+                                        etaBadge?.statusLabel && etaBadge.statusLabel.trim() !== String(mainTimerText || '').trim()
+                                    );
+
+                                    return (
+                                        <div className={`p-2.5 sm:p-3 rounded-xl border flex items-start gap-3 ${
+                                            isDark ? 'bg-slate-800/80 border-slate-700/80' : 'bg-slate-50 border-slate-200'
+                                        }`}>
+                                            <div className={`w-9 h-9 rounded-xl flex items-center justify-center shrink-0 shadow-xs border ${iconBoxClass}`}>
+                                                <TimerIcon className="w-4 h-4 sm:w-[18px] sm:h-[18px]" />
+                                            </div>
+                                            <div className="min-w-0 flex-1">
+                                                <span className={`text-[10px] font-medium block ${isDark ? 'text-slate-400' : 'text-slate-500'}`}>
+                                                    Notify Timer
+                                                </span>
+                                                {etaBadge ? (
+                                                    <div className="mt-0.5 space-y-1">
+                                                        <span className={`text-xs font-bold block leading-snug ${isDark ? 'text-white' : 'text-slate-900'}`}>
+                                                            {mainTimerText}
+                                                        </span>
+                                                        {showSubBadge && (
+                                                            <span className={`inline-flex items-center gap-1 px-2 py-0.5 rounded-md text-[10px] font-bold border ${getEtaChipClasses(etaBadge)}`}>
+                                                                {etaBadge.statusLabel}
+                                                            </span>
+                                                        )}
+                                                    </div>
+                                                ) : (
+                                                    <span className={`text-xs italic block mt-0.5 ${isDark ? 'text-slate-500' : 'text-slate-400'}`}>
+                                                        {isEn ? 'Not active' : 'Tidak aktif'}
+                                                    </span>
+                                                )}
+                                            </div>
+                                        </div>
+                                    );
+                                })()}
+                            </div>
+
+                            {/* Departemen Penangan & Deskripsi Masalah (Adaptive Logofied Layout) */}
+                            {(visibleColumns.dept || visibleColumns.desc) && (() => {
+                                const descText = String(activeDetailIssue.description || '').trim();
+                                const isShortDesc = !descText || (descText.length < 80 && !descText.includes('\n'));
+                                const useTwoColPair = Boolean(visibleColumns.dept && visibleColumns.desc && isShortDesc);
+                                const rawWorkers = Array.isArray(activeDetailIssue.active_workers) && activeDetailIssue.active_workers.length > 0
+                                    ? activeDetailIssue.active_workers
+                                    : (activeDetailIssue.claimed_by_name ? activeDetailIssue.claimed_by_name.split(',').map((s) => s.trim()).filter(Boolean) : []);
+                                const activeCount = rawWorkers.length;
+                                const isResolvedStatus = activeDetailIssue.status === 'resolved';
+                                const deptStatusBadgeClass = isResolvedStatus
+                                    ? (isDark ? 'bg-emerald-500/15 text-emerald-300 border-emerald-500/30' : 'bg-emerald-50 text-emerald-700 border-emerald-200')
+                                    : activeCount > 0
+                                    ? (isDark ? 'bg-amber-500/15 text-amber-300 border-amber-500/30' : 'bg-amber-50 text-amber-700 border-amber-200')
+                                    : (isDark ? 'bg-slate-900/70 text-slate-400 border-slate-700' : 'bg-white text-slate-500 border-slate-200');
+                                const deptStatusLabel = isResolvedStatus
+                                    ? (isEn ? 'Resolved' : 'Selesai')
+                                    : activeCount > 0
+                                    ? `${isEn ? 'Working' : 'Aktif'} · ${activeCount}`
+                                    : (isEn ? 'Open' : 'Menunggu');
+
+                                return (
+                                    <div className={useTwoColPair ? 'grid grid-cols-1 sm:grid-cols-2 gap-2.5' : 'space-y-3'}>
+                                        {visibleColumns.dept && (
+                                            <div className={`p-2.5 sm:p-3 rounded-xl border flex items-start gap-3 ${
+                                                isDark ? 'bg-slate-800/80 border-slate-700/80' : 'bg-slate-50 border-slate-200'
+                                            }`}>
                                                 <div className={`w-9 h-9 rounded-xl flex items-center justify-center shrink-0 shadow-xs border ${
                                                     isDark ? 'bg-indigo-500/15 border-indigo-500/35 text-indigo-400' : 'bg-indigo-100 border-indigo-200 text-indigo-700'
                                                 }`}>
@@ -8592,8 +8723,84 @@ export default function LeanIndex({
                             </button>
                         </div>
 
-                        {/* Column Toggles List */}
+                        {/* Column Toggles & Card Color Mode */}
                         <div className="p-4 space-y-2 max-h-[60vh] overflow-y-auto">
+                            {/* Card Accent Color Mode Selector */}
+                            <div
+                                className={`p-2.5 rounded-xl border space-y-2 mb-1 ${
+                                    isDark
+                                        ? 'bg-slate-800/75 border-slate-700/80'
+                                        : 'bg-slate-50/90 border-slate-200'
+                                }`}
+                            >
+                                <div className="flex items-center justify-between gap-2 flex-wrap">
+                                    <div className="flex items-center gap-2">
+                                        <Sparkles className="w-4 h-4 text-emerald-400 shrink-0" />
+                                        <span className={`text-xs font-semibold ${isDark ? 'text-white' : 'text-slate-900'}`}>
+                                            {isEn ? 'Card Accent Color' : 'Warna Kartu Isu'}
+                                        </span>
+                                    </div>
+                                    <div
+                                        role="group"
+                                        aria-label={isEn ? 'Card accent color' : 'Warna kartu isu'}
+                                        className={`inline-flex items-center p-0.5 rounded-lg border text-[11px] font-bold ${
+                                            isDark ? 'bg-slate-900 border-slate-700/80' : 'bg-slate-100 border-slate-300/80'
+                                        }`}
+                                    >
+                                        <button
+                                            type="button"
+                                            onClick={() => setCardColorMode('status')}
+                                            aria-pressed={cardColorMode === 'status'}
+                                            className={`px-2 py-1 rounded-md transition-all cursor-pointer ${
+                                                cardColorMode === 'status'
+                                                    ? 'bg-emerald-600 text-white keep-white shadow-xs'
+                                                    : isDark
+                                                    ? 'text-slate-400 hover:text-white'
+                                                    : 'text-slate-600 hover:text-slate-900'
+                                            }`}
+                                        >
+                                            {isEn ? 'Issue Status' : 'Status Isu'}
+                                        </button>
+                                        <button
+                                            type="button"
+                                            onClick={() => setCardColorMode('department')}
+                                            aria-pressed={cardColorMode === 'department'}
+                                            className={`px-2 py-1 rounded-md transition-all cursor-pointer ${
+                                                cardColorMode === 'department'
+                                                    ? 'bg-emerald-600 text-white keep-white shadow-xs'
+                                                    : isDark
+                                                    ? 'text-slate-400 hover:text-white'
+                                                    : 'text-slate-600 hover:text-slate-900'
+                                            }`}
+                                        >
+                                            {isEn ? 'Department' : 'Departemen'}
+                                        </button>
+                                    </div>
+                                </div>
+
+                                {cardColorMode === 'department' && (
+                                    <div
+                                        className={`pt-2 border-t flex flex-wrap gap-1.5 ${
+                                            isDark ? 'border-slate-700/70' : 'border-slate-200/80'
+                                        }`}
+                                    >
+                                        {DEPARTMENT_CARD_PALETTE.map((item) => (
+                                            <span
+                                                key={item.dept}
+                                                className={`inline-flex items-center gap-1.5 px-2 py-0.5 rounded-md border text-[10px] font-semibold ${
+                                                    isDark
+                                                        ? 'bg-slate-900/80 border-slate-700/80 text-slate-200'
+                                                        : 'bg-white border-slate-200 text-slate-700'
+                                                }`}
+                                            >
+                                                <span className={`w-2 h-2 rounded-full shrink-0 ${item.swatch}`} />
+                                                <span>{formatDeptDisplay(item.dept)}</span>
+                                            </span>
+                                        ))}
+                                    </div>
+                                )}
+                            </div>
+
                             {columnDefs.map((col) => {
                                 const isVisible = !!visibleColumns[col.id];
                                 return (
@@ -8696,17 +8903,20 @@ export default function LeanIndex({
                             <div className="flex items-center gap-1">
                                 <button
                                     type="button"
-                                    onClick={() => setAllColumns(true)}
-                                    className={`px-2.5 py-1.5 text-[11px] rounded-lg transition-colors ${
+                                    onClick={() => setAllColumns(!allColumnsSelected)}
+                                    className={`px-2.5 py-1.5 text-[11px] rounded-lg transition-colors cursor-pointer ${
                                         isDark ? 'text-slate-300 hover:text-white bg-slate-800 hover:bg-slate-700' : 'text-slate-700 hover:text-slate-900 bg-slate-200 hover:bg-slate-300'
                                     }`}
                                 >
-                                    {isEn ? 'Select All' : 'Pilih Semua'}
+                                    {allColumnsSelected
+                                        ? (isEn ? 'Hide All' : 'Sembunyikan Semua')
+                                        : (isEn ? 'Select All' : 'Pilih Semua')}
                                 </button>
                                 <button
                                     type="button"
                                     onClick={resetColumns}
-                                    className={`px-2.5 py-1.5 text-[11px] rounded-lg transition-colors flex items-center gap-1 ${
+                                    title={isEn ? 'Reset fields, photo size & card colors to default' : 'Kembalikan kolom, ukuran foto & warna kartu ke bawaan'}
+                                    className={`px-2.5 py-1.5 text-[11px] rounded-lg transition-colors flex items-center gap-1 cursor-pointer ${
                                         isDark ? 'text-slate-400 hover:text-slate-200 bg-slate-800/60 hover:bg-slate-800' : 'text-slate-600 hover:text-slate-800 bg-slate-200 hover:bg-slate-300'
                                     }`}
                                 >
