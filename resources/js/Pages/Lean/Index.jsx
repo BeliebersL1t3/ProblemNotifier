@@ -9517,150 +9517,185 @@ export default function LeanIndex({
                 </div>
             )}
 
-            {/* Mobile Floating Icon-Free Left-Right Filter Capsules Above Bottom Nav */}
+            {/* Mobile Single Bottom-Right High-Contrast Filter Popup Above Bottom Nav */}
             {!returnTicket && (
-                <div className="fixed bottom-[76px] inset-x-3 z-30 sm:hidden pointer-events-none flex items-end justify-between gap-2">
-                    {/* Left: Laporan Saya */}
-                    <button
-                        type="button"
-                        onClick={() => {
-                            setShowMyReports((prev) => {
-                                const next = !prev;
-                                if (next) setShowTransferredOut(false);
-                                return next;
-                            });
-                        }}
-                        aria-pressed={showMyReports}
-                        className={`pointer-events-auto h-8 px-3 rounded-full border text-[11px] font-semibold inline-flex items-center gap-1.5 shadow-lg backdrop-blur-md transition-all cursor-pointer ${
-                            showMyReports
-                                ? isDark
-                                    ? 'bg-emerald-600/90 border-emerald-400/70 text-white keep-white'
-                                    : 'bg-emerald-600 border-emerald-500 text-white keep-white'
-                                : isDark
-                                ? 'bg-slate-900/90 border-white/15 text-slate-200'
-                                : 'bg-white/90 border-slate-200/90 text-slate-700'
-                        }`}
-                    >
-                        <span>{isEn ? 'My Reports' : 'Laporan Saya'}</span>
-                        <span
-                            className={`px-1.5 py-0.2 rounded-full text-[9.5px] font-bold tabular-nums ${
-                                showMyReports
-                                    ? 'bg-black/20 text-white keep-white'
-                                    : isDark
-                                    ? 'bg-emerald-950 text-emerald-300'
-                                    : 'bg-emerald-100 text-emerald-800'
+                <div
+                    ref={mobilePresetMenuRef}
+                    className="fixed bottom-[76px] right-3 z-30 sm:hidden"
+                >
+                    {showMobilePresetMenu && (
+                        <div
+                            role="menu"
+                            className={`absolute bottom-full right-0 mb-2 w-48 p-2 rounded-2xl border shadow-[0_16px_40px_rgba(15,23,42,0.28)] backdrop-blur-xl flex flex-col gap-1 ${
+                                isDark
+                                    ? 'bg-slate-900/95 border-white/15 text-slate-200'
+                                    : 'bg-white/95 border-slate-300 text-slate-800'
                             }`}
                         >
-                            {counts.myReports}
-                        </span>
-                    </button>
+                            <div
+                                className={`px-2 py-0.5 text-[10px] font-bold uppercase tracking-wider ${
+                                    isDark ? 'text-slate-400' : 'text-slate-500'
+                                }`}
+                            >
+                                {isEn ? 'Status Preset' : 'Preset Status'}
+                            </div>
+                            {[
+                                { key: 'all', label: isEn ? 'All' : 'Semua' },
+                                { key: 'active', label: isEn ? 'Active Issues' : 'Isu Aktif' },
+                                { key: 'resolved', label: isEn ? 'Resolved Only' : 'Selesai Saja' },
+                            ].map((presetOpt) => {
+                                const isPresetActive =
+                                    !showMyReports &&
+                                    !showTransferredOut &&
+                                    activeStatusPresetKey === presetOpt.key;
+                                return (
+                                    <button
+                                        key={presetOpt.key}
+                                        type="button"
+                                        role="menuitem"
+                                        onClick={() => {
+                                            setShowMyReports(false);
+                                            setShowTransferredOut(false);
+                                            setStatusPreset(presetOpt.key);
+                                            setShowMobilePresetMenu(false);
+                                        }}
+                                        className={`w-full text-left px-2.5 py-1.5 rounded-xl text-[11.5px] font-semibold flex items-center justify-between transition-colors cursor-pointer ${
+                                            isPresetActive
+                                                ? 'bg-emerald-600 text-white keep-white'
+                                                : isDark
+                                                ? 'hover:bg-white/10 text-slate-200'
+                                                : 'hover:bg-slate-100 text-slate-700'
+                                        }`}
+                                    >
+                                        <span>{presetOpt.label}</span>
+                                        {isPresetActive && (
+                                            <span className="text-[10px] font-bold">✓</span>
+                                        )}
+                                    </button>
+                                );
+                            })}
 
-                    {/* Right: Dialihkan + Compact Preset Filter Popover */}
-                    <div className="pointer-events-auto flex items-center gap-1.5">
-                        {(counts.transferredOut > 0 || showTransferredOut) && (
+                            <div
+                                className={`my-1 h-px ${
+                                    isDark ? 'bg-white/10' : 'bg-slate-200'
+                                }`}
+                            />
+
+                            <div
+                                className={`px-2 py-0.5 text-[10px] font-bold uppercase tracking-wider ${
+                                    isDark ? 'text-slate-400' : 'text-slate-500'
+                                }`}
+                            >
+                                {isEn ? 'Special Filter' : 'Filter Khusus'}
+                            </div>
+
                             <button
                                 type="button"
+                                role="menuitem"
                                 onClick={() => {
-                                    setShowTransferredOut((prev) => {
+                                    setShowMyReports((prev) => {
                                         const next = !prev;
-                                        if (next) setShowMyReports(false);
+                                        if (next) setShowTransferredOut(false);
                                         return next;
                                     });
+                                    setShowMobilePresetMenu(false);
                                 }}
-                                aria-pressed={showTransferredOut}
-                                className={`h-8 px-3 rounded-full border text-[11px] font-semibold inline-flex items-center gap-1.5 shadow-lg backdrop-blur-md transition-all cursor-pointer ${
-                                    showTransferredOut
-                                        ? 'bg-indigo-600 border-indigo-500 text-white keep-white'
+                                className={`w-full text-left px-2.5 py-1.5 rounded-xl text-[11.5px] font-semibold flex items-center justify-between transition-colors cursor-pointer ${
+                                    showMyReports
+                                        ? 'bg-emerald-600 text-white keep-white'
                                         : isDark
-                                        ? 'bg-slate-900/90 border-indigo-500/35 text-indigo-300'
-                                        : 'bg-white/90 border-indigo-200/90 text-indigo-700'
+                                        ? 'hover:bg-white/10 text-slate-200'
+                                        : 'hover:bg-slate-100 text-slate-700'
                                 }`}
                             >
-                                <span>{isEn ? 'Transferred' : 'Dialihkan'}</span>
+                                <span>{isEn ? 'My Reports' : 'Laporan Saya'}</span>
                                 <span
-                                    className={`px-1.5 py-0.2 rounded-full text-[9.5px] font-bold tabular-nums ${
-                                        showTransferredOut
-                                            ? 'bg-black/20 text-white keep-white'
+                                    className={`px-1.5 py-0.5 rounded-full text-[10px] font-bold tabular-nums ${
+                                        showMyReports
+                                            ? 'bg-black/25 text-white keep-white'
                                             : isDark
-                                            ? 'bg-indigo-950 text-indigo-300'
-                                            : 'bg-indigo-100 text-indigo-800'
+                                            ? 'bg-emerald-950 text-emerald-300'
+                                            : 'bg-emerald-100 text-emerald-800'
                                     }`}
                                 >
-                                    {counts.transferredOut}
-                                </span>
-                            </button>
-                        )}
-
-                        <div ref={mobilePresetMenuRef} className="relative">
-                            <button
-                                type="button"
-                                onClick={() => setShowMobilePresetMenu((prev) => !prev)}
-                                aria-expanded={showMobilePresetMenu}
-                                aria-haspopup="menu"
-                                className={`h-8 px-3 rounded-full border text-[11px] font-semibold inline-flex items-center gap-1 shadow-lg backdrop-blur-md transition-all cursor-pointer ${
-                                    showMobilePresetMenu || activeStatusPresetKey !== 'custom'
-                                        ? isDark
-                                            ? 'bg-slate-900/95 border-emerald-500/45 text-emerald-300'
-                                            : 'bg-white/95 border-emerald-400/80 text-emerald-800'
-                                        : isDark
-                                        ? 'bg-slate-900/90 border-white/15 text-slate-200'
-                                        : 'bg-white/90 border-slate-200/90 text-slate-700'
-                                }`}
-                            >
-                                <span>
-                                    {activeStatusPresetKey === 'all'
-                                        ? (isEn ? 'All' : 'Semua')
-                                        : activeStatusPresetKey === 'active'
-                                        ? (isEn ? 'Active' : 'Aktif')
-                                        : activeStatusPresetKey === 'resolved'
-                                        ? (isEn ? 'Resolved' : 'Selesai')
-                                        : 'Filter'}
-                                </span>
-                                <span className="text-[9px] leading-none opacity-80">
-                                    {showMobilePresetMenu ? '▾' : '▴'}
+                                    {counts.myReports}
                                 </span>
                             </button>
 
-                            {showMobilePresetMenu && (
-                                <div
-                                    role="menu"
-                                    className={`absolute bottom-full right-0 mb-2 min-w-[136px] p-1.5 rounded-xl border shadow-2xl backdrop-blur-xl flex flex-col gap-1 ${
-                                        isDark
-                                            ? 'bg-slate-900/95 border-white/15 text-slate-200'
-                                            : 'bg-white/95 border-slate-200 text-slate-700'
+                            {(counts.transferredOut > 0 || showTransferredOut) && (
+                                <button
+                                    type="button"
+                                    role="menuitem"
+                                    onClick={() => {
+                                        setShowTransferredOut((prev) => {
+                                            const next = !prev;
+                                            if (next) setShowMyReports(false);
+                                            return next;
+                                        });
+                                        setShowMobilePresetMenu(false);
+                                    }}
+                                    className={`w-full text-left px-2.5 py-1.5 rounded-xl text-[11.5px] font-semibold flex items-center justify-between transition-colors cursor-pointer ${
+                                        showTransferredOut
+                                            ? 'bg-indigo-600 text-white keep-white'
+                                            : isDark
+                                            ? 'hover:bg-white/10 text-indigo-300'
+                                            : 'hover:bg-indigo-50 text-indigo-700'
                                     }`}
                                 >
-                                    {[
-                                        { key: 'all', label: isEn ? 'All' : 'Semua' },
-                                        { key: 'active', label: isEn ? 'Active' : 'Isu Aktif' },
-                                        { key: 'resolved', label: isEn ? 'Resolved' : 'Selesai Saja' },
-                                    ].map((presetOpt) => {
-                                        const isPresetActive = activeStatusPresetKey === presetOpt.key;
-                                        return (
-                                            <button
-                                                key={presetOpt.key}
-                                                type="button"
-                                                role="menuitem"
-                                                onClick={() => {
-                                                    setStatusPreset(presetOpt.key);
-                                                    setShowMobilePresetMenu(false);
-                                                }}
-                                                className={`w-full text-left px-2.5 py-1.5 rounded-lg text-[11px] font-semibold transition-colors cursor-pointer ${
-                                                    isPresetActive
-                                                        ? 'bg-emerald-600 text-white keep-white'
-                                                        : isDark
-                                                        ? 'hover:bg-white/10 text-slate-200'
-                                                        : 'hover:bg-slate-100 text-slate-700'
-                                                }`}
-                                            >
-                                                {presetOpt.label}
-                                            </button>
-                                        );
-                                    })}
-                                </div>
+                                    <span>{isEn ? 'Transferred' : 'Dialihkan'}</span>
+                                    <span
+                                        className={`px-1.5 py-0.5 rounded-full text-[10px] font-bold tabular-nums ${
+                                            showTransferredOut
+                                                ? 'bg-black/25 text-white keep-white'
+                                                : isDark
+                                                ? 'bg-indigo-950 text-indigo-300'
+                                                : 'bg-indigo-100 text-indigo-800'
+                                        }`}
+                                    >
+                                        {counts.transferredOut}
+                                    </span>
+                                </button>
                             )}
                         </div>
-                    </div>
+                    )}
+
+                    <button
+                        type="button"
+                        onClick={() => setShowMobilePresetMenu((prev) => !prev)}
+                        aria-expanded={showMobilePresetMenu}
+                        aria-haspopup="menu"
+                        className={`h-9 px-3.5 rounded-full border text-[11.5px] font-bold inline-flex items-center gap-2 transition-all cursor-pointer ${
+                            showMyReports
+                                ? 'bg-emerald-700 border-emerald-500 text-white keep-white shadow-[0_10px_28px_rgba(4,120,87,0.42)]'
+                                : showTransferredOut
+                                ? 'bg-indigo-600 border-indigo-400 text-white keep-white shadow-[0_10px_28px_rgba(79,70,229,0.42)]'
+                                : isDark
+                                ? 'bg-emerald-600 border-emerald-400/70 text-white keep-white shadow-[0_10px_28px_rgba(6,78,59,0.5)]'
+                                : 'bg-[#14171f] border-slate-700/80 text-white keep-white shadow-[0_10px_28px_rgba(15,23,42,0.4)]'
+                        }`}
+                    >
+                        <span>
+                            {showMyReports
+                                ? (isEn ? 'My Reports' : 'Laporan Saya')
+                                : showTransferredOut
+                                ? (isEn ? 'Transferred' : 'Dialihkan')
+                                : activeStatusPresetKey === 'all'
+                                ? (isEn ? 'All' : 'Semua')
+                                : activeStatusPresetKey === 'active'
+                                ? (isEn ? 'Active' : 'Isu Aktif')
+                                : activeStatusPresetKey === 'resolved'
+                                ? (isEn ? 'Resolved' : 'Selesai Saja')
+                                : 'Filter'}
+                        </span>
+                        {(showMyReports || showTransferredOut) && (
+                            <span className="px-1.5 py-0.2 rounded-full text-[10px] font-bold tabular-nums bg-black/25 text-white keep-white">
+                                {showMyReports ? counts.myReports : counts.transferredOut}
+                            </span>
+                        )}
+                        <span className="text-[10px] leading-none opacity-85">
+                            {showMobilePresetMenu ? '▾' : '▴'}
+                        </span>
+                    </button>
                 </div>
             )}
 
