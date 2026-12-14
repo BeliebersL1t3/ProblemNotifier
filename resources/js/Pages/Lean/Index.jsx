@@ -5458,6 +5458,32 @@ export default function LeanIndex({
                                                 </p>
                                             )}
 
+                                            {/* Pending Reason Callout */}
+                                            {issue.status === 'pending' && issue.pending_reason && (
+                                                <div
+                                                    className={`rounded-lg border border-l-[3px] ${
+                                                        isCompactCard ? 'px-2 py-1.5' : 'px-2.5 py-2'
+                                                    } ${
+                                                        isDark
+                                                            ? 'bg-amber-950/45 border-amber-500/30 border-l-amber-400 text-amber-100'
+                                                            : 'bg-amber-50/95 border-amber-200/90 border-l-amber-500 text-amber-950'
+                                                    }`}
+                                                    title={`${isEn ? 'Pending Reason' : 'Alasan Pending'}: ${issue.pending_reason}`}
+                                                >
+                                                    <div className={`flex items-center gap-1.5 text-[10px] font-bold uppercase tracking-wide mb-0.5 ${
+                                                        isDark ? 'text-amber-300' : 'text-amber-700'
+                                                    }`}>
+                                                        <PauseCircle className="w-3 h-3 shrink-0" />
+                                                        <span>{isEn ? 'Pending Reason' : 'Alasan Pending'}</span>
+                                                    </div>
+                                                    <p className={`${isCompactCard ? 'text-[11px]' : 'text-xs'} leading-snug line-clamp-2 break-words font-medium ${
+                                                        isDark ? 'text-amber-100/95' : 'text-amber-950/90'
+                                                    }`}>
+                                                        {issue.pending_reason}
+                                                    </p>
+                                                </div>
+                                            )}
+
                                             {/* Photo Thumbnail Preview (Landscape with View Badge or Subtle Empty Placeholder) */}
                                             {visibleColumns.photo && (
                                                 <div className={`pt-0.5 ${!issue.image_url && isOriginalPhotoMode ? 'flex-1 flex flex-col' : ''}`}>
@@ -5570,16 +5596,6 @@ export default function LeanIndex({
 
                                         {/* Status / Worker Badge */}
                                         <div className="shrink-0 flex items-center gap-1 flex-wrap justify-end">
-                                            {issue.status === 'pending' && issue.pending_reason && (
-                                                <span className={`text-[11px] font-medium px-2 py-0.5 rounded-md border inline-flex items-center gap-1 truncate ${
-                                                    isCompactCard ? 'max-w-[115px]' : 'max-w-[180px]'
-                                                } ${
-                                                    isDark ? 'bg-amber-950/50 text-amber-300 border-amber-800/40' : 'bg-amber-50 text-amber-800 border-amber-200'
-                                                }`} title={`Pending: ${issue.pending_reason}`}>
-                                                    <Clock className="w-3 h-3 shrink-0" />
-                                                    <span className="truncate">{issue.pending_reason}</span>
-                                                </span>
-                                            )}
                                             {((Array.isArray(issue.active_workers) && issue.active_workers.length > 0) || issue.claimed_by_name) && (
                                                 <span className={`text-[10px] font-semibold px-2 py-0.5 rounded border flex items-center gap-1 truncate ${
                                                     isCompactCard ? 'max-w-[110px]' : 'max-w-[180px]'
