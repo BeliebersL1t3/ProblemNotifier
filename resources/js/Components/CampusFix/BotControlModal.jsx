@@ -44,12 +44,25 @@ export function BotControlModal({ open, onOpenChange, botStatus, onRefreshStatus
     const [cleaningAuth, setCleaningAuth] = useState(false);
     const pollIntervalRef = useRef(null);
 
-    const isConnected = Boolean(botStatus?.connected || authState?.connected);
+    const isConnected = Boolean(authState ? authState.connected : botStatus?.connected);
+    const rawBotStatus = String(
+        (authState ? authState.status : botStatus?.status) || 'offline'
+    ).toLowerCase();
+    const needsPairing =
+        !isConnected &&
+        (['qr_ready', 'pairing_ready', 'unlinked', 'logged_out'].includes(rawBotStatus) ||
+            Boolean(authState?.qr || authState?.pairingCode));
+    const isBooting = !isConnected && !needsPairing && rawBotStatus !== '' && rawBotStatus !== 'offline';
+    const isServiceRunning = isConnected || needsPairing || isBooting;
+
     const activePhone = botStatus?.phone || authState?.phone;
     const cleanActivePhone = activePhone ? String(activePhone).replace(/[^0-9]/g, '') : '';
     const waChatUrl = cleanActivePhone ? `https://wa.me/${cleanActivePhone}` : null;
 
     const isBackingOffRef = useRef(false);
+    const botStatusRef = useRef(botStatus);
+    botStatusRef.current = botStatus;
+    const lastSyncedStatusRef = useRef(null);
 
     const fetchAuthState = useCallback(async () => {
         if (isBackingOffRef.current) return;
@@ -60,9 +73,11 @@ export function BotControlModal({ open, onOpenChange, botStatus, onRefreshStatus
                 setAuthState(res.data);
                 if (res.data.pairingCode) setPairingCode(res.data.pairingCode);
                 if (res.data.pairingPhone) setPairingPhone(res.data.pairingPhone);
-                if (res.data.connected && onRefreshStatus) {
+                const sig = `${Boolean(res.data.connected)}:${String(res.data.status || 'offline').toLowerCase()}`;
+                if (lastSyncedStatusRef.current !== null && lastSyncedStatusRef.current !== sig && onRefreshStatus) {
                     onRefreshStatus();
                 }
+                lastSyncedStatusRef.current = sig;
             }
         } catch (err) {
             if (err.response?.status === 429) {
@@ -143,6 +158,9 @@ export function BotControlModal({ open, onOpenChange, botStatus, onRefreshStatus
         if (open) {
             setActionMsg(null);
             setActiveTab(initialTab);
+            lastSyncedStatusRef.current = `${Boolean(botStatusRef.current?.connected)}:${String(
+                botStatusRef.current?.status || 'offline'
+            ).toLowerCase()}`;
             fetchAuthState();
             fetchAuthStats();
             if (showLogs) fetchLogs();
@@ -376,6 +394,9 @@ export function BotControlModal({ open, onOpenChange, botStatus, onRefreshStatus
                     >
                         <QrCode className="w-3.5 h-3.5" />
                         <span>{lang === 'id' ? 'Scan Live QR' : 'Scan QR'}</span>
+                        {needsPairing && (
+                            <span className="w-1.5 h-1.5 rounded-full bg-amber-400 animate-pulse shrink-0" />
+                        )}
                     </button>
                 </div>
 
@@ -387,39 +408,95 @@ export function BotControlModal({ open, onOpenChange, botStatus, onRefreshStatus
                                 ? isDark
                                     ? 'bg-emerald-950/30 border-emerald-500/35 text-emerald-300'
                                     : 'bg-emerald-50 border-emerald-200 text-emerald-800'
-                                : isDark
-                                    ? 'bg-rose-950/30 border-rose-500/35 text-rose-300'
-                                    : 'bg-rose-50 border-rose-200 text-rose-800'
+                                : needsPairing
+                                    ? isDark
+                                        ? 'bg-amber-950/30 border-amber-500/40 text-amber-300'
+                                        : 'bg-amber-50 border-amber-300 text-amber-900'
+                                    : isBooting
+                                        ? isDark
+                                            ? 'bg-sky-950/30 border-sky-500/35 text-sky-300'
+                                            : 'bg-sky-50 border-sky-200 text-sky-800'
+                                        : isDark
+                                            ? 'bg-rose-950/30 border-rose-500/35 text-rose-300'
+                                            : 'bg-rose-50 border-rose-200 text-rose-800'
                         }`}
                     >
                         <div className="flex items-center gap-3 min-w-0">
                             <span className="relative flex h-3 w-3 shrink-0">
-                                {isConnected && (
-                                    <span className="animate-ping absolute inline-flex h-full w-full rounded-full bg-emerald-400 opacity-75" />
+                                {isServiceRunning && (
+                                    <span
+                                        className={`animate-ping absolute inline-flex h-full w-full rounded-full opacity-75 ${
+                                            isConnected
+                                                ? 'bg-emerald-400'
+                                                : needsPairing
+                                                    ? 'bg-amber-400'
+                                                    : 'bg-sky-400'
+                                        }`}
+                                    />
                                 )}
-                                <span className={`relative inline-flex rounded-full h-3 w-3 ${isConnected ? 'bg-emerald-500' : 'bg-rose-500'}`} />
+                                <span
+                                    className={`relative inline-flex rounded-full h-3 w-3 ${
+                                        isConnected
+                                            ? 'bg-emerald-500'
+                                            : needsPairing
+                                                ? 'bg-amber-500'
+                                                : isBooting
+                                                    ? 'bg-sky-500'
+                                                    : 'bg-rose-500'
+                                    }`}
+                                />
                             </span>
                             <div className="min-w-0">
                                 <h4 className={`font-bold text-sm flex items-center gap-2 flex-wrap ${isDark ? 'text-white' : 'text-slate-900'}`}>
-                                    <span>{isConnected ? 'WhatsApp Bot Online' : 'WhatsApp Bot Offline'}</span>
+                                    <span>
+                                        {isConnected
+                                            ? 'WhatsApp Bot Online'
+                                            : needsPairing
+                                                ? (lang === 'id' ? 'Menunggu Scan QR / Pairing' : 'Awaiting QR / Pairing')
+                                                : isBooting
+                                                    ? (lang === 'id' ? 'Bot Sedang Booting...' : 'Bot Booting...')
+                                                    : 'WhatsApp Bot Offline'}
+                                    </span>
                                     <span
                                         className={`text-[10px] px-2 py-0.5 rounded-full font-mono font-bold border ${
                                             isConnected
                                                 ? isDark
                                                     ? 'bg-emerald-500/20 text-emerald-300 border-emerald-500/30'
                                                     : 'bg-emerald-100 text-emerald-800 border-emerald-300'
-                                                : isDark
-                                                    ? 'bg-rose-500/20 text-rose-300 border-rose-500/30'
-                                                    : 'bg-rose-100 text-rose-800 border-rose-300'
+                                                : needsPairing
+                                                    ? isDark
+                                                        ? 'bg-amber-500/20 text-amber-300 border-amber-500/40'
+                                                        : 'bg-amber-100 text-amber-900 border-amber-300'
+                                                    : isBooting
+                                                        ? isDark
+                                                            ? 'bg-sky-500/20 text-sky-300 border-sky-500/40'
+                                                            : 'bg-sky-100 text-sky-800 border-sky-300'
+                                                        : isDark
+                                                            ? 'bg-rose-500/20 text-rose-300 border-rose-500/30'
+                                                            : 'bg-rose-100 text-rose-800 border-rose-300'
                                         }`}
                                     >
-                                        {isConnected ? 'ACTIVE' : 'STOPPED'}
+                                        {isConnected
+                                            ? 'ACTIVE'
+                                            : needsPairing
+                                                ? (rawBotStatus === 'qr_ready' ? 'QR READY' : 'NEED PAIRING')
+                                                : isBooting
+                                                    ? 'BOOTING'
+                                                    : 'STOPPED'}
                                     </span>
                                 </h4>
                                 <p className={`text-xs pt-0.5 truncate ${isDark ? 'text-slate-400' : 'text-slate-600'}`}>
                                     {isConnected
                                         ? (activePhone ? (lang === 'id' ? `Nomor: +${activePhone}` : `Number: +${activePhone}`) : 'Connected')
-                                        : (lang === 'id' ? 'Bot belum terhubung / memerlukan pairing.' : 'Bot is disconnected.')}
+                                        : needsPairing
+                                            ? (lang === 'id'
+                                                ? 'Layanan bot sudah menyala. Scan QR atau pairing nomor di tab sebelah.'
+                                                : 'Bot service is running. Scan the QR code or pair a phone number.')
+                                            : isBooting
+                                                ? (lang === 'id'
+                                                    ? 'Layanan bot sedang menyala dan menghubungkan ke WhatsApp...'
+                                                    : 'Bot service is starting and connecting to WhatsApp...')
+                                                : (lang === 'id' ? 'Layanan bot belum berjalan.' : 'Bot service is stopped.')}
                                 </p>
                             </div>
                         </div>
@@ -530,7 +607,19 @@ export function BotControlModal({ open, onOpenChange, botStatus, onRefreshStatus
                                     {lang === 'id' ? 'Kontrol Layanan Background:' : 'Service Actions:'}
                                 </span>
 
-                                {!isConnected ? (
+                                {needsPairing && (
+                                    <Button
+                                        type="button"
+                                        onClick={() => setActiveTab('qr')}
+                                        className="w-full bg-amber-500 hover:bg-amber-400 text-slate-950 font-bold text-xs h-9 gap-2 shadow-sm cursor-pointer"
+                                    >
+                                        <QrCode className="w-4 h-4" />
+                                        <span>{lang === 'id' ? 'Buka Scan Live QR Sekarang' : 'Open Live QR Scanner'}</span>
+                                        <ArrowRight className="w-3.5 h-3.5" />
+                                    </Button>
+                                )}
+
+                                {!isServiceRunning ? (
                                     <Button
                                         type="button"
                                         disabled={actionLoading}

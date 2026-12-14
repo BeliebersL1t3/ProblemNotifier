@@ -431,79 +431,128 @@ export function LeanHeader({
                         })()}
 
                         {/* WhatsApp Bot V2 Status */}
-                        {isAdmin ? (
-                            <button
-                                type="button"
-                                onClick={() => setBotControlModalOpen(true)}
-                                className={`h-8 hidden sm:flex items-center gap-1.5 px-2.5 rounded-lg border text-xs font-medium transition-colors duration-150 cursor-pointer shrink-0 ${
-                                    botStatus === null
-                                        ? isDark
-                                            ? 'bg-slate-800/80 border-white/10 text-slate-300'
-                                            : 'bg-slate-100 border-slate-200 text-slate-600'
-                                        : botStatus?.connected
-                                        ? isDark
-                                            ? 'bg-[#18191c] hover:bg-white/10 border-white/10 text-slate-200'
-                                            : 'bg-white hover:bg-slate-50 border-slate-200 text-slate-700'
-                                        : isDark
-                                        ? 'bg-rose-950/60 hover:bg-rose-900/70 border-rose-500/35 text-rose-300'
-                                        : 'bg-rose-50 hover:bg-rose-100 border-rose-200 text-rose-800'
-                                }`}
-                                title={
-                                    isEn
-                                        ? 'Click to Control WA Bot (View Status / Stop / Start)'
-                                        : 'Klik untuk Kontrol Bot WA (Lihat Status / Matikan / Nyalakan)'
-                                }
-                            >
-                                <span
-                                    className={`w-1.5 h-1.5 rounded-full shrink-0 ${
-                                        botStatus === null
-                                            ? 'bg-slate-400 animate-pulse'
-                                            : botStatus?.connected
-                                            ? 'bg-emerald-500'
-                                            : 'bg-rose-500'
-                                    }`}
-                                />
-                                <span className="hidden lg:inline">Bot WA</span>
-                                <span className="text-[11px] font-mono">
-                                    {botStatus === null ? '...' : botStatus?.connected ? 'Online' : 'Offline'}
-                                </span>
-                            </button>
-                        ) : (
-                            <div
-                                className={`h-8 hidden sm:flex items-center gap-1.5 px-2.5 rounded-lg border text-xs font-medium shrink-0 ${
-                                    botStatus === null
-                                        ? isDark
-                                            ? 'bg-slate-800/80 border-white/10 text-slate-300'
-                                            : 'bg-slate-100 border-slate-200 text-slate-600'
-                                        : botStatus?.connected
-                                        ? isDark
-                                            ? 'bg-[#18191c] border-white/10 text-slate-200'
-                                            : 'bg-white border-slate-200 text-slate-700'
-                                        : isDark
-                                        ? 'bg-rose-950/60 border-rose-500/35 text-rose-300'
-                                        : 'bg-rose-50 border-rose-200 text-rose-800'
-                                }`}
-                                title={
-                                    isEn
-                                        ? 'WhatsApp Bot Connection Status (Bot control is Admin only)'
-                                        : 'Status Koneksi WhatsApp Bot (Kontrol bot hanya untuk Administrator)'
-                                }
-                            >
-                                <span
-                                    className={`w-1.5 h-1.5 rounded-full shrink-0 ${
-                                        botStatus === null
-                                            ? 'bg-slate-400 animate-pulse'
-                                            : botStatus?.connected
-                                            ? 'bg-emerald-500'
-                                            : 'bg-rose-500'
-                                    }`}
-                                />
-                                <span className="hidden lg:inline">Bot WA</span>
-                                <span className="text-[11px] font-mono">
-                                    {botStatus === null ? '...' : botStatus?.connected ? 'Online' : 'Offline'}
-                                </span>
-                            </div>
-                        )}
+                        {(() => {
+                            const botRawStatus = String(botStatus?.status || 'offline').toLowerCase();
+                            const botIsConnected = Boolean(botStatus?.connected);
+                            const botNeedsPairing =
+                                botStatus !== null &&
+                                !botIsConnected &&
+                                ['qr_ready', 'pairing_ready', 'unlinked', 'logged_out'].includes(botRawStatus);
+                            const botIsBooting =
+                                botStatus !== null &&
+                                !botIsConnected &&
+                                !botNeedsPairing &&
+                                botRawStatus !== '' &&
+                                botRawStatus !== 'offline';
+
+                            const botLabel =
+                                botStatus === null
+                                    ? '...'
+                                    : botIsConnected
+                                    ? 'Online'
+                                    : botNeedsPairing
+                                    ? botRawStatus === 'pairing_ready'
+                                        ? 'Pairing'
+                                        : 'Scan QR'
+                                    : botIsBooting
+                                    ? 'Booting'
+                                    : 'Offline';
+
+                            const botDotClass =
+                                botStatus === null
+                                    ? 'bg-slate-400 animate-pulse'
+                                    : botIsConnected
+                                    ? 'bg-emerald-500'
+                                    : botNeedsPairing
+                                    ? 'bg-amber-400 animate-pulse'
+                                    : botIsBooting
+                                    ? 'bg-sky-400 animate-pulse'
+                                    : 'bg-rose-500';
+
+                            const adminToneClass =
+                                botStatus === null
+                                    ? isDark
+                                        ? 'bg-slate-800/80 border-white/10 text-slate-300'
+                                        : 'bg-slate-100 border-slate-200 text-slate-600'
+                                    : botIsConnected
+                                    ? isDark
+                                        ? 'bg-[#18191c] hover:bg-white/10 border-white/10 text-slate-200'
+                                        : 'bg-white hover:bg-slate-50 border-slate-200 text-slate-700'
+                                    : botNeedsPairing
+                                    ? isDark
+                                        ? 'bg-amber-950/60 hover:bg-amber-900/70 border-amber-500/40 text-amber-300'
+                                        : 'bg-amber-50 hover:bg-amber-100 border-amber-300 text-amber-800'
+                                    : botIsBooting
+                                    ? isDark
+                                        ? 'bg-sky-950/60 hover:bg-sky-900/70 border-sky-500/40 text-sky-300'
+                                        : 'bg-sky-50 hover:bg-sky-100 border-sky-300 text-sky-800'
+                                    : isDark
+                                    ? 'bg-rose-950/60 hover:bg-rose-900/70 border-rose-500/35 text-rose-300'
+                                    : 'bg-rose-50 hover:bg-rose-100 border-rose-200 text-rose-800';
+
+                            const readOnlyToneClass =
+                                botStatus === null
+                                    ? isDark
+                                        ? 'bg-slate-800/80 border-white/10 text-slate-300'
+                                        : 'bg-slate-100 border-slate-200 text-slate-600'
+                                    : botIsConnected
+                                    ? isDark
+                                        ? 'bg-[#18191c] border-white/10 text-slate-200'
+                                        : 'bg-white border-slate-200 text-slate-700'
+                                    : botNeedsPairing
+                                    ? isDark
+                                        ? 'bg-amber-950/60 border-amber-500/40 text-amber-300'
+                                        : 'bg-amber-50 border-amber-300 text-amber-800'
+                                    : botIsBooting
+                                    ? isDark
+                                        ? 'bg-sky-950/60 border-sky-500/40 text-sky-300'
+                                        : 'bg-sky-50 border-sky-300 text-sky-800'
+                                    : isDark
+                                    ? 'bg-rose-950/60 border-rose-500/35 text-rose-300'
+                                    : 'bg-rose-50 border-rose-200 text-rose-800';
+
+                            const adminTitle = botNeedsPairing
+                                ? isEn
+                                    ? 'WA Bot is running — click to scan QR / pair WhatsApp'
+                                    : 'Bot WA sudah menyala — klik untuk Scan QR / hubungkan WhatsApp'
+                                : botIsBooting
+                                ? isEn
+                                    ? 'WA Bot is starting up — click to view status'
+                                    : 'Bot WA sedang booting — klik untuk lihat status'
+                                : isEn
+                                ? 'Click to Control WA Bot (View Status / Stop / Start)'
+                                : 'Klik untuk Kontrol Bot WA (Lihat Status / Matikan / Nyalakan)';
+
+                            const readOnlyTitle = botNeedsPairing
+                                ? isEn
+                                    ? 'WA Bot is running and awaiting Admin QR pairing'
+                                    : 'Bot WA sudah menyala dan menunggu Admin scan QR'
+                                : isEn
+                                ? 'WhatsApp Bot Connection Status (Bot control is Admin only)'
+                                : 'Status Koneksi WhatsApp Bot (Kontrol bot hanya untuk Administrator)';
+
+                            return isAdmin ? (
+                                <button
+                                    type="button"
+                                    onClick={() => setBotControlModalOpen(true)}
+                                    className={`h-8 hidden sm:flex items-center gap-1.5 px-2.5 rounded-lg border text-xs font-medium transition-colors duration-150 cursor-pointer shrink-0 ${adminToneClass}`}
+                                    title={adminTitle}
+                                >
+                                    <span className={`w-1.5 h-1.5 rounded-full shrink-0 ${botDotClass}`} />
+                                    <span className="hidden lg:inline">Bot WA</span>
+                                    <span className="text-[11px] font-mono">{botLabel}</span>
+                                </button>
+                            ) : (
+                                <div
+                                    className={`h-8 hidden sm:flex items-center gap-1.5 px-2.5 rounded-lg border text-xs font-medium shrink-0 ${readOnlyToneClass}`}
+                                    title={readOnlyTitle}
+                                >
+                                    <span className={`w-1.5 h-1.5 rounded-full shrink-0 ${botDotClass}`} />
+                                    <span className="hidden lg:inline">Bot WA</span>
+                                    <span className="text-[11px] font-mono">{botLabel}</span>
+                                </div>
+                            );
+                        })()}
 
                         {effectiveUser ? (
                             <>
