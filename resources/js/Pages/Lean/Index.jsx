@@ -720,6 +720,32 @@ export default function LeanIndex({
         }
     };
 
+    const [showMobilePresetMenu, setShowMobilePresetMenu] = useState(false);
+    const mobilePresetMenuRef = useRef(null);
+
+    useEffect(() => {
+        if (!showMobilePresetMenu) return undefined;
+        const handleOutsideClick = (event) => {
+            if (mobilePresetMenuRef.current && !mobilePresetMenuRef.current.contains(event.target)) {
+                setShowMobilePresetMenu(false);
+            }
+        };
+        document.addEventListener('mousedown', handleOutsideClick);
+        document.addEventListener('touchstart', handleOutsideClick, { passive: true });
+        return () => {
+            document.removeEventListener('mousedown', handleOutsideClick);
+            document.removeEventListener('touchstart', handleOutsideClick);
+        };
+    }, [showMobilePresetMenu]);
+
+    const activeStatusPresetKey = useMemo(() => {
+        const { open, in_progress, pending, resolved } = selectedStatuses;
+        if (open && in_progress && pending && resolved) return 'all';
+        if (open && in_progress && pending && !resolved) return 'active';
+        if (!open && !in_progress && !pending && resolved) return 'resolved';
+        return 'custom';
+    }, [selectedStatuses]);
+
     const activeColumnCount = useMemo(() => {
         return columnDefs.filter((c) => Boolean(visibleColumns[c.id])).length;
     }, [visibleColumns, columnDefs]);
@@ -3725,7 +3751,7 @@ export default function LeanIndex({
     };
 
     return (
-        <div className={`lean-root ${isDark ? 'lean-theme-dark text-[#F2F3EF]' : 'lean-theme-light text-slate-800'} flex flex-col font-sans pb-28 md:pb-12 transition-colors duration-300 w-full max-w-full overflow-x-clip min-h-screen`}>
+        <div className={`lean-root ${isDark ? 'lean-theme-dark text-[#F2F3EF]' : 'lean-theme-light text-slate-800'} flex flex-col font-sans pb-36 md:pb-12 transition-colors duration-300 w-full max-w-full overflow-x-clip min-h-screen`}>
             <Head title="Dashboard — Telunas Issue Tracker" />
             <LeanHeader
                 activePage="dashboard"
@@ -4160,13 +4186,13 @@ export default function LeanIndex({
                 {/* Row 3: MULTI-SELECT STATUS CHECKLIST PILLS, LOCATION FILTER CHIPS & PRESETS */}
                 <div className="flex flex-col gap-2 mb-3 p-2 rounded-xl border liquid-glass-subtle">
                     <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2">
-                    {/* Status Checklist Pills: 4-Column Grid on Mobile (Non-scrollable, fits 100% width), Flex on Desktop */}
-                    <div className="grid grid-cols-4 gap-1.5 sm:flex sm:items-center sm:gap-1.5 w-full sm:w-auto">
+                    {/* Status Checklist Pills: 4-Column Grid on Mobile (No dots, fits 100% width), Flex on Desktop */}
+                    <div className="grid grid-cols-4 gap-1 sm:flex sm:items-center sm:gap-1.5 w-full sm:w-auto">
                         {/* Open Checkbox Pill */}
                         <button
                             type="button"
                             onClick={() => toggleStatus('open')}
-                            className={`flex items-center justify-center sm:justify-start gap-1.5 px-2.5 py-1.5 rounded-lg font-semibold text-[11px] sm:text-xs transition-colors duration-150 border ${
+                            className={`flex items-center justify-center sm:justify-start gap-1 sm:gap-1.5 px-1.5 sm:px-2.5 py-1.5 rounded-lg font-semibold text-[10.5px] sm:text-xs transition-colors duration-150 border ${
                                 selectedStatuses.open
                                     ? isDark
                                         ? 'bg-rose-950/80 border-rose-500/60 text-rose-300 shadow-sm'
@@ -4176,11 +4202,11 @@ export default function LeanIndex({
                                     : 'bg-transparent border-slate-200 text-slate-500 hover:text-slate-800'
                             }`}
                         >
-                            <span className={`w-1.5 h-1.5 rounded-full shrink-0 ${
+                            <span className={`hidden sm:inline-block w-1.5 h-1.5 rounded-full shrink-0 ${
                                 selectedStatuses.open ? 'bg-rose-500' : (isDark ? 'bg-slate-600' : 'bg-slate-300')
                             }`} />
                             <span className="truncate">Open</span>
-                            <span className={`font-mono text-[11px] tabular-nums shrink-0 ${
+                            <span className={`font-mono text-[10px] sm:text-[11px] tabular-nums shrink-0 ${
                                 selectedStatuses.open
                                     ? (isDark ? 'text-rose-200' : 'text-rose-800')
                                     : (isDark ? 'text-slate-500' : 'text-slate-400')
@@ -4193,7 +4219,7 @@ export default function LeanIndex({
                         <button
                             type="button"
                             onClick={() => toggleStatus('in_progress')}
-                            className={`flex items-center justify-center sm:justify-start gap-1.5 px-2.5 py-1.5 rounded-lg font-semibold text-[11px] sm:text-xs transition-colors duration-150 border ${
+                            className={`flex items-center justify-center sm:justify-start gap-1 sm:gap-1.5 px-1.5 sm:px-2.5 py-1.5 rounded-lg font-semibold text-[10.5px] sm:text-xs transition-colors duration-150 border ${
                                 selectedStatuses.in_progress
                                     ? isDark
                                         ? 'bg-sky-950/80 border-sky-500/60 text-sky-300 shadow-sm'
@@ -4203,12 +4229,12 @@ export default function LeanIndex({
                                     : 'bg-transparent border-slate-200 text-slate-500 hover:text-slate-800'
                             }`}
                         >
-                            <span className={`w-1.5 h-1.5 rounded-full shrink-0 ${
+                            <span className={`hidden sm:inline-block w-1.5 h-1.5 rounded-full shrink-0 ${
                                 selectedStatuses.in_progress ? 'bg-sky-500' : (isDark ? 'bg-slate-600' : 'bg-slate-300')
                             }`} />
                             <span className="truncate hidden xs:inline">{isEn ? 'In Progress' : 'Progress'}</span>
                             <span className="truncate xs:hidden">Prog</span>
-                            <span className={`font-mono text-[11px] tabular-nums shrink-0 ${
+                            <span className={`font-mono text-[10px] sm:text-[11px] tabular-nums shrink-0 ${
                                 selectedStatuses.in_progress
                                     ? (isDark ? 'text-sky-200' : 'text-sky-800')
                                     : (isDark ? 'text-slate-500' : 'text-slate-400')
@@ -4221,7 +4247,7 @@ export default function LeanIndex({
                         <button
                             type="button"
                             onClick={() => toggleStatus('pending')}
-                            className={`flex items-center justify-center sm:justify-start gap-1.5 px-2.5 py-1.5 rounded-lg font-semibold text-[11px] sm:text-xs transition-colors duration-150 border ${
+                            className={`flex items-center justify-center sm:justify-start gap-1 sm:gap-1.5 px-1.5 sm:px-2.5 py-1.5 rounded-lg font-semibold text-[10.5px] sm:text-xs transition-colors duration-150 border ${
                                 selectedStatuses.pending
                                     ? isDark
                                         ? 'bg-amber-950/80 border-amber-500/60 text-amber-300 shadow-sm'
@@ -4231,11 +4257,11 @@ export default function LeanIndex({
                                     : 'bg-transparent border-slate-200 text-slate-500 hover:text-slate-800'
                             }`}
                         >
-                            <span className={`w-1.5 h-1.5 rounded-full shrink-0 ${
+                            <span className={`hidden sm:inline-block w-1.5 h-1.5 rounded-full shrink-0 ${
                                 selectedStatuses.pending ? 'bg-amber-500' : (isDark ? 'bg-slate-600' : 'bg-slate-300')
                             }`} />
                             <span className="truncate">Pending</span>
-                            <span className={`font-mono text-[11px] tabular-nums shrink-0 ${
+                            <span className={`font-mono text-[10px] sm:text-[11px] tabular-nums shrink-0 ${
                                 selectedStatuses.pending
                                     ? (isDark ? 'text-amber-200' : 'text-amber-800')
                                     : (isDark ? 'text-slate-500' : 'text-slate-400')
@@ -4248,7 +4274,7 @@ export default function LeanIndex({
                         <button
                             type="button"
                             onClick={() => toggleStatus('resolved')}
-                            className={`flex items-center justify-center sm:justify-start gap-1.5 px-2.5 py-1.5 rounded-lg font-semibold text-[11px] sm:text-xs transition-colors duration-150 border ${
+                            className={`flex items-center justify-center sm:justify-start gap-1 sm:gap-1.5 px-1.5 sm:px-2.5 py-1.5 rounded-lg font-semibold text-[10.5px] sm:text-xs transition-colors duration-150 border ${
                                 selectedStatuses.resolved
                                     ? isDark
                                         ? 'bg-emerald-950/80 border-emerald-500/60 text-emerald-300 shadow-sm'
@@ -4258,11 +4284,11 @@ export default function LeanIndex({
                                     : 'bg-transparent border-slate-200 text-slate-500 hover:text-slate-800'
                             }`}
                         >
-                            <span className={`w-1.5 h-1.5 rounded-full shrink-0 ${
+                            <span className={`hidden sm:inline-block w-1.5 h-1.5 rounded-full shrink-0 ${
                                 selectedStatuses.resolved ? 'bg-emerald-500' : (isDark ? 'bg-slate-600' : 'bg-slate-300')
                             }`} />
                             <span className="truncate">{isEn ? 'Resolved' : 'Selesai'}</span>
-                            <span className={`font-mono text-[11px] tabular-nums shrink-0 ${
+                            <span className={`font-mono text-[10px] sm:text-[11px] tabular-nums shrink-0 ${
                                 selectedStatuses.resolved
                                     ? (isDark ? 'text-emerald-200' : 'text-emerald-800')
                                     : (isDark ? 'text-slate-500' : 'text-slate-400')
@@ -4272,8 +4298,8 @@ export default function LeanIndex({
                         </button>
                     </div>
 
-                    {/* Quick Presets: 3-column grid on mobile, inline on desktop */}
-                    <div className="grid grid-cols-3 sm:flex items-center gap-1.5 pt-1 sm:pt-0 border-t sm:border-t-0 border-slate-700/30 sm:border-transparent w-full sm:w-auto">
+                    {/* Quick Presets (Desktop inline only; moved to floating bottom capsules on mobile) */}
+                    <div className="hidden sm:flex items-center gap-1.5 w-auto">
                         <button
                             type="button"
                             onClick={() => setStatusPreset('all')}
@@ -4383,10 +4409,10 @@ export default function LeanIndex({
                     </div>
 
                     {/* Island / Office Quick Filter Chips (Semua | TBR | TPI | Kantor) */}
-                    <div className={`pt-2 border-t flex items-center gap-1.5 flex-wrap ${
+                    <div className={`pt-1.5 sm:pt-2 border-t grid grid-cols-4 sm:flex sm:items-center gap-1.5 sm:flex-wrap ${
                         isDark ? 'border-slate-700/40' : 'border-slate-200/80'
                     }`}>
-                        <span className={`inline-flex items-center gap-1 text-[10.5px] font-semibold mr-1 ${
+                        <span className={`hidden sm:inline-flex items-center gap-1 text-[10.5px] font-semibold mr-1 ${
                             isDark ? 'text-slate-400' : 'text-slate-500'
                         }`}>
                             <MapPin className="w-3 h-3 text-emerald-400" />
@@ -4412,7 +4438,7 @@ export default function LeanIndex({
                                         }
                                     }}
                                     aria-pressed={isActive}
-                                    className={`px-2.5 py-1 rounded-lg border text-[11px] font-semibold inline-flex items-center gap-1.5 transition-all cursor-pointer ${
+                                    className={`px-1.5 sm:px-2.5 py-1 rounded-lg border text-[10.5px] sm:text-[11px] font-semibold inline-flex items-center justify-center gap-1 sm:gap-1.5 min-w-0 transition-all cursor-pointer ${
                                         isActive
                                             ? isDark
                                                 ? 'bg-emerald-600/25 border-emerald-400/60 text-emerald-200 shadow-xs'
@@ -4422,8 +4448,8 @@ export default function LeanIndex({
                                             : 'bg-white hover:bg-slate-50 border-slate-200 text-slate-700'
                                     }`}
                                 >
-                                    <span>{locOpt.label}</span>
-                                    <span className={`font-mono text-[10px] px-1.5 py-0.2 rounded-full tabular-nums ${
+                                    <span className="truncate">{locOpt.label}</span>
+                                    <span className={`font-mono text-[9.5px] sm:text-[10px] px-1 sm:px-1.5 py-0.2 rounded-full tabular-nums shrink-0 ${
                                         isActive
                                             ? (isDark ? 'bg-black/25 text-emerald-200' : 'bg-black/20 text-white')
                                             : (isDark ? 'bg-slate-900/70 text-slate-400' : 'bg-slate-100 text-slate-500')
@@ -9488,6 +9514,153 @@ export default function LeanIndex({
                     >
                         <X className="w-3.5 h-3.5" />
                     </button>
+                </div>
+            )}
+
+            {/* Mobile Floating Icon-Free Left-Right Filter Capsules Above Bottom Nav */}
+            {!returnTicket && (
+                <div className="fixed bottom-[76px] inset-x-3 z-30 sm:hidden pointer-events-none flex items-end justify-between gap-2">
+                    {/* Left: Laporan Saya */}
+                    <button
+                        type="button"
+                        onClick={() => {
+                            setShowMyReports((prev) => {
+                                const next = !prev;
+                                if (next) setShowTransferredOut(false);
+                                return next;
+                            });
+                        }}
+                        aria-pressed={showMyReports}
+                        className={`pointer-events-auto h-8 px-3 rounded-full border text-[11px] font-semibold inline-flex items-center gap-1.5 shadow-lg backdrop-blur-md transition-all cursor-pointer ${
+                            showMyReports
+                                ? isDark
+                                    ? 'bg-emerald-600/90 border-emerald-400/70 text-white keep-white'
+                                    : 'bg-emerald-600 border-emerald-500 text-white keep-white'
+                                : isDark
+                                ? 'bg-slate-900/90 border-white/15 text-slate-200'
+                                : 'bg-white/90 border-slate-200/90 text-slate-700'
+                        }`}
+                    >
+                        <span>{isEn ? 'My Reports' : 'Laporan Saya'}</span>
+                        <span
+                            className={`px-1.5 py-0.2 rounded-full text-[9.5px] font-bold tabular-nums ${
+                                showMyReports
+                                    ? 'bg-black/20 text-white keep-white'
+                                    : isDark
+                                    ? 'bg-emerald-950 text-emerald-300'
+                                    : 'bg-emerald-100 text-emerald-800'
+                            }`}
+                        >
+                            {counts.myReports}
+                        </span>
+                    </button>
+
+                    {/* Right: Dialihkan + Compact Preset Filter Popover */}
+                    <div className="pointer-events-auto flex items-center gap-1.5">
+                        {(counts.transferredOut > 0 || showTransferredOut) && (
+                            <button
+                                type="button"
+                                onClick={() => {
+                                    setShowTransferredOut((prev) => {
+                                        const next = !prev;
+                                        if (next) setShowMyReports(false);
+                                        return next;
+                                    });
+                                }}
+                                aria-pressed={showTransferredOut}
+                                className={`h-8 px-3 rounded-full border text-[11px] font-semibold inline-flex items-center gap-1.5 shadow-lg backdrop-blur-md transition-all cursor-pointer ${
+                                    showTransferredOut
+                                        ? 'bg-indigo-600 border-indigo-500 text-white keep-white'
+                                        : isDark
+                                        ? 'bg-slate-900/90 border-indigo-500/35 text-indigo-300'
+                                        : 'bg-white/90 border-indigo-200/90 text-indigo-700'
+                                }`}
+                            >
+                                <span>{isEn ? 'Transferred' : 'Dialihkan'}</span>
+                                <span
+                                    className={`px-1.5 py-0.2 rounded-full text-[9.5px] font-bold tabular-nums ${
+                                        showTransferredOut
+                                            ? 'bg-black/20 text-white keep-white'
+                                            : isDark
+                                            ? 'bg-indigo-950 text-indigo-300'
+                                            : 'bg-indigo-100 text-indigo-800'
+                                    }`}
+                                >
+                                    {counts.transferredOut}
+                                </span>
+                            </button>
+                        )}
+
+                        <div ref={mobilePresetMenuRef} className="relative">
+                            <button
+                                type="button"
+                                onClick={() => setShowMobilePresetMenu((prev) => !prev)}
+                                aria-expanded={showMobilePresetMenu}
+                                aria-haspopup="menu"
+                                className={`h-8 px-3 rounded-full border text-[11px] font-semibold inline-flex items-center gap-1 shadow-lg backdrop-blur-md transition-all cursor-pointer ${
+                                    showMobilePresetMenu || activeStatusPresetKey !== 'custom'
+                                        ? isDark
+                                            ? 'bg-slate-900/95 border-emerald-500/45 text-emerald-300'
+                                            : 'bg-white/95 border-emerald-400/80 text-emerald-800'
+                                        : isDark
+                                        ? 'bg-slate-900/90 border-white/15 text-slate-200'
+                                        : 'bg-white/90 border-slate-200/90 text-slate-700'
+                                }`}
+                            >
+                                <span>
+                                    {activeStatusPresetKey === 'all'
+                                        ? (isEn ? 'All' : 'Semua')
+                                        : activeStatusPresetKey === 'active'
+                                        ? (isEn ? 'Active' : 'Aktif')
+                                        : activeStatusPresetKey === 'resolved'
+                                        ? (isEn ? 'Resolved' : 'Selesai')
+                                        : 'Filter'}
+                                </span>
+                                <span className="text-[9px] leading-none opacity-80">
+                                    {showMobilePresetMenu ? '▾' : '▴'}
+                                </span>
+                            </button>
+
+                            {showMobilePresetMenu && (
+                                <div
+                                    role="menu"
+                                    className={`absolute bottom-full right-0 mb-2 min-w-[136px] p-1.5 rounded-xl border shadow-2xl backdrop-blur-xl flex flex-col gap-1 ${
+                                        isDark
+                                            ? 'bg-slate-900/95 border-white/15 text-slate-200'
+                                            : 'bg-white/95 border-slate-200 text-slate-700'
+                                    }`}
+                                >
+                                    {[
+                                        { key: 'all', label: isEn ? 'All' : 'Semua' },
+                                        { key: 'active', label: isEn ? 'Active' : 'Isu Aktif' },
+                                        { key: 'resolved', label: isEn ? 'Resolved' : 'Selesai Saja' },
+                                    ].map((presetOpt) => {
+                                        const isPresetActive = activeStatusPresetKey === presetOpt.key;
+                                        return (
+                                            <button
+                                                key={presetOpt.key}
+                                                type="button"
+                                                role="menuitem"
+                                                onClick={() => {
+                                                    setStatusPreset(presetOpt.key);
+                                                    setShowMobilePresetMenu(false);
+                                                }}
+                                                className={`w-full text-left px-2.5 py-1.5 rounded-lg text-[11px] font-semibold transition-colors cursor-pointer ${
+                                                    isPresetActive
+                                                        ? 'bg-emerald-600 text-white keep-white'
+                                                        : isDark
+                                                        ? 'hover:bg-white/10 text-slate-200'
+                                                        : 'hover:bg-slate-100 text-slate-700'
+                                                }`}
+                                            >
+                                                {presetOpt.label}
+                                            </button>
+                                        );
+                                    })}
+                                </div>
+                            )}
+                        </div>
+                    </div>
                 </div>
             )}
 
