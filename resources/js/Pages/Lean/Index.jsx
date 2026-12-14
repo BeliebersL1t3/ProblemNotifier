@@ -114,9 +114,125 @@ const DEFAULT_COLUMNS = {
     reporter: true,
     desc: true,
     status: true,
+    accNotif: true,
     eta: true,
     time: true,
+    workers: true,
+    resolvedBadge: true,
+    actions: true,
 };
+
+const DEPARTMENT_CARD_PALETTE = [
+    {
+        dept: 'Engineer',
+        borderLeft: 'border-l-orange-500 hover:border-l-orange-600',
+        topBar: 'bg-orange-500',
+        darkHeaderBg: 'bg-orange-950/25',
+        lightHeaderBg: 'bg-orange-50/70',
+        swatch: 'bg-orange-500',
+    },
+    {
+        dept: 'IT',
+        borderLeft: 'border-l-cyan-500 hover:border-l-cyan-600',
+        topBar: 'bg-cyan-500',
+        darkHeaderBg: 'bg-cyan-950/25',
+        lightHeaderBg: 'bg-cyan-50/70',
+        swatch: 'bg-cyan-500',
+    },
+    {
+        dept: 'HK',
+        borderLeft: 'border-l-emerald-500 hover:border-l-emerald-600',
+        topBar: 'bg-emerald-500',
+        darkHeaderBg: 'bg-emerald-950/25',
+        lightHeaderBg: 'bg-emerald-50/70',
+        swatch: 'bg-emerald-500',
+    },
+    {
+        dept: 'GR',
+        borderLeft: 'border-l-rose-500 hover:border-l-rose-600',
+        topBar: 'bg-rose-500',
+        darkHeaderBg: 'bg-rose-950/25',
+        lightHeaderBg: 'bg-rose-50/70',
+        swatch: 'bg-rose-500',
+    },
+    {
+        dept: 'Kitchen',
+        borderLeft: 'border-l-red-500 hover:border-l-red-600',
+        topBar: 'bg-red-500',
+        darkHeaderBg: 'bg-red-950/25',
+        lightHeaderBg: 'bg-red-50/70',
+        swatch: 'bg-red-500',
+    },
+    {
+        dept: 'Fasilitas',
+        borderLeft: 'border-l-teal-500 hover:border-l-teal-600',
+        topBar: 'bg-teal-500',
+        darkHeaderBg: 'bg-teal-950/25',
+        lightHeaderBg: 'bg-teal-50/70',
+        swatch: 'bg-teal-500',
+    },
+    {
+        dept: 'HR',
+        borderLeft: 'border-l-violet-500 hover:border-l-violet-600',
+        topBar: 'bg-violet-500',
+        darkHeaderBg: 'bg-violet-950/25',
+        lightHeaderBg: 'bg-violet-50/70',
+        swatch: 'bg-violet-500',
+    },
+    {
+        dept: 'Finance',
+        borderLeft: 'border-l-blue-500 hover:border-l-blue-600',
+        topBar: 'bg-blue-500',
+        darkHeaderBg: 'bg-blue-950/25',
+        lightHeaderBg: 'bg-blue-50/70',
+        swatch: 'bg-blue-500',
+    },
+    {
+        dept: 'Procurement',
+        borderLeft: 'border-l-indigo-500 hover:border-l-indigo-600',
+        topBar: 'bg-indigo-500',
+        darkHeaderBg: 'bg-indigo-950/25',
+        lightHeaderBg: 'bg-indigo-50/70',
+        swatch: 'bg-indigo-500',
+    },
+    {
+        dept: 'Reservasi',
+        borderLeft: 'border-l-fuchsia-500 hover:border-l-fuchsia-600',
+        topBar: 'bg-fuchsia-500',
+        darkHeaderBg: 'bg-fuchsia-950/25',
+        lightHeaderBg: 'bg-fuchsia-50/70',
+        swatch: 'bg-fuchsia-500',
+    },
+    {
+        dept: 'OE',
+        borderLeft: 'border-l-amber-500 hover:border-l-amber-600',
+        topBar: 'bg-amber-500',
+        darkHeaderBg: 'bg-amber-950/25',
+        lightHeaderBg: 'bg-amber-50/70',
+        swatch: 'bg-amber-500',
+    },
+];
+
+const DEPARTMENT_CARD_MAP = Object.fromEntries(
+    DEPARTMENT_CARD_PALETTE.map((entry) => [entry.dept, entry])
+);
+
+function getDepartmentCardAccent(deptName, isDark) {
+    const normalized = normalizeDepartment(deptName || '');
+    const entry = DEPARTMENT_CARD_MAP[normalized];
+    if (!entry) {
+        return {
+            borderLeft: 'border-l-slate-400 hover:border-l-slate-500',
+            topBar: 'bg-slate-400',
+            headerBg: isDark ? 'bg-slate-900/30' : 'bg-slate-50/60',
+        };
+    }
+    return {
+        borderLeft: entry.borderLeft,
+        topBar: entry.topBar,
+        headerBg: isDark ? entry.darkHeaderBg : entry.lightHeaderBg,
+    };
+}
 
 export default function LeanIndex({ 
     issues = [], 
@@ -144,8 +260,12 @@ export default function LeanIndex({
         { id: 'reporter', label: isEn ? 'Reporter Name' : 'Nama Pelapor', icon: User },
         { id: 'desc', label: isEn ? 'Detailed Description' : 'Deskripsi Detail', icon: FileText },
         { id: 'status', label: 'Status', icon: Tag },
+        { id: 'accNotif', label: isEn ? 'ACC & Transfer Alerts' : 'Notif ACC & Pengalihan', icon: BellRing },
         { id: 'eta', label: isEn ? 'Progress Timer' : 'Timer Progres', icon: Clock },
         { id: 'time', label: isEn ? 'Reported Time' : 'Waktu Pelaporan', icon: Calendar },
+        { id: 'workers', label: isEn ? 'Assigned Workers' : 'Tim Pekerja', icon: Users },
+        { id: 'resolvedBadge', label: isEn ? 'Resolved Badge' : 'Badge Status Selesai', icon: CheckCircle2 },
+        { id: 'actions', label: isEn ? 'Action / Delete Button' : 'Tombol Aksi / Hapus', icon: Trash2 },
     ], [isEn]);
 
     const prevLangRef = useRef(lang);
@@ -408,6 +528,25 @@ export default function LeanIndex({
 
     const isOriginalPhotoMode = photoDisplayMode === 'original';
 
+    // Card Accent Color Mode ('status' | 'department'), persisted in localStorage
+    const [cardColorMode, setCardColorMode] = useState(() => {
+        try {
+            const saved = localStorage.getItem('lean_erp_card_color_mode');
+            if (saved === 'status' || saved === 'department') return saved;
+        } catch (err) {
+            console.warn('[LeanIndex] Failed reading lean_erp_card_color_mode:', err);
+        }
+        return 'status';
+    });
+
+    useEffect(() => {
+        try {
+            localStorage.setItem('lean_erp_card_color_mode', cardColorMode);
+        } catch (err) {
+            console.warn('[LeanIndex] Failed saving lean_erp_card_color_mode:', err);
+        }
+    }, [cardColorMode]);
+
     // Mobile Table View Mode ('compact' | 'spreadsheet'), persisted in localStorage
     const [mobileTableMode, setMobileTableMode] = useState(() => {
         try {
@@ -560,6 +699,7 @@ export default function LeanIndex({
     const resetColumns = () => {
         setVisibleColumns(DEFAULT_COLUMNS);
         setPhotoDisplayMode('compact');
+        setCardColorMode('status');
     };
 
     const toggleStatus = (statusKey) => {
@@ -581,8 +721,10 @@ export default function LeanIndex({
     };
 
     const activeColumnCount = useMemo(() => {
-        return Object.values(visibleColumns).filter(Boolean).length;
-    }, [visibleColumns]);
+        return columnDefs.filter((c) => Boolean(visibleColumns[c.id])).length;
+    }, [visibleColumns, columnDefs]);
+
+    const allColumnsSelected = activeColumnCount === columnDefs.length;
 
     // --- Real-time Auto-refresh Polling (Every 4 seconds, version-checked, online-only) ---
     const isPollingRef = useRef(false);
@@ -4758,7 +4900,7 @@ export default function LeanIndex({
                                                     {visibleColumns.desc && <th className="py-2 px-2 min-w-[140px]">{isEn ? 'Description' : 'Deskripsi'}</th>}
                                                     {visibleColumns.photo && <th className="py-2 px-1.5 text-center whitespace-nowrap">{isEn ? 'Photo' : 'Foto'}</th>}
                                                     {visibleColumns.time && <th className="py-2 px-2 whitespace-nowrap">{isEn ? 'Time' : 'Waktu'}</th>}
-                                                    <th className="py-2 px-2 text-center whitespace-nowrap">{isEn ? 'Action' : 'Aksi'}</th>
+                                                    {visibleColumns.actions && <th className="py-2 px-2 text-center whitespace-nowrap">{isEn ? 'Action' : 'Aksi'}</th>}
                                                 </tr>
                                             </thead>
                                             <tbody className={`divide-y font-medium ${isDark ? 'divide-slate-700/60' : 'divide-slate-200'}`}>
@@ -4923,35 +5065,37 @@ export default function LeanIndex({
                                                             )}
 
                                                             {/* Col 10: Delete Action */}
-                                                            <td className="py-2 px-2 text-center whitespace-nowrap" onClick={(e) => e.stopPropagation()}>
-                                                                {currentUser?.is_admin ? (
-                                                                    <button
-                                                                        type="button"
-                                                                        onClick={() => openDeleteModal(issue)}
-                                                                        className={`p-1 rounded-md border ${
-                                                                            isDark
-                                                                                ? 'bg-rose-500/10 text-rose-400 border-rose-500/30'
-                                                                                : 'bg-rose-50 text-rose-700 border-rose-200'
-                                                                        }`}
-                                                                    >
-                                                                        <Trash2 className="w-3 h-3" />
-                                                                    </button>
-                                                                ) : (
-                                                                    <span
-                                                                        className={`inline-flex items-center justify-center p-1 rounded-md cursor-help ${
-                                                                            isDark ? 'text-slate-500 hover:text-slate-300' : 'text-slate-400 hover:text-slate-600'
-                                                                        }`}
-                                                                        title={
-                                                                            isEn
-                                                                                ? 'Only Admin can delete tickets'
-                                                                                : 'Hanya Admin yang dapat menghapus tiket'
-                                                                        }
-                                                                        aria-label={isEn ? 'Delete restricted to Admin' : 'Hapus dibatasi khusus Admin'}
-                                                                    >
-                                                                        <Lock className="w-3 h-3 opacity-65" />
-                                                                    </span>
-                                                                )}
-                                                            </td>
+                                                            {visibleColumns.actions && (
+                                                                <td className="py-2 px-2 text-center whitespace-nowrap" onClick={(e) => e.stopPropagation()}>
+                                                                    {currentUser?.is_admin ? (
+                                                                        <button
+                                                                            type="button"
+                                                                            onClick={() => openDeleteModal(issue)}
+                                                                            className={`p-1 rounded-md border ${
+                                                                                isDark
+                                                                                    ? 'bg-rose-500/10 text-rose-400 border-rose-500/30'
+                                                                                    : 'bg-rose-50 text-rose-700 border-rose-200'
+                                                                            }`}
+                                                                        >
+                                                                            <Trash2 className="w-3 h-3" />
+                                                                        </button>
+                                                                    ) : (
+                                                                        <span
+                                                                            className={`inline-flex items-center justify-center p-1 rounded-md cursor-help ${
+                                                                                isDark ? 'text-slate-500 hover:text-slate-300' : 'text-slate-400 hover:text-slate-600'
+                                                                            }`}
+                                                                            title={
+                                                                                isEn
+                                                                                    ? 'Only Admin can delete tickets'
+                                                                                    : 'Hanya Admin yang dapat menghapus tiket'
+                                                                            }
+                                                                            aria-label={isEn ? 'Delete restricted to Admin' : 'Hapus dibatasi khusus Admin'}
+                                                                        >
+                                                                            <Lock className="w-3 h-3 opacity-65" />
+                                                                        </span>
+                                                                    )}
+                                                                </td>
+                                                            )}
                                                         </tr>
                                                     );
                                                 })}
@@ -4966,8 +5110,9 @@ export default function LeanIndex({
                             )}
                         </div>
 
-                        {/* DESKTOP FULL 11-COLUMN ERP SPREADSHEET TABLE (md+, UNCHANGED) */}
+                        {/* DESKTOP FULL 11-COLUMN ERP SPREADSHEET TABLE (md+) */}
                         <div className="hidden md:block overflow-x-auto">
+                            {['id', 'photo', 'title', 'location', 'dept', 'reporter', 'desc', 'status', 'eta', 'time', 'actions'].some((k) => Boolean(visibleColumns[k])) ? (
                             <table className="w-full text-left text-[11px] border-collapse">
                                 <thead>
                                     <tr className={`font-medium border-b text-xs ${
@@ -4983,7 +5128,7 @@ export default function LeanIndex({
                                         {visibleColumns.status && <th className="py-2.5 px-2 whitespace-nowrap">Status</th>}
                                         {visibleColumns.eta && <th className="py-2.5 px-2 whitespace-nowrap">{isEn ? 'Est. Completion' : 'Target Selesai'}</th>}
                                         {visibleColumns.time && <th className="py-2.5 px-2 whitespace-nowrap">{isEn ? 'Time' : 'Waktu'}</th>}
-                                        <th className="py-2.5 px-1.5 text-center whitespace-nowrap">{isEn ? 'Action' : 'Aksi'}</th>
+                                        {visibleColumns.actions && <th className="py-2.5 px-1.5 text-center whitespace-nowrap">{isEn ? 'Action' : 'Aksi'}</th>}
                                     </tr>
                                 </thead>
                                 <tbody className={`divide-y font-medium ${
@@ -5125,33 +5270,35 @@ export default function LeanIndex({
                                                                 {isEn ? 'Resolved' : 'Selesai'}
                                                             </span>
                                                         )}
-                                                        {issue.pending_transfer?.to_department ? (
-                                                            <div className="mt-1">
-                                                                <span className={`px-1.5 py-0.5 rounded text-[9px] font-bold inline-flex items-center gap-1 border ${
-                                                                    isDark ? 'bg-amber-500/20 text-amber-300 border-amber-500/40' : 'bg-amber-50 text-amber-800 border-amber-300'
-                                                                }`}>
-                                                                    <Clock className="w-2.5 h-2.5 shrink-0" />
-                                                                    {isEn ? 'Pending ACC' : 'Menunggu ACC'} ➔ {formatDeptDisplay(issue.pending_transfer.to_department)}
-                                                                </span>
-                                                            </div>
-                                                        ) : isTransferredOutForCurrentView(issue) ? (
-                                                            <div className="mt-1">
-                                                                <span className={`px-1.5 py-0.5 rounded text-[9px] font-bold inline-flex items-center gap-1 border ${
-                                                                    isDark ? 'bg-indigo-500/20 text-indigo-300 border-indigo-500/40' : 'bg-indigo-50 text-indigo-700 border-indigo-300'
-                                                                }`}>
-                                                                    <ArrowRightLeft className="w-2.5 h-2.5 shrink-0" />
-                                                                    {isEn ? 'Sent' : 'Dialihkan'} ➔ {(issue.target_departments || []).map(formatDeptDisplay).join(', ')}
-                                                                </span>
-                                                            </div>
-                                                        ) : getPendingAccDept(issue) && (
-                                                            <div className="mt-1">
-                                                                <span className={`px-1.5 py-0.5 rounded text-[9px] font-bold inline-flex items-center gap-1 border ${
-                                                                    isDark ? 'bg-amber-500/20 text-amber-300 border-amber-500/40' : 'bg-amber-50 text-amber-800 border-amber-300'
-                                                                }`}>
-                                                                    <BellRing className="w-2.5 h-2.5 shrink-0" />
-                                                                    {isEn ? 'Needs ACC' : 'Perlu ACC'}
-                                                                </span>
-                                                            </div>
+                                                        {visibleColumns.accNotif && (
+                                                            issue.pending_transfer?.to_department ? (
+                                                                <div className="mt-1">
+                                                                    <span className={`px-1.5 py-0.5 rounded text-[9px] font-bold inline-flex items-center gap-1 border ${
+                                                                        isDark ? 'bg-amber-500/20 text-amber-300 border-amber-500/40' : 'bg-amber-50 text-amber-800 border-amber-300'
+                                                                    }`}>
+                                                                        <Clock className="w-2.5 h-2.5 shrink-0" />
+                                                                        {isEn ? 'Pending ACC' : 'Menunggu ACC'} ➔ {formatDeptDisplay(issue.pending_transfer.to_department)}
+                                                                    </span>
+                                                                </div>
+                                                            ) : isTransferredOutForCurrentView(issue) ? (
+                                                                <div className="mt-1">
+                                                                    <span className={`px-1.5 py-0.5 rounded text-[9px] font-bold inline-flex items-center gap-1 border ${
+                                                                        isDark ? 'bg-indigo-500/20 text-indigo-300 border-indigo-500/40' : 'bg-indigo-50 text-indigo-700 border-indigo-300'
+                                                                    }`}>
+                                                                        <ArrowRightLeft className="w-2.5 h-2.5 shrink-0" />
+                                                                        {isEn ? 'Sent' : 'Dialihkan'} ➔ {(issue.target_departments || []).map(formatDeptDisplay).join(', ')}
+                                                                    </span>
+                                                                </div>
+                                                            ) : getPendingAccDept(issue) && (
+                                                                <div className="mt-1">
+                                                                    <span className={`px-1.5 py-0.5 rounded text-[9px] font-bold inline-flex items-center gap-1 border ${
+                                                                        isDark ? 'bg-amber-500/20 text-amber-300 border-amber-500/40' : 'bg-amber-50 text-amber-800 border-amber-300'
+                                                                    }`}>
+                                                                        <BellRing className="w-2.5 h-2.5 shrink-0" />
+                                                                        {isEn ? 'Needs ACC' : 'Perlu ACC'}
+                                                                    </span>
+                                                                </div>
+                                                            )
                                                         )}
                                                     </td>
                                                 )}
@@ -5191,41 +5338,58 @@ export default function LeanIndex({
                                                 )}
 
                                                 {/* AKSI HAPUS */}
-                                                <td className="py-2 px-1.5 text-center whitespace-nowrap" onClick={(e) => e.stopPropagation()}>
-                                                    {currentUser?.is_admin ? (
-                                                        <button
-                                                            type="button"
-                                                            onClick={() => openDeleteModal(issue)}
-                                                            className={`p-1 rounded-md border transition ${
-                                                                isDark
-                                                                    ? 'bg-rose-500/10 hover:bg-rose-500/20 text-rose-400 border-rose-500/30 hover:border-rose-500/60'
-                                                                    : 'bg-rose-50 hover:bg-rose-100 text-rose-700 border-rose-200'
-                                                            }`}
-                                                            title={isEn ? 'Delete / Hide Ticket' : 'Hapus / Sembunyikan Tiket'}
-                                                        >
-                                                            <Trash2 className="w-3 h-3" />
-                                                        </button>
-                                                    ) : (
-                                                        <span
-                                                            className={`inline-flex items-center justify-center p-1 rounded-md cursor-help ${
-                                                                isDark ? 'text-slate-500 hover:text-slate-300' : 'text-slate-400 hover:text-slate-600'
-                                                            }`}
-                                                            title={
-                                                                isEn
-                                                                    ? 'Only Admin can delete tickets'
-                                                                    : 'Hanya Admin yang dapat menghapus tiket'
-                                                            }
-                                                            aria-label={isEn ? 'Delete restricted to Admin' : 'Hapus dibatasi khusus Admin'}
-                                                        >
-                                                            <Lock className="w-3 h-3 opacity-65" />
-                                                        </span>
-                                                    )}
-                                                </td>
+                                                {visibleColumns.actions && (
+                                                    <td className="py-2 px-1.5 text-center whitespace-nowrap" onClick={(e) => e.stopPropagation()}>
+                                                        {currentUser?.is_admin ? (
+                                                            <button
+                                                                type="button"
+                                                                onClick={() => openDeleteModal(issue)}
+                                                                className={`p-1 rounded-md border transition ${
+                                                                    isDark
+                                                                        ? 'bg-rose-500/10 hover:bg-rose-500/20 text-rose-400 border-rose-500/30 hover:border-rose-500/60'
+                                                                        : 'bg-rose-50 hover:bg-rose-100 text-rose-700 border-rose-200'
+                                                                }`}
+                                                                title={isEn ? 'Delete / Hide Ticket' : 'Hapus / Sembunyikan Tiket'}
+                                                            >
+                                                                <Trash2 className="w-3 h-3" />
+                                                            </button>
+                                                        ) : (
+                                                            <span
+                                                                className={`inline-flex items-center justify-center p-1 rounded-md cursor-help ${
+                                                                    isDark ? 'text-slate-500 hover:text-slate-300' : 'text-slate-400 hover:text-slate-600'
+                                                                }`}
+                                                                title={
+                                                                    isEn
+                                                                        ? 'Only Admin can delete tickets'
+                                                                        : 'Hanya Admin yang dapat menghapus tiket'
+                                                                }
+                                                                aria-label={isEn ? 'Delete restricted to Admin' : 'Hapus dibatasi khusus Admin'}
+                                                            >
+                                                                <Lock className="w-3 h-3 opacity-65" />
+                                                            </span>
+                                                        )}
+                                                    </td>
+                                                )}
                                             </tr>
                                         );
                                     })}
                                 </tbody>
                             </table>
+                            ) : (
+                                <div className={`p-8 text-center space-y-2.5 ${isDark ? 'text-slate-400' : 'text-slate-600'}`}>
+                                    <EyeOff className="w-6 h-6 mx-auto opacity-60" />
+                                    <p className="text-xs font-semibold">
+                                        {isEn ? 'All table columns are hidden.' : 'Semua kolom tabel disembunyikan.'}
+                                    </p>
+                                    <button
+                                        type="button"
+                                        onClick={() => setShowColumnModal(true)}
+                                        className="px-3 py-1.5 rounded-lg bg-emerald-600 hover:bg-emerald-500 text-white keep-white text-xs font-bold transition-colors cursor-pointer"
+                                    >
+                                        {isEn ? 'Customize Displayed Fields' : 'Atur Tampilan Data'}
+                                    </button>
+                                </div>
+                            )}
                         </div>
                     </div>
                 ) : (
@@ -5275,6 +5439,36 @@ export default function LeanIndex({
                             };
 
                             const isResolved = issue.status === 'resolved';
+                            const primaryHandlingDept =
+                                (Array.isArray(issue.target_departments) && issue.target_departments[0]) ||
+                                issue.department ||
+                                '';
+                            const cardAccent =
+                                cardColorMode === 'department'
+                                    ? getDepartmentCardAccent(primaryHandlingDept, isDark)
+                                    : statusMeta;
+                            const hasAccOrTransferBadge = Boolean(
+                                isTransferredOutForCurrentView(issue) ||
+                                    (issue.transfer_history && issue.transfer_history.length > 0) ||
+                                    issue.pending_transfer?.to_department ||
+                                    getPendingAccDept(issue)
+                            );
+                            const showCardHeader = Boolean(
+                                visibleColumns.id ||
+                                    visibleColumns.status ||
+                                    visibleColumns.time ||
+                                    (visibleColumns.actions && currentUser?.is_admin) ||
+                                    (visibleColumns.accNotif && hasAccOrTransferBadge)
+                            );
+                            const hasWorkersChip = Boolean(
+                                visibleColumns.workers &&
+                                    ((Array.isArray(issue.active_workers) && issue.active_workers.length > 0) ||
+                                        issue.claimed_by_name)
+                            );
+                            const hasResolvedChip = Boolean(visibleColumns.resolvedBadge && isResolved);
+                            const showCardFooter = Boolean(
+                                visibleColumns.reporter || hasWorkersChip || hasResolvedChip
+                            );
 
                             return (
                                 <div
@@ -5283,19 +5477,20 @@ export default function LeanIndex({
                                     onClick={(e) => openDetailIssue(issue, e)}
                                     className={`relative border-2 transition-[border-color,background-color,opacity,transform] duration-150 cursor-pointer flex flex-col overflow-hidden group liquid-glass-card liquid-glass-interactive ${
                                         isCompactCard ? 'rounded-xl border-l-[5px]' : 'rounded-2xl border-l-[6px]'
-                                    } ${statusMeta.borderLeft} ${
+                                    } ${cardAccent.borderLeft} ${
                                         selectedDetailIssue?.id === issue.id && !isDetailModalClosing
                                             ? 'opacity-35 scale-[0.98] pointer-events-none'
                                             : ''
                                     }`}
                                     title={isEn ? 'Click card to view full issue details' : 'Klik kartu untuk melihat rincian lengkap isu'}
                                 >
-                                    {/* Top Status Accent Bar */}
-                                    <div className={`${isCompactCard ? 'h-1' : 'h-1.5'} w-full shrink-0 ${statusMeta.topBar}`} />
+                                    {/* Top Status / Department Accent Bar */}
+                                    <div className={`${isCompactCard ? 'h-1' : 'h-1.5'} w-full shrink-0 ${cardAccent.topBar}`} />
 
                                     <div className="flex-1 flex flex-col">
                                         {/* Signature Card Header Plate: Monospace Ticket ID + Tinted Status Pill */}
-                                        <div className={`${isCompactCard ? 'px-3 py-2.5' : 'px-4 py-3'} border-b transition-colors ${statusMeta.headerBg} ${
+                                        {showCardHeader && (
+                                        <div className={`${isCompactCard ? 'px-3 py-2.5' : 'px-4 py-3'} border-b transition-colors ${cardAccent.headerBg} ${
                                             isDark ? 'border-white/10' : 'border-slate-200/80'
                                         }`}>
                                             <div className="flex items-start justify-between gap-2">
@@ -5322,59 +5517,61 @@ export default function LeanIndex({
                                                     )}
 
                                                     {/* Transfer / Receipt Badges */}
-                                                    {isTransferredOutForCurrentView(issue) ? (
-                                                        <span
-                                                            className={`px-2 py-0.5 rounded-md text-[11px] font-medium border flex items-center gap-1 ${
-                                                                isDark
-                                                                    ? 'bg-indigo-500/15 text-indigo-300 border-indigo-500/30'
-                                                                    : 'bg-indigo-50 text-indigo-700 border-indigo-200'
-                                                            }`}
-                                                            title={isEn ? 'Transferred out to another department (Read-Only)' : 'Dialihkan ke departemen lain (Mode Lihat Saja)'}
-                                                        >
-                                                            <ArrowRightLeft className="w-3 h-3 text-indigo-400 shrink-0" />
-                                                            <span>
-                                                                {isEn ? 'Sent to' : 'Ke'} {(issue.target_departments || []).map(formatDeptDisplay).join(', ')}
+                                                    {visibleColumns.accNotif && (
+                                                        isTransferredOutForCurrentView(issue) ? (
+                                                            <span
+                                                                className={`px-2 py-0.5 rounded-md text-[11px] font-medium border flex items-center gap-1 ${
+                                                                    isDark
+                                                                        ? 'bg-indigo-500/15 text-indigo-300 border-indigo-500/30'
+                                                                        : 'bg-indigo-50 text-indigo-700 border-indigo-200'
+                                                                }`}
+                                                                title={isEn ? 'Transferred out to another department (Read-Only)' : 'Dialihkan ke departemen lain (Mode Lihat Saja)'}
+                                                            >
+                                                                <ArrowRightLeft className="w-3 h-3 text-indigo-400 shrink-0" />
+                                                                <span>
+                                                                    {isEn ? 'Sent to' : 'Ke'} {(issue.target_departments || []).map(formatDeptDisplay).join(', ')}
+                                                                </span>
                                                             </span>
-                                                        </span>
-                                                    ) : (
-                                                        <>
-                                                            {issue.transfer_history && issue.transfer_history.length > 0 && (
-                                                                <span
-                                                                    className="px-2 py-0.5 rounded-md text-[11px] font-medium bg-amber-500/10 text-amber-600 dark:text-amber-300 border border-amber-500/25 flex items-center gap-1 tabular-nums"
-                                                                    title={isEn
-                                                                        ? `Transferred ${issue.transfer_history.length} time(s)`
-                                                                        : `Dialihkan ${issue.transfer_history.length} kali`}
-                                                                >
-                                                                    <RotateCcw className="w-3 h-3 shrink-0" />
-                                                                    <span>{issue.transfer_history.length}x</span>
-                                                                </span>
-                                                            )}
-                                                            {issue.pending_transfer?.to_department ? (
-                                                                <span
-                                                                    className={`px-2 py-0.5 rounded-md text-[11px] font-medium border flex items-center gap-1 ${
-                                                                        isDark
-                                                                            ? 'bg-amber-500/15 text-amber-300 border-amber-500/30'
-                                                                            : 'bg-amber-50 text-amber-800 border-amber-200'
-                                                                    }`}
-                                                                    title={isEn ? 'Transfer request awaiting destination ACC' : 'Pengajuan pengalihan menunggu ACC departemen tujuan'}
-                                                                >
-                                                                    <Clock className="w-3 h-3 shrink-0" />
-                                                                    <span>{isEn ? 'Pending ACC' : 'Menunggu ACC'} · {formatDeptDisplay(issue.pending_transfer.to_department)}</span>
-                                                                </span>
-                                                            ) : getPendingAccDept(issue) && (
-                                                                <span
-                                                                    className={`px-2 py-0.5 rounded-md text-[11px] font-medium border flex items-center gap-1 ${
-                                                                        isDark
-                                                                            ? 'bg-amber-500/15 text-amber-300 border-amber-500/30'
-                                                                            : 'bg-amber-50 text-amber-800 border-amber-200'
-                                                                    }`}
-                                                                    title={isEn ? 'Awaiting receiving department confirmation (ACC)' : 'Menunggu konfirmasi penerimaan (ACC)'}
-                                                                >
-                                                                    <BellRing className="w-3 h-3 shrink-0" />
-                                                                    <span>{isEn ? 'Needs ACC' : 'Perlu ACC'}</span>
-                                                                </span>
-                                                            )}
-                                                        </>
+                                                        ) : (
+                                                            <>
+                                                                {issue.transfer_history && issue.transfer_history.length > 0 && (
+                                                                    <span
+                                                                        className="px-2 py-0.5 rounded-md text-[11px] font-medium bg-amber-500/10 text-amber-600 dark:text-amber-300 border border-amber-500/25 flex items-center gap-1 tabular-nums"
+                                                                        title={isEn
+                                                                            ? `Transferred ${issue.transfer_history.length} time(s)`
+                                                                            : `Dialihkan ${issue.transfer_history.length} kali`}
+                                                                    >
+                                                                        <RotateCcw className="w-3 h-3 shrink-0" />
+                                                                        <span>{issue.transfer_history.length}x</span>
+                                                                    </span>
+                                                                )}
+                                                                {issue.pending_transfer?.to_department ? (
+                                                                    <span
+                                                                        className={`px-2 py-0.5 rounded-md text-[11px] font-medium border flex items-center gap-1 ${
+                                                                            isDark
+                                                                                ? 'bg-amber-500/15 text-amber-300 border-amber-500/30'
+                                                                                : 'bg-amber-50 text-amber-800 border-amber-200'
+                                                                        }`}
+                                                                        title={isEn ? 'Transfer request awaiting destination ACC' : 'Pengajuan pengalihan menunggu ACC departemen tujuan'}
+                                                                    >
+                                                                        <Clock className="w-3 h-3 shrink-0" />
+                                                                        <span>{isEn ? 'Pending ACC' : 'Menunggu ACC'} · {formatDeptDisplay(issue.pending_transfer.to_department)}</span>
+                                                                    </span>
+                                                                ) : getPendingAccDept(issue) && (
+                                                                    <span
+                                                                        className={`px-2 py-0.5 rounded-md text-[11px] font-medium border flex items-center gap-1 ${
+                                                                            isDark
+                                                                                ? 'bg-amber-500/15 text-amber-300 border-amber-500/30'
+                                                                                : 'bg-amber-50 text-amber-800 border-amber-200'
+                                                                        }`}
+                                                                        title={isEn ? 'Awaiting receiving department confirmation (ACC)' : 'Menunggu konfirmasi penerimaan (ACC)'}
+                                                                    >
+                                                                        <BellRing className="w-3 h-3 shrink-0" />
+                                                                        <span>{isEn ? 'Needs ACC' : 'Perlu ACC'}</span>
+                                                                    </span>
+                                                                )}
+                                                            </>
+                                                        )
                                                     )}
                                                 </div>
 
@@ -5387,7 +5584,7 @@ export default function LeanIndex({
                                                             {formatRelativeTime(issue.created_at, issue.created_at_human)}
                                                         </span>
                                                     )}
-                                                    {currentUser?.is_admin && (
+                                                    {visibleColumns.actions && currentUser?.is_admin && (
                                                         <button
                                                             type="button"
                                                             onClick={(e) => {
@@ -5407,6 +5604,7 @@ export default function LeanIndex({
                                                 </div>
                                             </div>
                                         </div>
+                                        )}
 
                                         {/* Card Body Content */}
                                         <div className={`${isCompactCard ? 'p-3 space-y-2' : 'p-4 space-y-3'} flex-1 flex flex-col`}>
@@ -5577,6 +5775,7 @@ export default function LeanIndex({
                                     </div>
 
                                     {/* Card Footer: Pelapor & Assignee Info with Subtle Tint */}
+                                    {showCardFooter && (
                                     <div className={`${isCompactCard ? 'p-2.5 pt-2 text-[11px]' : 'p-3.5 sm:p-4 pt-2.5 text-xs'} border-t flex items-center justify-between gap-2 shrink-0 transition-colors ${
                                         isDark ? 'bg-slate-900/40 border-slate-700/70' : 'bg-slate-50/70 border-slate-200/90'
                                     }`}>
@@ -5595,29 +5794,32 @@ export default function LeanIndex({
                                         ) : <div />}
 
                                         {/* Status / Worker Badge */}
-                                        <div className="shrink-0 flex items-center gap-1 flex-wrap justify-end">
-                                            {((Array.isArray(issue.active_workers) && issue.active_workers.length > 0) || issue.claimed_by_name) && (
-                                                <span className={`text-[10px] font-semibold px-2 py-0.5 rounded border flex items-center gap-1 truncate ${
-                                                    isCompactCard ? 'max-w-[110px]' : 'max-w-[180px]'
-                                                } ${
-                                                    isDark ? 'bg-amber-950/60 text-amber-300 border-amber-800/40' : 'bg-amber-50 text-amber-800 border-amber-200'
-                                                }`} title={`${isEn ? 'Team' : 'Tim'}: ${(issue.active_workers?.length ? issue.active_workers.join(', ') : issue.claimed_by_name)}`}>
-                                                    <Users className="w-2.5 h-2.5 shrink-0" />
-                                                    <span className="truncate">{issue.active_workers?.length ? issue.active_workers.join(', ') : issue.claimed_by_name}</span>
-                                                </span>
-                                            )}
-                                            {isResolved && (
-                                                <span className={`text-[10px] font-semibold px-2 py-0.5 rounded border flex items-center gap-1 ${
-                                                    isDark ? 'bg-emerald-950/60 text-emerald-300 border-emerald-800/40' : 'bg-emerald-50 text-emerald-800 border-emerald-200'
-                                                }`}>
-                                                    <CheckCircle2 className="w-2.5 h-2.5" />
-                                                    {Array.isArray(issue.contributors) && issue.contributors.length > 0
-                                                        ? (isEn ? `Resolved (${issue.contributors.length} Team)` : `Selesai (${issue.contributors.length} Tim)`)
-                                                        : (isEn ? 'Resolved' : 'Selesai')}
-                                                </span>
-                                            )}
-                                        </div>
+                                        {(hasWorkersChip || hasResolvedChip) && (
+                                            <div className="shrink-0 flex items-center gap-1 flex-wrap justify-end">
+                                                {hasWorkersChip && (
+                                                    <span className={`text-[10px] font-semibold px-2 py-0.5 rounded border flex items-center gap-1 truncate ${
+                                                        isCompactCard ? 'max-w-[110px]' : 'max-w-[180px]'
+                                                    } ${
+                                                        isDark ? 'bg-amber-950/60 text-amber-300 border-amber-800/40' : 'bg-amber-50 text-amber-800 border-amber-200'
+                                                    }`} title={`${isEn ? 'Team' : 'Tim'}: ${(issue.active_workers?.length ? issue.active_workers.join(', ') : issue.claimed_by_name)}`}>
+                                                        <Users className="w-2.5 h-2.5 shrink-0" />
+                                                        <span className="truncate">{issue.active_workers?.length ? issue.active_workers.join(', ') : issue.claimed_by_name}</span>
+                                                    </span>
+                                                )}
+                                                {hasResolvedChip && (
+                                                    <span className={`text-[10px] font-semibold px-2 py-0.5 rounded border flex items-center gap-1 ${
+                                                        isDark ? 'bg-emerald-950/60 text-emerald-300 border-emerald-800/40' : 'bg-emerald-50 text-emerald-800 border-emerald-200'
+                                                    }`}>
+                                                        <CheckCircle2 className="w-2.5 h-2.5" />
+                                                        {Array.isArray(issue.contributors) && issue.contributors.length > 0
+                                                            ? (isEn ? `Resolved (${issue.contributors.length} Team)` : `Selesai (${issue.contributors.length} Tim)`)
+                                                            : (isEn ? 'Resolved' : 'Selesai')}
+                                                    </span>
+                                                )}
+                                            </div>
+                                        )}
                                     </div>
+                                    )}
                                 </div>
                             );
                         })}
@@ -7814,125 +8016,6 @@ export default function LeanIndex({
                                             <span className={`text-xs font-bold block mt-0.5 truncate ${isDark ? 'text-white' : 'text-slate-900'}`}>
                                                 {activeDetailIssue.reporter_name}
                                             </span>
-                                            {activeDetailIssue.reporter_dept && (
-                                                <span className={`inline-flex items-center gap-1 mt-1 px-1.5 py-0.5 rounded-md text-[10px] font-semibold border ${
-                                                    isDark ? 'bg-slate-900/70 border-slate-700 text-slate-300' : 'bg-white border-slate-200 text-slate-600'
-                                                }`}>
-                                                    <Building2 className="w-2.5 h-2.5 opacity-80 shrink-0" />
-                                                    <span>{formatDeptDisplay(activeDetailIssue.reporter_dept)}</span>
-                                                </span>
-                                            )}
-                                        </div>
-                                    </div>
-                                )}
-
-                                {visibleColumns.eta && (() => {
-                                    const etaBadge = getEtaBadgeInfo(activeDetailIssue, nowMs, isEn);
-                                    const badgeState = etaBadge?.state;
-                                    const isEscalatedOrWarn = badgeState === 'group_escalated'
-                                        || badgeState === 'warning_soon'
-                                        || badgeState === 'resolved_owner_escalated'
-                                        || badgeState === 'resolved_group_escalated';
-
-                                    let iconBoxClass = isDark
-                                        ? 'bg-slate-700/40 border-slate-600/50 text-slate-400'
-                                        : 'bg-slate-100 border-slate-200 text-slate-500';
-                                    let TimerIcon = Bell;
-
-                                    if (etaBadge) {
-                                        if (badgeState === 'owner_escalated') {
-                                            iconBoxClass = isDark
-                                                ? 'bg-rose-500/15 border-rose-500/35 text-rose-400'
-                                                : 'bg-rose-100 border-rose-200 text-rose-600';
-                                            TimerIcon = BellRing;
-                                        } else if (isEscalatedOrWarn) {
-                                            iconBoxClass = isDark
-                                                ? 'bg-amber-500/15 border-amber-500/35 text-amber-400'
-                                                : 'bg-amber-100 border-amber-200 text-amber-700';
-                                            TimerIcon = BellRing;
-                                        } else if (badgeState === 'resolved_clean') {
-                                            iconBoxClass = isDark
-                                                ? 'bg-emerald-500/15 border-emerald-500/35 text-emerald-400'
-                                                : 'bg-emerald-100 border-emerald-200 text-emerald-700';
-                                            TimerIcon = CheckCircle2;
-                                        } else if (badgeState === 'paused') {
-                                            iconBoxClass = isDark
-                                                ? 'bg-orange-500/15 border-orange-500/35 text-orange-400'
-                                                : 'bg-orange-100 border-orange-200 text-orange-700';
-                                            TimerIcon = PauseCircle;
-                                        } else {
-                                            iconBoxClass = isDark
-                                                ? 'bg-sky-500/15 border-sky-500/35 text-sky-400'
-                                                : 'bg-sky-100 border-sky-200 text-sky-700';
-                                            TimerIcon = Bell;
-                                        }
-                                    }
-
-                                    const mainTimerText = etaBadge ? (etaBadge.primaryLabel || etaBadge.formattedFullTarget) : '';
-                                    const showSubBadge = Boolean(
-                                        etaBadge?.statusLabel && etaBadge.statusLabel.trim() !== String(mainTimerText || '').trim()
-                                    );
-
-                                    return (
-                                        <div className={`p-2.5 sm:p-3 rounded-xl border flex items-start gap-3 ${
-                                            isDark ? 'bg-slate-800/80 border-slate-700/80' : 'bg-slate-50 border-slate-200'
-                                        }`}>
-                                            <div className={`w-9 h-9 rounded-xl flex items-center justify-center shrink-0 shadow-xs border ${iconBoxClass}`}>
-                                                <TimerIcon className="w-4 h-4 sm:w-[18px] sm:h-[18px]" />
-                                            </div>
-                                            <div className="min-w-0 flex-1">
-                                                <span className={`text-[10px] font-medium block ${isDark ? 'text-slate-400' : 'text-slate-500'}`}>
-                                                    Notify Timer
-                                                </span>
-                                                {etaBadge ? (
-                                                    <div className="mt-0.5 space-y-1">
-                                                        <span className={`text-xs font-bold block leading-snug ${isDark ? 'text-white' : 'text-slate-900'}`}>
-                                                            {mainTimerText}
-                                                        </span>
-                                                        {showSubBadge && (
-                                                            <span className={`inline-flex items-center gap-1 px-2 py-0.5 rounded-md text-[10px] font-bold border ${getEtaChipClasses(etaBadge)}`}>
-                                                                {etaBadge.statusLabel}
-                                                            </span>
-                                                        )}
-                                                    </div>
-                                                ) : (
-                                                    <span className={`text-xs italic block mt-0.5 ${isDark ? 'text-slate-500' : 'text-slate-400'}`}>
-                                                        {isEn ? 'Not active' : 'Tidak aktif'}
-                                                    </span>
-                                                )}
-                                            </div>
-                                        </div>
-                                    );
-                                })()}
-                            </div>
-
-                            {/* Departemen Penangan & Deskripsi Masalah (Adaptive Logofied Layout) */}
-                            {(visibleColumns.dept || visibleColumns.desc) && (() => {
-                                const descText = String(activeDetailIssue.description || '').trim();
-                                const isShortDesc = !descText || (descText.length < 80 && !descText.includes('\n'));
-                                const useTwoColPair = Boolean(visibleColumns.dept && visibleColumns.desc && isShortDesc);
-                                const rawWorkers = Array.isArray(activeDetailIssue.active_workers) && activeDetailIssue.active_workers.length > 0
-                                    ? activeDetailIssue.active_workers
-                                    : (activeDetailIssue.claimed_by_name ? activeDetailIssue.claimed_by_name.split(',').map((s) => s.trim()).filter(Boolean) : []);
-                                const activeCount = rawWorkers.length;
-                                const isResolvedStatus = activeDetailIssue.status === 'resolved';
-                                const deptStatusBadgeClass = isResolvedStatus
-                                    ? (isDark ? 'bg-emerald-500/15 text-emerald-300 border-emerald-500/30' : 'bg-emerald-50 text-emerald-700 border-emerald-200')
-                                    : activeCount > 0
-                                    ? (isDark ? 'bg-amber-500/15 text-amber-300 border-amber-500/30' : 'bg-amber-50 text-amber-700 border-amber-200')
-                                    : (isDark ? 'bg-slate-900/70 text-slate-400 border-slate-700' : 'bg-white text-slate-500 border-slate-200');
-                                const deptStatusLabel = isResolvedStatus
-                                    ? (isEn ? 'Resolved' : 'Selesai')
-                                    : activeCount > 0
-                                    ? `${isEn ? 'Working' : 'Aktif'} · ${activeCount}`
-                                    : (isEn ? 'Open' : 'Menunggu');
-
-                                return (
-                                    <div className={useTwoColPair ? 'grid grid-cols-1 sm:grid-cols-2 gap-2.5' : 'space-y-3'}>
-                                        {visibleColumns.dept && (
-                                            <div className={`p-2.5 sm:p-3 rounded-xl border flex items-start gap-3 ${
-                                                isDark ? 'bg-slate-800/80 border-slate-700/80' : 'bg-slate-50 border-slate-200'
-                                            }`}>
                                                 <div className={`w-9 h-9 rounded-xl flex items-center justify-center shrink-0 shadow-xs border ${
                                                     isDark ? 'bg-indigo-500/15 border-indigo-500/35 text-indigo-400' : 'bg-indigo-100 border-indigo-200 text-indigo-700'
                                                 }`}>
