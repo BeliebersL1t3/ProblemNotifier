@@ -1788,7 +1788,20 @@ export default function LeanIndex({
             setFormMapY(null);
             setFormMapLabel('');
             setFormPinSource(null);
+        } else if (!areaName && formPinSource === 'manual') {
+            setFormMapLabel(buildProximityPinLabel(null, 'far', isEn));
         }
+    };
+
+    const resolveCustomExplicitSpecific = (targetResort, explicitLabel, outcome) => {
+        const trimmed = String(explicitLabel || '').trim();
+        if (!trimmed) return outcome.nextAutoSpecific;
+        const isOfficial = Boolean(findMatchingAreaOption(targetResort, trimmed));
+        const isDefaultPinText =
+            trimmed === outcome.nextMapLabel ||
+            trimmed === buildProximityPinLabel(null, 'far', isEn) ||
+            trimmed === buildProximityPinLabel(outcome.nextArea, 'nearby', isEn);
+        return !isOfficial && !isDefaultPinText ? trimmed : outcome.nextAutoSpecific;
     };
 
     const applyManualPinToReport = ({ resort, x, y, explicitLabel = '' }) => {
@@ -1801,6 +1814,7 @@ export default function LeanIndex({
             currentArea: formArea,
             currentAreaOrigin: formAreaOrigin,
         });
+        const targetAutoSpecific = resolveCustomExplicitSpecific(targetResort, explicitLabel, outcome);
 
         setFormMapResort(targetResort);
         setFormMapX(x);
@@ -1820,7 +1834,7 @@ export default function LeanIndex({
         syncAutoSpecificField(
             formSpecificLoc,
             formAutoSpecificText,
-            outcome.nextAutoSpecific,
+            targetAutoSpecific,
             setFormSpecificLoc,
             setFormAutoSpecificText
         );
@@ -1915,7 +1929,7 @@ export default function LeanIndex({
         setFormArea(outcome.nextArea || '');
         setFormAreaOrigin(outcome.nextAreaOrigin);
         setFormMapLabel(outcome.nextMapLabel);
-        const nextSpec = outcome.nextAutoSpecific || (!outcome.nextArea && label ? label : '');
+        const nextSpec = resolveCustomExplicitSpecific(targetMain, label || '', outcome);
         setFormSpecificLoc(nextSpec);
         setFormAutoSpecificText(nextSpec);
         setFormPinProximity(outcome.nextProximity);
@@ -2648,6 +2662,8 @@ export default function LeanIndex({
             setEditMapY(null);
             setEditMapLabel('');
             setEditPinSource(null);
+        } else if (!areaName && editPinSource === 'manual') {
+            setEditMapLabel(buildProximityPinLabel(null, 'far', isEn));
         }
     };
 
@@ -5231,6 +5247,10 @@ export default function LeanIndex({
                         <p className="text-xs text-slate-500 mt-1 max-w-sm mx-auto">
                             {searchQuery
                                 ? (isEn ? `No issues matched the keyword "${searchQuery}".` : `Tidak ditemukan isu yang cocok dengan kata kunci "${searchQuery}".`)
+                                : showMyReports
+                                ? (isEn ? 'No reports submitted by your account match the active filters.' : 'Tidak ada laporan yang Anda buat pada filter yang sedang aktif.')
+                                : showTransferredOut
+                                ? (isEn ? 'No transferred tickets match the active filters.' : 'Tidak ada tiket dialihkan pada filter yang sedang aktif.')
                                 : selectedMonthFilter !== 'all'
                                 ? (isEn ? `No issues found in period "${timeFilterDisplayLabel}".` : `Tidak ada masalah pada periode "${timeFilterDisplayLabel}".`)
                                 : selectedLocationFilter !== 'all'
@@ -5246,6 +5266,20 @@ export default function LeanIndex({
                                     className="px-3.5 py-1.5 rounded-xl bg-slate-800 hover:bg-slate-700 text-slate-300 text-xs font-semibold cursor-pointer"
                                 >
                                     {isEn ? 'Reset Search' : 'Reset Pencarian'}
+                                </button>
+                            ) : showMyReports ? (
+                                <button
+                                    onClick={() => setShowMyReports(false)}
+                                    className="px-3.5 py-1.5 rounded-xl bg-slate-800 hover:bg-slate-700 text-slate-300 text-xs font-semibold cursor-pointer"
+                                >
+                                    {isEn ? 'Turn Off My Reports' : 'Matikan Filter Laporan Saya'}
+                                </button>
+                            ) : showTransferredOut ? (
+                                <button
+                                    onClick={() => setShowTransferredOut(false)}
+                                    className="px-3.5 py-1.5 rounded-xl bg-slate-800 hover:bg-slate-700 text-slate-300 text-xs font-semibold cursor-pointer"
+                                >
+                                    {isEn ? 'Turn Off Transferred' : 'Matikan Filter Dialihkan'}
                                 </button>
                             ) : selectedMonthFilter !== 'all' ? (
                                 <button

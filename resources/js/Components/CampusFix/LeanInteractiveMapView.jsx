@@ -29,6 +29,7 @@ import {
 import axios from 'axios';
 import { router } from '@inertiajs/react';
 import { useTextSize } from '@/hooks/useTextSize';
+import { findNearestMapArea, buildProximityPinLabel } from '@/constants/locations';
 
 const MIN_MAP_ZOOM = 0.65;
 const MAX_MAP_ZOOM = 3.5;
@@ -589,7 +590,12 @@ export default function LeanInteractiveMapView({
 
         // If user was placing a specific issue from the sidebar:
         if (pendingIssueToPin) {
-            await handleAttachIssue(pendingIssueToPin.id, pctX, pctY, pendingIssueToPin.location || '');
+            const pendingNearest = findNearestMapArea(activeResort, pctX, pctY);
+            const pendingDetectedLabel =
+                pendingNearest.tier !== 'far'
+                    ? buildProximityPinLabel(pendingNearest.areaName, pendingNearest.tier, isEn)
+                    : '';
+            await handleAttachIssue(pendingIssueToPin.id, pctX, pctY, pendingIssueToPin.location || pendingDetectedLabel);
             setPendingIssueToPin(null);
             setInteractionMode('navigate');
             return;
@@ -610,15 +616,22 @@ export default function LeanInteractiveMapView({
             return Math.hypot(dx, dy) <= 3.5;
         });
 
+        const nearest = nearbyIssues.length === 0 ? findNearestMapArea(activeResort, pctX, pctY) : null;
+        const detectedDraftLabel =
+            nearest && nearest.tier !== 'far'
+                ? buildProximityPinLabel(nearest.areaName, nearest.tier, isEn)
+                : '';
+        const initialPinLabel = nearbyIssues[0]?.map_label || nearbyIssues[0]?.location || detectedDraftLabel;
+
         setActiveSelection({
             type: nearbyIssues.length > 0 ? 'cluster' : 'draft',
             resort: activeResort,
             x: pctX,
             y: pctY,
             issues: nearbyIssues,
-            label: nearbyIssues[0]?.map_label || nearbyIssues[0]?.location || '',
+            label: initialPinLabel,
         });
-        setCustomPinLabel(nearbyIssues[0]?.map_label || nearbyIssues[0]?.location || '');
+        setCustomPinLabel(initialPinLabel);
         setShowSidebar(true);
     };
 

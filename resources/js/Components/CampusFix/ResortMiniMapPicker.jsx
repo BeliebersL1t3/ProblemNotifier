@@ -189,8 +189,8 @@ export default function ResortMiniMapPicker({
     };
 
     const handleMouseDown = (e) => {
+        dragStartRef.current.hasMoved = false;
         if (e.button !== 0 || zoomRef.current <= MIN_ZOOM) {
-            dragStartRef.current.hasMoved = false;
             return;
         }
         setIsDragging(true);
@@ -220,6 +220,46 @@ export default function ResortMiniMapPicker({
     };
 
     const handleMouseUp = () => {
+        if (isDragging) {
+            setIsDragging(false);
+        }
+    };
+
+    const handleTouchStart = (e) => {
+        dragStartRef.current.hasMoved = false;
+        if (e.touches.length !== 1 || zoomRef.current <= MIN_ZOOM) {
+            return;
+        }
+        const touch = e.touches[0];
+        setIsDragging(true);
+        dragStartRef.current = {
+            x: touch.clientX,
+            y: touch.clientY,
+            panX: panRef.current.x,
+            panY: panRef.current.y,
+            hasMoved: false,
+        };
+    };
+
+    const handleTouchMove = (e) => {
+        if (!isDragging || e.touches.length !== 1 || zoomRef.current <= MIN_ZOOM) return;
+        const touch = e.touches[0];
+        const dx = touch.clientX - dragStartRef.current.x;
+        const dy = touch.clientY - dragStartRef.current.y;
+        if (Math.hypot(dx, dy) > 6) {
+            dragStartRef.current.hasMoved = true;
+        }
+        if (!dragStartRef.current.hasMoved) return;
+        const nextPan = clampPan(
+            dragStartRef.current.panX + dx,
+            dragStartRef.current.panY + dy,
+            zoomRef.current
+        );
+        panRef.current = nextPan;
+        setPan(nextPan);
+    };
+
+    const handleTouchEnd = () => {
         if (isDragging) {
             setIsDragging(false);
         }
@@ -355,7 +395,11 @@ export default function ResortMiniMapPicker({
                 onMouseMove={handleMouseMove}
                 onMouseUp={handleMouseUp}
                 onMouseLeave={handleMouseUp}
-                style={{ backgroundColor: '#ffffff' }}
+                onTouchStart={handleTouchStart}
+                onTouchMove={handleTouchMove}
+                onTouchEnd={handleTouchEnd}
+                onTouchCancel={handleTouchEnd}
+                style={{ backgroundColor: '#ffffff', touchAction: zoom > MIN_ZOOM ? 'none' : 'pan-y' }}
                 className={`relative overflow-hidden flex items-center justify-center select-none bg-white ${
                     isInline
                         ? 'h-52 sm:h-60 p-2'
