@@ -794,21 +794,65 @@ export default function LeanIndex({
 
     const [showMobilePresetMenu, setShowMobilePresetMenu] = useState(false);
     const mobilePresetMenuRef = useRef(null);
+    const [showDesktopFilterMenu, setShowDesktopFilterMenu] = useState(false);
+    const desktopFilterMenuRef = useRef(null);
+
+    const activeExtraFilterCount =
+        (selectedLocationFilter !== 'all' ? 1 : 0) +
+        (showMyReports ? 1 : 0) +
+        (showTransferredOut ? 1 : 0);
+
+    const resetExtraFilters = () => {
+        setSelectedLocationFilter('all');
+        setShowMyReports(false);
+        setShowTransferredOut(false);
+    };
 
     useEffect(() => {
         if (!showMobilePresetMenu) return undefined;
-        const handleOutsideClick = (event) => {
+        const handleOutsideOrEsc = (event) => {
+            if (event.type === 'keydown') {
+                if (event.key === 'Escape') {
+                    setShowMobilePresetMenu(false);
+                }
+                return;
+            }
             if (mobilePresetMenuRef.current && !mobilePresetMenuRef.current.contains(event.target)) {
                 setShowMobilePresetMenu(false);
             }
         };
-        document.addEventListener('mousedown', handleOutsideClick);
-        document.addEventListener('touchstart', handleOutsideClick, { passive: true });
+        document.addEventListener('mousedown', handleOutsideOrEsc);
+        document.addEventListener('touchstart', handleOutsideOrEsc, { passive: true });
+        document.addEventListener('keydown', handleOutsideOrEsc);
         return () => {
-            document.removeEventListener('mousedown', handleOutsideClick);
-            document.removeEventListener('touchstart', handleOutsideClick);
+            document.removeEventListener('mousedown', handleOutsideOrEsc);
+            document.removeEventListener('touchstart', handleOutsideOrEsc);
+            document.removeEventListener('keydown', handleOutsideOrEsc);
         };
     }, [showMobilePresetMenu]);
+
+    useEffect(() => {
+        if (!showDesktopFilterMenu) return undefined;
+        const handleOutsideOrEsc = (event) => {
+            if (event.type === 'keydown') {
+                if (event.key === 'Escape') {
+                    setShowDesktopFilterMenu(false);
+                }
+                return;
+            }
+            if (desktopFilterMenuRef.current && !desktopFilterMenuRef.current.contains(event.target)) {
+                setShowDesktopFilterMenu(false);
+            }
+        };
+        document.addEventListener('mousedown', handleOutsideOrEsc);
+        document.addEventListener('touchstart', handleOutsideOrEsc, { passive: true });
+        document.addEventListener('keydown', handleOutsideOrEsc);
+        return () => {
+            document.removeEventListener('mousedown', handleOutsideOrEsc);
+            document.removeEventListener('touchstart', handleOutsideOrEsc);
+            document.removeEventListener('keydown', handleOutsideOrEsc);
+        };
+    }, [showDesktopFilterMenu]);
 
     useEffect(() => {
         if (!showTimeFilterMenu) return undefined;
@@ -4090,6 +4134,152 @@ export default function LeanIndex({
         );
     };
 
+    const renderExtraFilterSections = () => (
+        <>
+            {/* Section: Location */}
+            <div>
+                <div
+                    className={`px-0.5 mb-1.5 text-[10px] font-bold uppercase tracking-wider flex items-center gap-1 ${
+                        isDark ? 'text-slate-400' : 'text-slate-500'
+                    }`}
+                >
+                    <MapPin className="w-3 h-3 text-emerald-500 shrink-0" />
+                    <span>{isEn ? 'Location' : 'Lokasi'}</span>
+                </div>
+                <div className="grid grid-cols-2 gap-1.5">
+                    {[
+                        { key: 'all', label: isEn ? 'All' : 'Semua' },
+                        { key: 'TBR', label: 'TBR' },
+                        { key: 'TPI', label: 'TPI' },
+                        { key: 'Kantor', label: isEn ? 'Office' : 'Kantor' },
+                    ].map((locOpt) => {
+                        const isLocActive = selectedLocationFilter === locOpt.key;
+                        const locCount = counts.locationCounts?.[locOpt.key] ?? 0;
+                        return (
+                            <button
+                                key={locOpt.key}
+                                type="button"
+                                onClick={() => {
+                                    if (locOpt.key === 'all') {
+                                        setSelectedLocationFilter('all');
+                                    } else {
+                                        setSelectedLocationFilter((prev) => (prev === locOpt.key ? 'all' : locOpt.key));
+                                    }
+                                }}
+                                aria-pressed={isLocActive}
+                                className={`px-2 py-1.5 rounded-xl border text-[11px] font-semibold flex items-center justify-between gap-1 min-w-0 transition-colors cursor-pointer ${
+                                    isLocActive
+                                        ? 'bg-emerald-600 border-emerald-500 text-white keep-white'
+                                        : isDark
+                                        ? 'bg-white/5 border-white/10 hover:bg-white/10 text-slate-200'
+                                        : 'bg-slate-50 border-slate-200 hover:bg-slate-100 text-slate-700'
+                                }`}
+                            >
+                                <span className="truncate">{locOpt.label}</span>
+                                <span
+                                    className={`px-1.5 py-0.2 rounded-full text-[9.5px] font-bold tabular-nums shrink-0 ${
+                                        isLocActive
+                                            ? 'bg-black/25 text-white keep-white'
+                                            : isDark
+                                            ? 'bg-slate-950/70 text-slate-400'
+                                            : 'bg-slate-200/80 text-slate-600'
+                                    }`}
+                                >
+                                    {isIssuesLoaded ? locCount : '-'}
+                                </span>
+                            </button>
+                        );
+                    })}
+                </div>
+            </div>
+
+            <div className={`my-2.5 h-px ${isDark ? 'bg-white/10' : 'bg-slate-200'}`} />
+
+            {/* Section: Special Filter */}
+            <div className="flex flex-col gap-1.5">
+                <div
+                    className={`px-0.5 text-[10px] font-bold uppercase tracking-wider ${
+                        isDark ? 'text-slate-400' : 'text-slate-500'
+                    }`}
+                >
+                    {isEn ? 'Special Filter' : 'Filter Khusus'}
+                </div>
+
+                <button
+                    type="button"
+                    onClick={() => {
+                        setShowMyReports((prev) => {
+                            const next = !prev;
+                            if (next) setShowTransferredOut(false);
+                            return next;
+                        });
+                    }}
+                    aria-pressed={showMyReports}
+                    className={`w-full text-left px-2.5 py-1.5 rounded-xl border text-[11.5px] font-semibold flex items-center justify-between gap-2 transition-colors cursor-pointer ${
+                        showMyReports
+                            ? 'bg-emerald-600 border-emerald-500 text-white keep-white'
+                            : isDark
+                            ? 'bg-white/5 border-white/10 hover:bg-white/10 text-slate-200'
+                            : 'bg-slate-50 border-slate-200 hover:bg-slate-100 text-slate-700'
+                    }`}
+                >
+                    <span className="inline-flex items-center gap-1.5 min-w-0">
+                        <User className="w-3.5 h-3.5 shrink-0" />
+                        <span className="truncate">{isEn ? 'My Reports' : 'Laporan Saya'}</span>
+                    </span>
+                    <span
+                        className={`px-1.5 py-0.5 rounded-full text-[10px] font-bold tabular-nums shrink-0 ${
+                            showMyReports
+                                ? 'bg-black/25 text-white keep-white'
+                                : isDark
+                                ? 'bg-emerald-950 text-emerald-300'
+                                : 'bg-emerald-100 text-emerald-800'
+                        }`}
+                    >
+                        {counts.myReports}
+                    </span>
+                </button>
+
+                {(counts.transferredOut > 0 || showTransferredOut) && (
+                    <button
+                        type="button"
+                        onClick={() => {
+                            setShowTransferredOut((prev) => {
+                                const next = !prev;
+                                if (next) setShowMyReports(false);
+                                return next;
+                            });
+                        }}
+                        aria-pressed={showTransferredOut}
+                        className={`w-full text-left px-2.5 py-1.5 rounded-xl border text-[11.5px] font-semibold flex items-center justify-between gap-2 transition-colors cursor-pointer ${
+                            showTransferredOut
+                                ? 'bg-indigo-600 border-indigo-500 text-white keep-white'
+                                : isDark
+                                ? 'bg-white/5 border-white/10 hover:bg-white/10 text-indigo-300'
+                                : 'bg-indigo-50/70 border-indigo-200 hover:bg-indigo-100/80 text-indigo-700'
+                        }`}
+                    >
+                        <span className="inline-flex items-center gap-1.5 min-w-0">
+                            <ArrowRightLeft className="w-3.5 h-3.5 shrink-0" />
+                            <span className="truncate">{isEn ? 'Transferred' : 'Dialihkan'}</span>
+                        </span>
+                        <span
+                            className={`px-1.5 py-0.5 rounded-full text-[10px] font-bold tabular-nums shrink-0 ${
+                                showTransferredOut
+                                    ? 'bg-black/25 text-white keep-white'
+                                    : isDark
+                                    ? 'bg-indigo-950 text-indigo-300'
+                                    : 'bg-indigo-100 text-indigo-800'
+                            }`}
+                        >
+                            {counts.transferredOut}
+                        </span>
+                    </button>
+                )}
+            </div>
+        </>
+    );
+
     const formatMainLocDisplay = (loc) => {
         if (isEn && loc === 'Kantor') return 'Office';
         return loc;
@@ -4552,7 +4742,7 @@ export default function LeanIndex({
                 </div>
 
                 {/* Row 3: MULTI-SELECT STATUS CHECKLIST PILLS, LOCATION FILTER CHIPS & PRESETS */}
-                <div className="flex flex-col gap-2 mb-3 p-2 rounded-xl border liquid-glass-subtle">
+                <div className="flex flex-col gap-2 mb-3 p-2 rounded-xl border liquid-glass-subtle relative z-20">
                     <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2">
                     {/* Status Checklist Pills: 4-Column Grid on Mobile (No dots, fits 100% width), Flex on Desktop */}
                     <div className="grid grid-cols-4 gap-1 sm:flex sm:items-center sm:gap-1.5 w-full sm:w-auto">
@@ -4666,167 +4856,96 @@ export default function LeanIndex({
                         </button>
                     </div>
 
-                    {/* Quick Presets (Desktop inline only; moved to floating bottom capsules on mobile) */}
+                    {/* Quick Presets + Unified Filter Popup (Desktop inline only; consolidated into bottom-right FAB on mobile) */}
                     <div className="hidden sm:flex items-center gap-1.5 w-auto">
-                        <button
-                            type="button"
-                            onClick={() => setStatusPreset('all')}
-                            className={`px-2 py-1 rounded-lg border text-center text-[11px] sm:text-xs font-medium transition-colors duration-150 ${
-                                isDark
-                                    ? 'bg-white/5 hover:bg-white/10 text-slate-300 hover:text-white border-white/10'
-                                    : 'bg-white hover:bg-slate-50 text-slate-700 hover:text-slate-900 border-slate-200'
-                            }`}
-                        >
-                            {isEn ? 'All' : 'Semua'}
-                        </button>
-                        <button
-                            type="button"
-                            onClick={() => setStatusPreset('active')}
-                            className={`px-2 py-1 rounded-lg border text-center text-[11px] sm:text-xs font-medium transition-colors duration-150 ${
-                                isDark
-                                    ? 'bg-white/5 hover:bg-white/10 text-slate-200 hover:text-white border-white/10'
-                                    : 'bg-white hover:bg-slate-50 text-slate-700 border-slate-200'
-                            }`}
-                        >
-                            {isEn ? 'Active' : 'Isu Aktif'}
-                        </button>
-                        <button
-                            type="button"
-                            onClick={() => setStatusPreset('resolved')}
-                            className={`px-1.5 py-1 sm:py-0.5 rounded-lg border text-center text-[10px] sm:text-xs font-semibold transition-all ${
-                                isDark
-                                    ? 'bg-slate-800/80 hover:bg-slate-700 text-emerald-300 hover:text-emerald-200 border-slate-700'
-                                    : 'bg-emerald-50 hover:bg-emerald-100 text-emerald-800 border-emerald-300 shadow-xs'
-                            }`}
-                        >
-                            {isEn ? 'Resolved' : 'Selesai Saja'}
-                        </button>
-                        <button
-                            type="button"
-                            onClick={() => {
-                                setShowMyReports((prev) => {
-                                    const next = !prev;
-                                    if (next) setShowTransferredOut(false);
-                                    return next;
-                                });
-                            }}
-                            aria-pressed={showMyReports}
-                            title={isEn
-                                ? 'Show all issues submitted by your account across all departments'
-                                : 'Tampilkan semua laporan yang Anda buat lintas semua departemen'}
-                            className={`col-span-3 sm:col-span-1 px-2 py-1 sm:py-0.5 rounded-lg border text-center text-[10px] sm:text-xs font-semibold transition-all inline-flex items-center justify-center gap-1 cursor-pointer ${
-                                showMyReports
-                                    ? isDark
-                                        ? 'bg-emerald-600/30 border-emerald-400/60 text-emerald-200 shadow-sm'
-                                        : 'bg-emerald-600 border-emerald-600 text-white keep-white shadow-xs'
-                                    : isDark
-                                    ? 'bg-slate-800/80 hover:bg-slate-700 text-emerald-300 border-slate-700'
-                                    : 'bg-emerald-50 hover:bg-emerald-100 text-emerald-800 border-emerald-200 shadow-xs'
-                            }`}
-                        >
-                            <User className="w-3 h-3 shrink-0" />
-                            <span>{isEn ? 'My Reports' : 'Laporan Saya'}</span>
-                            <span className={`px-1.5 py-0.2 rounded-full text-[9px] font-bold ${
-                                showMyReports
-                                    ? 'bg-black/20 text-white'
-                                    : isDark
-                                    ? 'bg-emerald-950 text-emerald-300'
-                                    : 'bg-emerald-100 text-emerald-800'
-                            }`}>
-                                {counts.myReports}
-                            </span>
-                        </button>
-                        {(counts.transferredOut > 0 || showTransferredOut) && (
-                            <button
-                                type="button"
-                                onClick={() => {
-                                    setShowTransferredOut((prev) => {
-                                        const next = !prev;
-                                        if (next) setShowMyReports(false);
-                                        return next;
-                                    });
-                                }}
-                                aria-pressed={showTransferredOut}
-                                title={isEn
-                                    ? 'Show read-only tickets transferred out to another department'
-                                    : 'Tampilkan tiket yang sudah dialihkan ke departemen lain (lihat saja)'}
-                                className={`col-span-3 sm:col-span-1 px-2 py-1 sm:py-0.5 rounded-lg border text-center text-[10px] sm:text-xs font-semibold transition-all inline-flex items-center justify-center gap-1 cursor-pointer ${
-                                    showTransferredOut
-                                        ? isDark
-                                            ? 'bg-indigo-600/30 border-indigo-400/60 text-indigo-200 shadow-sm'
-                                            : 'bg-indigo-600 border-indigo-600 text-white keep-white shadow-xs'
-                                        : isDark
-                                        ? 'bg-slate-800/80 hover:bg-slate-700 text-indigo-300 border-slate-700'
-                                        : 'bg-indigo-50 hover:bg-indigo-100 text-indigo-700 border-indigo-200 shadow-xs'
-                                }`}
-                            >
-                                <ArrowRightLeft className="w-3 h-3 shrink-0" />
-                                <span>{isEn ? 'Transferred' : 'Dialihkan'}</span>
-                                <span className={`px-1.5 py-0.2 rounded-full text-[9px] font-bold ${
-                                    showTransferredOut
-                                        ? 'bg-black/20 text-white'
-                                        : isDark
-                                        ? 'bg-indigo-950 text-indigo-300'
-                                        : 'bg-indigo-100 text-indigo-800'
-                                }`}>
-                                    {counts.transferredOut}
-                                </span>
-                            </button>
-                        )}
-                    </div>
-                    </div>
-
-                    {/* Island / Office Quick Filter Chips (Semua | TBR | TPI | Kantor) */}
-                    <div className={`pt-1.5 sm:pt-2 border-t grid grid-cols-4 sm:flex sm:items-center gap-1.5 sm:flex-wrap ${
-                        isDark ? 'border-slate-700/40' : 'border-slate-200/80'
-                    }`}>
-                        <span className={`hidden sm:inline-flex items-center gap-1 text-[10.5px] font-semibold mr-1 ${
-                            isDark ? 'text-slate-400' : 'text-slate-500'
-                        }`}>
-                            <MapPin className="w-3 h-3 text-emerald-400" />
-                            <span>{isEn ? 'Location:' : 'Lokasi:'}</span>
-                        </span>
                         {[
                             { key: 'all', label: isEn ? 'All' : 'Semua' },
-                            { key: 'TBR', label: 'TBR' },
-                            { key: 'TPI', label: 'TPI' },
-                            { key: 'Kantor', label: isEn ? 'Office' : 'Kantor' },
-                        ].map((locOpt) => {
-                            const isActive = selectedLocationFilter === locOpt.key;
-                            const locCount = counts.locationCounts?.[locOpt.key] ?? 0;
+                            { key: 'active', label: isEn ? 'Active' : 'Isu Aktif' },
+                            { key: 'resolved', label: isEn ? 'Resolved' : 'Selesai Saja' },
+                        ].map((presetOpt) => {
+                            const isPresetActive = activeStatusPresetKey === presetOpt.key;
                             return (
                                 <button
-                                    key={locOpt.key}
+                                    key={presetOpt.key}
                                     type="button"
-                                    onClick={() => {
-                                        if (locOpt.key === 'all') {
-                                            setSelectedLocationFilter('all');
-                                        } else {
-                                            setSelectedLocationFilter((prev) => (prev === locOpt.key ? 'all' : locOpt.key));
-                                        }
-                                    }}
-                                    aria-pressed={isActive}
-                                    className={`px-1.5 sm:px-2.5 py-1 rounded-lg border text-[10.5px] sm:text-[11px] font-semibold inline-flex items-center justify-center gap-1 sm:gap-1.5 min-w-0 transition-all cursor-pointer ${
-                                        isActive
-                                            ? isDark
-                                                ? 'bg-emerald-600/25 border-emerald-400/60 text-emerald-200 shadow-xs'
-                                                : 'bg-emerald-600 border-emerald-600 text-white keep-white shadow-xs'
+                                    onClick={() => setStatusPreset(presetOpt.key)}
+                                    aria-pressed={isPresetActive}
+                                    className={`px-2.5 py-1 rounded-lg border text-center text-[11px] sm:text-xs font-semibold transition-all cursor-pointer ${
+                                        isPresetActive
+                                            ? 'bg-emerald-600 border-emerald-500 text-white keep-white shadow-xs'
                                             : isDark
-                                            ? 'bg-white/5 hover:bg-white/10 border-white/10 text-slate-300'
-                                            : 'bg-white hover:bg-slate-50 border-slate-200 text-slate-700'
+                                            ? 'bg-white/5 hover:bg-white/10 text-slate-300 hover:text-white border-white/10'
+                                            : 'bg-white hover:bg-slate-50 text-slate-700 hover:text-slate-900 border-slate-200'
                                     }`}
                                 >
-                                    <span className="truncate">{locOpt.label}</span>
-                                    <span className={`font-mono text-[9.5px] sm:text-[10px] px-1 sm:px-1.5 py-0.2 rounded-full tabular-nums shrink-0 ${
-                                        isActive
-                                            ? (isDark ? 'bg-black/25 text-emerald-200' : 'bg-black/20 text-white')
-                                            : (isDark ? 'bg-slate-900/70 text-slate-400' : 'bg-slate-100 text-slate-500')
-                                    }`}>
-                                        {isIssuesLoaded ? locCount : '-'}
-                                    </span>
+                                    {presetOpt.label}
                                 </button>
                             );
                         })}
+
+                        <div ref={desktopFilterMenuRef} className="relative">
+                            <button
+                                type="button"
+                                onClick={() => setShowDesktopFilterMenu((prev) => !prev)}
+                                aria-expanded={showDesktopFilterMenu}
+                                aria-haspopup="dialog"
+                                title={isEn ? 'Filter Location, My Reports & Transferred' : 'Filter Lokasi, Laporan Saya & Dialihkan'}
+                                className={`px-2.5 py-1 rounded-lg border text-[11px] sm:text-xs font-semibold inline-flex items-center gap-1.5 transition-all cursor-pointer ${
+                                    activeExtraFilterCount > 0
+                                        ? 'bg-emerald-600 hover:bg-emerald-500 border-emerald-500 text-white keep-white shadow-xs'
+                                        : isDark
+                                        ? 'bg-white/5 hover:bg-white/10 border-white/15 text-slate-200'
+                                        : 'bg-white hover:bg-slate-50 border-slate-200 text-slate-700'
+                                }`}
+                            >
+                                <SlidersHorizontal className="w-3.5 h-3.5 shrink-0" />
+                                <span>Filter</span>
+                                {activeExtraFilterCount > 0 && (
+                                    <span className="px-1.5 py-0.2 rounded-full text-[10px] font-bold tabular-nums bg-black/25 text-white keep-white">
+                                        {activeExtraFilterCount}
+                                    </span>
+                                )}
+                                <ChevronDown
+                                    className={`w-3 h-3 opacity-75 shrink-0 transition-transform ${
+                                        showDesktopFilterMenu ? 'rotate-180' : ''
+                                    }`}
+                                />
+                            </button>
+
+                            {showDesktopFilterMenu && (
+                                <div
+                                    role="dialog"
+                                    aria-label="Filter"
+                                    className={`absolute top-full right-0 mt-2 z-50 w-64 p-3 rounded-2xl border backdrop-blur-xl ${
+                                        isDark
+                                            ? 'bg-slate-900/95 border-white/15 text-slate-200 shadow-2xl'
+                                            : 'bg-white/95 border-slate-200/90 text-slate-800 shadow-[0_18px_44px_rgba(15,23,42,0.18)]'
+                                    }`}
+                                >
+                                    <div className="flex items-center justify-between gap-2 mb-2.5">
+                                        <span className="text-[11px] font-bold uppercase tracking-wider flex items-center gap-1.5">
+                                            <SlidersHorizontal className="w-3.5 h-3.5 text-emerald-500" />
+                                            <span>Filter</span>
+                                        </span>
+                                        {activeExtraFilterCount > 0 && (
+                                            <button
+                                                type="button"
+                                                onClick={resetExtraFilters}
+                                                className={`px-2 py-0.5 rounded-lg text-[10.5px] font-semibold transition-colors cursor-pointer ${
+                                                    isDark
+                                                        ? 'bg-white/10 hover:bg-white/15 text-slate-300'
+                                                        : 'bg-slate-100 hover:bg-slate-200 text-slate-700'
+                                                }`}
+                                            >
+                                                Reset
+                                            </button>
+                                        )}
+                                    </div>
+                                    {renderExtraFilterSections()}
+                                </div>
+                            )}
+                        </div>
+                    </div>
                     </div>
                 </div>
 
@@ -9902,137 +10021,72 @@ export default function LeanIndex({
                 >
                     {showMobilePresetMenu && (
                         <div
-                            role="menu"
-                            className={`absolute bottom-full right-0 mb-2 w-48 p-2 rounded-2xl border shadow-[0_16px_40px_rgba(15,23,42,0.28)] backdrop-blur-xl flex flex-col gap-1 ${
+                            role="dialog"
+                            aria-label="Filter"
+                            className={`absolute bottom-full right-0 mb-2 w-64 p-3 rounded-2xl border max-h-[75vh] overflow-y-auto backdrop-blur-xl flex flex-col ${
                                 isDark
-                                    ? 'bg-slate-900/95 border-white/15 text-slate-200'
-                                    : 'bg-white/95 border-slate-300 text-slate-800'
+                                    ? 'bg-slate-900/95 border-white/15 text-slate-200 shadow-2xl'
+                                    : 'bg-white/95 border-slate-200/90 text-slate-800 shadow-[0_18px_44px_rgba(15,23,42,0.22)]'
                             }`}
                         >
+                            <div className="flex items-center justify-between gap-2 mb-2.5">
+                                <span className="text-[11px] font-bold uppercase tracking-wider flex items-center gap-1.5">
+                                    <SlidersHorizontal className="w-3.5 h-3.5 text-emerald-500" />
+                                    <span>Filter</span>
+                                </span>
+                                {activeExtraFilterCount > 0 && (
+                                    <button
+                                        type="button"
+                                        onClick={resetExtraFilters}
+                                        className={`px-2 py-0.5 rounded-lg text-[10.5px] font-semibold transition-colors cursor-pointer ${
+                                            isDark
+                                                ? 'bg-white/10 hover:bg-white/15 text-slate-300'
+                                                : 'bg-slate-100 hover:bg-slate-200 text-slate-700'
+                                        }`}
+                                    >
+                                        Reset
+                                    </button>
+                                )}
+                            </div>
+
+                            {/* Section 1: Preset Status */}
                             <div
-                                className={`px-2 py-0.5 text-[10px] font-bold uppercase tracking-wider ${
+                                className={`px-0.5 mb-1.5 text-[10px] font-bold uppercase tracking-wider ${
                                     isDark ? 'text-slate-400' : 'text-slate-500'
                                 }`}
                             >
                                 {isEn ? 'Status Preset' : 'Preset Status'}
                             </div>
-                            {[
-                                { key: 'all', label: isEn ? 'All' : 'Semua' },
-                                { key: 'active', label: isEn ? 'Active Issues' : 'Isu Aktif' },
-                                { key: 'resolved', label: isEn ? 'Resolved Only' : 'Selesai Saja' },
-                            ].map((presetOpt) => {
-                                const isPresetActive =
-                                    !showMyReports &&
-                                    !showTransferredOut &&
-                                    activeStatusPresetKey === presetOpt.key;
-                                return (
-                                    <button
-                                        key={presetOpt.key}
-                                        type="button"
-                                        role="menuitem"
-                                        onClick={() => {
-                                            setShowMyReports(false);
-                                            setShowTransferredOut(false);
-                                            setStatusPreset(presetOpt.key);
-                                            setShowMobilePresetMenu(false);
-                                        }}
-                                        className={`w-full text-left px-2.5 py-1.5 rounded-xl text-[11.5px] font-semibold flex items-center justify-between transition-colors cursor-pointer ${
-                                            isPresetActive
-                                                ? 'bg-emerald-600 text-white keep-white'
-                                                : isDark
-                                                ? 'hover:bg-white/10 text-slate-200'
-                                                : 'hover:bg-slate-100 text-slate-700'
-                                        }`}
-                                    >
-                                        <span>{presetOpt.label}</span>
-                                        {isPresetActive && (
-                                            <span className="text-[10px] font-bold">✓</span>
-                                        )}
-                                    </button>
-                                );
-                            })}
-
-                            <div
-                                className={`my-1 h-px ${
-                                    isDark ? 'bg-white/10' : 'bg-slate-200'
-                                }`}
-                            />
-
-                            <div
-                                className={`px-2 py-0.5 text-[10px] font-bold uppercase tracking-wider ${
-                                    isDark ? 'text-slate-400' : 'text-slate-500'
-                                }`}
-                            >
-                                {isEn ? 'Special Filter' : 'Filter Khusus'}
+                            <div className="grid grid-cols-3 gap-1.5">
+                                {[
+                                    { key: 'all', label: isEn ? 'All' : 'Semua' },
+                                    { key: 'active', label: isEn ? 'Active' : 'Isu Aktif' },
+                                    { key: 'resolved', label: isEn ? 'Resolved' : 'Selesai Saja' },
+                                ].map((presetOpt) => {
+                                    const isPresetActive = activeStatusPresetKey === presetOpt.key;
+                                    return (
+                                        <button
+                                            key={presetOpt.key}
+                                            type="button"
+                                            onClick={() => setStatusPreset(presetOpt.key)}
+                                            aria-pressed={isPresetActive}
+                                            className={`px-1.5 py-1.5 rounded-xl border text-[10.5px] font-semibold text-center truncate transition-colors cursor-pointer ${
+                                                isPresetActive
+                                                    ? 'bg-emerald-600 border-emerald-500 text-white keep-white'
+                                                    : isDark
+                                                    ? 'bg-white/5 border-white/10 hover:bg-white/10 text-slate-200'
+                                                    : 'bg-slate-50 border-slate-200 hover:bg-slate-100 text-slate-700'
+                                            }`}
+                                        >
+                                            {presetOpt.label}
+                                        </button>
+                                    );
+                                })}
                             </div>
 
-                            <button
-                                type="button"
-                                role="menuitem"
-                                onClick={() => {
-                                    setShowMyReports((prev) => {
-                                        const next = !prev;
-                                        if (next) setShowTransferredOut(false);
-                                        return next;
-                                    });
-                                    setShowMobilePresetMenu(false);
-                                }}
-                                className={`w-full text-left px-2.5 py-1.5 rounded-xl text-[11.5px] font-semibold flex items-center justify-between transition-colors cursor-pointer ${
-                                    showMyReports
-                                        ? 'bg-emerald-600 text-white keep-white'
-                                        : isDark
-                                        ? 'hover:bg-white/10 text-slate-200'
-                                        : 'hover:bg-slate-100 text-slate-700'
-                                }`}
-                            >
-                                <span>{isEn ? 'My Reports' : 'Laporan Saya'}</span>
-                                <span
-                                    className={`px-1.5 py-0.5 rounded-full text-[10px] font-bold tabular-nums ${
-                                        showMyReports
-                                            ? 'bg-black/25 text-white keep-white'
-                                            : isDark
-                                            ? 'bg-emerald-950 text-emerald-300'
-                                            : 'bg-emerald-100 text-emerald-800'
-                                    }`}
-                                >
-                                    {counts.myReports}
-                                </span>
-                            </button>
+                            <div className={`my-2.5 h-px ${isDark ? 'bg-white/10' : 'bg-slate-200'}`} />
 
-                            {(counts.transferredOut > 0 || showTransferredOut) && (
-                                <button
-                                    type="button"
-                                    role="menuitem"
-                                    onClick={() => {
-                                        setShowTransferredOut((prev) => {
-                                            const next = !prev;
-                                            if (next) setShowMyReports(false);
-                                            return next;
-                                        });
-                                        setShowMobilePresetMenu(false);
-                                    }}
-                                    className={`w-full text-left px-2.5 py-1.5 rounded-xl text-[11.5px] font-semibold flex items-center justify-between transition-colors cursor-pointer ${
-                                        showTransferredOut
-                                            ? 'bg-indigo-600 text-white keep-white'
-                                            : isDark
-                                            ? 'hover:bg-white/10 text-indigo-300'
-                                            : 'hover:bg-indigo-50 text-indigo-700'
-                                    }`}
-                                >
-                                    <span>{isEn ? 'Transferred' : 'Dialihkan'}</span>
-                                    <span
-                                        className={`px-1.5 py-0.5 rounded-full text-[10px] font-bold tabular-nums ${
-                                            showTransferredOut
-                                                ? 'bg-black/25 text-white keep-white'
-                                                : isDark
-                                                ? 'bg-indigo-950 text-indigo-300'
-                                                : 'bg-indigo-100 text-indigo-800'
-                                        }`}
-                                    >
-                                        {counts.transferredOut}
-                                    </span>
-                                </button>
-                            )}
+                            {renderExtraFilterSections()}
                         </div>
                     )}
 
@@ -10040,33 +10094,20 @@ export default function LeanIndex({
                         type="button"
                         onClick={() => setShowMobilePresetMenu((prev) => !prev)}
                         aria-expanded={showMobilePresetMenu}
-                        aria-haspopup="menu"
+                        aria-haspopup="dialog"
                         className={`h-9 px-3.5 rounded-full border text-[11.5px] font-bold inline-flex items-center gap-2 transition-all cursor-pointer ${
-                            showMyReports
-                                ? 'bg-emerald-700 border-emerald-500 text-white keep-white shadow-[0_10px_28px_rgba(4,120,87,0.42)]'
-                                : showTransferredOut
-                                ? 'bg-indigo-600 border-indigo-400 text-white keep-white shadow-[0_10px_28px_rgba(79,70,229,0.42)]'
+                            activeExtraFilterCount > 0
+                                ? 'bg-emerald-600 border-emerald-400/80 text-white keep-white shadow-[0_10px_28px_rgba(4,120,87,0.45)]'
                                 : isDark
-                                ? 'bg-emerald-600 border-emerald-400/70 text-white keep-white shadow-[0_10px_28px_rgba(6,78,59,0.5)]'
+                                ? 'bg-[#1c2333] border-white/20 text-white keep-white shadow-[0_10px_28px_rgba(0,0,0,0.55)]'
                                 : 'bg-[#14171f] border-slate-700/80 text-white keep-white shadow-[0_10px_28px_rgba(15,23,42,0.4)]'
                         }`}
                     >
-                        <span>
-                            {showMyReports
-                                ? (isEn ? 'My Reports' : 'Laporan Saya')
-                                : showTransferredOut
-                                ? (isEn ? 'Transferred' : 'Dialihkan')
-                                : activeStatusPresetKey === 'all'
-                                ? (isEn ? 'All' : 'Semua')
-                                : activeStatusPresetKey === 'active'
-                                ? (isEn ? 'Active' : 'Isu Aktif')
-                                : activeStatusPresetKey === 'resolved'
-                                ? (isEn ? 'Resolved' : 'Selesai Saja')
-                                : 'Filter'}
-                        </span>
-                        {(showMyReports || showTransferredOut) && (
+                        <SlidersHorizontal className="w-3.5 h-3.5 shrink-0" />
+                        <span>Filter</span>
+                        {activeExtraFilterCount > 0 && (
                             <span className="px-1.5 py-0.2 rounded-full text-[10px] font-bold tabular-nums bg-black/25 text-white keep-white">
-                                {showMyReports ? counts.myReports : counts.transferredOut}
+                                {activeExtraFilterCount}
                             </span>
                         )}
                         <span className="text-[10px] leading-none opacity-85">
