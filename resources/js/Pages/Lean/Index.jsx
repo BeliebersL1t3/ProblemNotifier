@@ -10061,7 +10061,7 @@ export default function LeanIndex({
                                 {[
                                     { key: 'all', label: isEn ? 'All' : 'Semua' },
                                     { key: 'active', label: isEn ? 'Active' : 'Isu Aktif' },
-                                    { key: 'resolved', label: isEn ? 'Resolved' : 'Selesai Saja' },
+                                    { key: 'resolved', label: isEn ? 'Resolved' : 'Selesai' },
                                 ].map((presetOpt) => {
                                     const isPresetActive = activeStatusPresetKey === presetOpt.key;
                                     return (
