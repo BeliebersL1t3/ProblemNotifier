@@ -25,11 +25,21 @@ import {
     Filter,
     SlidersHorizontal,
     Lock,
+    Hand,
 } from 'lucide-react';
 import axios from 'axios';
 import { router } from '@inertiajs/react';
 import { useTextSize } from '@/hooks/useTextSize';
-import { findNearestMapArea, buildProximityPinLabel } from '@/constants/locations';
+import LocationPickerFields from '@/Components/CampusFix/LocationPickerFields';
+import {
+    findNearestMapArea,
+    buildProximityPinLabel,
+    buildProximitySpecificPrefix,
+    computeVisualMapDistance,
+    getAreaMapPin,
+    findMatchingAreaOption,
+    composeLocationString,
+} from '@/constants/locations';
 
 const MIN_MAP_ZOOM = 0.65;
 const MAX_MAP_ZOOM = 3.5;
@@ -43,6 +53,7 @@ export default function LeanInteractiveMapView({
     onClearFocusIssue = () => {},
     initialPendingPinIssue = null,
     onClearPendingPinIssue = () => {},
+    clearDraftSignal = 0,
     isDark = true,
     isEn = false,
 }) {
@@ -237,11 +248,64 @@ export default function LeanInteractiveMapView({
         return resolvedDay === todayDay;
     }, []);
 
-    // 6. Selected Pin / Coordinates Drawer State
+    // 6. Selected Pin / Coordinates Drawer State & Draft 2-Way Location State
     const [activeSelection, setActiveSelection] = useState(null);
     const [customPinLabel, setCustomPinLabel] = useState('');
     const [unmappedSearch, setUnmappedSearch] = useState('');
     const [isPinningLoading, setIsPinningLoading] = useState(false);
+    const [draftArea, setDraftArea] = useState('');
+    const [draftAreaOrigin, setDraftAreaOrigin] = useState(null); // 'dropdown' | 'map' | null
+    const [draftSpecific, setDraftSpecific] = useState('');
+    const [draftAutoSpecificText, setDraftAutoSpecificText] = useState('');
+    const [draftPinSource, setDraftPinSource] = useState('manual'); // 'auto' | 'manual'
+    const [draftPinProximity, setDraftPinProximity] = useState(null);
+
+    const resetDraftStates = useCallback(() => {
+        setDraftArea('');
+        setDraftAreaOrigin(null);
+        setDraftSpecific('');
+        setDraftAutoSpecificText('');
+        setDraftPinSource('manual');
+        setDraftPinProximity(null);
+        setCustomPinLabel('');
+    }, []);
+
+    const syncDraftAutoSpecific = (nextAutoText) => {
+        if (String(draftSpecific || '').trim() === '' || draftSpecific === draftAutoSpecificText) {
+            setDraftSpecific(nextAutoText);
+        }
+        setDraftAutoSpecificText(nextAutoText);
+    };
+
+    const focusMapCoordinate = useCallback((targetX, targetY, targetZoom = 1.75) => {
+        setZoom(targetZoom);
+        zoomRef.current = targetZoom;
+        const applyCenter = () => {
+            if (!mapImageRef.current) return;
+            const img = mapImageRef.current;
+            const imgW = img.offsetWidth || 1000;
+            const imgH = img.offsetHeight || 600;
+            const targetPixelX = (targetX / 100) * imgW;
+            const targetPixelY = (targetY / 100) * imgH;
+            const newPanX = (imgW / 2 - targetPixelX) * targetZoom;
+            const newPanY = (imgH / 2 - targetPixelY) * targetZoom;
+            const clamped = clampPan(newPanX, newPanY, targetZoom);
+            panRef.current = clamped;
+            setPan(clamped);
+        };
+        if (mapImageRef.current && mapImageRef.current.offsetWidth > 0) {
+            applyCenter();
+        } else if (typeof requestAnimationFrame === 'function') {
+            requestAnimationFrame(applyCenter);
+        }
+    }, [clampPan]);
+
+    useEffect(() => {
+        if (!clearDraftSignal) return;
+        setActiveSelection(null);
+        resetDraftStates();
+        setInteractionMode('navigate');
+    }, [clearDraftSignal, resetDraftStates]);
 
     // Auto-center, switch resort, and activate selection when focused/isolated issue changes
     useEffect(() => {
@@ -616,23 +680,176 @@ export default function LeanInteractiveMapView({
             return Math.hypot(dx, dy) <= 3.5;
         });
 
-        const nearest = nearbyIssues.length === 0 ? findNearestMapArea(activeResort, pctX, pctY) : null;
-        const detectedDraftLabel =
-            nearest && nearest.tier !== 'far'
-                ? buildProximityPinLabel(nearest.areaName, nearest.tier, isEn)
-                : '';
-        const initialPinLabel = nearbyIssues[0]?.map_label || nearbyIssues[0]?.location || detectedDraftLabel;
+        if (nearbyIssues.length > 0) {
+            const clusterLabel = nearbyIssues[0]?.map_label || nearbyIssues[0]?.location || '';
+            setActiveSelection({
+                type: 'cluster',
+                resort: activeResort,
+                x: pctX,
+                y: pctY,
+                issues: nearbyIssues,
+                label: clusterLabel,
+            });
+            setCustomPinLabel(clusterLabel);
+            setShowSidebar(true);
+            return;
+        }
 
+        const nearest = findNearestMapArea(activeResort, pctX, pctY);
+        const coLocated = nearest.coLocatedAreas || [];
+
+        if (nearest.tier === 'far') {
+            const farLabel = buildProximityPinLabel(null, 'far', isEn);
+            setDraftPinSource('manual');
+            setDraftPinProximity({ tier: 'far', nearestArea: null, suggestedSwitchArea: null, coLocatedAreas: [] });
+            syncDraftAutoSpecific('');
+            setCustomPinLabel(farLabel);
+            setActiveSelection({
+                type: 'draft',
+                resort: activeResort,
+                x: pctX,
+                y: pctY,
+                issues: [],
+                label: farLabel,
+            });
+            setShowSidebar(true);
+            return;
+        }
+
+        const isDropdownLockedOther =
+            draftAreaOrigin === 'dropdown' &&
+            Boolean(draftArea) &&
+            draftArea !== nearest.areaName &&
+            !coLocated.includes(draftArea);
+
+        let nextArea = draftArea;
+        let nextOrigin = draftAreaOrigin;
+        let nextLabel = '';
+        let nextAutoSpec = '';
+        let nextProximity = null;
+
+        if (isDropdownLockedOther) {
+            const ownPin = getAreaMapPin(activeResort, draftArea);
+            const nearOwnPin = ownPin && computeVisualMapDistance(activeResort, pctX, pctY, ownPin.x, ownPin.y) <= 4.5;
+            nextLabel = nearOwnPin
+                ? buildProximityPinLabel(draftArea, 'nearby', isEn)
+                : buildProximityPinLabel(nearest.areaName, nearest.tier, isEn);
+            nextAutoSpec = nearOwnPin ? buildProximitySpecificPrefix(draftArea, isEn) : '';
+            nextProximity = {
+                tier: nearest.tier,
+                nearestArea: nearest.areaName,
+                suggestedSwitchArea: nearest.areaName,
+                coLocatedAreas: coLocated,
+            };
+        } else {
+            const targetArea = draftArea && coLocated.includes(draftArea) ? draftArea : nearest.areaName;
+            nextArea = targetArea;
+            nextOrigin = draftAreaOrigin === 'dropdown' ? 'dropdown' : 'map';
+            nextLabel = buildProximityPinLabel(targetArea, nearest.tier, isEn);
+            nextAutoSpec = nearest.tier === 'nearby' ? buildProximitySpecificPrefix(targetArea, isEn) : '';
+            nextProximity = {
+                tier: nearest.tier,
+                nearestArea: targetArea,
+                suggestedSwitchArea: null,
+                coLocatedAreas: coLocated,
+            };
+        }
+
+        setDraftPinSource('manual');
+        setDraftArea(nextArea || '');
+        setDraftAreaOrigin(nextOrigin);
+        syncDraftAutoSpecific(nextAutoSpec);
+        setDraftPinProximity(nextProximity);
+        setCustomPinLabel(nextLabel);
         setActiveSelection({
-            type: nearbyIssues.length > 0 ? 'cluster' : 'draft',
+            type: 'draft',
             resort: activeResort,
             x: pctX,
             y: pctY,
-            issues: nearbyIssues,
-            label: initialPinLabel,
+            issues: [],
+            label: nextLabel,
         });
-        setCustomPinLabel(initialPinLabel);
         setShowSidebar(true);
+    };
+
+    const handleDraftMainLocChange = (nextResort) => {
+        if (nextResort !== 'TPI' && nextResort !== 'TBR') return;
+        setActiveResort(nextResort);
+        setActiveSelection(null);
+        resetDraftStates();
+        setInteractionMode('pin');
+    };
+
+    const handleDraftAreaChange = (areaName) => {
+        setDraftArea(areaName);
+        setDraftAreaOrigin(areaName ? 'dropdown' : null);
+        setDraftPinProximity(null);
+        syncDraftAutoSpecific('');
+        const pin = areaName ? getAreaMapPin(activeResort, areaName) : null;
+        if (pin) {
+            const nextLabel = pin.label || areaName;
+            setDraftPinSource('auto');
+            setCustomPinLabel(nextLabel);
+            setActiveSelection({
+                type: 'draft',
+                resort: pin.resort,
+                x: pin.x,
+                y: pin.y,
+                issues: [],
+                label: nextLabel,
+            });
+            focusMapCoordinate(pin.x, pin.y, 1.75);
+        } else if (!areaName && activeSelection?.type === 'draft') {
+            const neutralLabel = buildProximityPinLabel(null, 'far', isEn);
+            setDraftPinSource('manual');
+            setCustomPinLabel(neutralLabel);
+            setActiveSelection((prev) => (prev ? { ...prev, label: neutralLabel } : null));
+        }
+    };
+
+    const handleDraftResetToAutoPin = () => {
+        const pin = getAreaMapPin(activeResort, draftArea);
+        if (!pin) return;
+        const nextLabel = pin.label || draftArea;
+        setDraftPinSource('auto');
+        setDraftPinProximity(null);
+        syncDraftAutoSpecific('');
+        setCustomPinLabel(nextLabel);
+        setActiveSelection({
+            type: 'draft',
+            resort: pin.resort,
+            x: pin.x,
+            y: pin.y,
+            issues: [],
+            label: nextLabel,
+        });
+        focusMapCoordinate(pin.x, pin.y, 1.75);
+    };
+
+    const handleAcceptDraftSuggestedArea = () => {
+        const targetArea = draftPinProximity?.suggestedSwitchArea;
+        if (!targetArea) return;
+        const tier = draftPinProximity?.tier === 'nearby' ? 'nearby' : 'exact';
+        const nextLabel = buildProximityPinLabel(targetArea, tier, isEn);
+        setDraftArea(targetArea);
+        setDraftAreaOrigin('map');
+        setCustomPinLabel(nextLabel);
+        setActiveSelection((prev) => (prev ? { ...prev, label: nextLabel } : null));
+        syncDraftAutoSpecific(tier === 'nearby' ? buildProximitySpecificPrefix(targetArea, isEn) : '');
+        setDraftPinProximity((prev) => (prev ? { ...prev, nearestArea: targetArea, suggestedSwitchArea: null } : null));
+    };
+
+    const handleSelectDraftCoLocatedArea = (areaName) => {
+        if (!areaName) return;
+        const tier = draftPinProximity?.tier === 'nearby' ? 'nearby' : 'exact';
+        const nextLabel = buildProximityPinLabel(areaName, tier, isEn);
+        setDraftArea(areaName);
+        setCustomPinLabel(nextLabel);
+        setActiveSelection((prev) => (prev ? { ...prev, label: nextLabel } : null));
+        if (tier === 'nearby') {
+            syncDraftAutoSpecific(buildProximitySpecificPrefix(areaName, isEn));
+        }
+        setDraftPinProximity((prev) => (prev ? { ...prev, nearestArea: areaName, suggestedSwitchArea: null } : null));
     };
 
     // Zoom Controls
@@ -798,6 +1015,7 @@ export default function LeanInteractiveMapView({
                             if (isolatedIssueId) handleClearIsolation();
                             setActiveResort('TPI');
                             setActiveSelection(null);
+                            resetDraftStates();
                             setPendingIssueToPin(null);
                         }}
                         className={`flex items-center gap-1.5 sm:gap-2 px-2.5 sm:px-3 py-1.5 rounded-lg text-xs font-semibold transition-colors duration-150 whitespace-nowrap cursor-pointer ${
@@ -825,6 +1043,7 @@ export default function LeanInteractiveMapView({
                             if (isolatedIssueId) handleClearIsolation();
                             setActiveResort('TBR');
                             setActiveSelection(null);
+                            resetDraftStates();
                             setPendingIssueToPin(null);
                         }}
                         className={`flex items-center gap-1.5 sm:gap-2 px-2.5 sm:px-3 py-1.5 rounded-lg text-xs font-semibold transition-colors duration-150 whitespace-nowrap cursor-pointer ${
@@ -1238,6 +1457,57 @@ export default function LeanInteractiveMapView({
                     onTouchStart={handleTouchStart}
                     onTouchMove={handleTouchMove}
                 >
+                    {/* FLOATING MAP INTERACTION CAPSULE (DIRECTLY ON MAP CANVAS) */}
+                    {!isolatedIssue && (
+                        <div
+                            onMouseDown={(e) => e.stopPropagation()}
+                            onTouchStart={(e) => e.stopPropagation()}
+                            onClick={(e) => e.stopPropagation()}
+                            className={`absolute top-3 left-3 z-30 flex items-center gap-1 p-1 rounded-xl border shadow-xl backdrop-blur-md ${
+                                isDark
+                                    ? 'bg-slate-900/90 border-white/15 text-slate-200'
+                                    : 'bg-white/95 border-slate-300 text-slate-800'
+                            }`}
+                        >
+                            <button
+                                type="button"
+                                onClick={() => {
+                                    setInteractionMode('navigate');
+                                    setPendingIssueToPin(null);
+                                }}
+                                className={`flex items-center gap-1.5 px-2.5 py-1.5 rounded-lg text-[11px] font-bold transition-colors cursor-pointer ${
+                                    interactionMode === 'navigate' && !pendingIssueToPin
+                                        ? 'bg-emerald-600 text-white keep-white shadow-xs'
+                                        : isDark
+                                        ? 'text-slate-300 hover:bg-white/10'
+                                        : 'text-slate-600 hover:bg-slate-100'
+                                }`}
+                                title={isEn ? 'Pan & inspect pins' : 'Geser & lihat pin'}
+                            >
+                                <Hand className="w-3.5 h-3.5 shrink-0" />
+                                <span>{isEn ? 'Pan' : 'Geser'}</span>
+                            </button>
+                            <button
+                                type="button"
+                                onClick={() => {
+                                    setInteractionMode('pin');
+                                    setPendingIssueToPin(null);
+                                }}
+                                className={`flex items-center gap-1.5 px-2.5 py-1.5 rounded-lg text-[11px] font-bold transition-colors cursor-pointer ${
+                                    interactionMode === 'pin' || pendingIssueToPin
+                                        ? 'bg-amber-500 text-slate-950 shadow-xs ring-1 ring-white/40'
+                                        : isDark
+                                        ? 'text-amber-300 hover:bg-amber-500/15'
+                                        : 'text-amber-700 hover:bg-amber-50'
+                                }`}
+                                title={isEn ? 'Click directly on map to drop pin' : 'Klik langsung di denah untuk taruh pin'}
+                            >
+                                <MapPin className="w-3.5 h-3.5 shrink-0" />
+                                <span>{isEn ? '+ Drop Pin' : '+ Taruh Pin'}</span>
+                            </button>
+                        </div>
+                    )}
+
                     {/* FLOATING ACTION BANNER */}
                     {isolatedIssue ? (
                         <div className="absolute top-4 left-1/2 -translate-x-1/2 z-30 px-4 py-2.5 rounded-2xl bg-slate-900/95 text-white text-xs font-semibold shadow-2xl border border-emerald-500/60 flex items-center gap-3 backdrop-blur-md animate-in fade-in slide-in-from-top-2">
@@ -1259,23 +1529,42 @@ export default function LeanInteractiveMapView({
                             </button>
                         </div>
                     ) : pendingIssueToPin ? (
-                        <div className="absolute top-4 left-1/2 -translate-x-1/2 z-30 px-4 py-2 rounded-xl bg-amber-500 text-slate-950 text-xs font-semibold shadow-xl border border-white/80 flex items-center gap-2">
+                        <div
+                            onMouseDown={(e) => e.stopPropagation()}
+                            onTouchStart={(e) => e.stopPropagation()}
+                            onClick={(e) => e.stopPropagation()}
+                            className="absolute top-14 sm:top-3 left-3 sm:left-1/2 sm:-translate-x-1/2 z-30 max-w-[calc(100%-24px)] px-3.5 py-2 rounded-xl bg-amber-500 text-slate-950 text-xs font-semibold shadow-xl border border-white/80 flex items-center gap-2"
+                        >
                             <MapPin className="w-4 h-4 shrink-0" />
-                            <span>
+                            <span className="truncate">
                                 {isEn ? 'Click map to place:' : 'Klik di peta untuk menaruh:'} #{pendingIssueToPin.issue_code || pendingIssueToPin.id} ({pendingIssueToPin.title})
                             </span>
                             <button
                                 type="button"
                                 onClick={() => setPendingIssueToPin(null)}
-                                className="ml-2 px-2 py-0.5 rounded bg-black/20 hover:bg-black/40 text-[10px] text-white cursor-pointer"
+                                className="ml-1 px-2 py-0.5 rounded bg-black/20 hover:bg-black/40 text-[10px] text-white cursor-pointer shrink-0"
                             >
                                 {isEn ? 'Cancel' : 'Batal'}
                             </button>
                         </div>
                     ) : interactionMode === 'pin' ? (
-                        <div className="absolute top-4 left-1/2 -translate-x-1/2 z-30 px-4 py-2 rounded-xl bg-amber-500 text-slate-950 text-xs font-semibold shadow-xl border border-white/80 flex items-center gap-2 pointer-events-none">
-                            <MapPin className="w-4 h-4 shrink-0" />
-                            <span>{isEn ? 'Click map anywhere to drop a pin' : 'Klik di denah untuk menaruh pin bebas'}</span>
+                        <div
+                            onMouseDown={(e) => e.stopPropagation()}
+                            onTouchStart={(e) => e.stopPropagation()}
+                            onClick={(e) => e.stopPropagation()}
+                            className="absolute top-14 sm:top-3 left-3 sm:left-1/2 sm:-translate-x-1/2 z-30 max-w-[calc(100%-24px)] px-3.5 py-1.5 rounded-xl bg-amber-500 text-slate-950 text-[11.5px] font-semibold shadow-xl border border-white/80 flex items-center gap-2"
+                        >
+                            <MapPin className="w-3.5 h-3.5 shrink-0" />
+                            <span className="truncate">
+                                {isEn ? 'Tap anywhere on map to drop pin' : 'Klik titik di denah untuk menaruh pin'}
+                            </span>
+                            <button
+                                type="button"
+                                onClick={() => setInteractionMode('navigate')}
+                                className="ml-1 px-2 py-0.5 rounded-md bg-slate-900/85 hover:bg-slate-900 text-white keep-white text-[10px] font-bold cursor-pointer shrink-0"
+                            >
+                                {isEn ? 'Done' : 'Selesai'}
+                            </button>
                         </div>
                     ) : null}
 
@@ -1363,35 +1652,61 @@ export default function LeanInteractiveMapView({
                             }}
                         />
 
-                        {/* DRAFT PIN (If user dropped a pin but haven't linked it yet) */}
-                        {activeSelection && activeSelection.type === 'draft' && (
-                            <div
-                                className="absolute -translate-x-1/2 -translate-y-full pointer-events-auto z-40 transition-transform duration-150"
-                                style={{ left: `${activeSelection.x}%`, top: `${activeSelection.y}%` }}
-                            >
-                                <div className="flex flex-col items-center">
-                                    <div className="px-2.5 py-1 rounded-lg bg-amber-500 text-slate-950 font-semibold tabular-nums text-[11px] shadow-xl border border-white flex items-center gap-1.5 whitespace-nowrap">
-                                        <MapPin className="w-3.5 h-3.5 shrink-0" />
-                                        <span>
-                                            {isEn ? 'New Pin' : 'Pin Baru'} ({activeSelection.x}%, {activeSelection.y}%)
-                                        </span>
+                        {/* DRAFT PIN (Unified Pulsing Marker matching Report Modal) */}
+                        {activeSelection && activeSelection.type === 'draft' && (() => {
+                            const draftCounterScale = zoom > 1 ? 1 / Math.sqrt(zoom) : 1;
+                            const draftBubbleLabel = customPinLabel || activeSelection.label || (isEn ? 'Manual Pin' : 'Titik Manual');
+                            return (
+                                <div
+                                    className="absolute z-40 pointer-events-auto flex flex-col items-center"
+                                    style={{
+                                        left: `${activeSelection.x}%`,
+                                        top: `${activeSelection.y}%`,
+                                        transform: `translate(-50%, -100%) scale(${draftCounterScale})`,
+                                        transformOrigin: '50% 100%',
+                                    }}
+                                    onClick={(e) => e.stopPropagation()}
+                                >
+                                    <div
+                                        className={`mb-1 px-2 py-0.5 rounded-full border shadow-md text-[10px] font-bold whitespace-nowrap max-w-[190px] flex items-center gap-1 ${
+                                            isDark
+                                                ? 'bg-slate-900/95 text-white border-white/25'
+                                                : 'bg-white/95 text-slate-900 border-slate-300'
+                                        }`}
+                                    >
+                                        <span className="truncate">{draftBubbleLabel}</span>
                                         <button
                                             type="button"
                                             onClick={(e) => {
                                                 e.stopPropagation();
                                                 setActiveSelection(null);
-                                                setCustomPinLabel('');
+                                                resetDraftStates();
                                             }}
-                                            className="ml-0.5 p-0.5 rounded-full hover:bg-black/20 text-slate-950 transition-colors cursor-pointer"
+                                            className={`p-0.5 rounded-full transition-colors cursor-pointer shrink-0 ${
+                                                isDark ? 'hover:bg-white/15 text-slate-300' : 'hover:bg-slate-200 text-slate-600'
+                                            }`}
                                             title={isEn ? 'Cancel / Remove pin' : 'Batal / Hilangkan pin baru'}
                                         >
-                                            <X className="w-3.5 h-3.5 stroke-[2.5]" />
+                                            <X className="w-2.5 h-2.5 stroke-[2.5]" />
                                         </button>
                                     </div>
-                                    <div className="w-2.5 h-2.5 rotate-45 bg-amber-500 -mt-1 shadow-md border-r border-b border-white" />
+                                    <div className="relative flex items-center justify-center">
+                                        <span
+                                            className={`absolute w-7 h-7 rounded-full animate-ping opacity-55 ${
+                                                draftPinSource === 'auto' ? 'bg-emerald-400' : 'bg-amber-400'
+                                            }`}
+                                        />
+                                        <span
+                                            className={`relative w-6 h-6 rounded-full border-2 border-white shadow-lg flex items-center justify-center ${
+                                                draftPinSource === 'auto' ? 'bg-emerald-600' : 'bg-amber-500'
+                                            }`}
+                                        >
+                                            <MapPin className="w-3.5 h-3.5 text-white keep-white" />
+                                        </span>
+                                    </div>
                                 </div>
-                            </div>
-                        )}
+                            );
+                        })()}
 
                         {/* CLUSTERED PINS */}
                         {clusters.map((cluster) => {
@@ -1487,49 +1802,106 @@ export default function LeanInteractiveMapView({
                                     }`}>
                                         <div className="flex items-center justify-between">
                                             <div className="flex items-center gap-2 min-w-0">
-                                                <div className="w-7 h-7 rounded-lg bg-amber-500/20 text-amber-500 flex items-center justify-center font-bold shrink-0">
+                                                <div className={`w-7 h-7 rounded-lg flex items-center justify-center font-bold shrink-0 ${
+                                                    activeSelection.type === 'draft' && draftPinSource === 'auto'
+                                                        ? 'bg-emerald-500/20 text-emerald-500'
+                                                        : 'bg-amber-500/20 text-amber-500'
+                                                }`}>
                                                     <MapPin className="w-4 h-4" />
                                                 </div>
                                                 <div className="min-w-0">
-                                                    <h4 className={`font-bold text-xs truncate ${isDark ? 'text-white' : 'text-slate-900'}`}>
-                                                        {activeSelection.type === 'draft'
-                                                            ? isEn ? 'New Pin Dropped' : 'Titik Pin Baru'
-                                                            : isEn ? 'Selected Pin' : 'Titik Pin Terpilih'}
-                                                    </h4>
+                                                    <div className="flex items-center gap-1.5 flex-wrap">
+                                                        <h4 className={`font-bold text-xs truncate ${isDark ? 'text-white' : 'text-slate-900'}`}>
+                                                            {activeSelection.type === 'draft'
+                                                                ? isEn ? 'New Pin Dropped' : 'Titik Pin Baru'
+                                                                : isEn ? 'Selected Pin' : 'Titik Pin Terpilih'}
+                                                        </h4>
+                                                        {activeSelection.type === 'draft' && (
+                                                            <span className={`px-1.5 py-0.2 rounded-full text-[9.5px] font-bold border ${
+                                                                draftPinSource === 'auto'
+                                                                    ? (isDark ? 'bg-emerald-500/20 text-emerald-300 border-emerald-500/40' : 'bg-emerald-100 text-emerald-800 border-emerald-300')
+                                                                    : (isDark ? 'bg-amber-500/20 text-amber-300 border-amber-500/40' : 'bg-amber-100 text-amber-800 border-amber-300')
+                                                            }`}>
+                                                                {draftPinSource === 'auto' ? 'Auto-Pin' : (isEn ? 'Manual Pin' : 'Pin Manual')}
+                                                            </span>
+                                                        )}
+                                                    </div>
                                                     <span className={`text-[10px] font-mono tabular-nums ${isDark ? 'text-slate-400' : 'text-slate-500'}`}>
                                                         {activeSelection.resort} • X: {activeSelection.x.toFixed(1)}%, Y: {activeSelection.y.toFixed(1)}%
                                                     </span>
                                                 </div>
                                             </div>
-                                            <button
-                                                type="button"
-                                                onClick={() => {
-                                                    setActiveSelection(null);
-                                                    setCustomPinLabel('');
-                                                }}
-                                                className={`p-1 rounded-lg transition-colors shrink-0 ${
-                                                    isDark
-                                                        ? 'text-slate-400 hover:text-white hover:bg-slate-800'
-                                                        : 'text-slate-500 hover:text-slate-800 hover:bg-slate-200'
-                                                }`}
-                                                title={isEn ? 'Close & return to issue list' : 'Tutup & batalkan pin'}
-                                            >
-                                                <X className="w-4 h-4" />
-                                            </button>
+                                            <div className="flex items-center gap-1 shrink-0">
+                                                {activeSelection.type === 'draft' && draftPinSource === 'manual' && Boolean(getAreaMapPin(activeSelection.resort, draftArea)) && (
+                                                    <button
+                                                        type="button"
+                                                        onClick={handleDraftResetToAutoPin}
+                                                        className={`px-2 py-1 rounded-lg text-[10px] font-semibold flex items-center gap-1 cursor-pointer transition-colors ${
+                                                            isDark
+                                                                ? 'bg-emerald-500/15 hover:bg-emerald-500/25 text-emerald-300'
+                                                                : 'bg-emerald-50 hover:bg-emerald-100 text-emerald-700'
+                                                        }`}
+                                                        title="Reset Auto-Pin"
+                                                    >
+                                                        <RotateCcw className="w-3 h-3" />
+                                                        <span className="hidden sm:inline">Auto-Pin</span>
+                                                    </button>
+                                                )}
+                                                <button
+                                                    type="button"
+                                                    onClick={() => {
+                                                        setActiveSelection(null);
+                                                        resetDraftStates();
+                                                    }}
+                                                    className={`p-1 rounded-lg transition-colors shrink-0 ${
+                                                        isDark
+                                                            ? 'text-slate-400 hover:text-white hover:bg-slate-800'
+                                                            : 'text-slate-500 hover:text-slate-800 hover:bg-slate-200'
+                                                    }`}
+                                                    title={isEn ? 'Close & return to issue list' : 'Tutup & batalkan pin'}
+                                                >
+                                                    <X className="w-4 h-4" />
+                                                </button>
+                                            </div>
                                         </div>
 
-                                        {/* Label input */}
-                                        <input
-                                            type="text"
-                                            value={customPinLabel}
-                                            onChange={(e) => setCustomPinLabel(e.target.value)}
-                                            placeholder={isEn ? 'Location label (e.g. Villa 05)...' : 'Label lokasi (cth: Villa 05, Pool)...'}
-                                            className={`w-full text-xs rounded-xl px-2.5 py-1.5 border focus:outline-none focus:ring-1 focus:ring-amber-500 ${
-                                                isDark
-                                                    ? 'bg-slate-900 border-slate-700 text-white placeholder:text-slate-500'
-                                                    : 'bg-white border-slate-300 text-slate-900 placeholder:text-slate-400'
-                                            }`}
-                                        />
+                                        {/* Draft 2-Way Location Picker OR Cluster Pin Label Input */}
+                                        {activeSelection.type === 'draft' ? (
+                                            <LocationPickerFields
+                                                allowedMainLocations={['TBR', 'TPI']}
+                                                mainLoc={activeSelection.resort}
+                                                onChangeMainLoc={handleDraftMainLocChange}
+                                                selectedArea={draftArea}
+                                                onChangeSelectedArea={handleDraftAreaChange}
+                                                specificLoc={draftSpecific}
+                                                onChangeSpecificLoc={setDraftSpecific}
+                                                isDark={isDark}
+                                                isEn={isEn}
+                                                accent="emerald"
+                                                labelText={isEn ? 'Pin Location (2-Way Sync)' : 'Lokasi Pin (Sinkron 2-Arah)'}
+                                                mapProximityInfo={
+                                                    draftPinProximity
+                                                        ? {
+                                                              ...draftPinProximity,
+                                                              onAcceptSuggestedArea: handleAcceptDraftSuggestedArea,
+                                                              onSelectCoLocatedArea: handleSelectDraftCoLocatedArea,
+                                                          }
+                                                        : null
+                                                }
+                                            />
+                                        ) : (
+                                            <input
+                                                type="text"
+                                                value={customPinLabel}
+                                                onChange={(e) => setCustomPinLabel(e.target.value)}
+                                                placeholder={isEn ? 'Location label (e.g. Villa 05)...' : 'Label lokasi (cth: Villa 05, Pool)...'}
+                                                className={`w-full text-xs rounded-xl px-2.5 py-1.5 border focus:outline-none focus:ring-1 focus:ring-amber-500 ${
+                                                    isDark
+                                                        ? 'bg-slate-900 border-slate-700 text-white placeholder:text-slate-500'
+                                                        : 'bg-white border-slate-300 text-slate-900 placeholder:text-slate-400'
+                                                }`}
+                                            />
+                                        )}
 
                                         {/* Action Buttons: Create Issue & Cancel Pin */}
                                         <div className="flex items-center gap-2">
@@ -1541,6 +1913,13 @@ export default function LeanInteractiveMapView({
                                                         x: activeSelection.x,
                                                         y: activeSelection.y,
                                                         label: customPinLabel.trim() || activeSelection.label,
+                                                        ...(activeSelection.type === 'draft'
+                                                            ? {
+                                                                  pinSource: draftPinSource,
+                                                                  area: draftArea,
+                                                                  specific: draftSpecific,
+                                                              }
+                                                            : {}),
                                                     });
                                                     if (typeof window !== 'undefined' && window.innerWidth < 1024) {
                                                         setShowSidebar(false);
@@ -1549,7 +1928,7 @@ export default function LeanInteractiveMapView({
                                                 className="flex-1 flex items-center justify-center gap-1.5 py-2 rounded-xl bg-emerald-600 hover:bg-emerald-500 text-white keep-white font-semibold text-xs shadow-sm transition-colors duration-150 cursor-pointer"
                                             >
                                                 <Plus className="w-3.5 h-3.5" />
-                                                <span>{isEn ? 'Report New Issue Here' : '+ Buat Isu Baru'}</span>
+                                                <span>{isEn ? 'Report New Issue Here' : '+ Buat Isu Baru Di Sini'}</span>
                                             </button>
 
                                             {activeSelection.type === 'draft' && (
@@ -1557,7 +1936,7 @@ export default function LeanInteractiveMapView({
                                                     type="button"
                                                     onClick={() => {
                                                         setActiveSelection(null);
-                                                        setCustomPinLabel('');
+                                                        resetDraftStates();
                                                     }}
                                                     className={`px-2.5 py-2 rounded-xl border text-xs font-semibold transition-colors duration-150 flex items-center gap-1 cursor-pointer shrink-0 ${
                                                         isDark
@@ -1723,7 +2102,16 @@ export default function LeanInteractiveMapView({
                                                                 <button
                                                                     type="button"
                                                                     disabled={isPinningLoading}
-                                                                    onClick={() => handleAttachIssue(iss.id)}
+                                                                    onClick={() =>
+                                                                        handleAttachIssue(
+                                                                            iss.id,
+                                                                            undefined,
+                                                                            undefined,
+                                                                            activeSelection.type === 'draft'
+                                                                                ? (customPinLabel.trim() || composeLocationString(activeSelection.resort, draftArea, draftSpecific) || activeSelection.label || '')
+                                                                                : ''
+                                                                        )
+                                                                    }
                                                                     className="flex items-center gap-1 px-2.5 py-1 rounded-lg bg-amber-500 hover:bg-amber-400 text-slate-950 font-bold text-[11px] transition-colors shrink-0 disabled:opacity-50 cursor-pointer shadow-2xs"
                                                                 >
                                                                     <LinkIcon className="w-3 h-3" />

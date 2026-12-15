@@ -25,6 +25,7 @@ export default function LocationPickerFields({
     labelText = null,
     mapProximityInfo = null,
     specificInputRef = null,
+    allowedMainLocations = MAIN_LOCATIONS,
 }) {
     const [areaQuery, setAreaQuery] = useState(selectedArea || '');
     const [showAreaDropdown, setShowAreaDropdown] = useState(false);
@@ -132,6 +133,11 @@ export default function LocationPickerFields({
         ? `w-full text-xs bg-slate-800 border border-slate-700 rounded-lg text-white placeholder-slate-500 focus:outline-none ${focusBorderClass}`
         : `w-full text-xs bg-white border border-slate-300 rounded-lg text-slate-900 placeholder-slate-400 focus:outline-none ${focusBorderClass}`;
 
+    const mainLocationsToRender =
+        Array.isArray(allowedMainLocations) && allowedMainLocations.length > 0
+            ? allowedMainLocations
+            : MAIN_LOCATIONS;
+
     return (
         <div>
             <label className={`block text-xs font-bold mb-1.5 flex items-center gap-1 ${isDark ? 'text-slate-300' : 'text-slate-700'}`}>
@@ -140,8 +146,8 @@ export default function LocationPickerFields({
             </label>
 
             {/* Row 1: Primary Location Selector (TBR | TPI | Kantor) */}
-            <div className="grid grid-cols-3 gap-2 mb-2.5">
-                {MAIN_LOCATIONS.map((loc) => (
+            <div className={`grid ${mainLocationsToRender.length === 2 ? 'grid-cols-2' : 'grid-cols-3'} gap-2 mb-2.5`}>
+                {mainLocationsToRender.map((loc) => (
                     <button
                         type="button"
                         key={loc}
