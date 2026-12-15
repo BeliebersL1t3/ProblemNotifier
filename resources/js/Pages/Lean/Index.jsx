@@ -83,6 +83,10 @@ import {
     getAreaMapPin,
     resolveIssueMainLocation,
     parseLocationParts as parseStructuredLocation,
+    computeVisualMapDistance,
+    findNearestMapArea,
+    buildProximityPinLabel,
+    buildProximitySpecificPrefix,
 } from '@/constants/locations';
 import { normalizeDepartment } from '@/constants/staff';
 import { useLanguage } from '@/context/LanguageContext';
@@ -1066,10 +1070,21 @@ export default function LeanIndex({
                 const rMapX = params.get('map_x');
                 const rMapY = params.get('map_y');
                 const rMapLabel = params.get('map_label');
-                if (rMapResort) setFormMapResort(rMapResort);
-                if (rMapX) setFormMapX(parseFloat(rMapX));
-                if (rMapY) setFormMapY(parseFloat(rMapY));
-                if (rMapLabel) setFormMapLabel(rMapLabel);
+                const parsedX = rMapX !== null ? parseFloat(rMapX) : NaN;
+                const parsedY = rMapY !== null ? parseFloat(rMapY) : NaN;
+                if (rMapResort && Number.isFinite(parsedX) && Number.isFinite(parsedY) && applyManualPinToReportRef.current) {
+                    applyManualPinToReportRef.current({
+                        resort: rMapResort,
+                        x: parsedX,
+                        y: parsedY,
+                        explicitLabel: rMapLabel || '',
+                    });
+                } else {
+                    if (rMapResort) setFormMapResort(rMapResort);
+                    if (Number.isFinite(parsedX)) setFormMapX(parsedX);
+                    if (Number.isFinite(parsedY)) setFormMapY(parsedY);
+                    if (rMapLabel) setFormMapLabel(rMapLabel);
+                }
                 params.delete('report');
                 params.delete('map_resort');
                 params.delete('map_x');
@@ -1658,9 +1673,94 @@ export default function LeanIndex({
     const [formMapY, setFormMapY] = useState(null);
     const [formMapLabel, setFormMapLabel] = useState('');
     const [formPinSource, setFormPinSource] = useState(null); // 'manual' | 'auto' | null
+    const [formAreaOrigin, setFormAreaOrigin] = useState(null); // 'dropdown' | 'map' | null
+    const [formAutoSpecificText, setFormAutoSpecificText] = useState('');
+    const [formPinProximity, setFormPinProximity] = useState(null);
+    const formSpecificInputRef = useRef(null);
+    const applyManualPinToReportRef = useRef(null);
+
+    const syncAutoSpecificField = (currentSpecific, prevAutoText, nextAutoText, setSpecific, setAutoText) => {
+        if (String(currentSpecific || '').trim() === '' || currentSpecific === prevAutoText) {
+            setSpecific(nextAutoText);
+        }
+        setAutoText(nextAutoText);
+    };
+
+    const resolveManualPinOutcome = ({ resort, x, y, explicitLabel = '', currentArea, currentAreaOrigin }) => {
+        const nearest = findNearestMapArea(resort, x, y);
+        const explicitMatchedArea = explicitLabel ? findMatchingAreaOption(resort, explicitLabel) : null;
+
+        if (nearest.tier === 'far' && !explicitMatchedArea) {
+            return {
+                nextMain: resort === 'TPI' || resort === 'TBR' ? resort : null,
+                nextArea: currentArea,
+                nextAreaOrigin: currentAreaOrigin,
+                nextMapLabel: explicitLabel || buildProximityPinLabel(null, 'far', isEn),
+                nextAutoSpecific: '',
+                clearAreaError: false,
+                nextProximity: { tier: 'far', nearestArea: null, suggestedSwitchArea: null, coLocatedAreas: [] },
+            };
+        }
+
+        const effectiveNearestArea = nearest.areaName || explicitMatchedArea;
+        const effectiveTier = nearest.tier === 'far' ? 'nearby' : nearest.tier;
+        const coLocated = nearest.coLocatedAreas || [];
+
+        const isDropdownLockedOther =
+            currentAreaOrigin === 'dropdown' &&
+            Boolean(currentArea) &&
+            currentArea !== effectiveNearestArea &&
+            !coLocated.includes(currentArea);
+
+        if (isDropdownLockedOther) {
+            const ownPin = getAreaMapPin(resort, currentArea);
+            const nearOwnPin = ownPin && computeVisualMapDistance(resort, x, y, ownPin.x, ownPin.y) <= 4.5;
+            return {
+                nextMain: resort === 'TPI' || resort === 'TBR' ? resort : null,
+                nextArea: currentArea,
+                nextAreaOrigin: currentAreaOrigin,
+                nextMapLabel: nearOwnPin
+                    ? buildProximityPinLabel(currentArea, 'nearby', isEn)
+                    : buildProximityPinLabel(effectiveNearestArea, effectiveTier, isEn),
+                nextAutoSpecific: nearOwnPin ? buildProximitySpecificPrefix(currentArea, isEn) : '',
+                clearAreaError: false,
+                nextProximity: {
+                    tier: effectiveTier,
+                    nearestArea: effectiveNearestArea,
+                    suggestedSwitchArea: effectiveNearestArea,
+                    coLocatedAreas: coLocated,
+                },
+            };
+        }
+
+        const targetArea =
+            currentArea && coLocated.includes(currentArea)
+                ? currentArea
+                : (explicitMatchedArea && (nearest.tier === 'far' || coLocated.includes(explicitMatchedArea) || !currentArea)
+                    ? explicitMatchedArea
+                    : effectiveNearestArea);
+
+        return {
+            nextMain: resort === 'TPI' || resort === 'TBR' ? resort : null,
+            nextArea: targetArea,
+            nextAreaOrigin: currentAreaOrigin === 'dropdown' ? 'dropdown' : 'map',
+            nextMapLabel: buildProximityPinLabel(targetArea, effectiveTier, isEn),
+            nextAutoSpecific: effectiveTier === 'nearby' ? buildProximitySpecificPrefix(targetArea, isEn) : '',
+            clearAreaError: true,
+            nextProximity: {
+                tier: effectiveTier,
+                nearestArea: targetArea,
+                suggestedSwitchArea: null,
+                coLocatedAreas: coLocated,
+            },
+        };
+    };
 
     const handleReportMainLocChange = (nextMain) => {
         setFormMainLoc(nextMain);
+        setFormAreaOrigin(null);
+        setFormPinProximity(null);
+        syncAutoSpecificField(formSpecificLoc, formAutoSpecificText, '', setFormSpecificLoc, setFormAutoSpecificText);
         if (formPinSource === 'auto' || (formMapResort && nextMain !== formMapResort)) {
             setFormMapResort(null);
             setFormMapX(null);
@@ -1672,30 +1772,100 @@ export default function LeanIndex({
 
     const handleReportAreaChange = (areaName) => {
         setFormArea(areaName);
-        if (formPinSource !== 'manual') {
-            const pin = areaName ? getAreaMapPin(formMainLoc, areaName) : null;
-            if (pin) {
-                setFormMapResort(pin.resort);
-                setFormMapX(pin.x);
-                setFormMapY(pin.y);
-                setFormMapLabel(pin.label || areaName);
-                setFormPinSource('auto');
-            } else if (formPinSource === 'auto') {
-                setFormMapResort(null);
-                setFormMapX(null);
-                setFormMapY(null);
-                setFormMapLabel('');
-                setFormPinSource(null);
-            }
+        setFormAreaOrigin(areaName ? 'dropdown' : null);
+        setFormPinProximity(null);
+        syncAutoSpecificField(formSpecificLoc, formAutoSpecificText, '', setFormSpecificLoc, setFormAutoSpecificText);
+        const pin = areaName ? getAreaMapPin(formMainLoc, areaName) : null;
+        if (pin) {
+            setFormMapResort(pin.resort);
+            setFormMapX(pin.x);
+            setFormMapY(pin.y);
+            setFormMapLabel(pin.label || areaName);
+            setFormPinSource('auto');
+        } else if (formPinSource === 'auto') {
+            setFormMapResort(null);
+            setFormMapX(null);
+            setFormMapY(null);
+            setFormMapLabel('');
+            setFormPinSource(null);
         }
     };
 
-    const handleReportMapClick = ({ resort, x, y }) => {
-        setFormMapResort(resort);
+    const applyManualPinToReport = ({ resort, x, y, explicitLabel = '' }) => {
+        const targetResort = resort === 'TPI' || resort === 'TBR' ? resort : formMainLoc;
+        const outcome = resolveManualPinOutcome({
+            resort: targetResort,
+            x,
+            y,
+            explicitLabel,
+            currentArea: formArea,
+            currentAreaOrigin: formAreaOrigin,
+        });
+
+        setFormMapResort(targetResort);
         setFormMapX(x);
         setFormMapY(y);
-        setFormMapLabel(formArea || formMapLabel || resort);
         setFormPinSource('manual');
+        if (outcome.nextMain && outcome.nextMain !== formMainLoc) {
+            setFormMainLoc(outcome.nextMain);
+        }
+        if (outcome.nextArea !== formArea) {
+            setFormArea(outcome.nextArea || '');
+        }
+        setFormAreaOrigin(outcome.nextAreaOrigin);
+        if (outcome.clearAreaError) {
+            setFormAreaError('');
+        }
+        setFormMapLabel(outcome.nextMapLabel);
+        syncAutoSpecificField(
+            formSpecificLoc,
+            formAutoSpecificText,
+            outcome.nextAutoSpecific,
+            setFormSpecificLoc,
+            setFormAutoSpecificText
+        );
+        setFormPinProximity(outcome.nextProximity);
+    };
+    applyManualPinToReportRef.current = applyManualPinToReport;
+
+    const handleReportMapClick = ({ resort, x, y }) => {
+        applyManualPinToReport({ resort, x, y });
+    };
+
+    const handleAcceptReportSuggestedArea = () => {
+        const targetArea = formPinProximity?.suggestedSwitchArea;
+        if (!targetArea) return;
+        const tier = formPinProximity?.tier === 'nearby' ? 'nearby' : 'exact';
+        setFormArea(targetArea);
+        setFormAreaOrigin('map');
+        setFormAreaError('');
+        setFormMapLabel(buildProximityPinLabel(targetArea, tier, isEn));
+        syncAutoSpecificField(
+            formSpecificLoc,
+            formAutoSpecificText,
+            tier === 'nearby' ? buildProximitySpecificPrefix(targetArea, isEn) : '',
+            setFormSpecificLoc,
+            setFormAutoSpecificText
+        );
+        setFormPinProximity((prev) => (prev ? { ...prev, nearestArea: targetArea, suggestedSwitchArea: null } : null));
+    };
+
+    const handleSelectReportCoLocatedArea = (areaName) => {
+        if (!areaName) return;
+        const tier = formPinProximity?.tier === 'nearby' ? 'nearby' : 'exact';
+        setFormArea(areaName);
+        setFormAreaError('');
+        setFormMapLabel(buildProximityPinLabel(areaName, tier, isEn));
+        if (tier === 'nearby') {
+            syncAutoSpecificField(
+                formSpecificLoc,
+                formAutoSpecificText,
+                buildProximitySpecificPrefix(areaName, isEn),
+                setFormSpecificLoc,
+                setFormAutoSpecificText
+            );
+        }
+        setFormPinProximity((prev) => (prev ? { ...prev, nearestArea: areaName, suggestedSwitchArea: null } : null));
     };
 
     const handleReportResetToAutoPin = () => {
@@ -1706,6 +1876,8 @@ export default function LeanIndex({
         setFormMapY(pin.y);
         setFormMapLabel(pin.label || formArea);
         setFormPinSource('auto');
+        setFormPinProximity(null);
+        syncAutoSpecificField(formSpecificLoc, formAutoSpecificText, '', setFormSpecificLoc, setFormAutoSpecificText);
     };
 
     const handleReportClearPin = () => {
@@ -1714,27 +1886,39 @@ export default function LeanIndex({
         setFormMapY(null);
         setFormMapLabel('');
         setFormPinSource(null);
+        setFormPinProximity(null);
+        syncAutoSpecificField(formSpecificLoc, formAutoSpecificText, '', setFormSpecificLoc, setFormAutoSpecificText);
     };
 
     const handleOpenCreateIssueFromMap = ({ resort, x, y, label }) => {
         const targetMain = (resort === 'TPI' || resort === 'TBR') ? resort : formMainLoc;
-        setFormMapResort(resort || 'TPI');
+        setFormArea('');
+        setFormAreaOrigin(null);
+        setFormSpecificLoc('');
+        setFormAutoSpecificText('');
+        setFormAreaError('');
+        const outcome = resolveManualPinOutcome({
+            resort: targetMain,
+            x,
+            y,
+            explicitLabel: label || '',
+            currentArea: '',
+            currentAreaOrigin: null,
+        });
+        setFormMapResort(targetMain);
         setFormMapX(x);
         setFormMapY(y);
-        setFormMapLabel(label || '');
         setFormPinSource('manual');
         if (resort === 'TPI' || resort === 'TBR') {
             setFormMainLoc(resort);
         }
-        const matchedArea = label ? findMatchingAreaOption(targetMain, label) : null;
-        if (matchedArea) {
-            setFormArea(matchedArea);
-            setFormSpecificLoc('');
-        } else {
-            setFormArea('');
-            setFormSpecificLoc(label || '');
-        }
-        setFormAreaError('');
+        setFormArea(outcome.nextArea || '');
+        setFormAreaOrigin(outcome.nextAreaOrigin);
+        setFormMapLabel(outcome.nextMapLabel);
+        const nextSpec = outcome.nextAutoSpecific || (!outcome.nextArea && label ? label : '');
+        setFormSpecificLoc(nextSpec);
+        setFormAutoSpecificText(nextSpec);
+        setFormPinProximity(outcome.nextProximity);
         setShowReportModal(true);
     };
 
@@ -2347,7 +2531,10 @@ export default function LeanIndex({
     // Centralize full reset of report form & map pin state
     const resetReportForm = () => {
         setFormArea('');
+        setFormAreaOrigin(null);
         setFormSpecificLoc('');
+        setFormAutoSpecificText('');
+        setFormPinProximity(null);
         setFormAreaError('');
         setFormTitle('');
         setFormDescription('');
@@ -2424,8 +2611,16 @@ export default function LeanIndex({
         };
     };
 
+    const [editAreaOrigin, setEditAreaOrigin] = useState(null); // 'dropdown' | 'map' | null
+    const [editAutoSpecificText, setEditAutoSpecificText] = useState('');
+    const [editPinProximity, setEditPinProximity] = useState(null);
+    const editSpecificInputRef = useRef(null);
+
     const handleEditMainLocChange = (nextMain) => {
         setEditMainLoc(nextMain);
+        setEditAreaOrigin(null);
+        setEditPinProximity(null);
+        syncAutoSpecificField(editSpecificLoc, editAutoSpecificText, '', setEditSpecificLoc, setEditAutoSpecificText);
         if (editPinSource === 'auto' || (editMapResort && nextMain !== editMapResort)) {
             setEditMapResort(null);
             setEditMapX(null);
@@ -2437,30 +2632,94 @@ export default function LeanIndex({
 
     const handleEditAreaChange = (areaName) => {
         setEditArea(areaName);
-        if (editPinSource !== 'manual') {
-            const pin = areaName ? getAreaMapPin(editMainLoc, areaName) : null;
-            if (pin) {
-                setEditMapResort(pin.resort);
-                setEditMapX(pin.x);
-                setEditMapY(pin.y);
-                setEditMapLabel(pin.label || areaName);
-                setEditPinSource('auto');
-            } else if (editPinSource === 'auto') {
-                setEditMapResort(null);
-                setEditMapX(null);
-                setEditMapY(null);
-                setEditMapLabel('');
-                setEditPinSource(null);
-            }
+        setEditAreaOrigin(areaName ? 'dropdown' : null);
+        setEditPinProximity(null);
+        syncAutoSpecificField(editSpecificLoc, editAutoSpecificText, '', setEditSpecificLoc, setEditAutoSpecificText);
+        const pin = areaName ? getAreaMapPin(editMainLoc, areaName) : null;
+        if (pin) {
+            setEditMapResort(pin.resort);
+            setEditMapX(pin.x);
+            setEditMapY(pin.y);
+            setEditMapLabel(pin.label || areaName);
+            setEditPinSource('auto');
+        } else if (editPinSource === 'auto') {
+            setEditMapResort(null);
+            setEditMapX(null);
+            setEditMapY(null);
+            setEditMapLabel('');
+            setEditPinSource(null);
         }
     };
 
     const handleEditMapClick = ({ resort, x, y }) => {
-        setEditMapResort(resort);
+        const targetResort = resort === 'TPI' || resort === 'TBR' ? resort : editMainLoc;
+        const outcome = resolveManualPinOutcome({
+            resort: targetResort,
+            x,
+            y,
+            currentArea: editArea,
+            currentAreaOrigin: editAreaOrigin,
+        });
+
+        setEditMapResort(targetResort);
         setEditMapX(x);
         setEditMapY(y);
-        setEditMapLabel(editArea || editMapLabel || resort);
         setEditPinSource('manual');
+        if (outcome.nextMain && outcome.nextMain !== editMainLoc) {
+            setEditMainLoc(outcome.nextMain);
+        }
+        if (outcome.nextArea !== editArea) {
+            setEditArea(outcome.nextArea || '');
+        }
+        setEditAreaOrigin(outcome.nextAreaOrigin);
+        if (outcome.clearAreaError) {
+            setEditAreaError('');
+        }
+        setEditMapLabel(outcome.nextMapLabel);
+        syncAutoSpecificField(
+            editSpecificLoc,
+            editAutoSpecificText,
+            outcome.nextAutoSpecific,
+            setEditSpecificLoc,
+            setEditAutoSpecificText
+        );
+        setEditPinProximity(outcome.nextProximity);
+    };
+
+    const handleAcceptEditSuggestedArea = () => {
+        const targetArea = editPinProximity?.suggestedSwitchArea;
+        if (!targetArea) return;
+        const tier = editPinProximity?.tier === 'nearby' ? 'nearby' : 'exact';
+        setEditArea(targetArea);
+        setEditAreaOrigin('map');
+        setEditAreaError('');
+        setEditMapLabel(buildProximityPinLabel(targetArea, tier, isEn));
+        syncAutoSpecificField(
+            editSpecificLoc,
+            editAutoSpecificText,
+            tier === 'nearby' ? buildProximitySpecificPrefix(targetArea, isEn) : '',
+            setEditSpecificLoc,
+            setEditAutoSpecificText
+        );
+        setEditPinProximity((prev) => (prev ? { ...prev, nearestArea: targetArea, suggestedSwitchArea: null } : null));
+    };
+
+    const handleSelectEditCoLocatedArea = (areaName) => {
+        if (!areaName) return;
+        const tier = editPinProximity?.tier === 'nearby' ? 'nearby' : 'exact';
+        setEditArea(areaName);
+        setEditAreaError('');
+        setEditMapLabel(buildProximityPinLabel(areaName, tier, isEn));
+        if (tier === 'nearby') {
+            syncAutoSpecificField(
+                editSpecificLoc,
+                editAutoSpecificText,
+                buildProximitySpecificPrefix(areaName, isEn),
+                setEditSpecificLoc,
+                setEditAutoSpecificText
+            );
+        }
+        setEditPinProximity((prev) => (prev ? { ...prev, nearestArea: areaName, suggestedSwitchArea: null } : null));
     };
 
     const handleEditResetToAutoPin = () => {
@@ -2471,6 +2730,8 @@ export default function LeanIndex({
         setEditMapY(pin.y);
         setEditMapLabel(pin.label || editArea);
         setEditPinSource('auto');
+        setEditPinProximity(null);
+        syncAutoSpecificField(editSpecificLoc, editAutoSpecificText, '', setEditSpecificLoc, setEditAutoSpecificText);
     };
 
     const handleEditClearPin = () => {
@@ -2479,6 +2740,8 @@ export default function LeanIndex({
         setEditMapY(null);
         setEditMapLabel('');
         setEditPinSource(null);
+        setEditPinProximity(null);
+        syncAutoSpecificField(editSpecificLoc, editAutoSpecificText, '', setEditSpecificLoc, setEditAutoSpecificText);
     };
 
     const openEditModal = (issue) => {
@@ -2486,7 +2749,10 @@ export default function LeanIndex({
         const locParts = parseStructuredLocation(issue.location);
         setEditMainLoc(locParts.main);
         setEditArea(locParts.area);
+        setEditAreaOrigin(locParts.area ? 'dropdown' : null);
         setEditSpecificLoc(locParts.specific);
+        setEditAutoSpecificText('');
+        setEditPinProximity(null);
         setEditAreaError('');
         setEditDescription(issue.description || '');
         setEditImage(null);
@@ -6507,9 +6773,19 @@ export default function LeanIndex({
                                         accent="emerald"
                                         formatMainLocDisplay={formatMainLocDisplay}
                                         areaInputRef={formAreaInputRef}
+                                        specificInputRef={formSpecificInputRef}
                                         errorMessage={formAreaError}
                                         onClearError={() => setFormAreaError('')}
                                         labelText={isEn ? '2. Issue Location *' : '2. Lokasi Masalah *'}
+                                        mapProximityInfo={
+                                            formPinProximity
+                                                ? {
+                                                      ...formPinProximity,
+                                                      onAcceptSuggestedArea: handleAcceptReportSuggestedArea,
+                                                      onSelectCoLocatedArea: handleSelectReportCoLocatedArea,
+                                                  }
+                                                : null
+                                        }
                                     />
 
                                     {/* INLINE MINI MAP ON MOBILE / SMALL SCREENS */}
@@ -7074,9 +7350,19 @@ export default function LeanIndex({
                                             accent="indigo"
                                             formatMainLocDisplay={formatMainLocDisplay}
                                             areaInputRef={editAreaInputRef}
+                                            specificInputRef={editSpecificInputRef}
                                             errorMessage={editAreaError}
                                             onClearError={() => setEditAreaError('')}
                                             labelText={isEn ? 'Location *' : 'Lokasi Masalah *'}
+                                            mapProximityInfo={
+                                                editPinProximity
+                                                    ? {
+                                                          ...editPinProximity,
+                                                          onAcceptSuggestedArea: handleAcceptEditSuggestedArea,
+                                                          onSelectCoLocatedArea: handleSelectEditCoLocatedArea,
+                                                      }
+                                                    : null
+                                            }
                                         />
                                         {showEditMap && (
                                             <div className="lg:hidden mt-2.5">
