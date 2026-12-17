@@ -62,54 +62,6 @@ class WhatsAppStaffApiTest extends TestCase
         $response->assertStatus(404);
     }
 
-    public function test_reset_whatsapp_password_returns_temporary_password(): void
-    {
-        $botKey = config('services.bot.api_key');
-
-        $user = User::factory()->create([
-            'name'            => 'Agus HK',
-            'staff_name'      => 'Agus',
-            'department'      => 'Housekeeping',
-            'whatsapp_number' => '628999999999',
-        ]);
-
-        $response = $this->postJson('/api/reset-whatsapp-password', [
-            'whatsapp_number' => '08999999999',
-        ], [
-            'X-Bot-Key' => $botKey,
-        ]);
-
-        $response->assertOk()
-            ->assertJson([
-                'success'      => true,
-                'department'   => 'Housekeeping',
-                'is_temporary' => true,
-            ]);
-
-        $tempPassword = $response->json('password');
-        $this->assertNotEmpty($tempPassword);
-        $this->assertStringStartsWith('Telunas-', $tempPassword);
-
-        $user->refresh();
-        $this->assertTrue(\Illuminate\Support\Facades\Hash::check($tempPassword, $user->password));
-    }
-
-    public function test_reset_whatsapp_password_returns_404_if_not_found(): void
-    {
-        $botKey = config('services.bot.api_key');
-
-        $response = $this->postJson('/api/reset-whatsapp-password', [
-            'whatsapp_number' => '08000000000',
-        ], [
-            'X-Bot-Key' => $botKey,
-        ]);
-
-        $response->assertStatus(404)
-            ->assertJson([
-                'success' => false,
-            ]);
-    }
-
     public function test_admin_can_update_whatsapp_number_immediately(): void
     {
         Http::fake();

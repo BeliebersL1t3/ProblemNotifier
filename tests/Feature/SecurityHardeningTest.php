@@ -15,83 +15,17 @@ class SecurityHardeningTest extends TestCase
 {
     use RefreshDatabase;
 
-    public function test_reset_whatsapp_password_requires_phone_number(): void
+    public function test_removed_reset_whatsapp_password_endpoint_returns_404(): void
     {
         $botKey = config('services.bot.api_key');
-        $user = User::factory()->create([
-            'whatsapp_number' => '628123456789',
-            'is_active'       => true,
-            'raw_password'    => 'mySecretPass123',
-        ]);
-
-        // Postman attack simulation: only providing user_id without phone
-        $response = $this->postJson('/api/reset-whatsapp-password', [
-            'user_id' => $user->id,
-        ], [
-            'X-Bot-Key' => $botKey,
-        ]);
-
-        $response->assertStatus(422)
-            ->assertJson([
-                'success' => false,
-            ]);
-    }
-
-    public function test_reset_whatsapp_password_rejects_mismatched_user_id(): void
-    {
-        $botKey = config('services.bot.api_key');
-        $victim = User::factory()->create([
-            'whatsapp_number' => '628111111111',
-            'is_active'       => true,
-            'raw_password'    => 'victimSecret',
-        ]);
-        $attacker = User::factory()->create([
-            'whatsapp_number' => '628999999999',
-            'is_active'       => true,
-            'raw_password'    => 'attackerSecret',
-        ]);
-
-        // Postman attacker tries to fetch victim's password using attacker's phone with victim's user_id
-        $response = $this->postJson('/api/reset-whatsapp-password', [
-            'user_id'         => $victim->id,
-            'whatsapp_number' => '628999999999',
-        ], [
-            'X-Bot-Key' => $botKey,
-        ]);
-
-        $response->assertStatus(403)
-            ->assertJson([
-                'success' => false,
-            ]);
-    }
-
-    public function test_reset_whatsapp_password_succeeds_when_verified(): void
-    {
-        $botKey = config('services.bot.api_key');
-        $user = User::factory()->create([
-            'whatsapp_number' => '628123456789',
-            'is_active'       => true,
-        ]);
 
         $response = $this->postJson('/api/reset-whatsapp-password', [
-            'user_id'         => $user->id,
             'whatsapp_number' => '08123456789',
         ], [
             'X-Bot-Key' => $botKey,
         ]);
 
-        $response->assertOk()
-            ->assertJson([
-                'success'      => true,
-                'is_temporary' => true,
-            ]);
-
-        $tempPassword = $response->json('password');
-        $this->assertNotEmpty($tempPassword);
-        $this->assertStringStartsWith('Telunas-', $tempPassword);
-
-        $user->refresh();
-        $this->assertTrue(\Illuminate\Support\Facades\Hash::check($tempPassword, $user->password));
+        $response->assertStatus(404);
     }
 
     public function test_security_headers_are_present_on_web_requests(): void

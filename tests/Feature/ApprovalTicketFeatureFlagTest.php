@@ -200,11 +200,10 @@ class ApprovalTicketFeatureFlagTest extends TestCase
         $this->assertEquals('628111222444', $staff->fresh()->whatsapp_number);
     }
 
-    public function test_admin_and_hod_direct_whatsapp_and_bot_reset_remain_active_when_tickets_disabled(): void
+    public function test_admin_and_hod_direct_whatsapp_remains_active_when_tickets_disabled(): void
     {
         $admin = $this->makeAdmin();
         $hod = $this->makeDepartmentStaff(true);
-        $staff = $this->makeDepartmentStaff(false);
 
         $this->actingAs($admin)
             ->patch(route('profile.whatsapp'), ['whatsapp_number' => '08555666777'])
@@ -215,14 +214,6 @@ class ApprovalTicketFeatureFlagTest extends TestCase
             ->patch(route('profile.whatsapp'), ['whatsapp_number' => '08555666888'])
             ->assertRedirect(route('profile.edit'));
         $this->assertEquals('08555666888', $hod->fresh()->whatsapp_number);
-
-        $botKey = config('services.bot.api_key');
-        $this->postJson('/api/reset-whatsapp-password', [
-            'user_id' => $staff->id,
-            'whatsapp_number' => '08111222444',
-        ], [
-            'X-Bot-Key' => $botKey,
-        ])->assertOk()->assertJson(['success' => true]);
     }
 
     public function test_approval_tickets_can_be_re_enabled_via_config(): void
