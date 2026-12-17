@@ -1,80 +1,52 @@
-import React, { useState, useEffect, useMemo, useRef } from 'react';
-import { Head, Link, router, usePage } from '@inertiajs/react';
-import { 
-    AlertTriangle, 
-    CheckCircle2, 
-    Clock, 
-    Plus, 
-    Camera, 
-    RefreshCw, 
-    X, 
-    XCircle,
-    ChevronRight, 
+import React, { useState, useEffect, useMemo, useRef, lazy, Suspense } from 'react';
+import { Head, router, usePage } from '@inertiajs/react';
+import {
+    AlertTriangle,
+    CheckCircle2,
+    Clock,
+    Plus,
+    Camera,
+    RefreshCw,
+    X,
     ChevronDown,
-    User, 
-    MapPin, 
-    Building2, 
-    ShieldCheck, 
-    Trash2, 
-    Filter,
+    User,
+    MapPin,
+    Building2,
+    Trash2,
     Check,
     ArrowLeft,
     ArrowUpDown,
     AlertCircle,
-    ExternalLink,
-    LogIn,
-    LogOut,
-    MessageSquare,
     Table,
     LayoutGrid,
-    BarChart3,
     SlidersHorizontal,
     Search,
     Eye,
     EyeOff,
     RotateCcw,
-    Sparkles,
-    Wrench,
-    WifiOff,
     CloudUpload,
     Send,
-    HardDrive,
     Users,
     PauseCircle,
-    Play,
     ArrowRightLeft,
-    History,
     Lock,
-    Pencil,
-    Award,
     Calendar,
     CalendarClock,
-    Bell,
     BellRing,
     FileText,
     Loader2,
-    ZoomIn,
-    ZoomOut,
     Hash,
-    Tag
+    Tag,
 } from 'lucide-react';
 import axios from 'axios';
 import { LeanHeader } from '@/Components/CampusFix/LeanHeader';
 import LeanBottomNav from '@/Components/CampusFix/LeanBottomNav';
-import IssueActivityTimeline from '@/Components/CampusFix/IssueActivityTimeline';
-import LocationPickerFields from '@/Components/CampusFix/LocationPickerFields';
-import ResortMiniMapPicker from '@/Components/CampusFix/ResortMiniMapPicker';
 import { DashboardIssuesSkeleton, ImageWithSkeleton, InitialDeferred } from '@/Components/CampusFix/SkeletonUI';
-import { TravelingIssueModal, useTravelingModal } from '@/Components/CampusFix/TravelingIssueModal';
+import { useTravelingModal } from '@/Components/CampusFix/TravelingIssueModal';
 import { useLeanTheme } from '@/hooks/useLeanTheme';
 import {
-    EtaPickerField,
-    toJakartaDatetimeLocal,
-    jakartaLocalToIso,
     parseEtaTimestampMs,
-    formatEtaDisplayWib,
     getEtaBadgeInfo,
-    getAutoTimerBadgeInfo,
 } from '@/Components/CampusFix/EtaPickerField';
 import {
     resolveIssueResortAndZone,
@@ -97,206 +69,30 @@ import {
     getOutboxTickets,
     removeOutboxTicket,
     syncAllOutboxTickets,
-    registerOutboxAutoSync
+    registerOutboxAutoSync,
 } from '@/services/offlineOutbox';
+import {
+    MONTH_OPTIONS_TIME_FILTER,
+    isValidDateKey,
+    getWibDateKey,
+    shiftDateKeyDays,
+    formatShortDateKey,
+    DEFAULT_COLUMNS,
+    getDepartmentCardAccent,
+} from '@/constants/leanDashboard';
+import IssueDetailModal from '@/Components/Lean/Modals/IssueDetailModal';
+
+const ReportIssueModal = lazy(() => import('@/Components/Lean/Modals/ReportIssueModal'));
+const EditIssueModal = lazy(() => import('@/Components/Lean/Modals/EditIssueModal'));
+const ResolveReopenModals = lazy(() => import('@/Components/Lean/Modals/ResolveReopenModals'));
+const WorkflowActionModals = lazy(() => import('@/Components/Lean/Modals/WorkflowActionModals'));
+const TransferModals = lazy(() => import('@/Components/Lean/Modals/TransferModals'));
+const LightboxModal = lazy(() => import('@/Components/Lean/Modals/LightboxModal'));
+const ColumnCustomizerModal = lazy(() => import('@/Components/Lean/Modals/ColumnCustomizerModal'));
+const DeleteModals = lazy(() => import('@/Components/Lean/Modals/DeleteModals'));
+const OfflineOutboxModal = lazy(() => import('@/Components/Lean/Modals/OfflineOutboxModal'));
 
 
-
-const URGENCY_COLORS = {
-    'Darurat': '#f43f5e',
-    'Tinggi': '#fb923c',
-    'Sedang': '#facc15',
-    'Rendah': '#10b981',
-};
-
-const WIB_DATE_KEY_FORMATTER = new Intl.DateTimeFormat('en-CA', {
-    timeZone: 'Asia/Jakarta',
-    year: 'numeric',
-    month: '2-digit',
-    day: '2-digit',
-});
-
-const SHORT_DATE_KEY_FORMATTER_ID = new Intl.DateTimeFormat('id-ID', {
-    timeZone: 'UTC',
-    day: 'numeric',
-    month: 'short',
-});
-
-const SHORT_DATE_KEY_FORMATTER_EN = new Intl.DateTimeFormat('en-US', {
-    timeZone: 'UTC',
-    month: 'short',
-    day: 'numeric',
-});
-
-const MONTH_OPTIONS_TIME_FILTER = [
-    { value: '1', labelId: 'Jan', labelEn: 'Jan', fullId: 'Januari', fullEn: 'January' },
-    { value: '2', labelId: 'Feb', labelEn: 'Feb', fullId: 'Februari', fullEn: 'February' },
-    { value: '3', labelId: 'Mar', labelEn: 'Mar', fullId: 'Maret', fullEn: 'March' },
-    { value: '4', labelId: 'Apr', labelEn: 'Apr', fullId: 'April', fullEn: 'April' },
-    { value: '5', labelId: 'Mei', labelEn: 'May', fullId: 'Mei', fullEn: 'May' },
-    { value: '6', labelId: 'Jun', labelEn: 'Jun', fullId: 'Juni', fullEn: 'June' },
-    { value: '7', labelId: 'Jul', labelEn: 'Jul', fullId: 'Juli', fullEn: 'July' },
-    { value: '8', labelId: 'Agu', labelEn: 'Aug', fullId: 'Agustus', fullEn: 'August' },
-    { value: '9', labelId: 'Sep', labelEn: 'Sep', fullId: 'September', fullEn: 'September' },
-    { value: '10', labelId: 'Okt', labelEn: 'Oct', fullId: 'Oktober', fullEn: 'October' },
-    { value: '11', labelId: 'Nov', labelEn: 'Nov', fullId: 'November', fullEn: 'November' },
-    { value: '12', labelId: 'Des', labelEn: 'Dec', fullId: 'Desember', fullEn: 'December' },
-];
-
-const isValidDateKey = (val) => typeof val === 'string' && /^\d{4}-\d{2}-\d{2}$/.test(val);
-
-const getWibDateKey = (dateInput) => {
-    if (!dateInput) return null;
-    const dt = dateInput instanceof Date ? dateInput : new Date(dateInput);
-    if (isNaN(dt.getTime())) return null;
-    const formatted = WIB_DATE_KEY_FORMATTER.format(dt);
-    return isValidDateKey(formatted) ? formatted : null;
-};
-
-const shiftDateKeyDays = (ymdStr, deltaDays) => {
-    if (!isValidDateKey(ymdStr)) return null;
-    const [y, m, d] = ymdStr.split('-').map((n) => parseInt(n, 10));
-    const shifted = new Date(Date.UTC(y, m - 1, d + deltaDays));
-    if (isNaN(shifted.getTime())) return null;
-    return shifted.toISOString().slice(0, 10);
-};
-
-const formatShortDateKey = (ymdStr, isEn = false) => {
-    if (!isValidDateKey(ymdStr)) return '';
-    const [y, m, d] = ymdStr.split('-').map((n) => parseInt(n, 10));
-    const dt = new Date(Date.UTC(y, m - 1, d));
-    if (isNaN(dt.getTime())) return ymdStr;
-    return (isEn ? SHORT_DATE_KEY_FORMATTER_EN : SHORT_DATE_KEY_FORMATTER_ID).format(dt);
-};
-
-const DEFAULT_COLUMNS = {
-    id: true,
-    photo: true,
-    title: true,
-    location: true,
-    dept: true,
-    reporter: true,
-    desc: true,
-    status: true,
-    accNotif: true,
-    eta: true,
-    time: true,
-    workers: true,
-    resolvedBadge: true,
-    actions: true,
-};
-
-const DEPARTMENT_CARD_PALETTE = [
-    {
-        dept: 'Engineer',
-        borderLeft: 'border-l-orange-500 hover:border-l-orange-600',
-        topBar: 'bg-orange-500',
-        darkHeaderBg: 'bg-orange-950/25',
-        lightHeaderBg: 'bg-orange-50/70',
-        swatch: 'bg-orange-500',
-    },
-    {
-        dept: 'IT',
-        borderLeft: 'border-l-cyan-500 hover:border-l-cyan-600',
-        topBar: 'bg-cyan-500',
-        darkHeaderBg: 'bg-cyan-950/25',
-        lightHeaderBg: 'bg-cyan-50/70',
-        swatch: 'bg-cyan-500',
-    },
-    {
-        dept: 'HK',
-        borderLeft: 'border-l-emerald-500 hover:border-l-emerald-600',
-        topBar: 'bg-emerald-500',
-        darkHeaderBg: 'bg-emerald-950/25',
-        lightHeaderBg: 'bg-emerald-50/70',
-        swatch: 'bg-emerald-500',
-    },
-    {
-        dept: 'GR',
-        borderLeft: 'border-l-rose-500 hover:border-l-rose-600',
-        topBar: 'bg-rose-500',
-        darkHeaderBg: 'bg-rose-950/25',
-        lightHeaderBg: 'bg-rose-50/70',
-        swatch: 'bg-rose-500',
-    },
-    {
-        dept: 'Kitchen',
-        borderLeft: 'border-l-red-500 hover:border-l-red-600',
-        topBar: 'bg-red-500',
-        darkHeaderBg: 'bg-red-950/25',
-        lightHeaderBg: 'bg-red-50/70',
-        swatch: 'bg-red-500',
-    },
-    {
-        dept: 'Fasilitas',
-        borderLeft: 'border-l-teal-500 hover:border-l-teal-600',
-        topBar: 'bg-teal-500',
-        darkHeaderBg: 'bg-teal-950/25',
-        lightHeaderBg: 'bg-teal-50/70',
-        swatch: 'bg-teal-500',
-    },
-    {
-        dept: 'HR',
-        borderLeft: 'border-l-violet-500 hover:border-l-violet-600',
-        topBar: 'bg-violet-500',
-        darkHeaderBg: 'bg-violet-950/25',
-        lightHeaderBg: 'bg-violet-50/70',
-        swatch: 'bg-violet-500',
-    },
-    {
-        dept: 'Finance',
-        borderLeft: 'border-l-blue-500 hover:border-l-blue-600',
-        topBar: 'bg-blue-500',
-        darkHeaderBg: 'bg-blue-950/25',
-        lightHeaderBg: 'bg-blue-50/70',
-        swatch: 'bg-blue-500',
-    },
-    {
-        dept: 'Procurement',
-        borderLeft: 'border-l-indigo-500 hover:border-l-indigo-600',
-        topBar: 'bg-indigo-500',
-        darkHeaderBg: 'bg-indigo-950/25',
-        lightHeaderBg: 'bg-indigo-50/70',
-        swatch: 'bg-indigo-500',
-    },
-    {
-        dept: 'Reservasi',
-        borderLeft: 'border-l-fuchsia-500 hover:border-l-fuchsia-600',
-        topBar: 'bg-fuchsia-500',
-        darkHeaderBg: 'bg-fuchsia-950/25',
-        lightHeaderBg: 'bg-fuchsia-50/70',
-        swatch: 'bg-fuchsia-500',
-    },
-    {
-        dept: 'OE',
-        borderLeft: 'border-l-amber-500 hover:border-l-amber-600',
-        topBar: 'bg-amber-500',
-        darkHeaderBg: 'bg-amber-950/25',
-        lightHeaderBg: 'bg-amber-50/70',
-        swatch: 'bg-amber-500',
-    },
-];
-
-const DEPARTMENT_CARD_MAP = Object.fromEntries(
-    DEPARTMENT_CARD_PALETTE.map((entry) => [entry.dept, entry])
-);
-
-function getDepartmentCardAccent(deptName, isDark) {
-    const normalized = normalizeDepartment(deptName || '');
-    const entry = DEPARTMENT_CARD_MAP[normalized];
-    if (!entry) {
-        return {
-            borderLeft: 'border-l-slate-400 hover:border-l-slate-500',
-            topBar: 'bg-slate-400',
-            headerBg: isDark ? 'bg-slate-900/30' : 'bg-slate-50/60',
-        };
-    }
-    return {
-        borderLeft: entry.borderLeft,
-        topBar: entry.topBar,
-        headerBg: isDark ? entry.darkHeaderBg : entry.lightHeaderBg,
-    };
-}
 
 export default function LeanIndex({ 
     issues = [], 
@@ -6662,1431 +6458,207 @@ export default function LeanIndex({
                 </InitialDeferred>
             </main>
 
-            {/* MODAL 1: REPORT ISSUE MODAL (SPLIT MAP ON DESKTOP, INLINE MAP ON MOBILE) */}
-            {showReportModal && (() => {
-                const showReportMap = formMainLoc === 'TBR' || formMainLoc === 'TPI';
-                const hasReportAutoPin = Boolean(getAreaMapPin(formMainLoc, formArea));
-                return (
-                    <div className="fixed inset-0 z-50 flex items-end sm:items-center justify-center p-0 sm:p-4 bg-black/80 backdrop-blur-sm animate-in fade-in">
-                        <div className={`relative w-full transition-[max-width] duration-300 ${
-                            showReportMap ? 'max-w-lg lg:max-w-6xl xl:max-w-7xl' : 'max-w-lg'
-                        } border rounded-t-2xl sm:rounded-2xl shadow-2xl overflow-hidden max-h-[92vh] flex flex-col liquid-glass-modal ${
-                            isDark ? 'liquid-glass-dark text-white' : 'liquid-glass-light text-slate-900'
-                        }`}>
-                            {renderModalBufferOverlay('report')}
-                            {/* Header */}
-                            <div className={`p-4 border-b flex items-center justify-between liquid-glass-subtle shrink-0 ${
-                                isDark ? 'liquid-glass-dark border-white/10' : 'liquid-glass-light border-slate-200/70'
-                            }`}>
-                                <div>
-                                    <h3 className={`font-bold text-base flex items-center gap-1.5 ${isDark ? 'text-white' : 'text-slate-900'}`}>
-                                        <MessageSquare className="w-4 h-4 text-emerald-400" />
-                                        {isEn ? 'Report New Issue' : 'Buat Laporan Masalah Baru'}
-                                    </h3>
-                                    <p className={`text-xs ${isDark ? 'text-slate-400' : 'text-slate-500'}`}>
-                                        {isEn
-                                            ? 'Select assigned department, area & issue details'
-                                            : 'Pilih departemen ditugaskan, area & detail masalah'}
-                                    </p>
-                                </div>
-                                <button
-                                    type="button"
-                                    onClick={() => {
-                                        setShowReportModal(false);
-                                        resetReportForm();
-                                    }}
-                                    className={`w-8 h-8 rounded-lg flex items-center justify-center transition-colors cursor-pointer ${
-                                        isDark
-                                            ? 'bg-slate-800 hover:bg-slate-700 text-slate-400 hover:text-white'
-                                            : 'bg-slate-100 hover:bg-slate-200 text-slate-500 hover:text-slate-900'
-                                    }`}
-                                >
-                                    <X className="w-4 h-4" />
-                                </button>
-                            </div>
+            <Suspense fallback={null}>
+                {showReportModal && (
+                    <ReportIssueModal
+                        isDark={isDark}
+                        isEn={isEn}
+                        isOnline={isOnline}
+                        isSubmitting={isSubmitting}
+                        renderModalBufferOverlay={renderModalBufferOverlay}
+                        setShowReportModal={setShowReportModal}
+                        resetReportForm={resetReportForm}
+                        handleReportSubmit={handleReportSubmit}
+                        myName={myName}
+                        myDept={myDept}
+                        hasOperationalDept={hasOperationalDept}
+                        formatDeptDisplay={formatDeptDisplay}
+                        formatMainLocDisplay={formatMainLocDisplay}
+                        departments={departments}
+                        formTargetDept={formTargetDept}
+                        setFormTargetDept={setFormTargetDept}
+                        formMainLoc={formMainLoc}
+                        handleReportMainLocChange={handleReportMainLocChange}
+                        formArea={formArea}
+                        handleReportAreaChange={handleReportAreaChange}
+                        formSpecificLoc={formSpecificLoc}
+                        setFormSpecificLoc={setFormSpecificLoc}
+                        formAreaInputRef={formAreaInputRef}
+                        formSpecificInputRef={formSpecificInputRef}
+                        formAreaError={formAreaError}
+                        setFormAreaError={setFormAreaError}
+                        formPinProximity={formPinProximity}
+                        handleAcceptReportSuggestedArea={handleAcceptReportSuggestedArea}
+                        handleSelectReportCoLocatedArea={handleSelectReportCoLocatedArea}
+                        formMapResort={formMapResort}
+                        formMapX={formMapX}
+                        formMapY={formMapY}
+                        formMapLabel={formMapLabel}
+                        formPinSource={formPinSource}
+                        handleReportMapClick={handleReportMapClick}
+                        handleReportResetToAutoPin={handleReportResetToAutoPin}
+                        handleReportClearPin={handleReportClearPin}
+                        formTitle={formTitle}
+                        setFormTitle={setFormTitle}
+                        formDescription={formDescription}
+                        setFormDescription={setFormDescription}
+                        formImagePreview={formImagePreview}
+                        setFormImage={setFormImage}
+                        setFormPreviewSafely={setFormPreviewSafely}
+                        handleImageChange={handleImageChange}
+                    />
+                )}
 
-                            {/* Split Body: Left Form (+ Inline Map on Mobile) | Right Interactive Map on Desktop */}
-                            <div className="flex-1 min-h-0 flex flex-col lg:flex-row overflow-hidden">
-                                {/* Form Body */}
-                                <form
-                                    onSubmit={handleReportSubmit}
-                                    className={`p-4 overflow-y-auto space-y-4 ${
-                                        showReportMap ? 'flex-1 lg:flex-none lg:w-[390px] xl:w-[410px] lg:shrink-0' : 'flex-1 w-full'
-                                    }`}
-                                >
-                                    {/* IDENTITAS PELAPOR (OTOMATIS DARI AKUN LOGIN) */}
-                                    <div className={`p-3 rounded-xl border flex items-center justify-between gap-3 flex-wrap ${
-                                        isDark
-                                            ? 'bg-slate-800/80 border-emerald-500/30'
-                                            : 'bg-emerald-50/70 border-emerald-200'
-                                    }`}>
-                                        <div className="flex items-center gap-2.5 min-w-0 flex-1">
-                                            <div className={`w-8 h-8 rounded-lg flex items-center justify-center shrink-0 ${
-                                                isDark ? 'bg-emerald-500/20 text-emerald-400' : 'bg-emerald-100 text-emerald-700'
-                                            }`}>
-                                                <User className="w-4 h-4" />
-                                            </div>
-                                            <div className="min-w-0 flex-1">
-                                                <div className={`text-[10px] uppercase font-bold tracking-wider ${
-                                                    isDark ? 'text-emerald-400' : 'text-emerald-700'
-                                                }`}>
-                                                    {isEn ? 'Reporter (Auto-filled from Account)' : 'Pelapor (Otomatis dari Akun)'}
-                                                </div>
-                                                <div className={`text-xs font-bold flex items-center gap-1.5 ${
-                                                    isDark ? 'text-white' : 'text-slate-900'
-                                                }`}>
-                                                    <span className="truncate">{myName}</span>
-                                                    <span className="text-slate-400">&bull;</span>
-                                                    <span className={`font-normal truncate ${isDark ? 'text-slate-300' : 'text-slate-600'}`}>
-                                                        {hasOperationalDept ? formatDeptDisplay(myDept) : 'Admin'}
-                                                    </span>
-                                                </div>
-                                            </div>
-                                        </div>
-                                        <span className={`text-[10px] px-2 py-0.5 rounded-full border font-semibold shrink-0 ${
-                                            isDark
-                                                ? 'bg-emerald-500/10 text-emerald-400 border-emerald-500/20'
-                                                : 'bg-white text-emerald-700 border-emerald-300'
-                                        }`}>
-                                            {isEn ? 'Starts Open' : 'Status Awal: Open'}
-                                        </span>
-                                    </div>
+                {(showResolveModal || showReopenModal) && (
+                    <ResolveReopenModals
+                        isDark={isDark}
+                        isEn={isEn}
+                        actionBuffer={actionBuffer}
+                        renderModalBufferOverlay={renderModalBufferOverlay}
+                        isSubmitting={isSubmitting}
+                        formatDeptDisplay={formatDeptDisplay}
+                        getWorkersPoolForIssue={getWorkersPoolForIssue}
+                        toggleListWorker={toggleListWorker}
+                        addCustomListWorker={addCustomListWorker}
+                        renderWorkerChipsPicker={renderWorkerChipsPicker}
+                        renderAddCollaboratorInput={renderAddCollaboratorInput}
+                        getUnconfirmedSiblingDepts={getUnconfirmedSiblingDepts}
+                        showResolveModal={showResolveModal}
+                        setShowResolveModal={setShowResolveModal}
+                        resolveNote={resolveNote}
+                        setResolveNote={setResolveNote}
+                        resolveImagePreview={resolveImagePreview}
+                        setResolveImage={setResolveImage}
+                        setResolvePreviewSafely={setResolvePreviewSafely}
+                        handleResolveImageChange={handleResolveImageChange}
+                        resolveWorkers={resolveWorkers}
+                        setResolveWorkers={setResolveWorkers}
+                        resolveCustomWorker={resolveCustomWorker}
+                        setResolveCustomWorker={setResolveCustomWorker}
+                        resolveConfirmMultiDept={resolveConfirmMultiDept}
+                        setResolveConfirmMultiDept={setResolveConfirmMultiDept}
+                        handleResolveSubmit={handleResolveSubmit}
+                        showReopenModal={showReopenModal}
+                        setShowReopenModal={setShowReopenModal}
+                        reopenReason={reopenReason}
+                        setReopenReason={setReopenReason}
+                        handleReopenSubmit={handleReopenSubmit}
+                    />
+                )}
 
-                                    {/* 1. DEPARTEMEN DITUGASKAN */}
-                                    <div>
-                                        <label className={`block text-xs font-bold mb-1.5 flex items-center justify-between ${
-                                            isDark ? 'text-slate-300' : 'text-slate-700'
-                                        }`}>
-                                            <span className="flex items-center gap-1">
-                                                <Building2 className="w-3.5 h-3.5 text-indigo-400" />
-                                                {isEn ? '1. Assigned Department *' : '1. Departemen Ditugaskan *'}
-                                            </span>
-                                            <span className={`text-[10px] font-normal ${isDark ? 'text-slate-400' : 'text-slate-500'}`}>
-                                                {isEn ? 'Department assigned to handle this' : 'Departemen yang ditugaskan'}
-                                            </span>
-                                        </label>
-                                        <select
-                                            value={formTargetDept}
-                                            onChange={(e) => setFormTargetDept(e.target.value)}
-                                            required
-                                            className={`w-full text-xs font-semibold border rounded-lg px-3 py-2.5 focus:outline-none focus:border-emerald-500 cursor-pointer ${
-                                                isDark
-                                                    ? 'bg-slate-800 border-slate-700 text-white'
-                                                    : 'bg-white border-slate-300 text-slate-900'
-                                            }`}
-                                            aria-label={isEn ? 'Select assigned department' : 'Pilih departemen ditugaskan'}
-                                        >
-                                            <option value="">
-                                                {isEn ? '-- Select Assigned Department --' : '-- Pilih Departemen Ditugaskan --'}
-                                            </option>
-                                            {(departments || []).map((dept) => (
-                                                <option key={dept} value={dept}>
-                                                    {formatDeptDisplay(dept)}
-                                                </option>
-                                            ))}
-                                        </select>
-                                        {formTargetDept && hasOperationalDept && normalizeDepartment(formTargetDept).toLowerCase() === normalizeDepartment(myDept).toLowerCase() && (
-                                            <p className={`text-[10px] mt-1 ${isDark ? 'text-slate-400' : 'text-slate-500'}`}>
-                                                {isEn
-                                                    ? 'Reporting to your own department: enters as Open so your Supervisor can claim and assign a technician (notified via group WA without duplicate DM).'
-                                                    : 'Lapor ke departemen sendiri: masuk berstatus Open agar Supervisor bisa claim & tunjuk pekerja (notifikasi dikirim lewat grup WA tanpa DM ganda).'}
-                                            </p>
-                                        )}
-                                    </div>
+                {showEditModal && (
+                    <EditIssueModal
+                        isDark={isDark}
+                        isEn={isEn}
+                        isSubmitting={isSubmitting}
+                        showEditModal={showEditModal}
+                        setShowEditModal={setShowEditModal}
+                        getEditEligibility={getEditEligibility}
+                        formatEditCountdown={formatEditCountdown}
+                        formatMainLocDisplay={formatMainLocDisplay}
+                        handleEditSubmit={handleEditSubmit}
+                        editMainLoc={editMainLoc}
+                        handleEditMainLocChange={handleEditMainLocChange}
+                        editArea={editArea}
+                        handleEditAreaChange={handleEditAreaChange}
+                        editSpecificLoc={editSpecificLoc}
+                        setEditSpecificLoc={setEditSpecificLoc}
+                        editAreaInputRef={editAreaInputRef}
+                        editSpecificInputRef={editSpecificInputRef}
+                        editAreaError={editAreaError}
+                        setEditAreaError={setEditAreaError}
+                        editPinProximity={editPinProximity}
+                        handleAcceptEditSuggestedArea={handleAcceptEditSuggestedArea}
+                        handleSelectEditCoLocatedArea={handleSelectEditCoLocatedArea}
+                        editMapResort={editMapResort}
+                        editMapX={editMapX}
+                        editMapY={editMapY}
+                        editMapLabel={editMapLabel}
+                        editPinSource={editPinSource}
+                        handleEditMapClick={handleEditMapClick}
+                        handleEditResetToAutoPin={handleEditResetToAutoPin}
+                        handleEditClearPin={handleEditClearPin}
+                        editDescription={editDescription}
+                        setEditDescription={setEditDescription}
+                        editImagePreview={editImagePreview}
+                        setEditImage={setEditImage}
+                        setEditImagePreview={setEditImagePreview}
+                        setEditRemoveImage={setEditRemoveImage}
+                    />
+                )}
 
-                                    {/* 2. LOKASI (TBR, TPI, Kantor + Area | Spesifik) */}
-                                    <LocationPickerFields
-                                        mainLoc={formMainLoc}
-                                        onChangeMainLoc={handleReportMainLocChange}
-                                        selectedArea={formArea}
-                                        onChangeSelectedArea={handleReportAreaChange}
-                                        specificLoc={formSpecificLoc}
-                                        onChangeSpecificLoc={setFormSpecificLoc}
-                                        isDark={isDark}
-                                        isEn={isEn}
-                                        accent="emerald"
-                                        formatMainLocDisplay={formatMainLocDisplay}
-                                        areaInputRef={formAreaInputRef}
-                                        specificInputRef={formSpecificInputRef}
-                                        errorMessage={formAreaError}
-                                        onClearError={() => setFormAreaError('')}
-                                        labelText={isEn ? '2. Issue Location *' : '2. Lokasi Masalah *'}
-                                        mapProximityInfo={
-                                            formPinProximity
-                                                ? {
-                                                      ...formPinProximity,
-                                                      onAcceptSuggestedArea: handleAcceptReportSuggestedArea,
-                                                      onSelectCoLocatedArea: handleSelectReportCoLocatedArea,
-                                                  }
-                                                : null
-                                        }
-                                    />
+                {(showClaimModal || showProgressModal || showPendingModal) && (
+                    <WorkflowActionModals
+                        isDark={isDark}
+                        isEn={isEn}
+                        actionBuffer={actionBuffer}
+                        renderModalBufferOverlay={renderModalBufferOverlay}
+                        isSubmitting={isSubmitting}
+                        getWorkersPoolForIssue={getWorkersPoolForIssue}
+                        toggleListWorker={toggleListWorker}
+                        addCustomListWorker={addCustomListWorker}
+                        renderWorkerChipsPicker={renderWorkerChipsPicker}
+                        renderAddCollaboratorInput={renderAddCollaboratorInput}
+                        showClaimModal={showClaimModal}
+                        setShowClaimModal={setShowClaimModal}
+                        claimWorkers={claimWorkers}
+                        setClaimWorkers={setClaimWorkers}
+                        claimCustomWorker={claimCustomWorker}
+                        setClaimCustomWorker={setClaimCustomWorker}
+                        claimNote={claimNote}
+                        setClaimNote={setClaimNote}
+                        claimNotifyReporter={claimNotifyReporter}
+                        setClaimNotifyReporter={setClaimNotifyReporter}
+                        handleClaimSubmit={handleClaimSubmit}
+                        showProgressModal={showProgressModal}
+                        setShowProgressModal={setShowProgressModal}
+                        progressWorkers={progressWorkers}
+                        setProgressWorkers={setProgressWorkers}
+                        progressCustomWorker={progressCustomWorker}
+                        setProgressCustomWorker={setProgressCustomWorker}
+                        progressComment={progressComment}
+                        setProgressComment={setProgressComment}
+                        progressNotifyReporter={progressNotifyReporter}
+                        setProgressNotifyReporter={setProgressNotifyReporter}
+                        handleProgressSubmit={handleProgressSubmit}
+                        showPendingModal={showPendingModal}
+                        setShowPendingModal={setShowPendingModal}
+                        pendingReason={pendingReason}
+                        setPendingReason={setPendingReason}
+                        handlePendingSubmit={handlePendingSubmit}
+                    />
+                )}
 
-                                    {/* INLINE MINI MAP ON MOBILE / SMALL SCREENS */}
-                                    {showReportMap && (
-                                        <div className="lg:hidden">
-                                            <ResortMiniMapPicker
-                                                resort={formMainLoc}
-                                                pinX={formMapResort === formMainLoc ? formMapX : null}
-                                                pinY={formMapResort === formMainLoc ? formMapY : null}
-                                                pinLabel={formMapLabel || formArea}
-                                                pinSource={formPinSource}
-                                                canResetToAutoPin={hasReportAutoPin}
-                                                onPickCoordinate={handleReportMapClick}
-                                                onResetToAutoPin={handleReportResetToAutoPin}
-                                                onClearPin={handleReportClearPin}
-                                                isDark={isDark}
-                                                isEn={isEn}
-                                                variant="inline"
-                                            />
-                                        </div>
-                                    )}
+                {(showTransferModal || showRejectTransferModal) && (
+                    <TransferModals
+                        isDark={isDark}
+                        isEn={isEn}
+                        departments={departments}
+                        renderModalBufferOverlay={renderModalBufferOverlay}
+                        isSubmitting={isSubmitting}
+                        formatDeptDisplay={formatDeptDisplay}
+                        showTransferModal={showTransferModal}
+                        setShowTransferModal={setShowTransferModal}
+                        transferTargetDept={transferTargetDept}
+                        setTransferTargetDept={setTransferTargetDept}
+                        transferReason={transferReason}
+                        setTransferReason={setTransferReason}
+                        handleTransferSubmit={handleTransferSubmit}
+                        showRejectTransferModal={showRejectTransferModal}
+                        setShowRejectTransferModal={setShowRejectTransferModal}
+                        rejectTransferReason={rejectTransferReason}
+                        setRejectTransferReason={setRejectTransferReason}
+                        handleRejectTransferSubmit={handleRejectTransferSubmit}
+                    />
+                )}
+            </Suspense>
 
-                                    {/* 3. ISU / JUDUL */}
-                                    <div>
-                                        <label className={`block text-xs font-bold mb-1 flex items-center justify-between gap-2 ${
-                                            isDark ? 'text-slate-300' : 'text-slate-700'
-                                        }`}>
-                                            <span className="flex items-center gap-1">
-                                                <AlertTriangle className="w-3.5 h-3.5 text-amber-400" />
-                                                {isEn ? '3. Issue / Title *' : '3. Isu / Masalah *'}
-                                            </span>
-                                            <span className={`text-[10px] font-normal ${isDark ? 'text-slate-400' : 'text-slate-500'}`}>
-                                                {isEn ? 'Permanent after submit' : 'Judul tidak bisa diedit'}
-                                            </span>
-                                        </label>
-                                        <input
-                                            type="text"
-                                            value={formTitle}
-                                            onChange={(e) => setFormTitle(e.target.value)}
-                                            placeholder={isEn ? 'Example: Leaking sink pipe / AC not cooling' : 'Contoh: Pipa wastafel bocor / AC tidak dingin'}
-                                            className={`w-full text-xs border rounded-lg px-3 py-2 focus:outline-none focus:border-emerald-500 ${
-                                                isDark
-                                                    ? 'bg-slate-800 border-slate-700 text-white placeholder-slate-500'
-                                                    : 'bg-white border-slate-300 text-slate-900 placeholder-slate-400'
-                                            }`}
-                                            required
-                                        />
-                                    </div>
-
-                                    {/* 4. DESKRIPSI ISU */}
-                                    <div>
-                                        <label className={`block text-xs font-bold mb-1 ${isDark ? 'text-slate-300' : 'text-slate-700'}`}>
-                                            {isEn ? '4. Issue Description' : '4. Deskripsi Isu'}
-                                        </label>
-                                        <textarea
-                                            value={formDescription}
-                                            onChange={(e) => setFormDescription(e.target.value)}
-                                            placeholder={isEn ? 'Explain the problem clearly (e.g., Water dripping heavily under the sink cabinet)' : 'Jelaskan detail masalah (contoh: Air menetes deras ke lantai kolong wastafel)'}
-                                            rows={2}
-                                            className={`w-full text-xs border rounded-lg px-3 py-2 focus:outline-none focus:border-emerald-500 ${
-                                                isDark
-                                                    ? 'bg-slate-800 border-slate-700 text-white placeholder-slate-500'
-                                                    : 'bg-white border-slate-300 text-slate-900 placeholder-slate-400'
-                                            }`}
-                                        />
-                                    </div>
-
-                                    {/* 5. FOTO BUKTI */}
-                                    <div>
-                                        <label className={`block text-xs font-bold mb-1.5 flex items-center gap-1 ${
-                                            isDark ? 'text-slate-300' : 'text-slate-700'
-                                        }`}>
-                                            <Camera className="w-3.5 h-3.5 text-emerald-400" />
-                                            {isEn ? '5. Photo Proof (Phone Camera / Gallery)' : '5. Foto Bukti (Kamera HP / Galeri)'}
-                                        </label>
-                                        {formImagePreview ? (
-                                            <div className={`relative rounded-lg overflow-hidden border max-h-48 flex items-center justify-center ${
-                                                isDark ? 'border-slate-700 bg-black/40' : 'border-slate-300 bg-slate-100'
-                                            }`}>
-                                                <img src={formImagePreview} alt="Preview" className="max-h-48 object-contain" />
-                                                <button
-                                                    type="button"
-                                                    onClick={() => {
-                                                        setFormImage(null);
-                                                        setFormPreviewSafely(null);
-                                                    }}
-                                                    className="absolute top-2 right-2 p-1.5 rounded-full bg-black/70 hover:bg-black text-white cursor-pointer"
-                                                >
-                                                    <X className="w-4 h-4" />
-                                                </button>
-                                            </div>
-                                        ) : (
-                                            <label className={`flex flex-col items-center justify-center p-4 border-2 border-dashed rounded-xl cursor-pointer transition-colors ${
-                                                isDark
-                                                    ? 'border-slate-700 hover:border-slate-600 bg-slate-800/40 hover:bg-slate-800/70'
-                                                    : 'border-slate-300 hover:border-emerald-400 bg-slate-50 hover:bg-slate-100'
-                                            }`}>
-                                                <Camera className="w-6 h-6 text-slate-400 mb-1" />
-                                                <span className={`text-xs font-semibold ${isDark ? 'text-slate-300' : 'text-slate-700'}`}>
-                                                    {isEn ? 'Take Photo / Choose File' : 'Ambil Foto / Pilih File'}
-                                                </span>
-                                                <span className={`text-[10px] mt-0.5 ${isDark ? 'text-slate-500' : 'text-slate-400'}`}>
-                                                    {isEn ? 'Supports phone camera directly' : 'Bisa langsung pakai kamera HP'}
-                                                </span>
-                                                <input
-                                                    type="file"
-                                                    accept="image/*"
-                                                    onChange={handleImageChange}
-                                                    className="hidden"
-                                                />
-                                            </label>
-                                        )}
-                                    </div>
-
-                                    {/* Offline Notice if connection dropped */}
-                                    {!isOnline && (
-                                        <div className="p-2.5 rounded-xl bg-amber-500/20 border border-amber-500/40 text-amber-300 text-xs flex items-center gap-2">
-                                            <WifiOff className="w-4 h-4 shrink-0 text-amber-400" />
-                                            <span className="text-[11px] leading-tight">
-                                                {isEn
-                                                    ? 'Device is offline (0 bars). Report & photo will be stored locally and auto-uploaded when signal returns.'
-                                                    : 'Perangkat sedang offline (0 bar). Laporan & foto akan disimpan di memori HP dan otomatis di-upload saat mendapatkan sinyal.'}
-                                            </span>
-                                        </div>
-                                    )}
-
-                                    {/* Submit Button */}
-                                    <div className="pt-2">
-                                        <button
-                                            type="submit"
-                                            disabled={isSubmitting}
-                                            className={`w-full py-3 rounded-xl font-bold text-sm shadow-lg transition-all flex items-center justify-center gap-2 disabled:opacity-50 cursor-pointer keep-white ${
-                                                !isOnline
-                                                    ? 'bg-amber-600 hover:bg-amber-500 text-white shadow-amber-900/40'
-                                                    : 'bg-emerald-600 hover:bg-emerald-500 text-white shadow-emerald-900/40'
-                                            }`}
-                                        >
-                                            {isSubmitting ? (
-                                                <>
-                                                    <RefreshCw className="w-4 h-4 animate-spin" />
-                                                    <span>{isEn ? 'Submitting Report...' : 'Mengirim Laporan...'}</span>
-                                                </>
-                                            ) : !isOnline ? (
-                                                <>
-                                                    <HardDrive className="w-4 h-4" />
-                                                    <span>{isEn ? 'Save to Device Queue (Offline)' : 'Simpan di Antrean HP (Offline)'}</span>
-                                                </>
-                                            ) : (
-                                                <>
-                                                    <Send className="w-4 h-4" />
-                                                    <span>{isEn ? 'Submit Report (Open)' : 'Kirim Laporan (Status Open)'}</span>
-                                                </>
-                                            )}
-                                        </button>
-                                    </div>
-                                </form>
-
-                                {/* RIGHT DESKTOP INTERACTIVE MAP PANEL */}
-                                {showReportMap && (
-                                    <div className={`hidden lg:flex lg:flex-1 lg:min-w-0 border-l ${
-                                        isDark ? 'border-white/10' : 'border-slate-200/80'
-                                    }`}>
-                                        <div className="w-full h-full">
-                                            <ResortMiniMapPicker
-                                                resort={formMainLoc}
-                                                pinX={formMapResort === formMainLoc ? formMapX : null}
-                                                pinY={formMapResort === formMainLoc ? formMapY : null}
-                                                pinLabel={formMapLabel || formArea}
-                                                pinSource={formPinSource}
-                                                canResetToAutoPin={hasReportAutoPin}
-                                                onPickCoordinate={handleReportMapClick}
-                                                onResetToAutoPin={handleReportResetToAutoPin}
-                                                onClearPin={handleReportClearPin}
-                                                isDark={isDark}
-                                                isEn={isEn}
-                                                variant="side"
-                                            />
-                                        </div>
-                                    </div>
-                                )}
-                            </div>
-                        </div>
-                    </div>
-                );
-            })()}
-
-            {/* MODAL 2: RESOLVE / TANDAI SELESAI */}
-            {showResolveModal && (() => {
-                const pool = getWorkersPoolForIssue(showResolveModal);
-                const chipMap = new Map();
-                [...pool, ...resolveWorkers].forEach((n) => {
-                    const key = String(n).toLowerCase().trim();
-                    if (key && !chipMap.has(key)) chipMap.set(key, String(n).trim());
-                });
-                const workerChips = Array.from(chipMap.values());
-
-                return (
-                    <div className="fixed inset-0 z-[60] flex items-center justify-center p-4 bg-black/80 backdrop-blur-sm">
-                        <div className={`relative w-full max-w-md border rounded-2xl shadow-2xl p-5 space-y-4 max-h-[90vh] ${
-                            actionBuffer?.target === 'resolve' ? 'overflow-hidden' : 'overflow-y-auto'
-                        } liquid-glass-modal ${
-                            isDark ? 'liquid-glass-dark' : 'liquid-glass-light'
-                        }`}>
-                            {renderModalBufferOverlay('resolve')}
-                            <div className="flex items-start justify-between">
-                                <div>
-                                    <h3 className="font-bold text-base text-white flex items-center gap-1.5">
-                                        <CheckCircle2 className="w-4 h-4 text-emerald-400" />
-                                        {isEn ? 'Mark Issue Resolved' : 'Tandai Masalah Selesai'}
-                                    </h3>
-                                    <p className="text-xs text-slate-400 mt-0.5">
-                                        #{showResolveModal.issue_code || showResolveModal.id} &bull; {showResolveModal.location} — {showResolveModal.title}
-                                    </p>
-                                </div>
-                                <button
-                                    type="button"
-                                    onClick={() => setShowResolveModal(null)}
-                                    className="text-slate-400 hover:text-white"
-                                >
-                                    <X className="w-4 h-4" />
-                                </button>
-                            </div>
-
-                            <form onSubmit={handleResolveSubmit} className="space-y-3.5">
-                                <div>
-                                    <label className="block text-xs font-bold text-slate-200 mb-1">
-                                        {isEn ? 'Resolution Description / Notes ' : 'Deskripsi / Catatan Penyelesaian '}
-                                        <span className="text-rose-400">{isEn ? '* (Required)' : '* (Wajib)'}</span>
-                                    </label>
-                                    <textarea
-                                        value={resolveNote}
-                                        onChange={(e) => setResolveNote(e.target.value)}
-                                        placeholder={isEn
-                                            ? 'Explain the repair completed (e.g., Pipe seal replaced, tested with no leaks)'
-                                            : 'Jelaskan tindakan perbaikan yang dilakukan (Contoh: Pipa telah diganti seal baru, sudah dites tidak bocor)'}
-                                        rows={3}
-                                        required
-                                        className="w-full text-xs bg-slate-800 border border-slate-700 rounded-lg px-3 py-2 text-white placeholder-slate-500 focus:outline-none focus:border-emerald-500"
-                                    />
-                                </div>
-
-                                <div>
-                                    <label className="block text-xs font-bold text-slate-200 mb-1 flex items-center gap-1">
-                                        <Camera className="w-3.5 h-3.5 text-emerald-400" />
-                                        {isEn ? 'Resolution Proof Photo ' : 'Foto Bukti Selesai '}
-                                        <span className="text-[10px] font-normal text-slate-400">
-                                            {isEn ? '(Optional — please attach whenever possible per SOP)' : '(Opsional — sebisa mungkin dilampirkan sesuai SOP)'}
-                                        </span>
-                                    </label>
-                                    {resolveImagePreview ? (
-                                        <div className="relative rounded-lg overflow-hidden border border-slate-700 max-h-36 bg-black/40 flex items-center justify-center">
-                                            <img src={resolveImagePreview} alt="Preview" className="max-h-36 object-contain" />
-                                            <button
-                                                type="button"
-                                                onClick={() => {
-                                                    setResolveImage(null);
-                                                    setResolvePreviewSafely(null);
-                                                }}
-                                                className="absolute top-2 right-2 p-1 rounded-full bg-black/70 text-white"
-                                            >
-                                                <X className="w-3 h-3" />
-                                            </button>
-                                        </div>
-                                    ) : (
-                                        <label className="flex items-center justify-center gap-2 p-3 border border-dashed border-slate-700 hover:border-slate-600 rounded-lg cursor-pointer bg-slate-800/40 text-xs text-slate-300">
-                                            <Camera className="w-4 h-4 text-slate-400" />
-                                            <span>{isEn ? 'Take Repair Proof Photo (Optional)' : 'Ambil Foto Hasil Perbaikan (Opsional)'}</span>
-                                            <input
-                                                type="file"
-                                                accept="image/*"
-                                                onChange={handleResolveImageChange}
-                                                className="hidden"
-                                            />
-                                        </label>
-                                    )}
-                                </div>
-
-                                {/* Tim Penyelesai / Kontributor Final */}
-                                <div className="p-3 rounded-xl bg-slate-800/70 border border-slate-700 space-y-2">
-                                    <label className="block text-xs font-bold text-slate-200 flex items-center gap-1.5">
-                                        <Users className="w-3.5 h-3.5 text-emerald-400" />
-                                        {isEn ? 'Resolved By / Final Contributors *' : 'Tim yang Menyelesaikan / Berkontribusi Akhir *'}
-                                    </label>
-                                    {Array.isArray(showResolveModal.contributors) && showResolveModal.contributors.length > 0 && (
-                                        <p className="text-[10px] text-emerald-300/80">
-                                            {isEn ? 'Previously recorded contributors:' : 'Kontributor tercatat sebelumnya:'}{' '}
-                                            <span className="font-semibold">{showResolveModal.contributors.join(', ')}</span>{' '}
-                                            {isEn ? '(retained cumulatively for evaluation).' : '(akan tetap terakumulasi untuk evaluasi).'}
-                                        </p>
-                                    )}
-                                    {renderWorkerChipsPicker({
-                                        chips: workerChips,
-                                        selectedList: resolveWorkers,
-                                        onToggle: (workerName) => toggleListWorker(setResolveWorkers, workerName),
-                                        primaryDepts: showResolveModal?.target_departments || [],
-                                        activeClass: 'bg-emerald-600 text-white border-emerald-500 shadow-xs',
-                                        focusBorderClass: 'focus:border-emerald-500',
-                                    })}
-                                    {renderAddCollaboratorInput({
-                                        value: resolveCustomWorker,
-                                        setValue: setResolveCustomWorker,
-                                        selectedList: resolveWorkers,
-                                        onAddName: (canonicalName) => addCustomListWorker(canonicalName, setResolveCustomWorker, resolveWorkers, setResolveWorkers),
-                                        focusBorderClass: 'focus:border-emerald-500',
-                                        placeholder: isEn ? 'Search other staff / dept or type name...' : 'Cari staf / dept lain atau ketik nama...',
-                                    })}
-                                </div>
-
-                                {(() => {
-                                    const siblings = getUnconfirmedSiblingDepts(showResolveModal);
-                                    if (siblings.length === 0) return null;
-                                    return (
-                                        <div className="p-3 rounded-xl bg-amber-950/35 border border-amber-500/40 space-y-2 text-[11px] text-amber-200">
-                                            <div className="flex items-start gap-2">
-                                                <AlertTriangle className="w-4 h-4 text-amber-400 shrink-0 mt-0.5" />
-                                                <p className="leading-snug">
-                                                    {isEn
-                                                        ? <>Shared ticket: <strong>{siblings.map(formatDeptDisplay).join(', ')}</strong> still shows unconfirmed ACC. Closing marks this ticket Resolved for all assigned departments.</>
-                                                        : <>Tiket lintas departemen: <strong>{siblings.map(formatDeptDisplay).join(', ')}</strong> belum ACC. Menutup tiket akan menandainya Selesai untuk semua departemen.</>}
-                                                </p>
-                                            </div>
-                                            <label className="flex items-center gap-2 cursor-pointer select-none font-semibold text-amber-100">
-                                                <input
-                                                    type="checkbox"
-                                                    checked={resolveConfirmMultiDept}
-                                                    onChange={(e) => setResolveConfirmMultiDept(e.target.checked)}
-                                                    className="w-4 h-4 rounded bg-slate-800 border-amber-500/60 text-amber-500 focus:ring-amber-500 cursor-pointer"
-                                                />
-                                                <span>
-                                                    {isEn
-                                                        ? 'I confirm all assigned departments have finished their work'
-                                                        : 'Saya konfirmasi seluruh departemen terkait sudah menyelesaikan tugasnya'}
-                                                </span>
-                                            </label>
-                                        </div>
-                                    );
-                                })()}
-
-                                <div className="pt-2 flex items-center gap-2">
-                                    <button
-                                        type="button"
-                                        onClick={() => setShowResolveModal(null)}
-                                        className="flex-1 py-2 rounded-lg bg-slate-800 hover:bg-slate-700 text-slate-300 text-xs font-semibold"
-                                    >
-                                        {isEn ? 'Cancel' : 'Batal'}
-                                    </button>
-                                    <button
-                                        type="submit"
-                                        disabled={isSubmitting || (getUnconfirmedSiblingDepts(showResolveModal).length > 0 && !resolveConfirmMultiDept)}
-                                        className="flex-1 py-2 rounded-lg bg-emerald-600 hover:bg-emerald-500 disabled:opacity-50 text-white text-xs font-bold shadow-md cursor-pointer inline-flex items-center justify-center gap-1.5"
-                                    >
-                                        {isSubmitting && <Loader2 className="w-3.5 h-3.5 animate-spin" />}
-                                        <span>
-                                            {isSubmitting
-                                                ? (isEn ? 'Saving...' : 'Menyimpan...')
-                                                : (isEn ? 'Confirm Resolved' : 'Konfirmasi Selesai')}
-                                        </span>
-                                    </button>
-                                </div>
-                            </form>
-                        </div>
-                    </div>
-                );
-            })()}
-
-            {/* MODAL 2F: REOPEN RESOLVED TICKET (ADMIN / HOD ONLY) */}
-            {showReopenModal && (
-                <div className="fixed inset-0 z-[60] flex items-center justify-center p-4 bg-black/80 backdrop-blur-sm">
-                    <div className={`relative w-full max-w-md border rounded-2xl shadow-2xl p-5 space-y-4 max-h-[90vh] ${
-                        actionBuffer?.target === 'reopen' ? 'overflow-hidden' : 'overflow-y-auto'
-                    } liquid-glass-modal ${
-                        isDark ? 'liquid-glass-dark' : 'liquid-glass-light'
-                    }`}>
-                        {renderModalBufferOverlay('reopen')}
-                        <div className="flex items-start justify-between">
-                            <div>
-                                <h3 className="font-bold text-base text-white flex items-center gap-1.5">
-                                    <RotateCcw className="w-4 h-4 text-amber-400" />
-                                    {isEn ? 'Reopen Resolved Ticket' : 'Buka Kembali Tiket Selesai'}
-                                </h3>
-                                <p className="text-xs text-slate-400 mt-0.5">
-                                    #{showReopenModal.issue_code || showReopenModal.id} &bull; {showReopenModal.title}
-                                </p>
-                            </div>
-                            <button
-                                type="button"
-                                onClick={() => setShowReopenModal(null)}
-                                className="text-slate-400 hover:text-white"
-                            >
-                                <X className="w-4 h-4" />
-                            </button>
-                        </div>
-
-                        <form onSubmit={handleReopenSubmit} className="space-y-3.5">
-                            <div className="p-2.5 rounded-lg bg-amber-950/35 border border-amber-500/30 text-[11px] text-amber-200 leading-relaxed">
-                                {isEn ? (
-                                    <>Prior completion info will be archived in <strong>reopen_history</strong>, logged to the Audit Trail, and the ticket returns to <strong>Open</strong>.</>
-                                ) : (
-                                    <>Riwayat penyelesaian sebelumnya akan diarsipkan, dicatat ke <strong>Audit Trail</strong>, dan tiket dikembalikan ke antrean <strong>Open</strong>.</>
-                                )}
-                            </div>
-
-                            <div>
-                                <div className="flex items-center justify-between gap-2 mb-1">
-                                    <label className="block text-xs font-bold text-slate-200">
-                                        {isEn ? 'Reason for Reopening ' : 'Alasan Membuka Kembali '}
-                                        <span className="text-rose-400">{isEn ? '* (Min 5 chars)' : '* (Min 5 karakter)'}</span>
-                                    </label>
-                                    <span className={`text-[10px] font-semibold ${reopenReason.trim().length >= 5 ? 'text-emerald-400' : 'text-amber-300'}`}>
-                                        {reopenReason.trim().length}/5
-                                    </span>
-                                </div>
-                                <div className="flex flex-wrap gap-1.5 mb-2">
-                                    {(isEn
-                                        ? ['Issue recurred', 'Closed prematurely', 'Incomplete repair']
-                                        : ['Masalah kambuh lagi', 'Ditutup terlalu cepat', 'Perbaikan belum tuntas']
-                                    ).map((preset) => (
-                                        <button
-                                            key={preset}
-                                            type="button"
-                                            onClick={() => setReopenReason(preset)}
-                                            className={`px-2 py-1 rounded-lg text-[10.5px] font-semibold border transition cursor-pointer ${
-                                                reopenReason.trim() === preset
-                                                    ? 'bg-amber-600/30 border-amber-400/60 text-amber-200'
-                                                    : 'bg-slate-800/80 hover:bg-slate-700 border-slate-700 text-slate-300'
-                                            }`}
-                                        >
-                                            {preset}
-                                        </button>
-                                    ))}
-                                </div>
-                                <textarea
-                                    rows={3}
-                                    value={reopenReason}
-                                    onChange={(e) => setReopenReason(e.target.value)}
-                                    placeholder={isEn ? 'Explain why this ticket needs to be reopened...' : 'Jelaskan mengapa tiket ini harus dibuka kembali...'}
-                                    className="w-full rounded-xl bg-slate-900/80 border border-slate-700 focus:border-amber-500 focus:ring-1 focus:ring-amber-500 px-3 py-2 text-xs text-white placeholder-slate-500"
-                                    required
-                                />
-                            </div>
-
-                            <div className="pt-1 flex items-center gap-2">
-                                <button
-                                    type="button"
-                                    onClick={() => setShowReopenModal(null)}
-                                    className="flex-1 py-2 rounded-lg bg-slate-800 hover:bg-slate-700 text-slate-300 text-xs font-semibold"
-                                >
-                                    {isEn ? 'Cancel' : 'Batal'}
-                                </button>
-                                <button
-                                    type="submit"
-                                    disabled={isSubmitting || reopenReason.trim().length < 5}
-                                    className="flex-1 py-2 rounded-lg bg-amber-600 hover:bg-amber-500 disabled:opacity-50 text-white text-xs font-bold shadow-md cursor-pointer inline-flex items-center justify-center gap-1.5"
-                                >
-                                    {isSubmitting && <Loader2 className="w-3.5 h-3.5 animate-spin" />}
-                                    <span>{isSubmitting ? (isEn ? 'Reopening...' : 'Memproses...') : (isEn ? 'Confirm Reopen' : 'Konfirmasi Reopen')}</span>
-                                </button>
-                            </div>
-                        </form>
-                    </div>
-                </div>
-            )}
-
-            {/* MODAL 2A-EDIT: EDIT LAPORAN KHUSUS PELAPOR (SPLIT MAP ON DESKTOP, INLINE MAP ON MOBILE) */}
-            {showEditModal && (() => {
-                const editMeta = getEditEligibility(showEditModal);
-                const showEditMap = editMainLoc === 'TBR' || editMainLoc === 'TPI';
-                const hasEditAutoPin = Boolean(getAreaMapPin(editMainLoc, editArea));
-                return (
-                    <div className="fixed inset-0 z-[60] flex items-center justify-center p-4 bg-black/80 backdrop-blur-sm">
-                        <div className={`relative w-full transition-[max-width] duration-300 ${
-                            showEditMap ? 'max-w-md lg:max-w-6xl xl:max-w-7xl' : 'max-w-md'
-                        } border rounded-2xl shadow-2xl max-h-[90vh] flex flex-col overflow-hidden liquid-glass-modal ${
-                            isDark ? 'liquid-glass-dark text-white' : 'liquid-glass-light text-slate-900'
-                        }`}>
-                            {/* Fixed Header */}
-                            <div className={`p-4 sm:p-5 border-b flex items-start justify-between gap-3 shrink-0 liquid-glass-subtle ${
-                                isDark ? 'liquid-glass-dark border-white/10' : 'liquid-glass-light border-slate-200/70'
-                            }`}>
-                                <div>
-                                    <h3 className={`text-sm font-bold flex items-center gap-2 ${isDark ? 'text-white' : 'text-slate-900'}`}>
-                                        <Pencil className="w-4 h-4 text-indigo-400" />
-                                        <span>{isEn ? 'Edit Report (Reporter Only)' : 'Edit Laporan (Khusus Pelapor)'}</span>
-                                    </h3>
-                                    <p className={`text-xs mt-0.5 flex items-center gap-2 flex-wrap ${isDark ? 'text-slate-400' : 'text-slate-500'}`}>
-                                        <span>#{showEditModal.issue_code || showEditModal.id} &bull; {isEn ? `${editMeta.remainingEdits}/2 edits left` : `Sisa ${editMeta.remainingEdits}/2 edit`}</span>
-                                        <span className={`inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[11px] font-bold tabular-nums border ${
-                                            editMeta.expired || editMeta.isCritical
-                                                ? (isDark ? 'bg-rose-500/20 text-rose-300 border-rose-500/45' : 'bg-rose-100 text-rose-800 border-rose-300')
-                                                : editMeta.isUrgent
-                                                ? (isDark ? 'bg-amber-500/20 text-amber-300 border-amber-500/45' : 'bg-amber-100 text-amber-800 border-amber-300')
-                                                : (isDark ? 'bg-indigo-500/20 text-indigo-300 border-indigo-500/40' : 'bg-indigo-100 text-indigo-800 border-indigo-300')
-                                        } ${editMeta.isCritical ? 'animate-pulse' : ''}`}>
-                                            <Clock className="w-3 h-3" />
-                                            <span>
-                                                {editMeta.expired
-                                                    ? (isEn ? '00:00 (Expired)' : '00:00 (Berakhir)')
-                                                    : `${formatEditCountdown(editMeta.remainingSeconds)} ${isEn ? 'left' : 'tersisa'}`}
-                                            </span>
-                                        </span>
-                                    </p>
-                                </div>
-                                <button
-                                    type="button"
-                                    onClick={() => setShowEditModal(null)}
-                                    className={`w-8 h-8 rounded-lg flex items-center justify-center transition-colors cursor-pointer ${
-                                        isDark ? 'text-slate-400 hover:text-white bg-slate-800/70 hover:bg-slate-700' : 'text-slate-500 hover:text-slate-800 bg-slate-100 hover:bg-slate-200'
-                                    }`}
-                                >
-                                    <X className="w-4 h-4" />
-                                </button>
-                            </div>
-
-                            {editMeta.expired && (
-                                <div className={`mx-4 sm:mx-5 mt-3 p-2.5 rounded-xl border text-xs font-semibold flex items-center gap-2 shrink-0 ${
-                                    isDark ? 'bg-rose-950/60 border-rose-500/50 text-rose-200' : 'bg-rose-50 border-rose-300 text-rose-900'
-                                }`}>
-                                    <AlertTriangle className="w-4 h-4 text-rose-400 shrink-0" />
-                                    <span>
-                                        {isEn
-                                            ? 'The 30-minute edit window has expired. Changes can no longer be saved.'
-                                            : 'Batas waktu edit 30 menit telah berakhir. Perubahan tidak dapat disimpan lagi.'}
-                                    </span>
-                                </div>
-                            )}
-
-                            {/* Split Body: Left Form (+ Inline Map on Mobile) | Right Interactive Map on Desktop */}
-                            <div className="flex-1 min-h-0 flex flex-col lg:flex-row overflow-hidden">
-                                <form
-                                    onSubmit={handleEditSubmit}
-                                    className={`p-4 sm:p-5 overflow-y-auto space-y-3.5 ${
-                                        showEditMap ? 'flex-1 lg:flex-none lg:w-[390px] xl:w-[410px] lg:shrink-0' : 'flex-1 w-full'
-                                    }`}
-                                >
-                                    {/* Read-only Title */}
-                                    <div>
-                                        <label className={`block text-xs font-bold mb-1 flex items-center justify-between ${isDark ? 'text-slate-300' : 'text-slate-700'}`}>
-                                            <span>{isEn ? 'Issue Title (Locked)' : 'Judul Masalah (Terkunci)'}</span>
-                                            <Lock className="w-3 h-3 text-slate-400" />
-                                        </label>
-                                        <input
-                                            type="text"
-                                            value={showEditModal.title || ''}
-                                            disabled
-                                            className={`w-full text-xs rounded-lg px-3 py-2 border opacity-75 cursor-not-allowed ${
-                                                isDark ? 'bg-slate-900/70 border-slate-700 text-slate-300' : 'bg-slate-100 border-slate-300 text-slate-600'
-                                            }`}
-                                        />
-                                    </div>
-
-                                    {/* Editable Location */}
-                                    <div>
-                                        <LocationPickerFields
-                                            mainLoc={editMainLoc}
-                                            onChangeMainLoc={handleEditMainLocChange}
-                                            selectedArea={editArea}
-                                            onChangeSelectedArea={handleEditAreaChange}
-                                            specificLoc={editSpecificLoc}
-                                            onChangeSpecificLoc={setEditSpecificLoc}
-                                            isDark={isDark}
-                                            isEn={isEn}
-                                            accent="indigo"
-                                            formatMainLocDisplay={formatMainLocDisplay}
-                                            areaInputRef={editAreaInputRef}
-                                            specificInputRef={editSpecificInputRef}
-                                            errorMessage={editAreaError}
-                                            onClearError={() => setEditAreaError('')}
-                                            labelText={isEn ? 'Location *' : 'Lokasi Masalah *'}
-                                            mapProximityInfo={
-                                                editPinProximity
-                                                    ? {
-                                                          ...editPinProximity,
-                                                          onAcceptSuggestedArea: handleAcceptEditSuggestedArea,
-                                                          onSelectCoLocatedArea: handleSelectEditCoLocatedArea,
-                                                      }
-                                                    : null
-                                            }
-                                        />
-                                        {showEditMap && (
-                                            <div className="lg:hidden mt-2.5">
-                                                <ResortMiniMapPicker
-                                                    resort={editMainLoc}
-                                                    pinX={editMapResort === editMainLoc ? editMapX : null}
-                                                    pinY={editMapResort === editMainLoc ? editMapY : null}
-                                                    pinLabel={editMapLabel || editArea}
-                                                    pinSource={editPinSource}
-                                                    canResetToAutoPin={hasEditAutoPin}
-                                                    onPickCoordinate={handleEditMapClick}
-                                                    onResetToAutoPin={handleEditResetToAutoPin}
-                                                    onClearPin={handleEditClearPin}
-                                                    isDark={isDark}
-                                                    isEn={isEn}
-                                                    variant="inline"
-                                                />
-                                            </div>
-                                        )}
-                                    </div>
-
-                                    {/* Editable Description */}
-                                    <div>
-                                        <label className={`block text-xs font-bold mb-1 ${isDark ? 'text-slate-300' : 'text-slate-700'}`}>
-                                            {isEn ? 'Description' : 'Deskripsi Isu'}
-                                        </label>
-                                        <textarea
-                                            rows={3}
-                                            value={editDescription}
-                                            onChange={(e) => setEditDescription(e.target.value)}
-                                            placeholder={isEn ? 'Update issue details...' : 'Perbarui detail masalah...'}
-                                            className={`w-full text-xs rounded-lg px-3 py-2 border focus:outline-none focus:border-indigo-500 ${
-                                                isDark ? 'bg-slate-800 border-slate-700 text-white placeholder-slate-500' : 'bg-white border-slate-300 text-slate-900'
-                                            }`}
-                                        />
-                                    </div>
-
-                                    {/* Editable Photo */}
-                                    <div>
-                                        <label className={`block text-xs font-bold mb-1.5 flex items-center gap-1 ${isDark ? 'text-slate-300' : 'text-slate-700'}`}>
-                                            <Camera className="w-3.5 h-3.5 text-emerald-400" />
-                                            <span>{isEn ? 'Photo Proof' : 'Foto Bukti'}</span>
-                                        </label>
-                                        {editImagePreview ? (
-                                            <div className="relative rounded-lg overflow-hidden border border-slate-700 max-h-44 bg-black/40 flex items-center justify-center">
-                                                <img src={editImagePreview} alt="Edit Preview" className="max-h-44 object-contain" />
-                                                <button
-                                                    type="button"
-                                                    onClick={() => {
-                                                        setEditImage(null);
-                                                        setEditImagePreview(null);
-                                                        setEditRemoveImage(true);
-                                                    }}
-                                                    className="absolute top-2 right-2 p-1.5 rounded-full bg-black/70 hover:bg-black text-white cursor-pointer"
-                                                    title={isEn ? 'Remove photo' : 'Hapus foto'}
-                                                >
-                                                    <X className="w-4 h-4" />
-                                                </button>
-                                            </div>
-                                        ) : (
-                                            <label className={`flex flex-col items-center justify-center p-3 border-2 border-dashed rounded-xl cursor-pointer ${
-                                                isDark ? 'border-slate-700 bg-slate-800/40 hover:bg-slate-800/70' : 'border-slate-300 bg-slate-50 hover:bg-slate-100'
-                                            }`}>
-                                                <Camera className="w-5 h-5 text-slate-400 mb-1" />
-                                                <span className={`text-xs font-semibold ${isDark ? 'text-slate-300' : 'text-slate-700'}`}>
-                                                    {isEn ? 'Upload New Photo' : 'Unggah Foto Baru'}
-                                                </span>
-                                                <input
-                                                    type="file"
-                                                    accept="image/*"
-                                                    onChange={(e) => {
-                                                        const f = e.target.files?.[0];
-                                                        if (f) {
-                                                            setEditImage(f);
-                                                            setEditImagePreview(URL.createObjectURL(f));
-                                                            setEditRemoveImage(false);
-                                                        }
-                                                    }}
-                                                    className="hidden"
-                                                />
-                                            </label>
-                                        )}
-                                    </div>
-
-                                    <div className={`p-2 rounded-lg border text-[10.5px] ${
-                                        isDark
-                                            ? 'bg-indigo-500/10 border-indigo-500/30 text-indigo-300'
-                                            : 'bg-indigo-50 border-indigo-200 text-indigo-800'
-                                    }`}>
-                                        {isEn
-                                            ? 'Updates are recorded in the timeline and sent to the General, Reporter, and Target Department WA groups.'
-                                            : 'Perubahan dicatat di timeline & dikirim ke grup WA Besar, Pelapor, dan Departemen Penerima.'}
-                                    </div>
-
-                                    <div className="pt-1 flex items-center gap-2">
-                                        <button
-                                            type="button"
-                                            onClick={() => setShowEditModal(null)}
-                                            className={`flex-1 py-2 rounded-lg text-xs font-semibold cursor-pointer ${
-                                                isDark ? 'bg-slate-800 hover:bg-slate-700 text-slate-300' : 'bg-slate-200 hover:bg-slate-300 text-slate-700'
-                                            }`}
-                                        >
-                                            {isEn ? 'Cancel' : 'Batal'}
-                                        </button>
-                                        <button
-                                            type="submit"
-                                            disabled={isSubmitting || !editMeta.allowed}
-                                            className="flex-1 py-2 rounded-lg bg-indigo-600 hover:bg-indigo-500 disabled:opacity-50 text-white text-xs font-bold shadow-md cursor-pointer inline-flex items-center justify-center gap-1.5"
-                                        >
-                                            {isSubmitting && <Loader2 className="w-3.5 h-3.5 animate-spin" />}
-                                            <span>{isSubmitting ? (isEn ? 'Saving...' : 'Menyimpan...') : (isEn ? 'Save Changes' : 'Simpan Perubahan')}</span>
-                                        </button>
-                                    </div>
-                                </form>
-
-                                {/* RIGHT DESKTOP INTERACTIVE MAP PANEL */}
-                                {showEditMap && (
-                                    <div className={`hidden lg:flex lg:flex-1 lg:min-w-0 border-l ${
-                                        isDark ? 'border-white/10' : 'border-slate-200/80'
-                                    }`}>
-                                        <div className="w-full h-full">
-                                            <ResortMiniMapPicker
-                                                resort={editMainLoc}
-                                                pinX={editMapResort === editMainLoc ? editMapX : null}
-                                                pinY={editMapResort === editMainLoc ? editMapY : null}
-                                                pinLabel={editMapLabel || editArea}
-                                                pinSource={editPinSource}
-                                                canResetToAutoPin={hasEditAutoPin}
-                                                onPickCoordinate={handleEditMapClick}
-                                                onResetToAutoPin={handleEditResetToAutoPin}
-                                                onClearPin={handleEditClearPin}
-                                                isDark={isDark}
-                                                isEn={isEn}
-                                                variant="side"
-                                            />
-                                        </div>
-                                    </div>
-                                )}
-                            </div>
-                        </div>
-                    </div>
-                );
-            })()}
-
-            {/* MODAL 2B: CLAIM / MULAI KERJAKAN */}
-            {showClaimModal && (() => {
-                const pool = getWorkersPoolForIssue(showClaimModal);
-                const chipMap = new Map();
-                [...pool, ...claimWorkers].forEach((n) => {
-                    const key = String(n).toLowerCase().trim();
-                    if (key && !chipMap.has(key)) chipMap.set(key, String(n).trim());
-                });
-                const workerChips = Array.from(chipMap.values());
-                const isResuming = showClaimModal.status === 'pending';
-
-                return (
-                    <div className="fixed inset-0 z-[60] flex items-center justify-center p-4 bg-black/80 backdrop-blur-sm">
-                        <div className={`relative w-full max-w-md border rounded-2xl shadow-2xl p-5 space-y-4 max-h-[90vh] ${
-                            actionBuffer?.target === 'claim' ? 'overflow-hidden' : 'overflow-y-auto'
-                        } liquid-glass-modal ${
-                            isDark ? 'liquid-glass-dark' : 'liquid-glass-light'
-                        }`}>
-                            {renderModalBufferOverlay('claim')}
-                            <div className="flex items-start justify-between">
-                                <div>
-                                    <h3 className="font-bold text-base text-white flex items-center gap-1.5">
-                                        <Play className={`w-4 h-4 ${isResuming ? 'text-sky-400' : 'text-amber-400'}`} />
-                                        {isResuming
-                                            ? (isEn ? 'Resume to In Progress' : 'Lanjutkan ke Progress')
-                                            : (isEn ? 'Start Working (Claim)' : 'Mulai Kerjakan Isu (Claim)')}
-                                    </h3>
-                                    <p className="text-xs text-slate-400 mt-0.5">
-                                        #{showClaimModal.issue_code || showClaimModal.id} &bull; {showClaimModal.title}
-                                    </p>
-                                </div>
-                                <button
-                                    type="button"
-                                    onClick={() => setShowClaimModal(null)}
-                                    className="text-slate-400 hover:text-white"
-                                >
-                                    <X className="w-4 h-4" />
-                                </button>
-                            </div>
-
-                            <form onSubmit={handleClaimSubmit} className="space-y-3.5">
-                                <div className="p-3 rounded-xl bg-slate-800/70 border border-slate-700 space-y-2">
-                                    <label className="block text-xs font-bold text-slate-200 flex items-center gap-1.5">
-                                        <Users className={`w-3.5 h-3.5 ${isResuming ? 'text-sky-400' : 'text-amber-400'}`} />
-                                        {isEn ? 'Select Assigned Worker(s) * (Multiple allowed)' : 'Pilih Pekerja yang Mengerjakan * (Bisa lebih dari 1)'}
-                                    </label>
-                                    {renderWorkerChipsPicker({
-                                        chips: workerChips,
-                                        selectedList: claimWorkers,
-                                        onToggle: (workerName) => toggleListWorker(setClaimWorkers, workerName),
-                                        primaryDepts: showClaimModal?.target_departments || [],
-                                        activeClass: isResuming
-                                            ? 'bg-sky-600 text-white border-sky-500 shadow-xs'
-                                            : 'bg-amber-600 text-white border-amber-500 shadow-xs',
-                                        focusBorderClass: isResuming ? 'focus:border-sky-500' : 'focus:border-amber-500',
-                                    })}
-                                    {renderAddCollaboratorInput({
-                                        value: claimCustomWorker,
-                                        setValue: setClaimCustomWorker,
-                                        selectedList: claimWorkers,
-                                        onAddName: (canonicalName) => addCustomListWorker(canonicalName, setClaimCustomWorker, claimWorkers, setClaimWorkers),
-                                        focusBorderClass: isResuming ? 'focus:border-sky-500' : 'focus:border-amber-500',
-                                        placeholder: isEn ? 'Search other staff / dept or type name...' : 'Cari staf / dept lain atau ketik nama...',
-                                    })}
-                                    {claimWorkers.length > 0 && (
-                                        <p className={`text-[11px] ${isResuming ? 'text-sky-300' : 'text-amber-300'}`}>
-                                            {isEn ? 'Selected' : 'Terpilih'} ({claimWorkers.length}): <strong className="text-white">{claimWorkers.join(', ')}</strong>
-                                        </p>
-                                    )}
-                                </div>
-
-                                <div>
-                                    <label className="block text-xs font-bold text-slate-300 mb-1">
-                                        {isResuming
-                                            ? (isEn ? 'Resume Progress Note (Optional)' : 'Catatan Lanjut Progress (Opsional)')
-                                            : (isEn ? 'Initial Work Note (Optional)' : 'Catatan Awal Pengerjaan (Opsional)')}
-                                    </label>
-                                    <textarea
-                                        value={claimNote}
-                                        onChange={(e) => setClaimNote(e.target.value)}
-                                        placeholder={isResuming
-                                            ? (isEn ? 'Example: Spare parts have arrived, resuming on-site installation' : 'Contoh: Material sparepart sudah tiba, lanjut pemasangan di lokasi')
-                                            : (isEn ? 'Example: Team bringing tools to the location now' : 'Contoh: Tim membawa peralatan menuju lokasi sekarang')}
-                                        rows={2}
-                                        className={`w-full text-xs bg-slate-800 border border-slate-700 rounded-lg px-3 py-2 text-white placeholder-slate-500 focus:outline-none ${isResuming ? 'focus:border-sky-500' : 'focus:border-amber-500'}`}
-                                    />
-                                </div>
-
-                                {isResuming && (
-                                    <label className="p-3 rounded-xl bg-emerald-950/30 border border-emerald-700/40 flex items-start gap-2.5 cursor-pointer select-none">
-                                        <input
-                                            type="checkbox"
-                                            checked={claimNotifyReporter}
-                                            onChange={(e) => setClaimNotifyReporter(e.target.checked)}
-                                            className="w-4 h-4 mt-0.5 rounded text-emerald-500 bg-slate-700 border-slate-600 focus:ring-emerald-500 cursor-pointer"
-                                        />
-                                        <div>
-                                            <span className="text-xs font-bold text-emerald-300 block">
-                                                {isEn ? 'Send this progress update to reporter WhatsApp' : 'Kirim info progress ini ke WhatsApp pelapor'}
-                                            </span>
-                                            <span className="text-[10px] text-slate-400">
-                                                {showClaimModal.reporter_phone
-                                                    ? (isEn
-                                                        ? `Auto-sent to ${showClaimModal.reporter_name} (${showClaimModal.reporter_phone}).`
-                                                        : `Dikirim otomatis ke ${showClaimModal.reporter_name} (${showClaimModal.reporter_phone}).`)
-                                                    : (isEn
-                                                        ? 'Enabled by default (reporter WA number not recorded on this ticket yet).'
-                                                        : 'Aktif secara default (No. WA pelapor belum tercatat di tiket ini).')}
-                                            </span>
-                                        </div>
-                                    </label>
-                                )}
-
-                                <div className="pt-2 flex items-center gap-2">
-                                    <button
-                                        type="button"
-                                        onClick={() => setShowClaimModal(null)}
-                                        className="flex-1 py-2 rounded-lg bg-slate-800 hover:bg-slate-700 text-slate-300 text-xs font-semibold"
-                                    >
-                                        {isEn ? 'Cancel' : 'Batal'}
-                                    </button>
-                                    <button
-                                        type="submit"
-                                        disabled={isSubmitting || claimWorkers.length === 0}
-                                        className={`flex-1 py-2 rounded-lg ${
-                                            isResuming
-                                                ? 'bg-sky-600 hover:bg-sky-500'
-                                                : 'bg-amber-600 hover:bg-amber-500'
-                                        } disabled:opacity-50 text-white text-xs font-bold shadow-md cursor-pointer inline-flex items-center justify-center gap-1.5`}
-                                    >
-                                        {isSubmitting && <Loader2 className="w-3.5 h-3.5 animate-spin" />}
-                                        <span>
-                                            {isSubmitting
-                                                ? (isEn ? 'Saving...' : 'Menyimpan...')
-                                                : (isResuming
-                                                    ? (isEn ? 'Resume Progress' : 'Lanjutkan Progress')
-                                                    : (isEn ? 'Start Working' : 'Mulai Kerjakan'))}
-                                        </span>
-                                    </button>
-                                </div>
-                            </form>
-                        </div>
-                    </div>
-                );
-            })()}
-
-            {/* MODAL 2C: UPDATE PROGRESS & TIM */}
-            {showProgressModal && (() => {
-                const pool = getWorkersPoolForIssue(showProgressModal);
-                const chipMap = new Map();
-                [...pool, ...progressWorkers].forEach((n) => {
-                    const key = String(n).toLowerCase().trim();
-                    if (key && !chipMap.has(key)) chipMap.set(key, String(n).trim());
-                });
-                const workerChips = Array.from(chipMap.values());
-
-                return (
-                    <div className="fixed inset-0 z-[60] flex items-center justify-center p-4 bg-black/80 backdrop-blur-sm">
-                        <div className={`relative w-full max-w-md border rounded-2xl shadow-2xl p-5 space-y-4 max-h-[90vh] ${
-                            actionBuffer?.target === 'progress' ? 'overflow-hidden' : 'overflow-y-auto'
-                        } liquid-glass-modal ${
-                            isDark ? 'liquid-glass-dark' : 'liquid-glass-light'
-                        }`}>
-                            {renderModalBufferOverlay('progress')}
-                            <div className="flex items-start justify-between">
-                                <div>
-                                    <h3 className="font-bold text-base text-white flex items-center gap-1.5">
-                                        <MessageSquare className="w-4 h-4 text-sky-400" />
-                                        {isEn ? 'Update Progress & Assigned Team' : 'Update Progress & Tim Pelaksana'}
-                                    </h3>
-                                    <p className="text-xs text-slate-400 mt-0.5">
-                                        #{showProgressModal.issue_code || showProgressModal.id} &bull; {showProgressModal.title}
-                                    </p>
-                                </div>
-                                <button
-                                    type="button"
-                                    onClick={() => setShowProgressModal(null)}
-                                    className="text-slate-400 hover:text-white"
-                                >
-                                    <X className="w-4 h-4" />
-                                </button>
-                            </div>
-
-                            <form onSubmit={handleProgressSubmit} className="space-y-3.5">
-                                <div>
-                                    <label className="block text-xs font-bold text-slate-200 mb-1">
-                                        {isEn ? 'Work Progress Comment' : 'Komentar Perkembangan Pekerjaan'}
-                                    </label>
-                                    <textarea
-                                        value={progressComment}
-                                        onChange={(e) => setProgressComment(e.target.value)}
-                                        placeholder={isEn
-                                            ? 'Example: Pipe line disassembled, waiting for adhesive to cure and elbow replacement...'
-                                            : 'Contoh: Jalur pipa sudah dibongkar, menunggu pengeringan lem dan penggantian elbow...'}
-                                        rows={3}
-                                        className="w-full text-xs bg-slate-800 border border-slate-700 rounded-lg px-3 py-2 text-white placeholder-slate-500 focus:outline-none focus:border-sky-500"
-                                    />
-                                </div>
-
-                                <div className="p-3 rounded-xl bg-slate-800/70 border border-slate-700 space-y-2">
-                                    <label className="block text-xs font-bold text-slate-200 flex items-center justify-between">
-                                        <span className="flex items-center gap-1.5">
-                                            <Users className="w-3.5 h-3.5 text-sky-400" />
-                                            {isEn ? 'Active Workers Now (Add / Remove)' : 'Pekerja Aktif Sekarang (Tambah / Kurangi)'}
-                                        </span>
-                                        <span className="text-[10px] font-normal text-slate-400">
-                                            {isEn ? 'Min. 1 worker' : 'Min. 1 pekerja'}
-                                        </span>
-                                    </label>
-                                    <p className="text-[10px] text-slate-400 leading-snug">
-                                        {isEn
-                                            ? 'Click a name to add or remove from the active team. Removed workers remain recorded in contributor evaluation data.'
-                                            : 'Klik nama untuk menambah atau mengeluarkan dari tim aktif. Pekerja yang dikurangi tetap tersimpan dalam data kontributor evaluasi.'}
-                                    </p>
-                                    {renderWorkerChipsPicker({
-                                        chips: workerChips,
-                                        selectedList: progressWorkers,
-                                        onToggle: (workerName) => toggleListWorker(setProgressWorkers, workerName),
-                                        primaryDepts: showProgressModal?.target_departments || [],
-                                        activeClass: 'bg-sky-600 text-white border-sky-500 shadow-xs',
-                                        focusBorderClass: 'focus:border-sky-500',
-                                    })}
-                                    {renderAddCollaboratorInput({
-                                        value: progressCustomWorker,
-                                        setValue: setProgressCustomWorker,
-                                        selectedList: progressWorkers,
-                                        onAddName: (canonicalName) => addCustomListWorker(canonicalName, setProgressCustomWorker, progressWorkers, setProgressWorkers),
-                                        focusBorderClass: 'focus:border-sky-500',
-                                        placeholder: isEn ? 'Search other staff / dept or type name...' : 'Cari staf / dept lain atau ketik nama...',
-                                    })}
-                                </div>
-
-                                {/* WA Notify Toggle (Checked by default) */}
-                                <label className="p-3 rounded-xl bg-emerald-950/30 border border-emerald-700/40 flex items-start gap-2.5 cursor-pointer select-none">
-                                    <input
-                                        type="checkbox"
-                                        checked={progressNotifyReporter}
-                                        onChange={(e) => setProgressNotifyReporter(e.target.checked)}
-                                        className="w-4 h-4 mt-0.5 rounded text-emerald-500 bg-slate-700 border-slate-600 focus:ring-emerald-500 cursor-pointer"
-                                    />
-                                    <div>
-                                        <span className="text-xs font-bold text-emerald-300 block">
-                                            {isEn ? 'Send this progress update to reporter WhatsApp' : 'Kirim info progress ini ke WhatsApp pelapor'}
-                                        </span>
-                                        <span className="text-[10px] text-slate-400">
-                                            {showProgressModal.reporter_phone
-                                                ? (isEn
-                                                    ? `Auto-sent to ${showProgressModal.reporter_name} (${showProgressModal.reporter_phone}).`
-                                                    : `Dikirim otomatis ke ${showProgressModal.reporter_name} (${showProgressModal.reporter_phone}).`)
-                                                : (isEn
-                                                    ? 'Enabled by default (reporter WA number not recorded on this ticket yet).'
-                                                    : 'Aktif secara default (No. WA pelapor belum tercatat di tiket ini).')}
-                                        </span>
-                                    </div>
-                                </label>
-
-                                <div className="pt-2 flex items-center gap-2">
-                                    <button
-                                        type="button"
-                                        onClick={() => setShowProgressModal(null)}
-                                        className="flex-1 py-2 rounded-lg bg-slate-800 hover:bg-slate-700 text-slate-300 text-xs font-semibold"
-                                    >
-                                        {isEn ? 'Cancel' : 'Batal'}
-                                    </button>
-                                    <button
-                                        type="submit"
-                                        disabled={isSubmitting || progressWorkers.length === 0}
-                                        className="flex-1 py-2 rounded-lg bg-sky-600 hover:bg-sky-500 disabled:opacity-50 text-white text-xs font-bold shadow-md cursor-pointer inline-flex items-center justify-center gap-1.5"
-                                    >
-                                        {isSubmitting && <Loader2 className="w-3.5 h-3.5 animate-spin" />}
-                                        <span>
-                                            {isSubmitting
-                                                ? (isEn ? 'Saving...' : 'Menyimpan...')
-                                                : (isEn ? 'Save Update' : 'Simpan Update')}
-                                        </span>
-                                    </button>
-                                </div>
-                            </form>
-                        </div>
-                    </div>
-                );
-            })()}
-
-            {/* MODAL 2D: PENDING / TUNDA */}
-            {showPendingModal && (
-                <div className="fixed inset-0 z-[60] flex items-center justify-center p-4 bg-black/80 backdrop-blur-sm">
-                    <div className={`relative w-full max-w-md border rounded-2xl shadow-2xl p-5 space-y-4 max-h-[90vh] ${
-                        actionBuffer?.target === 'pending' ? 'overflow-hidden' : 'overflow-y-auto'
-                    } liquid-glass-modal ${
-                        isDark ? 'liquid-glass-dark' : 'liquid-glass-light'
-                    }`}>
-                        {renderModalBufferOverlay('pending')}
-                        <div className="flex items-start justify-between">
-                            <div>
-                                <h3 className="font-bold text-base text-white flex items-center gap-1.5">
-                                    <PauseCircle className="w-4 h-4 text-orange-400" />
-                                    {showPendingModal.status === 'pending'
-                                        ? (isEn ? 'Update Pending Reason' : 'Update Alasan Pending')
-                                        : (isEn ? 'Mark Issue as Pending' : 'Pending Isu')}
-                                </h3>
-                                <p className="text-xs text-slate-400 mt-0.5">
-                                    #{showPendingModal.issue_code || showPendingModal.id} &bull; {showPendingModal.title}
-                                </p>
-                            </div>
-                            <button
-                                type="button"
-                                onClick={() => setShowPendingModal(null)}
-                                className="text-slate-400 hover:text-white"
-                            >
-                                <X className="w-4 h-4" />
-                            </button>
-                        </div>
-
-                        <form onSubmit={handlePendingSubmit} className="space-y-3.5">
-                            <div className="p-2.5 rounded-lg bg-orange-950/30 border border-orange-500/30 text-[11px] text-orange-200 leading-relaxed">
-                                {isEn ? (
-                                    <>Ticket status will be set to <strong>Pending</strong> and the reporter will automatically receive an update with the hold reason via WhatsApp.</>
-                                ) : (
-                                    <>Status tiket akan diubah ke <strong>Pending</strong> dan pelapor akan otomatis mendapatkan pemberitahuan beserta alasan penundaan melalui WhatsApp.</>
-                                )}
-                            </div>
-
-                            <div>
-                                <label className="block text-xs font-bold text-slate-200 mb-1">
-                                    {isEn ? 'Pending / Blocker Reason ' : 'Alasan Pending / Kendala '}
-                                    <span className="text-rose-400">{isEn ? '* (Required)' : '* (Wajib)'}</span>
-                                </label>
-                                <textarea
-                                    value={pendingReason}
-                                    onChange={(e) => setPendingReason(e.target.value)}
-                                    placeholder={isEn
-                                        ? 'Example: Waiting for valve spare part from Batam tomorrow morning / Waiting for guest room check-out at 12:00'
-                                        : 'Contoh: Menunggu sparepart valve tiba dari Batam besok pagi / Menunggu kamar tamu check-out jam 12:00'}
-                                    rows={3}
-                                    required
-                                    className="w-full text-xs bg-slate-800 border border-slate-700 rounded-lg px-3 py-2 text-white placeholder-slate-500 focus:outline-none focus:border-orange-500"
-                                />
-                            </div>
-
-                            <div className="pt-2 flex items-center gap-2">
-                                <button
-                                    type="button"
-                                    onClick={() => setShowPendingModal(null)}
-                                    className="flex-1 py-2 rounded-lg bg-slate-800 hover:bg-slate-700 text-slate-300 text-xs font-semibold"
-                                >
-                                    {isEn ? 'Cancel' : 'Batal'}
-                                </button>
-                                <button
-                                    type="submit"
-                                    disabled={isSubmitting}
-                                    className="flex-1 py-2 rounded-lg bg-orange-600 hover:bg-orange-500 disabled:opacity-50 text-white text-xs font-bold shadow-md cursor-pointer inline-flex items-center justify-center gap-1.5"
-                                >
-                                    {isSubmitting && <Loader2 className="w-3.5 h-3.5 animate-spin" />}
-                                    <span>
-                                        {isSubmitting
-                                            ? (isEn ? 'Saving...' : 'Menyimpan...')
-                                            : (isEn ? 'Save Pending Status' : 'Simpan Status Pending')}
-                                    </span>
-                                </button>
-                            </div>
-                        </form>
-                    </div>
-                </div>
-            )}
-
-            {/* MODAL 2E: ALIHKAN KE DEPARTEMEN LAIN */}
-            {showTransferModal && (() => {
-                const currentTargets = (showTransferModal.target_departments || []).map((d) =>
-                    normalizeDepartment(d).toLowerCase()
-                );
-                const availableDepts = (departments || []).filter((d) =>
-                    currentTargets.length !== 1 || normalizeDepartment(d).toLowerCase() !== currentTargets[0]
-                );
-
-                return (
-                    <div className="fixed inset-0 z-[60] flex items-center justify-center p-4 bg-black/80 backdrop-blur-sm">
-                        <div className={`relative w-full max-w-md border rounded-2xl shadow-2xl p-5 space-y-4 overflow-hidden liquid-glass-modal ${
-                            isDark ? 'liquid-glass-dark' : 'liquid-glass-light'
-                        }`}>
-                            {renderModalBufferOverlay('transfer')}
-                            <div className="flex items-start justify-between">
-                                <div>
-                                    <h3 className="font-bold text-base text-white flex items-center gap-1.5">
-                                        <ArrowRightLeft className="w-4 h-4 text-indigo-400" />
-                                        {isEn ? 'Transfer to Another Department' : 'Alihkan ke Departemen Lain'}
-                                    </h3>
-                                    <p className="text-xs text-slate-400 mt-0.5">
-                                        #{showTransferModal.issue_code || showTransferModal.id} &bull; {isEn ? 'From' : 'Dari'} {(showTransferModal.target_departments || []).map(formatDeptDisplay).join(', ')}
-                                    </p>
-                                </div>
-                                <button
-                                    type="button"
-                                    onClick={() => setShowTransferModal(null)}
-                                    className="text-slate-400 hover:text-white"
-                                >
-                                    <X className="w-4 h-4" />
-                                </button>
-                            </div>
-
-                            <form onSubmit={handleTransferSubmit} className="space-y-3.5">
-                                <div className="p-2.5 rounded-lg bg-indigo-950/30 border border-indigo-500/30 text-[11px] text-indigo-200 leading-relaxed">
-                                    {isEn ? (
-                                        <>The issue will return to <strong>Open</strong> status for the new target department, current active team and ETA target will be cleared while contributor history remains preserved, and the reporter will be notified via WA.</>
-                                    ) : (
-                                        <>Isu akan dikembalikan ke status <strong>Open</strong> untuk departemen tujuan baru, tim aktif &amp; target waktu selesai saat ini dikosongkan, riwayat kontributor tetap aman, dan pelapor dikabari via WA.</>
-                                    )}
-                                </div>
-
-                                <div>
-                                    <label className="block text-xs font-bold text-slate-200 mb-1">
-                                        {isEn ? 'New Target Department ' : 'Departemen Tujuan Baru '}<span className="text-rose-400">*</span>
-                                    </label>
-                                    <select
-                                        value={transferTargetDept}
-                                        onChange={(e) => setTransferTargetDept(e.target.value)}
-                                        required
-                                        className="w-full text-xs bg-slate-800 border border-slate-700 rounded-lg px-3 py-2 text-white focus:outline-none focus:border-indigo-500"
-                                    >
-                                        {availableDepts.map((dept) => (
-                                            <option key={dept} value={dept}>{formatDeptDisplay(dept)}</option>
-                                        ))}
-                                    </select>
-                                </div>
-
-                                <div>
-                                    <label className="block text-xs font-bold text-slate-200 mb-1">
-                                        {isEn ? 'Transfer Reason ' : 'Alasan Pengalihan '}
-                                        <span className="text-rose-400">{isEn ? '* (Required)' : '* (Wajib)'}</span>
-                                    </label>
-                                    <textarea
-                                        value={transferReason}
-                                        onChange={(e) => setTransferReason(e.target.value)}
-                                        placeholder={isEn
-                                            ? 'Example: After on-site inspection, the issue is on the Wi-Fi Access Point network managed by the IT team.'
-                                            : 'Contoh: Setelah dicek di lokasi, kendala berada pada jaringan Wi-Fi Access Point yang menjadi wewenang tim IT.'}
-                                        rows={3}
-                                        required
-                                        className="w-full text-xs bg-slate-800 border border-slate-700 rounded-lg px-3 py-2 text-white placeholder-slate-500 focus:outline-none focus:border-indigo-500"
-                                    />
-                                </div>
-
-                                <div className="pt-2 flex items-center gap-2">
-                                    <button
-                                        type="button"
-                                        onClick={() => setShowTransferModal(null)}
-                                        className="flex-1 py-2 rounded-lg bg-slate-800 hover:bg-slate-700 text-slate-300 text-xs font-semibold"
-                                    >
-                                        {isEn ? 'Cancel' : 'Batal'}
-                                    </button>
-                                    <button
-                                        type="submit"
-                                        disabled={isSubmitting || !editMeta.allowed}
-                                        className="flex-1 py-2 rounded-lg bg-indigo-600 hover:bg-indigo-500 disabled:opacity-50 text-white text-xs font-bold shadow-md cursor-pointer inline-flex items-center justify-center gap-1.5"
-                                    >
-                                        {isSubmitting && <Loader2 className="w-3.5 h-3.5 animate-spin" />}
-                                        <span>
-                                            {isSubmitting
-                                                ? (isEn ? 'Submitting...' : 'Mengajukan...')
-                                                : (isEn ? 'Request Transfer (ACC)' : 'Ajukan Pengalihan (ACC)')}
-                                        </span>
-                                    </button>
-                                </div>
-                            </form>
-                        </div>
-                    </div>
-                );
-            })()}
-
-            {/* MODAL: TOLAK PENGALIHAN DEPARTEMEN */}
-            {showRejectTransferModal && (
-                <div className="fixed inset-0 z-[70] flex items-center justify-center p-4 bg-black/75 backdrop-blur-sm animate-in fade-in">
-                    <div className="relative w-full max-w-md rounded-2xl bg-slate-900 border border-rose-500/40 shadow-2xl overflow-hidden animate-in zoom-in-95">
-                        {renderModalBufferOverlay('acc')}
-                        <div className="p-4 border-b border-slate-800 flex items-center justify-between bg-slate-900/90">
-                            <div>
-                                <h3 className="font-bold text-sm text-white flex items-center gap-2">
-                                    <XCircle className="w-4 h-4 text-rose-400" />
-                                    {isEn ? 'Reject Department Transfer' : 'Tolak Pengalihan Departemen'}
-                                </h3>
-                                <p className="text-[11px] text-slate-400 mt-0.5">
-                                    #{showRejectTransferModal.issue_code || showRejectTransferModal.id} &bull;{' '}
-                                    {formatDeptDisplay(showRejectTransferModal.pending_transfer?.from_department)} ➔{' '}
-                                    {formatDeptDisplay(showRejectTransferModal.pending_transfer?.to_department)}
-                                </p>
-                            </div>
-                            <button
-                                type="button"
-                                onClick={() => setShowRejectTransferModal(null)}
-                                className="p-1.5 rounded-lg text-slate-400 hover:text-white hover:bg-slate-800"
-                            >
-                                <X className="w-4 h-4" />
-                            </button>
-                        </div>
-
-                        <form onSubmit={handleRejectTransferSubmit} className="p-4 space-y-3">
-                            <p className="text-[11px] text-slate-300 leading-relaxed">
-                                {isEn
-                                    ? 'Please explain why your department is rejecting this transfer. The ticket will stay active with the source department and be logged as [DITOLAK] in Google Sheets.'
-                                    : 'Berikan alasan mengapa departemen Anda menolak pengalihan ini. Tiket akan tetap aktif di departemen asal dan dicatat dengan label [DITOLAK] merah di Google Sheets.'}
-                            </p>
-                            <div>
-                                <label className="block text-[11px] font-semibold text-slate-300 mb-1">
-                                    {isEn ? 'Rejection Reason' : 'Alasan Penolakan'} <span className="text-rose-400">*</span>
-                                </label>
-                                <textarea
-                                    value={rejectTransferReason}
-                                    onChange={(e) => setRejectTransferReason(e.target.value)}
-                                    placeholder={isEn
-                                        ? 'Example: This leak originates from the main plumbing line (Engineer responsibility), not Housekeeping.'
-                                        : 'Contoh: Kerusakan berasal dari jalur pipa utama yang menjadi wewenang tim Engineer, bukan departemen kami.'}
-                                    rows={3}
-                                    required
-                                    minLength={3}
-                                    className="w-full text-xs bg-slate-800 border border-slate-700 rounded-lg px-3 py-2 text-white placeholder-slate-500 focus:outline-none focus:border-rose-500"
-                                />
-                            </div>
-                            <div className="pt-2 flex items-center gap-2">
-                                <button
-                                    type="button"
-                                    onClick={() => setShowRejectTransferModal(null)}
-                                    className="flex-1 py-2 rounded-lg bg-slate-800 hover:bg-slate-700 text-slate-300 text-xs font-semibold"
-                                >
-                                    {isEn ? 'Cancel' : 'Batal'}
-                                </button>
-                                <button
-                                    type="submit"
-                                    disabled={isSubmitting || rejectTransferReason.trim().length < 3}
-                                    className="flex-1 py-2 rounded-lg bg-rose-600 hover:bg-rose-500 disabled:opacity-50 text-white text-xs font-bold shadow-md cursor-pointer inline-flex items-center justify-center gap-1.5"
-                                >
-                                    {isSubmitting && <Loader2 className="w-3.5 h-3.5 animate-spin" />}
-                                    <span>{isEn ? 'Confirm Rejection' : 'Konfirmasi Tolak'}</span>
-                                </button>
-                            </div>
-                        </form>
-                    </div>
-                </div>
-            )}
-
-
-
-            {/* MODAL: DETAIL ISU LENGKAP (SESUAI PREFERENSI KOLOM ERP) */}
-            <TravelingIssueModal
-                isOpen={Boolean(activeDetailIssue)}
-                originRect={detailOriginRect}
-                isClosing={isDetailModalClosing}
-                onRequestClose={closeDetailIssue}
+            {/* MODAL: DETAIL ISU LENGKAP (Eagerly loaded to preserve TravelingIssueModal smoothness) */}
+            <IssueDetailModal
+                activeDetailIssue={activeDetailIssue}
+                detailOriginRect={detailOriginRect}
+                isDetailModalClosing={isDetailModalClosing}
+                closeDetailIssue={closeDetailIssue}
                 disableEscape={Boolean(
                     lightboxImage ||
                         issueToDelete ||
@@ -8098,1408 +6670,63 @@ export default function LeanIndex({
                         showRejectTransferModal ||
                         showReopenModal
                 )}
-                panelClassName={`relative w-full max-w-xl rounded-2xl border shadow-2xl overflow-hidden max-h-[90vh] flex flex-col liquid-glass-modal ${
-                    isDark ? 'liquid-glass-dark text-white' : 'liquid-glass-light text-slate-900'
-                }`}
-            >
-                {({ contentStyle }) =>
-                    activeDetailIssue ? (
-                        <>
-                        {renderModalBufferOverlay('acc')}
-                        {/* Header Modal */}
-                        <div className={`p-4 border-b flex items-start justify-between gap-3 liquid-glass-subtle ${
-                            isDark ? 'liquid-glass-dark border-white/10' : 'liquid-glass-light border-slate-200/70'
-                        }`}>
-                            <div className="space-y-1">
-                                <div className="flex items-center gap-2 flex-wrap">
-                                    {visibleColumns.id && (
-                                        <span className={`font-mono text-xs font-bold px-2 py-0.5 rounded border ${
-                                            isDark ? 'text-amber-300 bg-slate-800 border-slate-700' : 'text-amber-800 bg-amber-50 border-amber-300'
-                                        }`}>
-                                            #{activeDetailIssue.issue_code || ('LEAN-' + activeDetailIssue.id)}
-                                        </span>
-                                    )}
-                                    {visibleColumns.status && (
-                                        <span className="text-[11px] font-bold">
-                                            {activeDetailIssue.status === 'open' && (
-                                                <span className={`px-2 py-0.5 rounded-full inline-flex items-center gap-1 border ${
-                                                    isDark ? 'bg-rose-500/20 text-rose-300 border-rose-500/40' : 'bg-rose-100 text-rose-800 border-rose-300'
-                                                }`}>
-                                                    <span className="w-1.5 h-1.5 rounded-full bg-rose-500" /> Open
-                                                </span>
-                                            )}
-                                            {activeDetailIssue.status === 'in_progress' && (
-                                                <span className={`px-2 py-0.5 rounded-full inline-flex items-center gap-1 border ${
-                                                    isDark ? 'bg-amber-500/20 text-amber-300 border-amber-500/40' : 'bg-amber-100 text-amber-800 border-amber-300'
-                                                }`}>
-                                                    <span className="w-1.5 h-1.5 rounded-full bg-amber-500" /> {isEn ? 'In Progress' : 'Progress'}
-                                                </span>
-                                            )}
-                                            {activeDetailIssue.status === 'pending' && (
-                                                <span className={`px-2 py-0.5 rounded-full inline-flex items-center gap-1 border ${
-                                                    isDark ? 'bg-orange-500/20 text-orange-300 border-orange-500/40' : 'bg-orange-100 text-orange-800 border-orange-300'
-                                                }`}>
-                                                    <span className="w-1.5 h-1.5 rounded-full bg-orange-500" /> Pending
-                                                </span>
-                                            )}
-                                            {activeDetailIssue.status === 'resolved' && (
-                                                <span className={`px-2 py-0.5 rounded-full inline-flex items-center gap-1 border ${
-                                                    isDark ? 'bg-emerald-500/20 text-emerald-300 border-emerald-500/40' : 'bg-emerald-100 text-emerald-800 border-emerald-300'
-                                                }`}>
-                                                    <CheckCircle2 className="w-3 h-3 text-emerald-600" /> {isEn ? 'Resolved' : 'Selesai'}
-                                                </span>
-                                            )}
-                                        </span>
-                                    )}
-                                    {Number(activeDetailIssue.total_pending_minutes || 0) > 0 && (
-                                        <span className={`px-2 py-0.5 rounded-full text-[10px] font-bold border inline-flex items-center gap-1 ${
-                                            isDark ? 'bg-orange-500/15 text-orange-300 border-orange-500/40' : 'bg-orange-50 text-orange-800 border-orange-300'
-                                        }`} title={isEn ? 'Total accumulated Pending pause duration' : 'Total akumulasi waktu jeda Pending'}>
-                                            <PauseCircle className="w-3 h-3 text-orange-500" />
-                                            {isEn ? 'Paused' : 'Jeda'} {formatHeldMinutes(activeDetailIssue.total_pending_minutes)}
-                                        </span>
-                                    )}
-                                    {Number(activeDetailIssue.reopen_count || 0) > 0 && (
-                                        <span className={`px-2 py-0.5 rounded-full text-[10px] font-bold border inline-flex items-center gap-1 ${
-                                            isDark ? 'bg-amber-500/15 text-amber-300 border-amber-500/40' : 'bg-amber-50 text-amber-800 border-amber-300'
-                                        }`}>
-                                            <RotateCcw className="w-3 h-3 text-amber-500" />
-                                            {isEn ? `Reopened ${activeDetailIssue.reopen_count}x` : `Dibuka Ulang ${activeDetailIssue.reopen_count}x`}
-                                        </span>
-                                    )}
-                                </div>
-                                {visibleColumns.title ? (
-                                    <h3 className={`font-bold text-base leading-snug ${isDark ? 'text-white' : 'text-slate-900'}`}>
-                                        {activeDetailIssue.title}
-                                    </h3>
-                                ) : (
-                                    <h3 className={`font-bold text-sm italic ${isDark ? 'text-slate-400' : 'text-slate-500'}`}>
-                                        {isEn ? 'Field Issue Details' : 'Detail Isu Lapangan'}
-                                    </h3>
-                                )}
-                            </div>
-                            <div className="flex items-center gap-2 shrink-0">
-                                {activeDetailIssue.map_x != null && activeDetailIssue.map_y != null ? (
-                                    <button
-                                        type="button"
-                                        onClick={() => handleNavigateToMap(activeDetailIssue)}
-                                        className={`px-3 py-1.5 rounded-xl text-xs font-bold flex items-center gap-1.5 shadow-sm transition-all cursor-pointer ${
-                                            isDark
-                                                ? 'bg-emerald-600 hover:bg-emerald-500 text-white shadow-emerald-950/40 ring-1 ring-emerald-400/30'
-                                                : 'bg-emerald-600 hover:bg-emerald-700 text-white shadow-emerald-200'
-                                        }`}
-                                        title={isEn ? 'Show and focus on the Island Map' : 'Tampilkan dan fokuskan di Peta Lapangan'}
-                                    >
-                                        <MapPin className="w-3.5 h-3.5" />
-                                        <span>{isEn ? 'Show on Map' : 'Tampilkan di Map'}</span>
-                                    </button>
-                                ) : (
-                                    canManageIssuePin(activeDetailIssue) && !resolveIssueResortAndZone(activeDetailIssue).isOffice && (
-                                        <button
-                                            type="button"
-                                            onClick={() => handleStartPinningFromModal(activeDetailIssue)}
-                                            className={`px-3 py-1.5 rounded-xl text-xs font-bold flex items-center gap-1.5 shadow-sm transition-all cursor-pointer ${
-                                                isDark
-                                                    ? 'bg-amber-600 hover:bg-amber-500 text-white shadow-amber-950/40 ring-1 ring-amber-400/30'
-                                                    : 'bg-amber-600 hover:bg-amber-700 text-white shadow-amber-200'
-                                            }`}
-                                            title={isEn ? 'Drop a pin for this issue on the Island Map' : 'Tentukan dan letakkan titik pin isu ini di peta'}
-                                        >
-                                            <MapPin className="w-3.5 h-3.5" />
-                                            <span>{isEn ? 'Place on Map' : 'Letakkan di Map'}</span>
-                                        </button>
-                                    )
-                                )}
-                                <button
-                                    type="button"
-                                    onClick={closeDetailIssue}
-                                    className={`w-8 h-8 rounded-lg flex items-center justify-center transition-colors shrink-0 ${
-                                        isDark ? 'bg-slate-800 hover:bg-slate-700 text-slate-400 hover:text-white' : 'bg-slate-100 hover:bg-slate-200 text-slate-500 hover:text-slate-900'
-                                    }`}
-                                >
-                                    <X className="w-4 h-4" />
-                                </button>
-                            </div>
-                        </div>
+                isDark={isDark}
+                isEn={isEn}
+                currentUser={currentUser}
+                myName={myName}
+                myDept={myDept}
+                canManageIssue={canManageIssue}
+                canManageIssuePin={canManageIssuePin}
+                isTransferredOutForCurrentView={isTransferredOutForCurrentView}
+                getPendingAccDept={getPendingAccDept}
+                getEditEligibility={getEditEligibility}
+                formatEditCountdown={formatEditCountdown}
+                visibleColumns={visibleColumns}
+                columnDefs={columnDefs}
+                activeColumnCount={activeColumnCount}
+                nowMs={nowMs}
+                workerRawDeptByName={workerRawDeptByName}
+                workerDeptByName={workerDeptByName}
+                isSubmitting={isSubmitting}
+                renderModalBufferOverlay={renderModalBufferOverlay}
+                formatHeldMinutes={formatHeldMinutes}
+                formatDeptDisplay={formatDeptDisplay}
+                formatDateTimeId={formatDateTimeId}
+                formatRelativeTime={formatRelativeTime}
+                getEtaChipClasses={getEtaChipClasses}
+                renderReporterWaBadge={renderReporterWaBadge}
+                handleNavigateToMap={handleNavigateToMap}
+                handleStartPinningFromModal={handleStartPinningFromModal}
+                handleAcceptTransfer={handleAcceptTransfer}
+                setRejectTransferReason={setRejectTransferReason}
+                setShowRejectTransferModal={setShowRejectTransferModal}
+                handleCancelTransfer={handleCancelTransfer}
+                handleAccConfirm={handleAccConfirm}
+                openClaimModal={openClaimModal}
+                openProgressModal={openProgressModal}
+                openPendingModal={openPendingModal}
+                openResolveModal={openResolveModal}
+                openTransferModal={openTransferModal}
+                openDeleteModal={openDeleteModal}
+                setShowRejectDeleteModal={setShowRejectDeleteModal}
+                openEditModal={openEditModal}
+                openReopenModal={openReopenModal}
+                setLightboxImage={setLightboxImage}
+                setShowColumnModal={setShowColumnModal}
+                setShowRequestDeleteModal={setShowRequestDeleteModal}
+            />
 
-                        {/* Body Modal (Scrollable) */}
-                        <div className="p-4 overflow-y-auto space-y-4 flex-1" style={contentStyle}>
-                            {/* BANNER PENGAJUAN PENGALIHAN MENUNGGU ACC */}
-                            {activeDetailIssue.status !== 'resolved' && activeDetailIssue.pending_transfer && (() => {
-                                const pt = activeDetailIssue.pending_transfer;
-                                return (
-                                    <div className={`p-3 rounded-xl border space-y-2.5 ${
-                                        isDark ? 'bg-amber-950/35 border-amber-500/45 text-amber-100' : 'bg-amber-50 border-amber-300 text-amber-950'
-                                    }`}>
-                                        <div className="flex items-start justify-between gap-2 flex-wrap">
-                                            <div className="flex items-start gap-2 min-w-0">
-                                                <ArrowRightLeft className="w-4 h-4 text-amber-500 shrink-0 mt-0.5" />
-                                                <div className="text-xs leading-snug space-y-0.5">
-                                                    <p className="font-bold flex items-center gap-1.5 flex-wrap">
-                                                        <span>{isEn ? 'Department Transfer Pending ACC' : 'Pengajuan Pengalihan Menunggu ACC'}</span>
-                                                        <span className={`px-1.5 py-0.2 rounded text-[10px] font-bold border ${
-                                                            isDark ? 'bg-amber-500/20 text-amber-300 border-amber-500/40' : 'bg-amber-100 text-amber-800 border-amber-300'
-                                                        }`}>
-                                                            {formatDeptDisplay(pt.from_department)} ➔ {formatDeptDisplay(pt.to_department)}
-                                                        </span>
-                                                    </p>
-                                                    <p className={`text-[11px] ${isDark ? 'text-amber-200/90' : 'text-amber-900/90'}`}>
-                                                        {isEn ? 'Requested by' : 'Diajukan oleh'} <strong>{pt.requested_by}</strong>: "{pt.reason}"
-                                                    </p>
-                                                </div>
-                                            </div>
-                                        </div>
-
-                                        {(activeDetailIssue.can_decide_transfer || activeDetailIssue.can_cancel_transfer) && (
-                                            <div className="flex items-center gap-2 flex-wrap pt-0.5">
-                                                {activeDetailIssue.can_decide_transfer && (
-                                                    <>
-                                                        <button
-                                                            type="button"
-                                                            disabled={isSubmitting}
-                                                            onClick={() => handleAcceptTransfer(activeDetailIssue)}
-                                                            className="px-3 py-1.5 rounded-lg bg-emerald-600 hover:bg-emerald-500 disabled:opacity-50 text-white keep-white text-[11px] font-bold inline-flex items-center gap-1.5 shadow-xs cursor-pointer"
-                                                        >
-                                                            <Check className="w-3.5 h-3.5" />
-                                                            <span>{isEn ? 'ACC Accept Transfer' : 'ACC Terima Pengalihan'}</span>
-                                                        </button>
-                                                        <button
-                                                            type="button"
-                                                            disabled={isSubmitting}
-                                                            onClick={() => {
-                                                                setRejectTransferReason('');
-                                                                setShowRejectTransferModal(activeDetailIssue);
-                                                            }}
-                                                            className="px-3 py-1.5 rounded-lg bg-rose-600 hover:bg-rose-500 disabled:opacity-50 text-white keep-white text-[11px] font-bold inline-flex items-center gap-1.5 shadow-xs cursor-pointer"
-                                                        >
-                                                            <XCircle className="w-3.5 h-3.5" />
-                                                            <span>{isEn ? 'Reject Transfer' : 'Tolak Pengalihan'}</span>
-                                                        </button>
-                                                    </>
-                                                )}
-                                                {activeDetailIssue.can_cancel_transfer && (
-                                                    <button
-                                                        type="button"
-                                                        disabled={isSubmitting}
-                                                        onClick={() => handleCancelTransfer(activeDetailIssue)}
-                                                        className={`px-3 py-1.5 rounded-lg border text-[11px] font-bold inline-flex items-center gap-1.5 cursor-pointer disabled:opacity-50 ${
-                                                            isDark
-                                                                ? 'bg-slate-800 hover:bg-slate-700 border-slate-600 text-slate-200'
-                                                                : 'bg-white hover:bg-slate-100 border-slate-300 text-slate-700'
-                                                        }`}
-                                                    >
-                                                        <RotateCcw className="w-3 h-3" />
-                                                        <span>{isEn ? 'Cancel Request' : 'Batalkan Pengalihan'}</span>
-                                                    </button>
-                                                )}
-                                            </div>
-                                        )}
-                                    </div>
-                                );
-                            })()}
-
-                            {/* PANEL AKSI STATUS & HAK AKSES DEPARTEMEN */}
-                            {activeDetailIssue.status !== 'resolved' && (
-                                canManageIssue(activeDetailIssue) ? (
-                                    <div className={`p-3 rounded-xl border space-y-2 ${
-                                        isDark ? 'bg-slate-800/70 border-emerald-500/30' : 'bg-emerald-50/60 border-emerald-200'
-                                    }`}>
-                                        <div className="flex items-center justify-between gap-2">
-                                            <span className={`text-[11px] font-bold flex items-center gap-1.5 ${
-                                                isDark ? 'text-emerald-300' : 'text-emerald-800'
-                                            }`}>
-                                                <Wrench className="w-3.5 h-3.5" />
-                                                {isEn ? 'Manage Issue Status & Progress' : 'Kelola Status & Progress Isu'}
-                                            </span>
-                                            <span className={`text-[10px] px-2 py-0.5 rounded-full font-semibold border ${
-                                                isDark ? 'bg-emerald-950/60 border-emerald-700 text-emerald-300' : 'bg-white border-emerald-300 text-emerald-700'
-                                            }`}>
-                                                {currentUser?.is_admin ? (isEn ? 'Admin Access' : 'Akses Admin') : `Dept: ${formatDeptDisplay(myDept)}`}
-                                            </span>
-                                        </div>
-                                        {(() => {
-                                            const pendingAccDept = getPendingAccDept(activeDetailIssue);
-                                            if (!pendingAccDept) return null;
-                                            const latestTr = Array.isArray(activeDetailIssue.transfer_history) && activeDetailIssue.transfer_history.length > 0
-                                                ? activeDetailIssue.transfer_history[activeDetailIssue.transfer_history.length - 1]
-                                                : null;
-                                            return (
-                                                <div className={`p-2.5 rounded-xl border flex flex-col sm:flex-row sm:items-center justify-between gap-2 ${
-                                                    isDark
-                                                        ? 'bg-amber-950/40 border-amber-500/40 text-amber-200'
-                                                        : 'bg-amber-50 border-amber-300 text-amber-900'
-                                                }`}>
-                                                    <div className="flex items-start gap-2 min-w-0">
-                                                        <BellRing className="w-4 h-4 text-amber-500 shrink-0 mt-0.5" />
-                                                        <div className="text-[11px] leading-snug">
-                                                            <p className="font-bold">
-                                                                {isEn
-                                                                    ? `Awaiting receipt confirmation (${formatDeptDisplay(pendingAccDept)})`
-                                                                    : `Menunggu konfirmasi penerimaan / ACC (${formatDeptDisplay(pendingAccDept)})`}
-                                                            </p>
-                                                            <p className={`text-[10px] ${isDark ? 'text-amber-300/80' : 'text-amber-800/80'}`}>
-                                                                {latestTr
-                                                                    ? (isEn
-                                                                        ? `Transferred from ${formatDeptDisplay(latestTr.from_department)}. Acknowledge receipt or start working directly.`
-                                                                        : `Dialihkan dari ${formatDeptDisplay(latestTr.from_department)}. Klik ACC terima atau langsung mulai kerjakan.`)
-                                                                    : (isEn
-                                                                        ? 'Acknowledge receipt for this department or start working directly.'
-                                                                        : 'Konfirmasi penerimaan tiket untuk departemen ini atau langsung kerjakan.')}
-                                                            </p>
-                                                        </div>
-                                                    </div>
-                                                    <button
-                                                        type="button"
-                                                        disabled={isSubmitting}
-                                                        onClick={() => handleAccConfirm(activeDetailIssue, pendingAccDept)}
-                                                        className="px-3 py-1.5 rounded-lg bg-emerald-600 hover:bg-emerald-500 disabled:opacity-50 text-white keep-white text-[11px] font-bold flex items-center justify-center gap-1.5 shadow-xs shrink-0 cursor-pointer"
-                                                    >
-                                                        <Check className="w-3.5 h-3.5" />
-                                                        <span>{isEn ? 'Confirm Receipt (ACC)' : 'Konfirmasi Terima (ACC)'}</span>
-                                                    </button>
-                                                </div>
-                                            );
-                                        })()}
-                                        <div className="grid grid-cols-4 gap-2">
-                                            {(activeDetailIssue.status === 'open' || activeDetailIssue.status === 'pending') && (() => {
-                                                const isPend = activeDetailIssue.status === 'pending';
-                                                const fullTitle = isPend
-                                                    ? (isEn ? 'Resume Progress' : 'Lanjutkan Progress')
-                                                    : (isEn ? 'Start Working' : 'Mulai Kerjakan');
-                                                return (
-                                                    <button
-                                                        type="button"
-                                                        onClick={() => openClaimModal(activeDetailIssue)}
-                                                        title={fullTitle}
-                                                        aria-label={fullTitle}
-                                                        className={`flex flex-col items-center justify-center gap-1 py-2 px-1.5 rounded-xl border transition-all cursor-pointer active:scale-[0.97] group ${
-                                                            isPend
-                                                                ? (isDark
-                                                                    ? 'bg-sky-600/15 hover:bg-sky-600/25 border-sky-500/40 text-sky-300'
-                                                                    : 'bg-sky-50 hover:bg-sky-100 border-sky-200 text-sky-700')
-                                                                : (isDark
-                                                                    ? 'bg-amber-600/15 hover:bg-amber-600/25 border-amber-500/40 text-amber-300'
-                                                                    : 'bg-amber-50 hover:bg-amber-100 border-amber-200 text-amber-700')
-                                                        }`}
-                                                    >
-                                                        <span className={`w-8 h-8 rounded-lg flex items-center justify-center shadow-xs transition-transform group-hover:scale-105 ${
-                                                            isPend ? 'bg-sky-600 text-white' : 'bg-amber-600 text-white'
-                                                        }`}>
-                                                            <Play className="w-4 h-4 sm:w-[18px] sm:h-[18px]" />
-                                                        </span>
-                                                        <span className="text-[10px] sm:text-[11px] font-bold leading-none truncate max-w-full">
-                                                            {isPend ? (isEn ? 'Resume' : 'Lanjut') : (isEn ? 'Start' : 'Kerjakan')}
-                                                        </span>
-                                                    </button>
-                                                );
-                                            })()}
-
-                                            {activeDetailIssue.status === 'in_progress' && (() => {
-                                                const fullTitle = isEn ? 'Update Progress & Team' : 'Update Progress & Tim';
-                                                return (
-                                                    <button
-                                                        type="button"
-                                                        onClick={() => openProgressModal(activeDetailIssue)}
-                                                        title={fullTitle}
-                                                        aria-label={fullTitle}
-                                                        className={`flex flex-col items-center justify-center gap-1 py-2 px-1.5 rounded-xl border transition-all cursor-pointer active:scale-[0.97] group ${
-                                                            isDark
-                                                                ? 'bg-sky-600/15 hover:bg-sky-600/25 border-sky-500/40 text-sky-300'
-                                                                : 'bg-sky-50 hover:bg-sky-100 border-sky-200 text-sky-700'
-                                                        }`}
-                                                    >
-                                                        <span className="w-8 h-8 rounded-lg bg-sky-600 text-white flex items-center justify-center shadow-xs transition-transform group-hover:scale-105">
-                                                            <MessageSquare className="w-4 h-4 sm:w-[18px] sm:h-[18px]" />
-                                                        </span>
-                                                        <span className="text-[10px] sm:text-[11px] font-bold leading-none truncate max-w-full">
-                                                            Progress
-                                                        </span>
-                                                    </button>
-                                                );
-                                            })()}
-
-                                            {(() => {
-                                                const pendingTitle = activeDetailIssue.status === 'pending'
-                                                    ? (isEn ? 'Update Pending Reason' : 'Update Alasan Pending')
-                                                    : 'Pending';
-                                                return (
-                                                    <button
-                                                        type="button"
-                                                        onClick={() => openPendingModal(activeDetailIssue)}
-                                                        title={pendingTitle}
-                                                        aria-label={pendingTitle}
-                                                        className={`flex flex-col items-center justify-center gap-1 py-2 px-1.5 rounded-xl border transition-all cursor-pointer active:scale-[0.97] group ${
-                                                            isDark
-                                                                ? 'bg-orange-600/15 hover:bg-orange-600/25 border-orange-500/40 text-orange-300'
-                                                                : 'bg-orange-50 hover:bg-orange-100 border-orange-200 text-orange-700'
-                                                        }`}
-                                                    >
-                                                        <span className="w-8 h-8 rounded-lg bg-orange-600 text-white flex items-center justify-center shadow-xs transition-transform group-hover:scale-105">
-                                                            <PauseCircle className="w-4 h-4 sm:w-[18px] sm:h-[18px]" />
-                                                        </span>
-                                                        <span className="text-[10px] sm:text-[11px] font-bold leading-none truncate max-w-full">
-                                                            Pending
-                                                        </span>
-                                                    </button>
-                                                );
-                                            })()}
-
-                                            {(() => {
-                                                const resolveTitle = isEn ? 'Mark Resolved' : 'Tandai Selesai';
-                                                return (
-                                                    <button
-                                                        type="button"
-                                                        onClick={() => openResolveModal(activeDetailIssue)}
-                                                        title={resolveTitle}
-                                                        aria-label={resolveTitle}
-                                                        className={`flex flex-col items-center justify-center gap-1 py-2 px-1.5 rounded-xl border transition-all cursor-pointer active:scale-[0.97] group ${
-                                                            isDark
-                                                                ? 'bg-emerald-600/15 hover:bg-emerald-600/25 border-emerald-500/40 text-emerald-300'
-                                                                : 'bg-emerald-50 hover:bg-emerald-100 border-emerald-200 text-emerald-700'
-                                                        }`}
-                                                    >
-                                                        <span className="w-8 h-8 rounded-lg bg-emerald-600 text-white flex items-center justify-center shadow-xs transition-transform group-hover:scale-105">
-                                                            <CheckCircle2 className="w-4 h-4 sm:w-[18px] sm:h-[18px]" />
-                                                        </span>
-                                                        <span className="text-[10px] sm:text-[11px] font-bold leading-none truncate max-w-full">
-                                                            {isEn ? 'Resolve' : 'Selesai'}
-                                                        </span>
-                                                    </button>
-                                                );
-                                            })()}
-
-                                            {(() => {
-                                                const transferBlocked = Boolean(activeDetailIssue.pending_transfer);
-                                                const transferTitle = transferBlocked
-                                                    ? (isEn ? 'Transfer request is already awaiting ACC' : 'Menunggu keputusan ACC pengalihan aktif')
-                                                    : (isEn ? 'Transfer to Another Dept' : 'Alihkan ke Dept Lain');
-                                                return (
-                                                    <button
-                                                        type="button"
-                                                        disabled={transferBlocked}
-                                                        onClick={() => openTransferModal(activeDetailIssue)}
-                                                        title={transferTitle}
-                                                        aria-label={transferTitle}
-                                                        className={`flex flex-col items-center justify-center gap-1 py-2 px-1.5 rounded-xl border transition-all cursor-pointer active:scale-[0.97] group disabled:opacity-45 disabled:cursor-not-allowed ${
-                                                            isDark
-                                                                ? 'bg-indigo-600/15 hover:bg-indigo-600/25 border-indigo-500/40 text-indigo-300'
-                                                                : 'bg-indigo-50 hover:bg-indigo-100 border-indigo-200 text-indigo-700'
-                                                        }`}
-                                                    >
-                                                        <span className="w-8 h-8 rounded-lg bg-indigo-600 text-white flex items-center justify-center shadow-xs transition-transform group-hover:scale-105">
-                                                            <ArrowRightLeft className="w-4 h-4 sm:w-[18px] sm:h-[18px]" />
-                                                        </span>
-                                                        <span className="text-[10px] sm:text-[11px] font-bold leading-none truncate max-w-full">
-                                                            {isEn ? 'Transfer' : 'Alihkan'}
-                                                        </span>
-                                                    </button>
-                                                );
-                                            })()}
-                                        </div>
-                                    </div>
-                                ) : (
-                                    <div className={`p-3 rounded-xl border flex items-start gap-2.5 text-xs ${
-                                        isTransferredOutForCurrentView(activeDetailIssue)
-                                            ? (isDark ? 'bg-indigo-950/40 border-indigo-500/40 text-indigo-200' : 'bg-indigo-50 border-indigo-300 text-indigo-900')
-                                            : (isDark ? 'bg-slate-800/50 border-slate-700 text-slate-300' : 'bg-slate-100 border-slate-300 text-slate-700')
-                                    }`}>
-                                        {isTransferredOutForCurrentView(activeDetailIssue)
-                                            ? <ArrowRightLeft className="w-4 h-4 text-indigo-400 shrink-0 mt-0.5" />
-                                            : <Lock className="w-4 h-4 text-slate-400 shrink-0 mt-0.5" />}
-                                        <div>
-                                            <p className="font-bold">
-                                                {isTransferredOutForCurrentView(activeDetailIssue)
-                                                    ? (isEn
-                                                        ? `Transferred Out to ${(activeDetailIssue.target_departments || []).map(formatDeptDisplay).join(', ')} (Read-Only)`
-                                                        : `Dialihkan ke ${(activeDetailIssue.target_departments || []).map(formatDeptDisplay).join(', ')} (Lihat Saja)`)
-                                                    : (isEn ? 'View-Only Mode' : 'Mode Lihat Saja')}
-                                            </p>
-                                            <p className={`text-[11px] mt-0.5 ${isDark ? 'text-slate-400' : 'text-slate-600'}`}>
-                                                {isTransferredOutForCurrentView(activeDetailIssue)
-                                                    ? (isEn
-                                                        ? `Confirmation trail: current live status is "${activeDetailIssue.status}". Ownership now belongs to ${(activeDetailIssue.target_departments || []).map(formatDeptDisplay).join(', ')}.`
-                                                        : `Jejak konfirmasi: status aktif saat ini "${activeDetailIssue.status}". Kendali tiket kini berada di ${(activeDetailIssue.target_departments || []).map(formatDeptDisplay).join(', ')}.`)
-                                                    : (!currentUser
-                                                        ? (isEn
-                                                            ? 'Please log in with the handling department account to update this issue status.'
-                                                            : 'Silakan login terlebih dahulu menggunakan akun departemen penangan untuk mengubah status isu.')
-                                                        : (isEn
-                                                            ? `You are logged in as ${myName} (${formatDeptDisplay(myDept)}). Only owners of the assigned department (${(activeDetailIssue.target_departments || []).map(formatDeptDisplay).join(', ')}) or Admin can update this issue status.`
-                                                            : `Anda masuk sebagai ${myName} (${myDept}). Hanya pemilik departemen penangan (${(activeDetailIssue.target_departments || []).join(', ')}) atau Admin yang dapat mengubah status isu ini.`))}
-                                            </p>
-                                        </div>
-                                    </div>
-                                )
-                            )}
-
-                            {/* BANNER PERMINTAAN HAPUS KE ADMIN (PENDING ATAU DITOLAK) */}
-                            {(() => {
-                                const logs = Array.isArray(activeDetailIssue.progress_logs) ? activeDetailIssue.progress_logs : [];
-                                const deleteEvents = logs.filter((l) => l && (l.type === 'delete_requested' || l.type === 'delete_rejected'));
-                                if (deleteEvents.length === 0) return null;
-                                const latestEvent = deleteEvents[deleteEvents.length - 1];
-                                const reqCount = deleteEvents.filter((l) => l.type === 'delete_requested').length;
-
-                                if (latestEvent.type === 'delete_rejected') {
-                                    const rejReason = latestEvent.rejection_reason || latestEvent.message || '';
-                                    return (
-                                        <div className={`p-3 rounded-xl border flex items-start gap-2.5 ${
-                                            isDark ? 'bg-amber-950/30 border-amber-500/35 text-amber-100' : 'bg-amber-50 border-amber-300 text-amber-950'
-                                        }`}>
-                                            <XCircle className="w-4 h-4 text-amber-400 shrink-0 mt-0.5" />
-                                            <div className="text-[11px] leading-snug space-y-0.5">
-                                                <p className="font-bold">
-                                                    {isEn ? 'Deletion Request Rejected by Admin' : 'Pengajuan Hapus Ditolak Admin'}
-                                                </p>
-                                                <p className={isDark ? 'text-amber-200/90' : 'text-amber-900/90'}>
-                                                    <strong>{latestEvent.actor}</strong> (Admin): "{rejReason}"
-                                                    {latestEvent.rejected_requester ? ` • ${isEn ? 'Requested by:' : 'Pemohon:'} ${latestEvent.rejected_requester}` : ''}
-                                                </p>
-                                                {latestEvent.created_at && (
-                                                    <p className={`text-[10px] ${isDark ? 'text-amber-300/70' : 'text-amber-800/75'}`}>
-                                                        {formatDateTimeId(latestEvent.created_at)}
-                                                    </p>
-                                                )}
-                                            </div>
-                                        </div>
-                                    );
-                                }
-
-                                const reqReasonText = latestEvent.reason || '';
-                                return (
-                                    <div className={`p-3 rounded-xl border flex flex-col sm:flex-row sm:items-center justify-between gap-2.5 ${
-                                        isDark ? 'bg-rose-950/35 border-rose-500/40 text-rose-100' : 'bg-rose-50 border-rose-300 text-rose-950'
-                                    }`}>
-                                        <div className="flex items-start gap-2 min-w-0">
-                                            <Trash2 className="w-4 h-4 text-rose-400 shrink-0 mt-0.5" />
-                                            <div className="text-[11px] leading-snug space-y-0.5">
-                                                <p className="font-bold">
-                                                    {isEn ? 'Deletion Requested to Admin' : 'Pengajuan Hapus Dikirim ke Admin'}
-                                                    {reqCount > 1 ? ` (${reqCount}x)` : ''}
-                                                </p>
-                                                <p className={isDark ? 'text-rose-200/90' : 'text-rose-900/90'}>
-                                                    <strong>{latestEvent.actor}</strong>
-                                                    {latestEvent.actor_dept ? ` (${formatDeptDisplay(latestEvent.actor_dept)})` : ''}: "{reqReasonText || latestEvent.message}"
-                                                </p>
-                                                {latestEvent.created_at && (
-                                                    <p className={`text-[10px] ${isDark ? 'text-rose-300/70' : 'text-rose-700/75'}`}>
-                                                        {formatDateTimeId(latestEvent.created_at)}
-                                                    </p>
-                                                )}
-                                            </div>
-                                        </div>
-                                        {currentUser?.is_admin && (
-                                            <div className="flex items-center gap-2 shrink-0 flex-wrap">
-                                                <button
-                                                    type="button"
-                                                    onClick={() => openDeleteModal(
-                                                        activeDetailIssue,
-                                                        `[Permintaan ${latestEvent.actor}] ${reqReasonText}`.trim()
-                                                    )}
-                                                    className="px-3 py-1.5 rounded-lg bg-rose-600 hover:bg-rose-500 text-white keep-white text-[11px] font-bold flex items-center justify-center gap-1.5 shadow-xs shrink-0 cursor-pointer"
-                                                >
-                                                    <Trash2 className="w-3.5 h-3.5" />
-                                                    <span>{isEn ? 'Delete Ticket Now' : 'Hapus Tiket Sekarang'}</span>
-                                                </button>
-                                                <button
-                                                    type="button"
-                                                    onClick={() => setShowRejectDeleteModal(activeDetailIssue)}
-                                                    className={`px-3 py-1.5 rounded-lg border text-[11px] font-bold flex items-center justify-center gap-1.5 shrink-0 cursor-pointer transition-colors ${
-                                                        isDark
-                                                            ? 'bg-slate-800 hover:bg-slate-700 border-amber-500/40 text-amber-300'
-                                                            : 'bg-white hover:bg-amber-50 border-amber-300 text-amber-800'
-                                                    }`}
-                                                >
-                                                    <XCircle className="w-3.5 h-3.5 text-amber-500" />
-                                                    <span>{isEn ? 'Reject Request' : 'Tolak Permintaan'}</span>
-                                                </button>
-                                            </div>
-                                        )}
-                                    </div>
-                                );
-                            })()}
-
-                            {/* PANEL EDIT LAPORAN KHUSUS PELAPOR (OPEN, <= 30 MENIT, MAKS 2X) */}
-                            {(() => {
-                                const editMeta = getEditEligibility(activeDetailIssue);
-                                if (!editMeta.allowed) return null;
-                                const countdownPillClass = editMeta.isCritical
-                                    ? (isDark ? 'bg-rose-500/25 text-rose-200 border-rose-500/50 animate-pulse' : 'bg-rose-100 text-rose-800 border-rose-300 animate-pulse')
-                                    : editMeta.isUrgent
-                                    ? (isDark ? 'bg-amber-500/20 text-amber-300 border-amber-500/45' : 'bg-amber-100 text-amber-800 border-amber-300')
-                                    : (isDark ? 'bg-indigo-500/20 text-indigo-200 border-indigo-500/45' : 'bg-indigo-100 text-indigo-800 border-indigo-300');
-                                return (
-                                    <div className={`p-3 rounded-xl border flex flex-col sm:flex-row sm:items-center justify-between gap-2.5 ${
-                                        isDark ? 'bg-indigo-950/35 border-indigo-500/35 text-indigo-200' : 'bg-indigo-50 border-indigo-300 text-indigo-900'
-                                    }`}>
-                                        <div className="flex items-start gap-2 min-w-0">
-                                            <Pencil className="w-4 h-4 text-indigo-400 shrink-0 mt-0.5" />
-                                            <div className="text-[11px] leading-snug space-y-1">
-                                                <div className="flex items-center gap-2 flex-wrap">
-                                                    <p className="font-bold">
-                                                        {isEn
-                                                            ? `Edit Report (${editMeta.remainingEdits}/2 edits left)`
-                                                            : `Edit Laporan (Sisa ${editMeta.remainingEdits}/2 edit)`}
-                                                    </p>
-                                                    <span className={`inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[10.5px] font-bold tabular-nums border ${countdownPillClass}`}>
-                                                        <Clock className="w-3 h-3" />
-                                                        <span>{formatEditCountdown(editMeta.remainingSeconds)} {isEn ? 'left' : 'tersisa'}</span>
-                                                    </span>
-                                                </div>
-                                                <p className={`text-[10.5px] ${isDark ? 'text-indigo-300/80' : 'text-indigo-800/80'}`}>
-                                                    {isEn
-                                                        ? 'You can refine description, location, or photo while status is still Open (Title stays locked).'
-                                                        : 'Anda dapat memperbaiki deskripsi, lokasi, atau foto selama status masih Open (Judul tetap terkunci).'}
-                                                </p>
-                                            </div>
-                                        </div>
-                                        <button
-                                            type="button"
-                                            onClick={() => openEditModal(activeDetailIssue)}
-                                            className="px-3 py-1.5 rounded-lg bg-indigo-600 hover:bg-indigo-500 text-white keep-white text-[11px] font-bold flex items-center justify-center gap-1.5 shadow-xs shrink-0 cursor-pointer"
-                                        >
-                                            <Pencil className="w-3.5 h-3.5" />
-                                            <span>{isEn ? 'Edit Report' : 'Edit Laporan'}</span>
-                                        </button>
-                                    </div>
-                                );
-                            })()}
-
-                            {/* PANEL REOPEN TIKET SELESAI (HANYA ADMIN / HOD DEPARTEMEN) */}
-                            {activeDetailIssue.status === 'resolved' && activeDetailIssue.can_reopen && (
-                                <div className={`p-3 rounded-xl border flex flex-col sm:flex-row sm:items-center justify-between gap-2.5 ${
-                                    isDark ? 'bg-amber-950/30 border-amber-500/35 text-amber-200' : 'bg-amber-50 border-amber-300 text-amber-900'
-                                }`}>
-                                    <div className="flex items-start gap-2 min-w-0">
-                                        <RotateCcw className="w-4 h-4 text-amber-500 shrink-0 mt-0.5" />
-                                        <div className="text-[11px] leading-snug">
-                                            <p className="font-bold">
-                                                {isEn ? 'Issue recurred or closed prematurely?' : 'Masalah muncul lagi atau ditutup terlalu cepat?'}
-                                            </p>
-                                            <p className={`text-[10.5px] ${isDark ? 'text-amber-300/80' : 'text-amber-800/80'}`}>
-                                                {isEn
-                                                    ? 'Supervisor/HOD & Admin can reopen this ticket cleanly with an audited reason.'
-                                                    : 'Supervisor/HOD & Admin dapat membuka kembali tiket ini dengan alasan yang tercatat di Audit Trail.'}
-                                            </p>
-                                        </div>
-                                    </div>
-                                    <button
-                                        type="button"
-                                        onClick={() => openReopenModal(activeDetailIssue)}
-                                        className="px-3 py-1.5 rounded-lg bg-amber-600 hover:bg-amber-500 text-white keep-white text-[11px] font-bold flex items-center justify-center gap-1.5 shadow-xs shrink-0 cursor-pointer"
-                                    >
-                                        <RotateCcw className="w-3.5 h-3.5" />
-                                        <span>{isEn ? 'Reopen Ticket' : 'Buka Kembali'}</span>
-                                    </button>
-                                </div>
-                            )}
-
-                            {/* Callout Alasan Pending Aktif */}
-                            {activeDetailIssue.status === 'pending' && activeDetailIssue.pending_reason && (
-                                <div className={`p-3 rounded-xl border space-y-1 text-xs ${
-                                    isDark ? 'bg-orange-950/40 border-orange-500/40 text-orange-200' : 'bg-orange-50 border-orange-300 text-orange-900'
-                                }`}>
-                                    <div className="flex items-center justify-between gap-2 font-bold">
-                                        <span className="flex items-center gap-1.5">
-                                            <PauseCircle className="w-4 h-4 text-orange-500" />
-                                            {isEn ? 'Pending Status' : 'Status Pending'}
-                                        </span>
-                                        {activeDetailIssue.pending_since && (
-                                            <span className="text-[10px] font-medium opacity-80">
-                                                {isEn ? 'Since:' : 'Sejak:'} {formatDateTimeId(activeDetailIssue.pending_since)}
-                                            </span>
-                                        )}
-                                    </div>
-                                    <p className="text-xs leading-relaxed">
-                                        {isEn ? 'Reason:' : 'Alasan:'} <strong>{activeDetailIssue.pending_reason}</strong>
-                                    </p>
-                                </div>
-                            )}
-
-                            {/* Grid Informasi Utama */}
-                            <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
-                                {visibleColumns.location && (() => {
-                                    const locInfo = resolveIssueResortAndZone(activeDetailIssue);
-                                    const hasMapPin = activeDetailIssue.map_x != null && activeDetailIssue.map_y != null;
-                                    const canPlacePin = !hasMapPin && canManageIssuePin(activeDetailIssue) && !locInfo.isOffice;
-                                    const canNavigate = hasMapPin || canPlacePin;
-                                    const mapResortName = (activeDetailIssue.map_resort || locInfo.resort || 'Map').toUpperCase();
-
-                                    return (
-                                        <div
-                                            onClick={
-                                                hasMapPin
-                                                    ? () => handleNavigateToMap(activeDetailIssue)
-                                                    : canPlacePin
-                                                    ? () => handleStartPinningFromModal(activeDetailIssue)
-                                                    : undefined
-                                            }
-                                            className={`p-2.5 sm:p-3 rounded-xl border flex items-start gap-3 transition-all ${
-                                                canNavigate
-                                                    ? isDark
-                                                        ? hasMapPin
-                                                            ? 'bg-slate-800/90 border-slate-700/80 hover:bg-slate-750 hover:border-emerald-500/60 cursor-pointer group shadow-sm'
-                                                            : 'bg-slate-800/90 border-slate-700/80 hover:bg-slate-750 hover:border-amber-500/60 cursor-pointer group shadow-sm'
-                                                        : hasMapPin
-                                                            ? 'bg-slate-50 border-slate-200 hover:bg-emerald-50/50 hover:border-emerald-300 cursor-pointer group shadow-2xs'
-                                                            : 'bg-slate-50 border-slate-200 hover:bg-amber-50/50 hover:border-amber-300 cursor-pointer group shadow-2xs'
-                                                    : isDark
-                                                    ? 'bg-slate-800/80 border-slate-700/80'
-                                                    : 'bg-slate-50 border-slate-200'
-                                            }`}
-                                            title={
-                                                hasMapPin
-                                                    ? (isEn ? `Click to view and focus location pin on ${mapResortName} Map` : `Klik untuk melihat dan fokuskan titik lokasi pada Denah ${mapResortName}`)
-                                                    : canPlacePin
-                                                    ? (isEn ? `Click to place location pin on ${mapResortName} Map` : `Klik untuk meletakkan titik pin pada Denah ${mapResortName}`)
-                                                    : (isEn ? 'Office Location (Island map not available)' : 'Lokasi Kantor / Office (Denah pulau tidak tersedia)')
-                                            }
-                                        >
-                                            <div className={`w-9 h-9 rounded-xl flex items-center justify-center shrink-0 shadow-xs border ${
-                                                hasMapPin
-                                                    ? (isDark ? 'bg-emerald-500/15 border-emerald-500/30 text-emerald-400' : 'bg-emerald-100 border-emerald-200 text-emerald-700')
-                                                    : canPlacePin
-                                                    ? (isDark ? 'bg-amber-500/15 border-amber-500/30 text-amber-400' : 'bg-amber-100 border-amber-200 text-amber-700')
-                                                    : (isDark ? 'bg-sky-500/15 border-sky-500/30 text-sky-400' : 'bg-sky-100 border-sky-200 text-sky-700')
-                                            }`}>
-                                                <MapPin className="w-4 h-4 sm:w-[18px] sm:h-[18px] transition-transform group-hover:scale-110" />
-                                            </div>
-
-                                            <div className="min-w-0 flex-1">
-                                                <div className="flex items-center justify-between gap-2">
-                                                    <span className={`text-[10px] font-medium block ${isDark ? 'text-slate-400' : 'text-slate-500'}`}>
-                                                        {isEn ? 'Issue Location' : 'Lokasi Masalah'}
-                                                    </span>
-                                                    {hasMapPin ? (
-                                                        <span className={`text-[9.5px] font-bold px-1.5 py-0.5 rounded border flex items-center gap-1 transition-colors shrink-0 ${
-                                                            isDark
-                                                                ? 'bg-emerald-500/15 text-emerald-400 border-emerald-500/30 group-hover:bg-emerald-500 group-hover:text-slate-950'
-                                                                : 'bg-emerald-100 text-emerald-800 border-emerald-200 group-hover:bg-emerald-600 group-hover:text-white'
-                                                        }`}>
-                                                            <span>{isEn ? `${mapResortName} Map` : `Peta ${mapResortName}`}</span>
-                                                            <ExternalLink className="w-2.5 h-2.5" />
-                                                        </span>
-                                                    ) : canPlacePin ? (
-                                                        <span className={`text-[9.5px] font-bold px-1.5 py-0.5 rounded border flex items-center gap-1 transition-colors shrink-0 ${
-                                                            isDark
-                                                                ? 'bg-amber-500/15 text-amber-400 border-amber-500/30 group-hover:bg-amber-500 group-hover:text-slate-950'
-                                                                : 'bg-amber-100 text-amber-800 border-amber-200 group-hover:bg-amber-600 group-hover:text-white'
-                                                        }`}>
-                                                            <span>{isEn ? '+ Place Pin' : '+ Letakkan di Map'}</span>
-                                                            <MapPin className="w-2.5 h-2.5" />
-                                                        </span>
-                                                    ) : (
-                                                        <span className={`text-[9.5px] px-1.5 py-0.5 rounded border font-semibold shrink-0 ${
-                                                            isDark ? 'bg-slate-900/60 border-slate-700 text-slate-400' : 'bg-white border-slate-200 text-slate-500'
-                                                        }`}>
-                                                            {isEn ? 'Office' : 'Kantor'}
-                                                        </span>
-                                                    )}
-                                                </div>
-                                                <span className={`text-xs font-bold block mt-0.5 break-words ${
-                                                    hasMapPin
-                                                        ? isDark ? 'text-emerald-300 group-hover:text-emerald-200' : 'text-emerald-700 group-hover:text-emerald-800'
-                                                        : canPlacePin
-                                                        ? isDark ? 'text-amber-300 group-hover:text-amber-200' : 'text-amber-700 group-hover:text-amber-800'
-                                                        : isDark ? 'text-slate-100' : 'text-slate-800'
-                                                }`}>
-                                                    {activeDetailIssue.location}
-                                                </span>
-                                                {(() => {
-                                                    const gmapMatch = activeDetailIssue.location?.match(/https:\/\/maps\.google\.com\S+/);
-                                                    if (!gmapMatch) return null;
-                                                    return (
-                                                        <a
-                                                            href={gmapMatch[0]}
-                                                            target="_blank"
-                                                            rel="noopener noreferrer"
-                                                            onClick={(e) => e.stopPropagation()}
-                                                            className={`inline-flex items-center gap-1 text-[10px] font-bold mt-1 underline ${
-                                                                isDark ? 'text-sky-400 hover:text-sky-300' : 'text-sky-600 hover:text-sky-700'
-                                                            }`}
-                                                            title={isEn ? 'Open coordinates in Google Maps' : 'Buka titik koordinat di Google Maps'}
-                                                        >
-                                                            <span>{isEn ? 'Open Google Maps Pin' : 'Buka Pin Google Maps'}</span>
-                                                            <ExternalLink className="w-2.5 h-2.5" />
-                                                        </a>
-                                                    );
-                                                })()}
-                                            </div>
-                                        </div>
-                                    );
-                                })()}
-
-                                {visibleColumns.time && (
-                                    <div className={`p-2.5 sm:p-3 rounded-xl border flex items-start gap-3 ${
-                                        isDark ? 'bg-slate-800/80 border-slate-700/80' : 'bg-slate-50 border-slate-200'
-                                    }`}>
-                                        <div className={`w-9 h-9 rounded-xl flex items-center justify-center shrink-0 shadow-xs border ${
-                                            isDark ? 'bg-sky-500/15 border-sky-500/30 text-sky-400' : 'bg-sky-100 border-sky-200 text-sky-700'
-                                        }`}>
-                                            <Clock className="w-4 h-4 sm:w-[18px] sm:h-[18px]" />
-                                        </div>
-                                        <div className="min-w-0 flex-1">
-                                            <span className={`text-[10px] font-medium block ${isDark ? 'text-slate-400' : 'text-slate-500'}`}>
-                                                {isEn ? 'Reported Time' : 'Waktu Pelaporan'}
-                                            </span>
-                                            <span className={`text-xs font-bold block mt-0.5 ${isDark ? 'text-white' : 'text-slate-900'}`}>
-                                                {formatRelativeTime(activeDetailIssue.created_at, activeDetailIssue.created_at_human) || activeDetailIssue.created_at}
-                                            </span>
-                                            {activeDetailIssue.created_at && (
-                                                <span className={`text-[10.5px] block mt-0.5 ${isDark ? 'text-slate-400' : 'text-slate-500'}`}>
-                                                    {formatDateTimeId(activeDetailIssue.created_at, true)} WIB
-                                                </span>
-                                            )}
-                                        </div>
-                                    </div>
-                                )}
-
-                                {visibleColumns.reporter && (
-                                    <div className={`p-2.5 sm:p-3 rounded-xl border flex items-start gap-3 ${
-                                        isDark ? 'bg-slate-800/80 border-slate-700/80' : 'bg-slate-50 border-slate-200'
-                                    }`}>
-                                        <div className={`w-9 h-9 rounded-full flex items-center justify-center shrink-0 shadow-xs border ${
-                                            isDark ? 'bg-emerald-500/15 border-emerald-500/35 text-emerald-400' : 'bg-emerald-100 border-emerald-300 text-emerald-700'
-                                        }`}>
-                                            <User className="w-4 h-4 sm:w-[18px] sm:h-[18px]" />
-                                        </div>
-                                        <div className="min-w-0 flex-1">
-                                            <span className={`text-[10px] font-medium block ${isDark ? 'text-slate-400' : 'text-slate-500'}`}>
-                                                {isEn ? 'Reporter' : 'Pelapor'}
-                                            </span>
-                                            <span className={`text-xs font-bold block mt-0.5 truncate ${isDark ? 'text-white' : 'text-slate-900'}`}>
-                                                {activeDetailIssue.reporter_name}
-                                            </span>
-                                            {activeDetailIssue.reporter_dept && (
-                                                <span className={`inline-flex items-center gap-1 mt-1 px-1.5 py-0.5 rounded-md text-[10px] font-semibold border ${
-                                                    isDark ? 'bg-slate-900/70 border-slate-700 text-slate-300' : 'bg-white border-slate-200 text-slate-600'
-                                                }`}>
-                                                    <Building2 className="w-2.5 h-2.5 opacity-80 shrink-0" />
-                                                    <span>{formatDeptDisplay(activeDetailIssue.reporter_dept)}</span>
-                                                </span>
-                                            )}
-                                        </div>
-                                    </div>
-                                )}
-
-                                {visibleColumns.eta && (() => {
-                                    const etaBadge = getEtaBadgeInfo(activeDetailIssue, nowMs, isEn);
-                                    const badgeState = etaBadge?.state;
-                                    const isEscalatedOrWarn = badgeState === 'group_escalated'
-                                        || badgeState === 'warning_soon'
-                                        || badgeState === 'resolved_owner_escalated'
-                                        || badgeState === 'resolved_group_escalated';
-
-                                    let iconBoxClass = isDark
-                                        ? 'bg-slate-700/40 border-slate-600/50 text-slate-400'
-                                        : 'bg-slate-100 border-slate-200 text-slate-500';
-                                    let TimerIcon = Bell;
-
-                                    if (etaBadge) {
-                                        if (badgeState === 'owner_escalated') {
-                                            iconBoxClass = isDark
-                                                ? 'bg-rose-500/15 border-rose-500/35 text-rose-400'
-                                                : 'bg-rose-100 border-rose-200 text-rose-600';
-                                            TimerIcon = BellRing;
-                                        } else if (isEscalatedOrWarn) {
-                                            iconBoxClass = isDark
-                                                ? 'bg-amber-500/15 border-amber-500/35 text-amber-400'
-                                                : 'bg-amber-100 border-amber-200 text-amber-700';
-                                            TimerIcon = BellRing;
-                                        } else if (badgeState === 'resolved_clean') {
-                                            iconBoxClass = isDark
-                                                ? 'bg-emerald-500/15 border-emerald-500/35 text-emerald-400'
-                                                : 'bg-emerald-100 border-emerald-200 text-emerald-700';
-                                            TimerIcon = CheckCircle2;
-                                        } else if (badgeState === 'paused') {
-                                            iconBoxClass = isDark
-                                                ? 'bg-orange-500/15 border-orange-500/35 text-orange-400'
-                                                : 'bg-orange-100 border-orange-200 text-orange-700';
-                                            TimerIcon = PauseCircle;
-                                        } else {
-                                            iconBoxClass = isDark
-                                                ? 'bg-sky-500/15 border-sky-500/35 text-sky-400'
-                                                : 'bg-sky-100 border-sky-200 text-sky-700';
-                                            TimerIcon = Bell;
-                                        }
-                                    }
-
-                                    const mainTimerText = etaBadge ? (etaBadge.primaryLabel || etaBadge.formattedFullTarget) : '';
-                                    const showSubBadge = Boolean(
-                                        etaBadge?.statusLabel && etaBadge.statusLabel.trim() !== String(mainTimerText || '').trim()
-                                    );
-
-                                    return (
-                                        <div className={`p-2.5 sm:p-3 rounded-xl border flex items-start gap-3 ${
-                                            isDark ? 'bg-slate-800/80 border-slate-700/80' : 'bg-slate-50 border-slate-200'
-                                        }`}>
-                                            <div className={`w-9 h-9 rounded-xl flex items-center justify-center shrink-0 shadow-xs border ${iconBoxClass}`}>
-                                                <TimerIcon className="w-4 h-4 sm:w-[18px] sm:h-[18px]" />
-                                            </div>
-                                            <div className="min-w-0 flex-1">
-                                                <span className={`text-[10px] font-medium block ${isDark ? 'text-slate-400' : 'text-slate-500'}`}>
-                                                    Notify Timer
-                                                </span>
-                                                {etaBadge ? (
-                                                    <div className="mt-0.5 space-y-1">
-                                                        <span className={`text-xs font-bold block leading-snug ${isDark ? 'text-white' : 'text-slate-900'}`}>
-                                                            {mainTimerText}
-                                                        </span>
-                                                        {showSubBadge && (
-                                                            <span className={`inline-flex items-center gap-1 px-2 py-0.5 rounded-md text-[10px] font-bold border ${getEtaChipClasses(etaBadge)}`}>
-                                                                {etaBadge.statusLabel}
-                                                            </span>
-                                                        )}
-                                                    </div>
-                                                ) : (
-                                                    <span className={`text-xs italic block mt-0.5 ${isDark ? 'text-slate-500' : 'text-slate-400'}`}>
-                                                        {isEn ? 'Not active' : 'Tidak aktif'}
-                                                    </span>
-                                                )}
-                                            </div>
-                                        </div>
-                                    );
-                                })()}
-                            </div>
-
-                            {/* Departemen Penangan & Deskripsi Masalah (Adaptive Logofied Layout) */}
-                            {(visibleColumns.dept || visibleColumns.desc) && (() => {
-                                const descText = String(activeDetailIssue.description || '').trim();
-                                const isShortDesc = !descText || (descText.length < 80 && !descText.includes('\n'));
-                                const useTwoColPair = Boolean(visibleColumns.dept && visibleColumns.desc && isShortDesc);
-                                const rawWorkers = Array.isArray(activeDetailIssue.active_workers) && activeDetailIssue.active_workers.length > 0
-                                    ? activeDetailIssue.active_workers
-                                    : (activeDetailIssue.claimed_by_name ? activeDetailIssue.claimed_by_name.split(',').map((s) => s.trim()).filter(Boolean) : []);
-                                const activeCount = rawWorkers.length;
-                                const isResolvedStatus = activeDetailIssue.status === 'resolved';
-                                const deptStatusBadgeClass = isResolvedStatus
-                                    ? (isDark ? 'bg-emerald-500/15 text-emerald-300 border-emerald-500/30' : 'bg-emerald-50 text-emerald-700 border-emerald-200')
-                                    : activeCount > 0
-                                    ? (isDark ? 'bg-amber-500/15 text-amber-300 border-amber-500/30' : 'bg-amber-50 text-amber-700 border-amber-200')
-                                    : (isDark ? 'bg-slate-900/70 text-slate-400 border-slate-700' : 'bg-white text-slate-500 border-slate-200');
-                                const deptStatusLabel = isResolvedStatus
-                                    ? (isEn ? 'Resolved' : 'Selesai')
-                                    : activeCount > 0
-                                    ? `${isEn ? 'Working' : 'Aktif'} · ${activeCount}`
-                                    : (isEn ? 'Open' : 'Menunggu');
-
-                                return (
-                                    <div className={useTwoColPair ? 'grid grid-cols-1 sm:grid-cols-2 gap-2.5' : 'space-y-3'}>
-                                        {visibleColumns.dept && (
-                                            <div className={`p-2.5 sm:p-3 rounded-xl border flex items-start gap-3 ${
-                                                isDark ? 'bg-slate-800/80 border-slate-700/80' : 'bg-slate-50 border-slate-200'
-                                            }`}>
-                                                <div className={`w-9 h-9 rounded-xl flex items-center justify-center shrink-0 shadow-xs border ${
-                                                    isDark ? 'bg-indigo-500/15 border-indigo-500/35 text-indigo-400' : 'bg-indigo-100 border-indigo-200 text-indigo-700'
-                                                }`}>
-                                                    <Building2 className="w-4 h-4 sm:w-[18px] sm:h-[18px]" />
-                                                </div>
-                                                <div className="min-w-0 flex-1 space-y-1.5">
-                                                    <div className="flex items-center justify-between gap-2">
-                                                        <span className={`text-[10px] font-medium block ${isDark ? 'text-slate-400' : 'text-slate-500'}`}>
-                                                            {isEn ? 'Assigned Dept' : 'Departemen'}
-                                                        </span>
-                                                        <span className={`text-[9.5px] font-bold px-1.5 py-0.5 rounded border shrink-0 ${deptStatusBadgeClass}`}>
-                                                            {deptStatusLabel}
-                                                        </span>
-                                                    </div>
-                                                    <div className="flex flex-wrap gap-1.5 items-center">
-                                                        {(activeDetailIssue.target_departments || []).map((dept) => (
-                                                            <span
-                                                                key={dept}
-                                                                className={`px-2.5 py-0.5 rounded-lg text-[11px] font-bold border inline-flex items-center gap-1 ${
-                                                                    isDark
-                                                                        ? 'bg-indigo-950/60 border-indigo-500/30 text-indigo-200'
-                                                                        : 'bg-white border-indigo-200 text-indigo-800 shadow-2xs'
-                                                                }`}
-                                                            >
-                                                                {formatDeptDisplay(dept)}
-                                                            </span>
-                                                        ))}
-                                                    </div>
-                                                </div>
-                                            </div>
-                                        )}
-
-                                        {visibleColumns.desc && (
-                                            <div className={`p-2.5 sm:p-3 rounded-xl border border-l-4 flex items-start gap-3 ${
-                                                isDark
-                                                    ? 'bg-slate-800/80 border-slate-700/80 border-l-sky-500'
-                                                    : 'bg-white border-slate-200 border-l-sky-500 shadow-2xs'
-                                            }`}>
-                                                <div className={`w-9 h-9 rounded-xl flex items-center justify-center shrink-0 shadow-xs border ${
-                                                    isDark ? 'bg-sky-500/15 border-sky-500/30 text-sky-400' : 'bg-sky-50 border-sky-200 text-sky-700'
-                                                }`}>
-                                                    <FileText className="w-4 h-4 sm:w-[18px] sm:h-[18px]" />
-                                                </div>
-                                                <div className="min-w-0 flex-1">
-                                                    <div className="flex items-center justify-between gap-2">
-                                                        <span className={`text-[10px] font-medium block truncate ${isDark ? 'text-slate-400' : 'text-slate-500'}`}>
-                                                            {isEn ? 'Issue Description' : 'Deskripsi Masalah'}
-                                                        </span>
-                                                        <span className={`text-[9.5px] font-semibold px-1.5 py-0.5 rounded border shrink-0 ${
-                                                            isDark ? 'bg-slate-900/60 border-slate-700 text-slate-400' : 'bg-slate-50 border-slate-200 text-slate-500'
-                                                        }`}>
-                                                            {descText
-                                                                ? (isShortDesc ? (isEn ? 'Field Note' : 'Catatan') : (isEn ? 'Detailed' : 'Detail'))
-                                                                : (isEn ? 'Empty' : 'Kosong')}
-                                                        </span>
-                                                    </div>
-                                                    {descText ? (
-                                                        isShortDesc ? (
-                                                            <p className={`text-[13px] font-semibold leading-snug break-words mt-1 ${isDark ? 'text-white' : 'text-slate-900'}`}>
-                                                                {descText}
-                                                            </p>
-                                                        ) : (
-                                                            <p className={`text-xs leading-relaxed whitespace-pre-line break-words mt-1 ${isDark ? 'text-slate-200' : 'text-slate-800'}`}>
-                                                                {activeDetailIssue.description}
-                                                            </p>
-                                                        )
-                                                    ) : (
-                                                        <p className={`text-xs italic mt-1 ${isDark ? 'text-slate-500' : 'text-slate-400'}`}>
-                                                            {isEn ? 'No additional description attached.' : 'Tidak ada deskripsi tambahan yang dilampirkan.'}
-                                                        </p>
-                                                    )}
-                                                </div>
-                                            </div>
-                                        )}
-                                    </div>
-                                );
-                            })()}
-
-                            {/* Foto Bukti */}
-                            {visibleColumns.photo && activeDetailIssue.image_url && (
-                                <div className="space-y-1.5">
-                                    <span className={`text-xs font-bold flex items-center gap-1 ${isDark ? 'text-slate-300' : 'text-slate-700'}`}>
-                                        <Camera className={`w-3.5 h-3.5 ${isDark ? 'text-emerald-400' : 'text-emerald-600'}`} />
-                                        {isEn ? 'Attached Issue Photo:' : 'Lampiran Foto Masalah:'}
-                                    </span>
-                                    <div
-                                        onClick={() => setLightboxImage(activeDetailIssue.image_url)}
-                                        className={`relative rounded-xl overflow-hidden border cursor-pointer group max-h-56 flex items-center justify-center ${
-                                            isDark ? 'border-slate-700 bg-black/40' : 'border-slate-300 bg-slate-100'
-                                        }`}
-                                        title={isEn ? 'Click to enlarge photo' : 'Klik untuk perbesar foto'}
-                                    >
-                                        <ImageWithSkeleton
-                                            src={activeDetailIssue.image_url}
-                                            alt={isEn ? 'Photo proof' : 'Bukti'}
-                                            isDark={isDark}
-                                            containerClassName="w-full"
-                                            className="max-h-56 w-full object-cover group-hover:scale-105 transition-transform"
-                                        />
-                                        <div className="absolute inset-0 bg-black/30 opacity-0 group-hover:opacity-100 transition-opacity flex items-center justify-center">
-                                            <span className="text-xs font-bold text-white bg-black/70 px-3 py-1.5 rounded-lg flex items-center gap-1.5">
-                                                <Eye className="w-4 h-4" /> {isEn ? 'Click to Enlarge' : 'Klik untuk Perbesar'}
-                                            </span>
-                                        </div>
-                                    </div>
-                                </div>
-                            )}
-
-                            {/* Status Penugasan, Kontributor & Penyelesaian */}
-                            {visibleColumns.status && (
-                                activeDetailIssue.claimed_by_name ||
-                                activeDetailIssue.resolved_by_name ||
-                                (activeDetailIssue.active_workers && activeDetailIssue.active_workers.length > 0) ||
-                                (activeDetailIssue.contributors && activeDetailIssue.contributors.length > 0)
-                            ) && (() => {
-                                const sameNameSet = (a = [], b = []) => {
-                                    const sa = [...new Set(a.map((x) => String(x || '').trim().toLowerCase()).filter(Boolean))].sort();
-                                    const sb = [...new Set(b.map((x) => String(x || '').trim().toLowerCase()).filter(Boolean))].sort();
-                                    return sa.length === sb.length && sa.every((v, i) => v === sb[i]);
-                                };
-
-                                const isResolved = activeDetailIssue.status === 'resolved';
-                                const activeList = !isResolved
-                                    ? (Array.isArray(activeDetailIssue.active_workers) && activeDetailIssue.active_workers.length > 0
-                                        ? activeDetailIssue.active_workers
-                                        : (activeDetailIssue.claimed_by_name
-                                            ? activeDetailIssue.claimed_by_name.split(',').map((s) => s.trim()).filter(Boolean)
-                                            : []))
-                                    : [];
-                                const initialList = Array.isArray(activeDetailIssue.initial_workers)
-                                    ? activeDetailIssue.initial_workers.filter(Boolean)
-                                    : [];
-                                const contribList = Array.isArray(activeDetailIssue.contributors)
-                                    ? activeDetailIssue.contributors.filter(Boolean)
-                                    : [];
-
-                                const showInitialRow = initialList.length > 0
-                                    && (activeList.length === 0 ? !sameNameSet(initialList, contribList) : !sameNameSet(initialList, activeList));
-                                const showContributorsRow = contribList.length > 0
-                                    && (isResolved || activeList.length === 0 || !sameNameSet(contribList, activeList));
-
-                                const targetDeptsNormSet = new Set(
-                                    (activeDetailIssue.target_departments || []).map((d) => normalizeDepartment(d).toLowerCase()).filter(Boolean)
-                                );
-                                const getCrossDeptTag = (workerName) => {
-                                    const keyLower = String(workerName || '').toLowerCase().trim();
-                                    const rawDept = workerRawDeptByName.get(keyLower);
-                                    if (rawDept && targetDeptsNormSet.size > 0 && !targetDeptsNormSet.has(rawDept)) {
-                                        return workerDeptByName.get(keyLower) || null;
-                                    }
-                                    return null;
-                                };
-                                const staffCount = contribList.length || activeList.length;
-
-                                return (
-                                    <div className={`p-3 rounded-xl border text-xs flex items-start gap-3 ${
-                                        isDark ? 'bg-slate-800/70 border-slate-700/80' : 'bg-slate-50 border-slate-200'
-                                    }`}>
-                                        <div className={`w-9 h-9 rounded-xl flex items-center justify-center shrink-0 shadow-xs border ${
-                                            isResolved
-                                                ? (isDark ? 'bg-emerald-500/15 border-emerald-500/35 text-emerald-400' : 'bg-emerald-100 border-emerald-200 text-emerald-700')
-                                                : (isDark ? 'bg-amber-500/15 border-amber-500/35 text-amber-400' : 'bg-amber-100 border-amber-200 text-amber-700')
-                                        }`}>
-                                            <Award className="w-4 h-4 sm:w-[18px] sm:h-[18px]" />
-                                        </div>
-
-                                        <div className="min-w-0 flex-1 space-y-2">
-                                            <div className="flex items-center justify-between gap-2">
-                                                <span className={`font-bold text-xs ${isDark ? 'text-slate-100' : 'text-slate-800'}`}>
-                                                    {isEn ? 'Assigned Team' : 'Tim Pelaksana'}
-                                                </span>
-                                                {staffCount > 0 && (
-                                                    <span className={`text-[10px] font-bold px-2 py-0.5 rounded-full border shrink-0 ${
-                                                        isResolved
-                                                            ? (isDark ? 'bg-emerald-950/60 border-emerald-700/60 text-emerald-300' : 'bg-emerald-50 border-emerald-200 text-emerald-700')
-                                                            : (isDark ? 'bg-amber-950/60 border-amber-700/60 text-amber-300' : 'bg-amber-50 border-amber-200 text-amber-700')
-                                                    }`}>
-                                                        {staffCount} {isEn ? 'staff' : 'staf'}
-                                                    </span>
-                                                )}
-                                            </div>
-
-                                            {activeList.length > 0 && (
-                                                <div className="flex flex-wrap items-center gap-1.5">
-                                                    {activeList.map((w) => {
-                                                        const crossDept = getCrossDeptTag(w);
-                                                        return (
-                                                            <span key={w} className={`px-2 py-0.5 rounded-lg text-[11px] font-bold border inline-flex items-center gap-1 ${
-                                                                isDark ? 'bg-amber-950/70 border-amber-500/40 text-amber-200' : 'bg-amber-100 border-amber-300 text-amber-900'
-                                                            }`}>
-                                                                <User className="w-3 h-3 shrink-0 opacity-80" />
-                                                                <span>{w}</span>
-                                                                {crossDept && (
-                                                                    <span className={`text-[9.5px] font-semibold ${isDark ? 'text-amber-300/80' : 'text-amber-700'}`}>
-                                                                        · {crossDept}
-                                                                    </span>
-                                                                )}
-                                                            </span>
-                                                        );
-                                                    })}
-                                                </div>
-                                            )}
-
-                                            {showInitialRow && (
-                                                <p className={`text-[11px] ${isDark ? 'text-slate-300' : 'text-slate-700'}`}>
-                                                    {isEn ? 'Initial Assigned:' : 'Pekerja Awal:'} <strong>{initialList.join(', ')}</strong>
-                                                </p>
-                                            )}
-
-                                            {activeDetailIssue.resolved_by_name && (
-                                                <div className={`p-2.5 rounded-lg border space-y-2 ${
-                                                    isDark ? 'bg-emerald-950/30 border-emerald-700/40 text-emerald-200' : 'bg-emerald-50 border-emerald-200 text-emerald-900'
-                                                }`}>
-                                                    <p>
-                                                        {isEn ? 'Resolved by:' : 'Diselesaikan oleh:'} <strong>{activeDetailIssue.resolved_by_name}</strong> ({formatDeptDisplay(activeDetailIssue.resolved_by_dept)})
-                                                    </p>
-                                                    {activeDetailIssue.resolution_note && (
-                                                        <p className="text-[11px] italic">"{activeDetailIssue.resolution_note}"</p>
-                                                    )}
-                                                    {activeDetailIssue.resolution_image_url && (
-                                                        <div
-                                                            onClick={() => setLightboxImage(activeDetailIssue.resolution_image_url)}
-                                                            className="relative rounded-lg overflow-hidden border border-emerald-500/30 cursor-pointer max-h-40 flex items-center justify-center bg-black/40"
-                                                            title={isEn ? 'Click to enlarge resolution photo' : 'Klik untuk perbesar foto bukti selesai'}
-                                                        >
-                                                            <ImageWithSkeleton
-                                                                src={activeDetailIssue.resolution_image_url}
-                                                                alt={isEn ? 'Resolution proof' : 'Bukti Penyelesaian'}
-                                                                isDark={isDark}
-                                                                containerClassName="w-full"
-                                                                className="max-h-40 w-full object-cover"
-                                                            />
-                                                        </div>
-                                                    )}
-                                                </div>
-                                            )}
-
-                                            {showContributorsRow && (
-                                                <div className={`pt-1.5 border-t flex flex-wrap items-center gap-1.5 ${
-                                                    isDark ? 'border-slate-700/60' : 'border-slate-200'
-                                                }`}>
-                                                    <span className={`text-[11px] font-semibold ${isDark ? 'text-emerald-300' : 'text-emerald-800'}`}>
-                                                        {isEn ? `All Contributors (${contribList.length}):` : `Seluruh Kontributor (${contribList.length}):`}
-                                                    </span>
-                                                    {contribList.map((c) => {
-                                                        const crossDept = getCrossDeptTag(c);
-                                                        return (
-                                                            <span key={c} className={`px-2 py-0.5 rounded-full text-[10px] font-bold border inline-flex items-center gap-1 ${
-                                                                isDark ? 'bg-emerald-950/70 border-emerald-700/60 text-emerald-300' : 'bg-emerald-100 border-emerald-300 text-emerald-800'
-                                                            }`}>
-                                                                <span>{c}</span>
-                                                                {crossDept && (
-                                                                    <span className="opacity-75 font-medium">· {crossDept}</span>
-                                                                )}
-                                                            </span>
-                                                        );
-                                                    })}
-                                                </div>
-                                            )}
-                                        </div>
-                                    </div>
-                                );
-                            })()}
-
-                            {/* Timeline Komentar Progress & Aktivitas (Per-Fase Departemen jika pernah dialihkan) */}
-                            <IssueActivityTimeline
-                                issue={activeDetailIssue}
-                                isDark={isDark}
-                                isEn={isEn}
-                                formatDateTimeId={formatDateTimeId}
-                                formatDeptDisplay={formatDeptDisplay}
-                                formatEtaDisplayWib={formatEtaDisplayWib}
-                                renderReporterWaBadge={renderReporterWaBadge}
-                            />
-
-                            {/* Riwayat Pengalihan Departemen (Transfer History) */}
-                            {activeDetailIssue.transfer_history && activeDetailIssue.transfer_history.length > 0 && (
-                                <div className={`p-3 rounded-xl border space-y-2 text-xs ${
-                                    isDark ? 'bg-slate-900/90 border-amber-900/50' : 'bg-amber-50/70 border-amber-300'
-                                }`}>
-                                    <div className={`flex items-center gap-1.5 font-bold ${isDark ? 'text-amber-400' : 'text-amber-800'}`}>
-                                        <RotateCcw className="w-3.5 h-3.5" />
-                                        <span>{isEn ? `Department Transfer History (${activeDetailIssue.transfer_history.length}x)` : `Riwayat Pengalihan Departemen (${activeDetailIssue.transfer_history.length}x)`}</span>
-                                    </div>
-                                    <div className="space-y-1.5 pl-2 border-l-2 border-amber-500/40">
-                                        {activeDetailIssue.transfer_history.map((hist, idx) => {
-                                            const heldLabel = formatHeldMinutes(hist.held_minutes);
-                                            const prevWorkers = Array.isArray(hist.previous_workers) ? hist.previous_workers : [];
-                                            const hasSnapshot = Boolean(heldLabel || hist.previous_status || prevWorkers.length > 0 || hist.previous_pending_reason);
-                                            const trStatus = hist.status || 'accepted';
-                                            const statusPill = trStatus === 'rejected'
-                                                ? { label: isEn ? 'REJECTED' : 'DITOLAK', cls: isDark ? 'bg-rose-500/25 text-rose-300 border-rose-500/45' : 'bg-rose-100 text-rose-800 border-rose-300' }
-                                                : trStatus === 'pending_acc'
-                                                ? { label: isEn ? 'PENDING ACC' : 'MENUNGGU ACC', cls: isDark ? 'bg-amber-500/20 text-amber-300 border-amber-500/40' : 'bg-amber-100 text-amber-800 border-amber-300' }
-                                                : trStatus === 'cancelled'
-                                                ? { label: isEn ? 'CANCELLED' : 'DIBATALKAN', cls: isDark ? 'bg-slate-700 text-slate-300 border-slate-600' : 'bg-slate-200 text-slate-700 border-slate-300' }
-                                                : { label: isEn ? 'ACCEPTED' : 'DITERIMA', cls: isDark ? 'bg-emerald-500/20 text-emerald-300 border-emerald-500/40' : 'bg-emerald-100 text-emerald-800 border-emerald-300' };
-                                            return (
-                                                <div key={idx} className={`p-2 rounded-lg border space-y-1 ${
-                                                    isDark ? 'bg-slate-950/60 border-slate-800' : 'bg-white border-amber-200 shadow-2xs'
-                                                }`}>
-                                                    <div className={`flex items-center justify-between gap-2 text-[11px] font-semibold flex-wrap ${isDark ? 'text-slate-200' : 'text-slate-800'}`}>
-                                                        <span className="inline-flex items-center gap-1.5 flex-wrap">
-                                                            <span className={`px-1.5 py-0.2 rounded text-[9.5px] font-extrabold border ${statusPill.cls}`}>
-                                                                {statusPill.label}
-                                                            </span>
-                                                            <span className={isDark ? 'text-slate-400' : 'text-slate-600'}>{formatDeptDisplay(hist.from_department)}</span>
-                                                            <span className="text-amber-500 mx-0.5">➔</span>
-                                                            <span className={isDark ? 'text-emerald-400' : 'text-emerald-700'}>{formatDeptDisplay(hist.to_department)}</span>
-                                                        </span>
-                                                        <span className={`text-[10px] font-normal ${isDark ? 'text-slate-500' : 'text-slate-400'}`}>
-                                                            {hist.transferred_at ? formatDateTimeId(hist.transferred_at, true) : ''}
-                                                        </span>
-                                                    </div>
-                                                    <p className={`text-[11px] italic ${isDark ? 'text-slate-300' : 'text-slate-600'}`}>
-                                                        "{hist.reason}"
-                                                    </p>
-                                                    {trStatus === 'rejected' && hist.rejection_reason && (
-                                                        <div className={`p-1.5 rounded-md border text-[10.5px] ${
-                                                            isDark ? 'bg-rose-950/40 border-rose-500/40 text-rose-200' : 'bg-rose-50 border-rose-300 text-rose-900'
-                                                        }`}>
-                                                            <strong>{isEn ? 'Rejected by' : 'Ditolak oleh'} {hist.decided_by || formatDeptDisplay(hist.to_department)}:</strong> "{hist.rejection_reason}"
-                                                        </div>
-                                                    )}
-                                                    <div className="flex items-center justify-between gap-2 flex-wrap">
-                                                        <p className={`text-[10px] ${isDark ? 'text-slate-500' : 'text-slate-400'}`}>
-                                                            {isEn ? 'By:' : 'Oleh:'} <strong className={isDark ? 'text-slate-400' : 'text-slate-600'}>{hist.transferred_by}</strong>
-                                                            {hist.decided_by && trStatus !== 'rejected' && (
-                                                                <span className="ml-2">({trStatus === 'cancelled' ? (isEn ? 'Cancelled:' : 'Batal:') : 'ACC:'} <strong>{hist.decided_by}</strong>)</span>
-                                                            )}
-                                                        </p>
-                                                        {renderReporterWaBadge(hist, activeDetailIssue)}
-                                                    </div>
-                                                    {hasSnapshot && (
-                                                        <div className={`pt-1 mt-1 border-t flex flex-wrap gap-1 text-[9.5px] ${
-                                                            isDark ? 'border-slate-800/80' : 'border-amber-100'
-                                                        }`}>
-                                                            {heldLabel && (
-                                                                <span className={`px-1.5 py-0.5 rounded font-medium tabular-nums inline-flex items-center gap-1 ${
-                                                                    isDark ? 'bg-slate-800 text-amber-300' : 'bg-amber-50 text-amber-800 border border-amber-200'
-                                                                }`}>
-                                                                    <Clock className="w-3 h-3 shrink-0" />
-                                                                    <span>{isEn ? `Held ${heldLabel}` : `Ditahan ${heldLabel}`}</span>
-                                                                </span>
-                                                            )}
-                                                            {hist.previous_status && (
-                                                                <span className={`px-1.5 py-0.5 rounded font-medium ${
-                                                                    isDark ? 'bg-slate-800 text-slate-300' : 'bg-slate-100 text-slate-700'
-                                                                }`}>
-                                                                    {isEn ? 'Prior status:' : 'Status sblm:'} {hist.previous_status}
-                                                                </span>
-                                                            )}
-                                                            {prevWorkers.length > 0 && (
-                                                                <span className={`px-1.5 py-0.5 rounded font-medium inline-flex items-center gap-1 ${
-                                                                    isDark ? 'bg-sky-950/60 text-sky-300 border border-sky-800/50' : 'bg-sky-50 text-sky-800 border border-sky-200'
-                                                                }`}>
-                                                                    <Users className="w-3 h-3 shrink-0" />
-                                                                    <span>{isEn ? 'Prior team:' : 'Tim sblm:'} {prevWorkers.join(', ')}</span>
-                                                                </span>
-                                                            )}
-                                                            {hist.previous_pending_reason && (
-                                                                <span className={`px-1.5 py-0.5 rounded font-medium ${
-                                                                    isDark ? 'bg-orange-950/50 text-orange-300' : 'bg-orange-50 text-orange-800'
-                                                                }`}>
-                                                                    {isEn ? 'Prior hold:' : 'Pending sblm:'} "{hist.previous_pending_reason}"
-                                                                </span>
-                                                            )}
-                                                        </div>
-                                                    )}
-                                                </div>
-                                            );
-                                        })}
-                                    </div>
-                                </div>
-                            )}
-                        </div>
-
-                        {/* Footer Modal */}
-                        <div className={`p-3 border-t flex items-center justify-between gap-2 flex-wrap ${
-                            isDark ? 'border-slate-800 bg-slate-950/80' : 'border-slate-200 bg-slate-50'
-                        }`}>
-                            <div className="flex items-center gap-2">
-                                <button
-                                    type="button"
-                                    onClick={() => setShowColumnModal(true)}
-                                    className={`text-[11px] flex items-center gap-1.5 transition-colors ${
-                                        isDark ? 'text-slate-400 hover:text-emerald-400' : 'text-slate-600 hover:text-emerald-700'
-                                    }`}
-                                    title={isEn ? 'Customize columns shown in modal & table' : 'Ubah kolom yang ditampilkan di modal & tabel'}
-                                >
-                                    <SlidersHorizontal className="w-3.5 h-3.5" />
-                                    <span>{isEn ? `Customize View (${activeColumnCount}/${columnDefs.length})` : `Sesuaikan Tampilan Data (${activeColumnCount}/${columnDefs.length})`}</span>
-                                </button>
-                                {currentUser?.is_admin && (
-                                    <button
-                                        type="button"
-                                        onClick={() => openDeleteModal(activeDetailIssue)}
-                                        className={`px-2.5 py-1 rounded-lg border text-[11px] font-semibold flex items-center gap-1 transition cursor-pointer ${
-                                            isDark
-                                                ? 'bg-rose-500/15 hover:bg-rose-500/25 text-rose-300 border-rose-500/30'
-                                                : 'bg-rose-50 hover:bg-rose-100 text-rose-700 border-rose-200'
-                                        }`}
-                                    >
-                                        <Trash2 className="w-3 h-3 text-rose-500" />
-                                        <span>{isEn ? 'Delete Ticket' : 'Hapus Tiket'}</span>
-                                    </button>
-                                )}
-                                {!currentUser?.is_admin && activeDetailIssue.can_request_delete && (
-                                    <button
-                                        type="button"
-                                        onClick={() => setShowRequestDeleteModal(activeDetailIssue)}
-                                        className={`px-2.5 py-1 rounded-lg border text-[11px] font-semibold flex items-center gap-1 transition cursor-pointer ${
-                                            isDark
-                                                ? 'bg-amber-500/15 hover:bg-amber-500/25 text-amber-300 border-amber-500/35'
-                                                : 'bg-amber-50 hover:bg-amber-100 text-amber-800 border-amber-300'
-                                        }`}
-                                    >
-                                        <Send className="w-3 h-3 text-rose-400" />
-                                        <span>{isEn ? 'Request Admin Delete' : 'Ajukan Hapus ke Admin'}</span>
-                                    </button>
-                                )}
-                            </div>
-                            <button
-                                type="button"
-                                onClick={closeDetailIssue}
-                                className={`px-4 py-1.5 rounded-lg text-xs font-semibold transition-all ${
-                                    isDark ? 'bg-slate-800 hover:bg-slate-700 text-slate-200' : 'bg-slate-200 hover:bg-slate-300 text-slate-800'
-                                }`}
-                            >
-                                {isEn ? 'Close' : 'Tutup'}
-                            </button>
-                        </div>
-                        </>
-                    ) : null
-                }
-            </TravelingIssueModal>
-
-            {/* LIGHTBOX MODAL */}
-            {lightboxImage && (
-                <div
-                    onClick={() => setLightboxImage(null)}
-                    role="dialog"
-                    aria-modal="true"
-                    aria-label={isEn ? 'Enlarged proof photo' : 'Tampilan foto bukti diperbesar'}
-                    className="fixed inset-0 z-[70] bg-black/95 backdrop-blur-xs flex items-center justify-center animate-in fade-in"
-                >
-                    {/* Fixed Top-Right Controls (always visible inside viewport) */}
-                    <div
-                        onClick={(e) => e.stopPropagation()}
-                        className="fixed top-4 right-4 z-[75] flex items-center gap-2"
-                    >
-                        <button
-                            type="button"
-                            onClick={() => setLightboxZoomed((prev) => !prev)}
-                            className="flex items-center gap-1.5 text-white text-xs font-semibold bg-white/15 hover:bg-white/25 border border-white/20 px-3 py-1.5 rounded-full backdrop-blur-md transition-colors cursor-pointer"
-                        >
-                            {lightboxZoomed ? (
-                                <>
-                                    <ZoomOut className="w-3.5 h-3.5" />
-                                    <span>{isEn ? 'Reset (1x)' : 'Normal (1x)'}</span>
-                                </>
-                            ) : (
-                                <>
-                                    <ZoomIn className="w-3.5 h-3.5" />
-                                    <span>{isEn ? 'Zoom' : 'Perbesar'}</span>
-                                </>
-                            )}
-                        </button>
-                        <button
-                            type="button"
-                            onClick={() => setLightboxImage(null)}
-                            className="flex items-center gap-1 text-white text-xs font-semibold bg-white/20 hover:bg-white/30 border border-white/20 px-3 py-1.5 rounded-full backdrop-blur-md transition-colors cursor-pointer"
-                        >
-                            <X className="w-3.5 h-3.5" />
-                            <span>{isEn ? 'Close' : 'Tutup'}</span>
-                        </button>
-                    </div>
-
-                    {/* Scrollable Image Stage */}
-                    <div
-                        className={`w-full h-full flex p-4 sm:p-6 ${
-                            lightboxZoomed
-                                ? 'overflow-auto pt-16 pb-14'
-                                : 'overflow-hidden items-center justify-center'
-                        }`}
-                    >
-                        <img
-                            src={lightboxImage}
-                            alt={isEn ? 'Enlarged proof' : 'Bukti Besar'}
-                            onClick={(e) => {
-                                e.stopPropagation();
-                                setLightboxZoomed((prev) => !prev);
-                            }}
-                            className={
-                                lightboxZoomed
-                                    ? 'm-auto max-w-none max-h-none h-[150vh] w-auto object-contain rounded-lg shadow-2xl cursor-zoom-out select-none shrink-0'
-                                    : 'max-w-[92vw] max-h-[86vh] w-auto h-auto object-contain rounded-xl shadow-2xl cursor-zoom-in select-none'
-                            }
-                        />
-                    </div>
-
-                    {/* Bottom Hint */}
-                    <div className="fixed bottom-4 left-1/2 -translate-x-1/2 z-[75] pointer-events-none">
-                        <span className="text-[11px] text-white/75 bg-black/60 border border-white/15 px-3 py-1 rounded-full backdrop-blur-md whitespace-nowrap">
-                            {lightboxZoomed
-                                ? (isEn ? 'Click photo to reset • Press Esc to close' : 'Klik foto untuk normal • Tekan Esc untuk tutup')
-                                : (isEn ? 'Click photo to zoom • Click outside or Esc to close' : 'Klik foto untuk perbesar • Klik luar / Esc untuk tutup')}
-                        </span>
-                    </div>
-                </div>
-            )}
+            <Suspense fallback={null}>
+                {lightboxImage && (
+                    <LightboxModal
+                        lightboxImage={lightboxImage}
+                        setLightboxImage={setLightboxImage}
+                        lightboxZoomed={lightboxZoomed}
+                        setLightboxZoomed={setLightboxZoomed}
+                        isEn={isEn}
+                    />
+                )}
+            </Suspense>
 
             {/* TOAST FEEDBACK NOTIFICATION */}
             {actionNotice && (
@@ -9534,774 +6761,72 @@ export default function LeanIndex({
                 </div>
             )}
 
-            {/* MODAL 5: ERP COLUMN CUSTOMIZER */}
-            {showColumnModal && (
-                <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/80 backdrop-blur-sm animate-in fade-in">
-                    <div className={`w-full max-w-md rounded-2xl border shadow-2xl overflow-hidden flex flex-col liquid-glass-modal ${
-                        isDark ? 'liquid-glass-dark text-white' : 'liquid-glass-light text-slate-900'
-                    }`}>
-                        {/* Header */}
-                        <div className={`p-4 border-b flex items-center justify-between liquid-glass-subtle ${
-                            isDark ? 'liquid-glass-dark border-white/10' : 'liquid-glass-light border-slate-200/70'
-                        }`}>
-                            <div className="flex items-center gap-2.5">
-                                <div className="w-8 h-8 rounded-lg bg-emerald-500/20 text-emerald-400 flex items-center justify-center font-bold">
-                                    <SlidersHorizontal className="w-4 h-4" />
-                                </div>
-                                <div>
-                                    <h3 className={`font-bold text-sm ${isDark ? 'text-white' : 'text-slate-900'}`}>{isEn ? 'Customize Data View' : 'Kustomisasi Tampilan Data'}</h3>
-                                    <p className={`text-[11px] ${isDark ? 'text-slate-400' : 'text-slate-500'}`}>
-                                        {isEn ? `Select fields to display (${activeColumnCount} of ${columnDefs.length} active)` : `Pilih data yang ingin dimunculkan (${activeColumnCount} dari ${columnDefs.length} aktif)`}
-                                    </p>
-                                </div>
-                            </div>
-                            <button
-                                onClick={() => setShowColumnModal(false)}
-                                className={`w-8 h-8 rounded-lg flex items-center justify-center transition-colors ${
-                                    isDark ? 'bg-slate-800 hover:bg-slate-700 text-slate-400 hover:text-white' : 'bg-slate-100 hover:bg-slate-200 text-slate-500 hover:text-slate-900'
-                                }`}
-                            >
-                                <X className="w-4 h-4" />
-                            </button>
-                        </div>
+            <Suspense fallback={null}>
+                {showColumnModal && (
+                    <ColumnCustomizerModal
+                        isDark={isDark}
+                        isEn={isEn}
+                        columnDefs={columnDefs}
+                        visibleColumns={visibleColumns}
+                        activeColumnCount={activeColumnCount}
+                        toggleColumn={toggleColumn}
+                        setAllColumns={setAllColumns}
+                        allColumnsSelected={allColumnsSelected}
+                        resetColumns={resetColumns}
+                        setShowColumnModal={setShowColumnModal}
+                        cardColorMode={cardColorMode}
+                        setCardColorMode={setCardColorMode}
+                        photoDisplayMode={photoDisplayMode}
+                        setPhotoDisplayMode={setPhotoDisplayMode}
+                        formatDeptDisplay={formatDeptDisplay}
+                    />
+                )}
 
-                        {/* Column Toggles & Card Color Mode */}
-                        <div className="p-4 space-y-2 max-h-[60vh] overflow-y-auto">
-                            {/* Card Accent Color Mode Selector */}
-                            <div
-                                className={`p-2.5 rounded-xl border space-y-2 mb-1 ${
-                                    isDark
-                                        ? 'bg-slate-800/75 border-slate-700/80'
-                                        : 'bg-slate-50/90 border-slate-200'
-                                }`}
-                            >
-                                <div className="flex items-center justify-between gap-2 flex-wrap">
-                                    <div className="flex items-center gap-2">
-                                        <Sparkles className="w-4 h-4 text-emerald-400 shrink-0" />
-                                        <span className={`text-xs font-semibold ${isDark ? 'text-white' : 'text-slate-900'}`}>
-                                            {isEn ? 'Card Accent Color' : 'Warna Kartu Isu'}
-                                        </span>
-                                    </div>
-                                    <div
-                                        role="group"
-                                        aria-label={isEn ? 'Card accent color' : 'Warna kartu isu'}
-                                        className={`inline-flex items-center p-0.5 rounded-lg border text-[11px] font-bold ${
-                                            isDark ? 'bg-slate-900 border-slate-700/80' : 'bg-slate-100 border-slate-300/80'
-                                        }`}
-                                    >
-                                        <button
-                                            type="button"
-                                            onClick={() => setCardColorMode('status')}
-                                            aria-pressed={cardColorMode === 'status'}
-                                            className={`px-2 py-1 rounded-md transition-all cursor-pointer ${
-                                                cardColorMode === 'status'
-                                                    ? 'bg-emerald-600 text-white keep-white shadow-xs'
-                                                    : isDark
-                                                    ? 'text-slate-400 hover:text-white'
-                                                    : 'text-slate-600 hover:text-slate-900'
-                                            }`}
-                                        >
-                                            {isEn ? 'Issue Status' : 'Status Isu'}
-                                        </button>
-                                        <button
-                                            type="button"
-                                            onClick={() => setCardColorMode('department')}
-                                            aria-pressed={cardColorMode === 'department'}
-                                            className={`px-2 py-1 rounded-md transition-all cursor-pointer ${
-                                                cardColorMode === 'department'
-                                                    ? 'bg-emerald-600 text-white keep-white shadow-xs'
-                                                    : isDark
-                                                    ? 'text-slate-400 hover:text-white'
-                                                    : 'text-slate-600 hover:text-slate-900'
-                                            }`}
-                                        >
-                                            {isEn ? 'Department' : 'Departemen'}
-                                        </button>
-                                    </div>
-                                </div>
+                {(issueToDelete || showRequestDeleteModal || showRejectDeleteModal) && (
+                    <DeleteModals
+                        isDark={isDark}
+                        isEn={isEn}
+                        issueToDelete={issueToDelete}
+                        closeDeleteModal={closeDeleteModal}
+                        isDeleting={isDeleting}
+                        deleteReason={deleteReason}
+                        setDeleteReason={setDeleteReason}
+                        handleDeleteConfirm={handleDeleteConfirm}
+                        renderModalBufferOverlay={renderModalBufferOverlay}
+                        currentUser={currentUser}
+                        myName={myName}
+                        myDept={myDept}
+                        formatDeptDisplay={formatDeptDisplay}
+                        showRequestDeleteModal={showRequestDeleteModal}
+                        setShowRequestDeleteModal={setShowRequestDeleteModal}
+                        isRequestingDelete={isRequestingDelete}
+                        requestDeleteReason={requestDeleteReason}
+                        setRequestDeleteReason={setRequestDeleteReason}
+                        handleRequestDeleteSubmit={handleRequestDeleteSubmit}
+                        showRejectDeleteModal={showRejectDeleteModal}
+                        setShowRejectDeleteModal={setShowRejectDeleteModal}
+                        isRejectingDelete={isRejectingDelete}
+                        rejectDeleteReason={rejectDeleteReason}
+                        setRejectDeleteReason={setRejectDeleteReason}
+                        handleRejectDeleteSubmit={handleRejectDeleteSubmit}
+                    />
+                )}
 
-                                {cardColorMode === 'department' && (
-                                    <div
-                                        className={`pt-2 border-t flex flex-wrap gap-1.5 ${
-                                            isDark ? 'border-slate-700/70' : 'border-slate-200/80'
-                                        }`}
-                                    >
-                                        {DEPARTMENT_CARD_PALETTE.map((item) => (
-                                            <span
-                                                key={item.dept}
-                                                className={`inline-flex items-center gap-1.5 px-2 py-0.5 rounded-md border text-[10px] font-semibold ${
-                                                    isDark
-                                                        ? 'bg-slate-900/80 border-slate-700/80 text-slate-200'
-                                                        : 'bg-white border-slate-200 text-slate-700'
-                                                }`}
-                                            >
-                                                <span className={`w-2 h-2 rounded-full shrink-0 ${item.swatch}`} />
-                                                <span>{formatDeptDisplay(item.dept)}</span>
-                                            </span>
-                                        ))}
-                                    </div>
-                                )}
-                            </div>
-
-                            {columnDefs.map((col) => {
-                                const isVisible = !!visibleColumns[col.id];
-                                return (
-                                    <div key={col.id} className="space-y-1.5">
-                                        <button
-                                            type="button"
-                                            onClick={() => toggleColumn(col.id)}
-                                            className={`w-full flex items-center justify-between p-2.5 rounded-xl border text-xs font-semibold transition-all ${
-                                                isVisible
-                                                    ? isDark
-                                                        ? 'bg-slate-800/90 border-emerald-500/50 text-white'
-                                                        : 'bg-emerald-50/70 border-emerald-300 text-slate-900'
-                                                    : isDark
-                                                    ? 'bg-slate-900/60 border-slate-800 text-slate-500 hover:border-slate-700'
-                                                    : 'bg-slate-50 border-slate-200 text-slate-400 hover:border-slate-300'
-                                            }`}
-                                        >
-                                            <div className="flex items-center gap-2.5">
-                                                {(() => {
-                                                    const ColIcon = col.icon;
-                                                    return <ColIcon className={`w-4 h-4 shrink-0 ${isVisible ? 'text-emerald-400' : 'text-slate-400'}`} />;
-                                                })()}
-                                                <span className={isVisible ? (isDark ? 'text-white font-semibold' : 'text-slate-900 font-semibold') : (isDark ? 'text-slate-400' : 'text-slate-500')}>{col.label}</span>
-                                            </div>
-                                            <div className="flex items-center gap-1.5">
-                                                {isVisible ? (
-                                                    <span className={`flex items-center gap-1 text-[11px] px-2 py-0.5 rounded border ${
-                                                        isDark ? 'text-emerald-400 bg-emerald-950/80 border-emerald-800/60' : 'text-emerald-800 bg-emerald-100 border-emerald-300'
-                                                    }`}>
-                                                        <Eye className="w-3 h-3" />
-                                                        {isEn ? 'Shown' : 'Tampil'}
-                                                    </span>
-                                                ) : (
-                                                    <span className={`flex items-center gap-1 text-[11px] px-2 py-0.5 rounded border ${
-                                                        isDark ? 'text-slate-500 bg-slate-800/60 border-slate-800' : 'text-slate-500 bg-slate-200 border-slate-300'
-                                                    }`}>
-                                                        <EyeOff className="w-3 h-3" />
-                                                        {isEn ? 'Hidden' : 'Disembunyikan'}
-                                                    </span>
-                                                )}
-                                            </div>
-                                        </button>
-
-                                        {col.id === 'photo' && isVisible && (
-                                            <div
-                                                className={`ml-3 pl-3 border-l-2 flex items-center justify-between gap-2 py-1 ${
-                                                    isDark ? 'border-emerald-500/40' : 'border-emerald-300'
-                                                }`}
-                                            >
-                                                <span className={`text-[11px] font-semibold ${isDark ? 'text-slate-300' : 'text-slate-600'}`}>
-                                                    {isEn ? 'Card Photo Size' : 'Ukuran Foto di Kartu'}
-                                                </span>
-                                                <div
-                                                    role="group"
-                                                    aria-label={isEn ? 'Card photo size' : 'Ukuran foto di kartu'}
-                                                    className={`inline-flex items-center p-0.5 rounded-lg border text-[11px] font-bold ${
-                                                        isDark ? 'bg-slate-900 border-slate-700/80' : 'bg-slate-100 border-slate-300/80'
-                                                    }`}
-                                                >
-                                                    <button
-                                                        type="button"
-                                                        onClick={() => setPhotoDisplayMode('compact')}
-                                                        aria-pressed={photoDisplayMode === 'compact'}
-                                                        className={`px-2 py-1 rounded-md transition-all cursor-pointer ${
-                                                            photoDisplayMode === 'compact'
-                                                                ? 'bg-emerald-600 text-white keep-white shadow-xs'
-                                                                : isDark
-                                                                ? 'text-slate-400 hover:text-white'
-                                                                : 'text-slate-600 hover:text-slate-900'
-                                                        }`}
-                                                    >
-                                                        {isEn ? 'Compact' : 'Ringkas'}
-                                                    </button>
-                                                    <button
-                                                        type="button"
-                                                        onClick={() => setPhotoDisplayMode('original')}
-                                                        aria-pressed={photoDisplayMode === 'original'}
-                                                        className={`px-2 py-1 rounded-md transition-all cursor-pointer ${
-                                                            photoDisplayMode === 'original'
-                                                                ? 'bg-emerald-600 text-white keep-white shadow-xs'
-                                                                : isDark
-                                                                ? 'text-slate-400 hover:text-white'
-                                                                : 'text-slate-600 hover:text-slate-900'
-                                                        }`}
-                                                    >
-                                                        {isEn ? 'Original' : 'Ukuran Asli'}
-                                                    </button>
-                                                </div>
-                                            </div>
-                                        )}
-                                    </div>
-                                );
-                            })}
-                        </div>
-
-                        {/* Actions Footer */}
-                        <div className={`p-3 border-t flex items-center justify-between gap-2 ${
-                            isDark ? 'border-slate-800 bg-slate-950/60' : 'border-slate-200 bg-slate-50'
-                        }`}>
-                            <div className="flex items-center gap-1">
-                                <button
-                                    type="button"
-                                    onClick={() => setAllColumns(!allColumnsSelected)}
-                                    className={`px-2.5 py-1.5 text-[11px] rounded-lg transition-colors cursor-pointer ${
-                                        isDark ? 'text-slate-300 hover:text-white bg-slate-800 hover:bg-slate-700' : 'text-slate-700 hover:text-slate-900 bg-slate-200 hover:bg-slate-300'
-                                    }`}
-                                >
-                                    {allColumnsSelected
-                                        ? (isEn ? 'Hide All' : 'Sembunyikan Semua')
-                                        : (isEn ? 'Select All' : 'Pilih Semua')}
-                                </button>
-                                <button
-                                    type="button"
-                                    onClick={resetColumns}
-                                    title={isEn ? 'Reset fields, photo size & card colors to default' : 'Kembalikan kolom, ukuran foto & warna kartu ke bawaan'}
-                                    className={`px-2.5 py-1.5 text-[11px] rounded-lg transition-colors flex items-center gap-1 cursor-pointer ${
-                                        isDark ? 'text-slate-400 hover:text-slate-200 bg-slate-800/60 hover:bg-slate-800' : 'text-slate-600 hover:text-slate-800 bg-slate-200 hover:bg-slate-300'
-                                    }`}
-                                >
-                                    <RotateCcw className="w-3 h-3" />
-                                    Reset
-                                </button>
-                            </div>
-                            <button
-                                type="button"
-                                onClick={() => setShowColumnModal(false)}
-                                className="px-4 py-1.5 rounded-lg bg-emerald-600 hover:bg-emerald-500 text-white text-xs font-bold shadow-md transition-all"
-                            >
-                                {isEn ? 'Done' : 'Selesai'}
-                            </button>
-                        </div>
-                    </div>
-                </div>
-            )}
-
-            {/* MODAL: DELETE / SOFT DELETE ISSUE */}
-            {issueToDelete && (
-                <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/85 backdrop-blur-sm animate-in fade-in">
-                    <div className={`relative w-full max-w-md border rounded-2xl shadow-2xl overflow-hidden flex flex-col liquid-glass-modal ${
-                        isDark ? 'liquid-glass-dark' : 'liquid-glass-light'
-                    }`}>
-                        {renderModalBufferOverlay('delete')}
-                        <div className="p-4 border-b border-slate-800 bg-rose-950/30 flex items-center justify-between">
-                            <div className="flex items-center gap-2.5">
-                                <div className="w-8 h-8 rounded-lg bg-rose-500/20 text-rose-400 flex items-center justify-center font-bold">
-                                    <Trash2 className="w-4 h-4" />
-                                </div>
-                                <div>
-                                    <h3 className="font-bold text-sm text-white">{isEn ? 'Delete Ticket' : 'Hapus Tiket'} #{issueToDelete.issue_code || ('LEAN-' + issueToDelete.id)}</h3>
-                                    <p className="text-[11px] text-slate-400">{isEn ? 'Soft Delete & Spreadsheet Sync' : 'Soft Delete & Sinkronisasi Spreadsheet'}</p>
-                                </div>
-                            </div>
-                            <button
-                                onClick={closeDeleteModal}
-                                disabled={isDeleting}
-                                className="w-8 h-8 rounded-lg bg-slate-800 hover:bg-slate-700 text-slate-400 hover:text-white flex items-center justify-center transition-colors"
-                            >
-                                <X className="w-4 h-4" />
-                            </button>
-                        </div>
-
-                        <div className="p-5 space-y-4">
-                            <div className="p-3 bg-slate-800/80 border border-slate-700 rounded-xl space-y-1">
-                                <div className="text-xs font-bold text-white line-clamp-2">{issueToDelete.title}</div>
-                                <div className="text-[11px] text-slate-400 flex items-center gap-2">
-                                    <span>{isEn ? 'Location:' : 'Lokasi:'} <strong className="text-slate-300">{issueToDelete.location}</strong></span>
-                                    <span>•</span>
-                                    <span>{isEn ? 'Reporter:' : 'Pelapor:'} <strong className="text-slate-300">{issueToDelete.reporter_name}</strong></span>
-                                </div>
-                            </div>
-
-                            <div className="p-3 bg-amber-950/30 border border-amber-500/30 rounded-xl text-xs space-y-1 text-amber-200/90 leading-relaxed">
-                                <p className="font-semibold text-amber-300 flex items-center gap-1.5">
-                                    <AlertTriangle className="w-3.5 h-3.5 shrink-0" />
-                                    {isEn ? 'Data Integrity Policy:' : 'Kebijakan Integritas Data:'}
-                                </p>
-                                <ul className="list-disc list-inside space-y-0.5 text-[11px] text-amber-200/80">
-                                    {isEn ? (
-                                        <li>Your name, deletion reason &amp; timestamp will be logged in the Audit Trail.</li>
-                                    ) : (
-                                        <li>Nama Anda, alasan penghapusan &amp; waktu akan dicatat di Audit Trail.</li>
-                                    )}
-                                </ul>
-                            </div>
-
-                            <div>
-                                <div className="flex items-center justify-between gap-2 mb-1.5">
-                                    <label htmlFor="lean-delete-reason" className="block text-xs font-semibold text-slate-200">
-                                        {isEn ? 'Deletion Reason (Required):' : 'Alasan Penghapusan (Wajib Diisi):'} <span className="text-rose-400">*</span>
-                                    </label>
-                                    <span className={`text-[10px] font-semibold ${
-                                        deleteReason.trim().length >= 5 ? 'text-emerald-400' : 'text-amber-300'
-                                    }`}>
-                                        {deleteReason.trim().length}/5 {isEn ? 'min' : 'min.'}
-                                    </span>
-                                </div>
-                                <div className="flex flex-wrap gap-1.5 mb-2">
-                                    {(isEn
-                                        ? ['Duplicate report', 'Wrong / test entry', 'Resolved outside system']
-                                        : ['Laporan duplikat', 'Salah input / uji coba', 'Selesai di luar sistem']
-                                    ).map((preset) => (
-                                        <button
-                                            key={preset}
-                                            type="button"
-                                            onClick={() => setDeleteReason(preset)}
-                                            disabled={isDeleting}
-                                            className={`px-2 py-1 rounded-lg text-[10.5px] font-semibold border transition cursor-pointer ${
-                                                deleteReason.trim() === preset
-                                                    ? 'bg-rose-600/30 border-rose-400/60 text-rose-200'
-                                                    : 'bg-slate-800/80 hover:bg-slate-700 border-slate-700 text-slate-300'
-                                            }`}
-                                        >
-                                            {preset}
-                                        </button>
-                                    ))}
-                                </div>
-                                <textarea
-                                    id="lean-delete-reason"
-                                    rows={2}
-                                    value={deleteReason}
-                                    onChange={(e) => setDeleteReason(e.target.value)}
-                                    disabled={isDeleting}
-                                    placeholder={isEn
-                                        ? 'Explain why this ticket should be archived (min 5 chars)...'
-                                        : 'Jelaskan alasan tiket ini dihapus (minimal 5 karakter)...'}
-                                    className="w-full rounded-xl bg-slate-900/80 border border-slate-700 focus:border-rose-500 focus:ring-1 focus:ring-rose-500 px-3 py-2 text-xs text-white placeholder-slate-500"
-                                />
-                            </div>
-
-                            <div>
-                                <label className="block text-xs font-semibold text-slate-300 mb-1.5">
-                                    {isEn ? 'Deleted By Authenticated Account:' : 'Dihapus Oleh Akun Terautentikasi:'}
-                                </label>
-                                <div className="w-full bg-slate-800/70 border border-slate-700 rounded-xl px-3 py-2 text-slate-200 text-xs font-semibold flex items-center justify-between gap-2">
-                                    <span className="truncate">{currentUser?.staff_name || myName}</span>
-                                    <span className="text-[10px] px-2 py-0.5 rounded bg-slate-900 border border-slate-700 text-slate-400 shrink-0">
-                                        {currentUser?.is_admin ? 'Admin' : formatDeptDisplay(myDept)}
-                                    </span>
-                                </div>
-                            </div>
-                        </div>
-
-                        <div className="p-4 border-t border-slate-800 bg-slate-950/80 flex items-center justify-end gap-2.5">
-                            <button
-                                type="button"
-                                onClick={closeDeleteModal}
-                                disabled={isDeleting}
-                                className="px-4 py-2 rounded-xl bg-slate-800 hover:bg-slate-700 text-slate-300 text-xs font-semibold transition"
-                            >
-                                {isEn ? 'Cancel' : 'Batal'}
-                            </button>
-                            <button
-                                type="button"
-                                onClick={handleDeleteConfirm}
-                                disabled={isDeleting || deleteReason.trim().length < 5}
-                                className="px-4 py-2 rounded-xl bg-rose-600 hover:bg-rose-500 text-white text-xs font-bold shadow-md shadow-rose-600/30 flex items-center gap-1.5 transition disabled:opacity-50 cursor-pointer disabled:cursor-not-allowed"
-                            >
-                                <Trash2 className={`w-3.5 h-3.5 ${isDeleting ? 'animate-spin' : ''}`} />
-                                <span>{isDeleting ? (isEn ? 'Deleting...' : 'Menghapus...') : (isEn ? 'Delete Ticket' : 'Hapus Tiket')}</span>
-                            </button>
-                        </div>
-                    </div>
-                </div>
-            )}
-
-            {/* MODAL: REQUEST DELETE TO ADMIN */}
-            {showRequestDeleteModal && (
-                <div className="fixed inset-0 z-[65] flex items-center justify-center p-4 bg-black/85 backdrop-blur-sm animate-in fade-in">
-                    <div className={`relative w-full max-w-md border rounded-2xl shadow-2xl overflow-hidden flex flex-col liquid-glass-modal ${
-                        isDark ? 'liquid-glass-dark' : 'liquid-glass-light'
-                    }`}>
-                        <div className="p-4 border-b border-slate-800 bg-amber-950/30 flex items-center justify-between">
-                            <div className="flex items-center gap-2.5">
-                                <div className="w-8 h-8 rounded-lg bg-rose-500/20 text-rose-400 flex items-center justify-center font-bold">
-                                    <Send className="w-4 h-4" />
-                                </div>
-                                <div>
-                                    <h3 className={`font-bold text-sm ${isDark ? 'text-white' : 'text-slate-900'}`}>
-                                        {isEn ? 'Request Admin Delete' : 'Ajukan Hapus ke Admin'} #{showRequestDeleteModal.issue_code || ('LEAN-' + showRequestDeleteModal.id)}
-                                    </h3>
-                                    <p className={`text-[11px] ${isDark ? 'text-slate-400' : 'text-slate-500'}`}>
-                                        {isEn ? 'Sends direct WhatsApp alert & dashboard notification to Admin' : 'Kirim notifikasi WhatsApp langsung & dashboard ke Admin'}
-                                    </p>
-                                </div>
-                            </div>
-                            <button
-                                type="button"
-                                onClick={() => setShowRequestDeleteModal(null)}
-                                disabled={isRequestingDelete}
-                                className="w-8 h-8 rounded-lg bg-slate-800 hover:bg-slate-700 text-slate-400 hover:text-white flex items-center justify-center transition-colors cursor-pointer"
-                            >
-                                <X className="w-4 h-4" />
-                            </button>
-                        </div>
-
-                        <form onSubmit={handleRequestDeleteSubmit} className="p-5 space-y-4">
-                            <div className={`p-3 border rounded-xl space-y-1 ${
-                                isDark ? 'bg-slate-800/80 border-slate-700' : 'bg-slate-50 border-slate-200'
-                            }`}>
-                                <div className={`text-xs font-bold line-clamp-2 ${isDark ? 'text-white' : 'text-slate-900'}`}>
-                                    {showRequestDeleteModal.title}
-                                </div>
-                                <div className={`text-[11px] flex items-center gap-2 flex-wrap ${isDark ? 'text-slate-400' : 'text-slate-600'}`}>
-                                    <span>{isEn ? 'Location:' : 'Lokasi:'} <strong className={isDark ? 'text-slate-300' : 'text-slate-800'}>{showRequestDeleteModal.location}</strong></span>
-                                    <span>&bull;</span>
-                                    <span>{isEn ? 'Status:' : 'Status:'} <strong className={isDark ? 'text-slate-300' : 'text-slate-800'}>{String(showRequestDeleteModal.status || 'open').toUpperCase()}</strong></span>
-                                </div>
-                            </div>
-
-                            <div>
-                                <div className="flex items-center justify-between gap-2 mb-1.5">
-                                    <label htmlFor="lean-request-delete-reason" className={`block text-xs font-semibold ${isDark ? 'text-slate-200' : 'text-slate-800'}`}>
-                                        {isEn ? 'Deletion Request Reason (Required):' : 'Alasan Pengajuan Hapus (Wajib):'} <span className="text-rose-400">*</span>
-                                    </label>
-                                    <span className={`text-[10px] font-semibold tabular-nums ${
-                                        requestDeleteReason.trim().length >= 5 ? 'text-emerald-400' : 'text-amber-300'
-                                    }`}>
-                                        {requestDeleteReason.trim().length}/500 ({isEn ? 'min 5' : 'min. 5'})
-                                    </span>
-                                </div>
-                                <div className="flex flex-wrap gap-1.5 mb-2">
-                                    {(isEn
-                                        ? ['Duplicate report', 'Wrong title / department', 'Wrong entry / test', 'No longer needed']
-                                        : ['Laporan duplikat', 'Salah judul / departemen', 'Salah input / uji coba', 'Tidak jadi dilaporkan']
-                                    ).map((preset) => (
-                                        <button
-                                            key={preset}
-                                            type="button"
-                                            onClick={() => setRequestDeleteReason(preset)}
-                                            disabled={isRequestingDelete}
-                                            className={`px-2 py-1 rounded-lg text-[10.5px] font-semibold border transition cursor-pointer ${
-                                                requestDeleteReason.trim() === preset
-                                                    ? 'bg-rose-600/30 border-rose-400/60 text-rose-200'
-                                                    : isDark
-                                                        ? 'bg-slate-800/80 hover:bg-slate-700 border-slate-700 text-slate-300'
-                                                        : 'bg-slate-100 hover:bg-slate-200 border-slate-300 text-slate-700'
-                                            }`}
-                                        >
-                                            {preset}
-                                        </button>
-                                    ))}
-                                </div>
-                                <textarea
-                                    id="lean-request-delete-reason"
-                                    rows={3}
-                                    maxLength={500}
-                                    value={requestDeleteReason}
-                                    onChange={(e) => setRequestDeleteReason(e.target.value)}
-                                    disabled={isRequestingDelete}
-                                    placeholder={isEn
-                                        ? 'Explain why Admin should delete this ticket (min 5 chars)...'
-                                        : 'Jelaskan mengapa Admin perlu menghapus tiket ini (minimal 5 karakter)...'}
-                                    className={`w-full rounded-xl border px-3 py-2 text-xs focus:outline-none focus:border-rose-500 ${
-                                        isDark
-                                            ? 'bg-slate-900/80 border-slate-700 text-white placeholder-slate-500'
-                                            : 'bg-white border-slate-300 text-slate-900 placeholder-slate-400'
-                                    }`}
-                                />
-                            </div>
-
-                            <div className="pt-1 flex items-center justify-end gap-2.5">
-                                <button
-                                    type="button"
-                                    onClick={() => setShowRequestDeleteModal(null)}
-                                    disabled={isRequestingDelete}
-                                    className="px-4 py-2 rounded-xl bg-slate-800 hover:bg-slate-700 text-slate-300 text-xs font-semibold transition cursor-pointer"
-                                >
-                                    {isEn ? 'Cancel' : 'Batal'}
-                                </button>
-                                <button
-                                    type="submit"
-                                    disabled={isRequestingDelete || requestDeleteReason.trim().length < 5}
-                                    className="px-4 py-2 rounded-xl bg-rose-600 hover:bg-rose-500 text-white text-xs font-bold shadow-md shadow-rose-600/30 flex items-center gap-1.5 transition disabled:opacity-50 cursor-pointer disabled:cursor-not-allowed"
-                                >
-                                    {isRequestingDelete ? (
-                                        <Loader2 className="w-3.5 h-3.5 animate-spin" />
-                                    ) : (
-                                        <Send className="w-3.5 h-3.5" />
-                                    )}
-                                    <span>{isRequestingDelete ? (isEn ? 'Sending...' : 'Mengirim...') : (isEn ? 'Send Request' : 'Kirim Pengajuan')}</span>
-                                </button>
-                            </div>
-                        </form>
-                    </div>
-                </div>
-            )}
-
-            {/* MODAL: REJECT DELETE REQUEST (ADMIN ONLY) */}
-            {showRejectDeleteModal && (
-                <div className="fixed inset-0 z-[66] flex items-center justify-center p-4 bg-black/85 backdrop-blur-sm animate-in fade-in">
-                    <div className={`relative w-full max-w-md border rounded-2xl shadow-2xl overflow-hidden flex flex-col liquid-glass-modal ${
-                        isDark ? 'liquid-glass-dark' : 'liquid-glass-light'
-                    }`}>
-                        <div className="p-4 border-b border-slate-800 bg-amber-950/35 flex items-center justify-between">
-                            <div className="flex items-center gap-2.5">
-                                <div className="w-8 h-8 rounded-lg bg-amber-500/20 text-amber-400 flex items-center justify-center font-bold">
-                                    <XCircle className="w-4 h-4" />
-                                </div>
-                                <div>
-                                    <h3 className={`font-bold text-sm ${isDark ? 'text-white' : 'text-slate-900'}`}>
-                                        {isEn ? 'Reject Deletion Request' : 'Tolak Permintaan Hapus'} #{showRejectDeleteModal.issue_code || ('LEAN-' + showRejectDeleteModal.id)}
-                                    </h3>
-                                    <p className={`text-[11px] ${isDark ? 'text-slate-400' : 'text-slate-500'}`}>
-                                        {isEn ? 'Notifies requester via WhatsApp, Web Push & Dashboard' : 'Memberi tahu pemohon lewat WhatsApp, Web Push & Dashboard'}
-                                    </p>
-                                </div>
-                            </div>
-                            <button
-                                type="button"
-                                onClick={() => setShowRejectDeleteModal(null)}
-                                disabled={isRejectingDelete}
-                                className="w-8 h-8 rounded-lg bg-slate-800 hover:bg-slate-700 text-slate-400 hover:text-white flex items-center justify-center transition-colors cursor-pointer"
-                            >
-                                <X className="w-4 h-4" />
-                            </button>
-                        </div>
-
-                        <form onSubmit={handleRejectDeleteSubmit} className="p-5 space-y-4">
-                            <div className={`p-3 border rounded-xl space-y-1 ${
-                                isDark ? 'bg-slate-800/80 border-slate-700' : 'bg-slate-50 border-slate-200'
-                            }`}>
-                                <div className={`text-xs font-bold line-clamp-2 ${isDark ? 'text-white' : 'text-slate-900'}`}>
-                                    {showRejectDeleteModal.title}
-                                </div>
-                                <div className={`text-[11px] flex items-center gap-2 flex-wrap ${isDark ? 'text-slate-400' : 'text-slate-600'}`}>
-                                    <span>{isEn ? 'Location:' : 'Lokasi:'} <strong className={isDark ? 'text-slate-300' : 'text-slate-800'}>{showRejectDeleteModal.location}</strong></span>
-                                    <span>&bull;</span>
-                                    <span>{isEn ? 'Status:' : 'Status:'} <strong className={isDark ? 'text-slate-300' : 'text-slate-800'}>{String(showRejectDeleteModal.status || 'open').toUpperCase()}</strong></span>
-                                </div>
-                            </div>
-
-                            <div>
-                                <div className="flex items-center justify-between gap-2 mb-1.5">
-                                    <label htmlFor="lean-reject-delete-reason" className={`block text-xs font-semibold ${isDark ? 'text-slate-200' : 'text-slate-800'}`}>
-                                        {isEn ? 'Rejection Reason (Required):' : 'Alasan Penolakan (Wajib):'} <span className="text-rose-400">*</span>
-                                    </label>
-                                    <span className={`text-[10px] font-semibold tabular-nums ${
-                                        rejectDeleteReason.trim().length >= 5 ? 'text-emerald-400' : 'text-amber-300'
-                                    }`}>
-                                        {rejectDeleteReason.trim().length}/500 ({isEn ? 'min 5' : 'min. 5'})
-                                    </span>
-                                </div>
-                                <div className="flex flex-wrap gap-1.5 mb-2">
-                                    {(isEn
-                                        ? ['Valid ticket / needs work', 'Not a duplicate report', 'Reason unclear — please clarify', 'Already being handled']
-                                        : ['Tiket masih valid / perlu dikerjakan', 'Bukan laporan duplikat', 'Alasan kurang jelas — mohon lengkapi', 'Sudah dalam proses penanganan']
-                                    ).map((preset) => (
-                                        <button
-                                            key={preset}
-                                            type="button"
-                                            onClick={() => setRejectDeleteReason(preset)}
-                                            disabled={isRejectingDelete}
-                                            className={`px-2 py-1 rounded-lg text-[10.5px] font-semibold border transition cursor-pointer ${
-                                                rejectDeleteReason.trim() === preset
-                                                    ? 'bg-amber-600/30 border-amber-400/60 text-amber-200'
-                                                    : isDark
-                                                        ? 'bg-slate-800/80 hover:bg-slate-700 border-slate-700 text-slate-300'
-                                                        : 'bg-slate-100 hover:bg-slate-200 border-slate-300 text-slate-700'
-                                            }`}
-                                        >
-                                            {preset}
-                                        </button>
-                                    ))}
-                                </div>
-                                <textarea
-                                    id="lean-reject-delete-reason"
-                                    rows={3}
-                                    maxLength={500}
-                                    value={rejectDeleteReason}
-                                    onChange={(e) => setRejectDeleteReason(e.target.value)}
-                                    disabled={isRejectingDelete}
-                                    placeholder={isEn
-                                        ? 'Explain why this deletion request is rejected (min 5 chars)...'
-                                        : 'Jelaskan alasan penolakan permintaan hapus ini (minimal 5 karakter)...'}
-                                    className={`w-full rounded-xl border px-3 py-2 text-xs focus:outline-none focus:border-amber-500 ${
-                                        isDark
-                                            ? 'bg-slate-900/80 border-slate-700 text-white placeholder-slate-500'
-                                            : 'bg-white border-slate-300 text-slate-900 placeholder-slate-400'
-                                    }`}
-                                />
-                            </div>
-
-                            <div className="pt-1 flex items-center justify-end gap-2.5">
-                                <button
-                                    type="button"
-                                    onClick={() => setShowRejectDeleteModal(null)}
-                                    disabled={isRejectingDelete}
-                                    className="px-4 py-2 rounded-xl bg-slate-800 hover:bg-slate-700 text-slate-300 text-xs font-semibold transition cursor-pointer"
-                                >
-                                    {isEn ? 'Cancel' : 'Batal'}
-                                </button>
-                                <button
-                                    type="submit"
-                                    disabled={isRejectingDelete || rejectDeleteReason.trim().length < 5}
-                                    className="px-4 py-2 rounded-xl bg-amber-600 hover:bg-amber-500 text-white text-xs font-bold shadow-md shadow-amber-600/30 flex items-center gap-1.5 transition disabled:opacity-50 cursor-pointer disabled:cursor-not-allowed"
-                                >
-                                    {isRejectingDelete ? (
-                                        <Loader2 className="w-3.5 h-3.5 animate-spin" />
-                                    ) : (
-                                        <XCircle className="w-3.5 h-3.5" />
-                                    )}
-                                    <span>{isRejectingDelete ? (isEn ? 'Rejecting...' : 'Menolak...') : (isEn ? 'Reject Request' : 'Tolak Permintaan')}</span>
-                                </button>
-                            </div>
-                        </form>
-                    </div>
-                </div>
-            )}
-
-            {/* MODAL 6: OFFLINE OUTBOX MODAL (HP LOCAL STORAGE QUEUE) */}
-            {showOutboxModal && (
-                <div className="fixed inset-0 z-50 flex items-end sm:items-center justify-center p-0 sm:p-4 bg-black/80 backdrop-blur-sm animate-in fade-in">
-                    <div className={`relative w-full max-w-lg border rounded-t-2xl sm:rounded-2xl shadow-2xl overflow-hidden max-h-[85vh] flex flex-col liquid-glass-modal ${
-                        isDark ? 'liquid-glass-dark' : 'liquid-glass-light'
-                    }`}>
-                        {renderModalBufferOverlay('outbox')}
-                        {/* Header */}
-                        <div className={`p-4 border-b flex items-center justify-between liquid-glass-subtle ${
-                            isDark ? 'liquid-glass-dark border-white/10' : 'liquid-glass-light border-slate-200/70'
-                        }`}>
-                            <div className="flex items-center gap-2.5">
-                                <div className="w-8 h-8 rounded-lg bg-amber-500/20 text-amber-500 flex items-center justify-center">
-                                    <CloudUpload className="w-4 h-4" />
-                                </div>
-                                <div>
-                                    <h3 className={`font-bold text-sm ${isDark ? 'text-white' : 'text-slate-900'}`}>
-                                        {isEn ? 'Device Offline Queue (Outbox)' : 'Antrean Offline HP (Outbox)'}
-                                    </h3>
-                                    <p className="text-[11px] text-slate-400">
-                                        {outboxTickets.length} {isEn ? 'ticket(s) saved in device memory' : 'tiket tersimpan di memori perangkat'}
-                                    </p>
-                                </div>
-                            </div>
-                            <button
-                                onClick={() => setShowOutboxModal(false)}
-                                className="w-8 h-8 rounded-lg bg-slate-800 hover:bg-slate-700 text-slate-400 hover:text-white flex items-center justify-center transition-colors cursor-pointer"
-                            >
-                                <X className="w-4 h-4" />
-                            </button>
-                        </div>
-
-                        {/* Outbox Content List */}
-                        <div className="p-4 overflow-y-auto space-y-3 flex-1">
-                            {outboxTickets.length === 0 ? (
-                                <div className="text-center py-8 text-slate-400">
-                                    <CheckCircle2 className="w-10 h-10 mx-auto text-emerald-500 mb-2 opacity-80" />
-                                    <p className="font-bold text-xs">{isEn ? 'Queue Clean / Empty' : 'Antrean Bersih / Kosong'}</p>
-                                    <p className="text-[11px] mt-0.5 max-w-xs mx-auto">
-                                        {isEn
-                                            ? 'All reports from this device have been sent to the Cloud server and synced to Google Sheets.'
-                                            : 'Semua laporan dari HP ini telah berhasil dikirim ke server Cloud dan disinkronkan ke Google Sheets.'}
-                                    </p>
-                                </div>
-                            ) : (
-                                outboxTickets.map((item) => (
-                                    <div
-                                        key={item.id}
-                                        className={`p-3 rounded-xl border flex gap-3 items-start justify-between transition-all ${
-                                            isDark ? 'bg-slate-800/80 border-slate-700' : 'bg-slate-50 border-slate-200 shadow-xs'
-                                        }`}
-                                    >
-                                        {/* Photo thumbnail */}
-                                        <div className="w-14 h-14 rounded-lg bg-slate-800 border border-slate-700 flex items-center justify-center overflow-hidden shrink-0">
-                                            {item.imagePreview ? (
-                                                <img src={item.imagePreview} alt={isEn ? 'Photo' : 'Foto'} className="w-full h-full object-cover" />
-                                            ) : (
-                                                <img
-                                                    src="/logo.png"
-                                                    alt=""
-                                                    loading="lazy"
-                                                    decoding="async"
-                                                    className="w-8 h-8 object-contain brightness-0 invert opacity-45 pointer-events-none"
-                                                />
-                                            )}
-                                        </div>
-
-                                        {/* Ticket Details */}
-                                        <div className="min-w-0 flex-1">
-                                            <h4 className={`font-bold text-xs truncate ${isDark ? 'text-white' : 'text-slate-900'}`}>
-                                                {item.title}
-                                            </h4>
-                                            <div className="flex items-center gap-1.5 text-[10.5px] text-slate-400 mt-0.5">
-                                                <MapPin className="w-3 h-3 text-emerald-400 shrink-0" />
-                                                <span className="truncate">{item.location}</span>
-                                            </div>
-                                            <div className="flex flex-wrap items-center gap-1 mt-1.5">
-                                                {item.target_departments?.map((d) => (
-                                                    <span key={d} className="text-[9.5px] px-1.5 py-0.2 rounded bg-indigo-500/20 text-indigo-300 font-semibold border border-indigo-500/30">
-                                                        {formatDeptDisplay(d)}
-                                                    </span>
-                                                ))}
-                                                <span className="text-[9.5px] text-slate-500 ml-auto">
-                                                    {new Date(item.createdAt).toLocaleTimeString(isEn ? 'en-US' : 'id-ID', { hour: '2-digit', minute: '2-digit' })}
-                                                </span>
-                                            </div>
-                                            {item.estimated_completion_at && (
-                                                <div className="mt-1 inline-flex items-center gap-1 px-1.5 py-0.5 rounded text-[9.5px] font-semibold bg-amber-500/15 text-amber-300 border border-amber-500/30">
-                                                    <CalendarClock className="w-2.5 h-2.5 shrink-0" />
-                                                    <span>
-                                                        {isEn ? 'Target:' : 'Target:'}{' '}
-                                                        {formatEtaDisplayWib(item.estimated_completion_at, isEn, true)}
-                                                    </span>
-                                                </div>
-                                            )}
-                                            {item.errorMessage && (
-                                                <p className="text-[10px] text-rose-400 mt-1 bg-rose-950/40 px-2 py-0.5 rounded border border-rose-800/40 truncate">
-                                                    {isEn ? 'Failed:' : 'Gagal:'} {item.errorMessage}
-                                                </p>
-                                            )}
-                                        </div>
-
-                                        {/* Delete Action */}
-                                        <button
-                                            type="button"
-                                            onClick={() => handleDeleteOutboxItem(item.id)}
-                                            className="p-1.5 rounded-lg hover:bg-rose-500/20 text-slate-400 hover:text-rose-400 transition-colors shrink-0 cursor-pointer"
-                                            title={isEn ? 'Cancel and delete this draft' : 'Batalkan dan hapus draf ini'}
-                                        >
-                                            <Trash2 className="w-4 h-4" />
-                                        </button>
-                                    </div>
-                                ))
-                            )}
-                        </div>
-
-                        {/* Footer */}
-                        <div className={`p-3.5 border-t flex items-center justify-between gap-3 ${
-                            isDark ? 'border-slate-800 bg-slate-950/60' : 'border-slate-200 bg-slate-50'
-                        }`}>
-                            <div className="flex items-center gap-2">
-                                <span className={`w-2 h-2 rounded-full ${isOnline ? 'bg-emerald-500' : 'bg-rose-500'}`} />
-                                <span className={`text-[11px] font-semibold ${isDark ? 'text-slate-300' : 'text-slate-600'}`}>
-                                    {isOnline ? (isEn ? 'Online (Ready to Send)' : 'Online (Siap Kirim)') : (isEn ? 'Offline (Waiting for Signal)' : 'Offline (Menunggu Sinyal)')}
-                                </span>
-                            </div>
-                            {outboxTickets.length > 0 && (
-                                <button
-                                    type="button"
-                                    onClick={handleManualSync}
-                                    disabled={!isOnline || isSyncingOutbox}
-                                    className="px-4 py-2 bg-emerald-600 hover:bg-emerald-500 disabled:opacity-50 text-white font-bold text-xs rounded-xl shadow-md transition-all flex items-center gap-1.5 cursor-pointer"
-                                >
-                                    {isSyncingOutbox ? (
-                                        <>
-                                            <RefreshCw className="w-3.5 h-3.5 animate-spin" />
-                                            <span>{isEn ? 'Sending...' : 'Mengirim...'}</span>
-                                        </>
-                                    ) : (
-                                        <>
-                                            <CloudUpload className="w-3.5 h-3.5" />
-                                            <span>{isEn ? `Send All (${outboxTickets.length})` : `Kirim Semua (${outboxTickets.length})`}</span>
-                                        </>
-                                    )}
-                                </button>
-                            )}
-                        </div>
-                    </div>
-                </div>
-            )}
+                {showOutboxModal && (
+                    <OfflineOutboxModal
+                        isDark={isDark}
+                        isEn={isEn}
+                        outboxTickets={outboxTickets}
+                        isOnline={isOnline}
+                        isSyncingOutbox={isSyncingOutbox}
+                        setShowOutboxModal={setShowOutboxModal}
+                        renderModalBufferOverlay={renderModalBufferOverlay}
+                        formatDeptDisplay={formatDeptDisplay}
+                        handleDeleteOutboxItem={handleDeleteOutboxItem}
+                        handleManualSync={handleManualSync}
+                    />
+                )}
+            </Suspense>
 
             {/* FLOATING QUICK-RETURN TO TICKET BUTTON */}
             {returnTicket && viewMode === 'analytics' && (
