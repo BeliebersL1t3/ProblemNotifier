@@ -98,11 +98,11 @@ class LeanEstimatedCompletionTest extends TestCase
 
         $issue = LeanIssue::latest('id')->first();
         $this->assertNotNull($issue);
-        $this->assertEquals('in_progress', $issue->status);
+        $this->assertEquals('open', $issue->status);
         $this->assertNull($issue->estimated_completion_at);
         $this->assertNotNull($issue->last_progress_at);
-        $this->assertNotNull($issue->claimed_at);
-        $this->assertEquals('Andi, Budi', $issue->claimed_by_name);
+        $this->assertNull($issue->claimed_at);
+        $this->assertNull($issue->claimed_by_name);
 
         // Inertia payload exposes automatic timer fields cleanly
         $this->actingAs($engUser)
@@ -111,7 +111,7 @@ class LeanEstimatedCompletionTest extends TestCase
             ->assertInertia(fn (Assert $page) => $page
                 ->component('Lean/Index')
                 ->loadDeferredProps('issues', fn (Assert $reload) => $reload
-                    ->where('issues.0.status', 'in_progress')
+                    ->where('issues.0.status', 'open')
                     ->where('issues.0.last_progress_at', $issue->last_progress_at->toIso8601String())
                     ->where('issues.0.escalation_group_count', 0)
                     ->where('issues.0.escalation_owner_count', 0)

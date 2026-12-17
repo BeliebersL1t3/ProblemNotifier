@@ -138,13 +138,14 @@ class Batch4HardeningTest extends TestCase
         $response->assertSessionHasNoErrors();
 
         $issue = LeanIssue::where('title', 'Sprei Perlu Diganti')->firstOrFail();
+        $this->assertSame(['HK'], $issue->target_departments);
         $this->assertSame('open', $issue->status);
         $this->assertNull($issue->claimed_by_name);
         $this->assertNull($issue->claimed_by_dept);
         $this->assertNull($issue->claimed_at);
-        $this->assertFalse($issue->department_accs['Housekeeping']['is_acc'] ?? true);
-        $this->assertArrayHasKey('Housekeeping', $issue->department_accs);
-        $this->assertNull($issue->department_accs['Housekeeping']['acc_by']);
+        $this->assertFalse($issue->department_accs['HK']['is_acc'] ?? true);
+        $this->assertArrayHasKey('HK', $issue->department_accs);
+        $this->assertNull($issue->department_accs['HK']['acc_by']);
     }
 
     public function test_bot_api_blocks_claim_pending_and_resolve_on_already_resolved_issue(): void
@@ -236,18 +237,22 @@ class Batch4HardeningTest extends TestCase
             'is_active'  => true,
         ]);
 
-        // IT creates a project under IT while assigning an Engineering collaborator
         $storeRes = $this->actingAs($itUser)->post('/lapangan/issues', [
             'location'           => 'Server Room',
             'title'              => 'Instalasi Kabel CCTV Collab',
             'target_departments' => ['IT'],
             'reporter_name'      => 'Rian IT',
-            'start_in_progress'  => '1',
-            'assigned_workers'   => 'Rian IT, Wawan Engineer',
         ]);
         $storeRes->assertSessionHasNoErrors();
 
         $issue = LeanIssue::where('title', 'Instalasi Kabel CCTV Collab')->firstOrFail();
+
+        $claimRes = $this->actingAs($itUser)->postJson("/lapangan/issues/{$issue->id}/claim", [
+            'workers' => ['Rian IT', 'Wawan Engineer'],
+        ]);
+        $claimRes->assertStatus(200);
+        $issue->refresh();
+
         $this->assertSame(['IT'], $issue->target_departments);
         $this->assertSame(['Rian IT', 'Wawan Engineer'], $issue->initial_workers);
         $this->assertSame(['Rian IT', 'Wawan Engineer'], $issue->contributors);
@@ -302,22 +307,29 @@ class Batch4HardeningTest extends TestCase
             'is_active'  => true,
         ]);
 
-        $response = $this->actingAs($itUser)->post('/lapangan/issues', [
+        // Reporter-driven workflow enforces strictly 1 target department per issue
+        $multiResponse = $this->actingAs($itUser)->post('/lapangan/issues', [
             'location'           => 'TPI Lobby',
             'title'              => 'Setup Switch & Power',
             'target_departments' => ['IT', 'Engineer'],
             'reporter_name'      => 'Rian IT',
-            'start_in_progress'  => '1',
-            'assigned_workers'   => 'Rian IT, Wawan Engineer',
         ]);
-        $response->assertSessionHasNoErrors();
+        $multiResponse->assertSessionHasErrors('target_departments');
 
-        $issue = LeanIssue::where('title', 'Setup Switch & Power')->firstOrFail();
-        $this->assertTrue($issue->department_accs['IT']['is_acc'] ?? false);
-        $this->assertSame('Rian IT', $issue->department_accs['IT']['acc_by'] ?? null);
-        $this->assertArrayHasKey('Engineer', $issue->department_accs);
-        $this->assertFalse($issue->department_accs['Engineer']['is_acc'] ?? true);
-        $this->assertNull($issue->department_accs['Engineer']['acc_by']);
+        // Single-department submission starts open without auto-ACC even for creator's own department
+        $singleResponse = $this->actingAs($itUser)->post('/lapangan/issues', [
+            'location'           => 'TPI Lobby',
+            'title'              => 'Setup Switch & Power Single',
+            'target_departments' => ['IT'],
+            'reporter_name'      => 'Rian IT',
+        ]);
+        $singleResponse->assertSessionHasNoErrors();
+
+        $issue = LeanIssue::where('title', 'Setup Switch & Power Single')->firstOrFail();
+        $this->assertSame('open', $issue->status);
+        $this->assertArrayHasKey('IT', $issue->department_accs);
+        $this->assertFalse($issue->department_accs['IT']['is_acc'] ?? true);
+        $this->assertNull($issue->department_accs['IT']['acc_by']);
     }
 
     public function test_destroy_requires_deletion_reason_records_audit_log_and_alerts_supervisor_on_escalated_delete(): void
@@ -327,6 +339,14 @@ class Batch4HardeningTest extends TestCase
             'department'      => 'Engineer',
             'staff_name'      => 'Budi Eng',
             'whatsapp_number' => '081211110001',
+            'approval_status' => 'approved',
+            'is_active'       => true,
+        ]);
+
+        $admin = User::factory()->create([
+            'role'            => 'admin',
+            'staff_name'      => 'Admin Audit',
+            'whatsapp_number' => '081211110009',
             'approval_status' => 'approved',
             'is_active'       => true,
         ]);
@@ -351,14 +371,22 @@ class Batch4HardeningTest extends TestCase
             'escalation_group_count' => 1,
         ]);
 
-        // Missing or too-short deletion_reason is rejected with 422
+        // Non-admin staff cannot soft-delete issues (Admin-only under reporter-driven workflow)
         $this->actingAs($engStaff)
+            ->deleteJson("/lapangan/issues/{$escalatedIssue->id}", [
+                'deletion_reason' => 'Laporan duplikat dengan tiket ENG-021226-1',
+            ])
+            ->assertStatus(403);
+        $this->assertNull($escalatedIssue->fresh()->deleted_at);
+
+        // Missing or too-short deletion_reason is rejected with 422
+        $this->actingAs($admin)
             ->deleteJson("/lapangan/issues/{$escalatedIssue->id}", ['deletion_reason' => 'tes'])
             ->assertStatus(422);
         $this->assertNull($escalatedIssue->fresh()->deleted_at);
 
         // Valid reason soft-deletes, logs ISSUE_DELETED audit entry + deleted progress log, and alerts Supervisor
-        $this->actingAs($engStaff)
+        $this->actingAs($admin)
             ->deleteJson("/lapangan/issues/{$escalatedIssue->id}", [
                 'deletion_reason' => 'Laporan duplikat dengan tiket ENG-021226-1',
             ])
@@ -371,13 +399,13 @@ class Batch4HardeningTest extends TestCase
 
         $audit = UserAuditLog::where('action', 'ISSUE_DELETED')->latest('id')->first();
         $this->assertNotNull($audit);
-        $this->assertSame('Budi Eng', $audit->admin_name);
+        $this->assertSame('Admin Audit', $audit->admin_name);
         $this->assertSame('Laporan duplikat dengan tiket ENG-021226-1', $audit->changes['deletion_reason'] ?? null);
 
         Http::assertSent(function ($req) {
-            return str_contains($req->url(), '/notify-direct')
-                && ($req['phone'] ?? '') === '6281299990002'
-                && str_contains((string) ($req['message'] ?? ''), 'PERINGATAN AUDIT: TIKET AKTIF DIHAPUS')
+            return str_ends_with($req->url(), '/notify')
+                && in_array('Engineer', (array) ($req['departments'] ?? []), true)
+                && str_contains((string) ($req['message'] ?? ''), 'TIKET DIHAPUS OLEH ADMIN')
                 && str_contains((string) ($req['message'] ?? ''), 'Laporan duplikat dengan tiket ENG-021226-1');
         });
     }
