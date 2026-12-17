@@ -46,9 +46,9 @@ Route::middleware(['auth', 'active'])->group(function () {
     Route::post('/users/sync-sheet', [UserController::class, 'syncEmployeeSheet'])->middleware('throttle:sheets-sync');
     Route::post('/users/export-sheet', [UserController::class, 'exportEmployeeSheet'])->middleware('throttle:sheets-sync');
 
-    // Approval Tickets - Disabled and Redirected to Dashboard
-    Route::redirect('/tickets', '/')->name('tickets.index');
-    Route::redirect('/approvals', '/');
+    // Approval Tickets (controlled by config('telunas.approval_tickets_enabled', false))
+    Route::get('/tickets', [ApprovalTicketController::class, 'index'])->name('tickets.index');
+    Route::redirect('/approvals', '/tickets');
     Route::get('/tickets/export-data', [ApprovalTicketController::class, 'exportData'])->name('tickets.exportData');
     Route::post('/tickets/sync-sheet', [ApprovalTicketController::class, 'syncSheet'])
         ->middleware('throttle:sheets-sync')

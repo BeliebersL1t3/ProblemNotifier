@@ -133,7 +133,7 @@ class AuthenticationTest extends TestCase
     public function test_users_with_whatsapp_must_complete_two_step_otp_login(): void
     {
         Http::fake([
-            'http://localhost:3000/notify-direct' => Http::response(['success' => true], 200),
+            '*/notify-direct' => Http::response(['success' => true], 200),
             '*'                                   => Http::response(['success' => true], 200),
         ]);
 
@@ -191,7 +191,7 @@ class AuthenticationTest extends TestCase
         Config::set('telunas.login_otp_max_attempts', 3);
 
         Http::fake([
-            'http://localhost:3000/notify-direct' => Http::response(['success' => true], 200),
+            '*/notify-direct' => Http::response(['success' => true], 200),
         ]);
 
         $user = User::factory()->create([
@@ -224,7 +224,7 @@ class AuthenticationTest extends TestCase
         Config::set('telunas.login_otp_ttl_minutes', 5);
 
         Http::fake([
-            'http://localhost:3000/notify-direct' => Http::response(['success' => true], 200),
+            '*/notify-direct' => Http::response(['success' => true], 200),
         ]);
 
         $user = User::factory()->create([
@@ -254,7 +254,7 @@ class AuthenticationTest extends TestCase
         Config::set('telunas.login_otp_resend_cooldown_seconds', 60);
 
         Http::fake([
-            'http://localhost:3000/notify-direct' => Http::response(['success' => true], 200),
+            '*/notify-direct' => Http::response(['success' => true], 200),
         ]);
 
         $user = User::factory()->create([
@@ -297,7 +297,7 @@ class AuthenticationTest extends TestCase
     public function test_login_fails_safely_when_whatsapp_bot_is_offline(): void
     {
         Http::fake([
-            'http://localhost:3000/notify-direct' => Http::response(['error' => 'Bot offline'], 503),
+            '*/notify-direct' => Http::response(['error' => 'Bot offline'], 503),
         ]);
 
         $user = User::factory()->create([
@@ -348,7 +348,7 @@ class AuthenticationTest extends TestCase
     public function test_otp_cancel_clears_session_and_redirects_to_login(): void
     {
         Http::fake([
-            'http://localhost:3000/notify-direct' => Http::response(['success' => true], 200),
+            '*/notify-direct' => Http::response(['success' => true], 200),
         ]);
 
         $user = User::factory()->create([
@@ -425,7 +425,7 @@ class AuthenticationTest extends TestCase
     public function test_admin_bot_recovery_starts_bot_polls_and_dispatches_otp_when_connected(): void
     {
         Http::fake([
-            'http://localhost:3000/notify-direct' => Http::sequence()
+            '*/notify-direct' => Http::sequence()
                 ->push(['error' => 'Bot offline'], 503)
                 ->push(['success' => true], 200),
         ]);
@@ -557,7 +557,7 @@ class AuthenticationTest extends TestCase
     public function test_admin_bot_recovery_reports_needs_pairing_cleanly(): void
     {
         Http::fake([
-            'http://localhost:3000/notify-direct' => Http::response(['error' => 'Not connected'], 503),
+            '*/notify-direct' => Http::response(['error' => 'Not connected'], 503),
         ]);
 
         $this->mock(WhatsAppBotLauncher::class, function (MockInterface $mock) {
@@ -606,7 +606,7 @@ class AuthenticationTest extends TestCase
         Config::set('telunas.admin_bot_recovery_ttl_seconds', 120);
 
         Http::fake([
-            'http://localhost:3000/notify-direct' => Http::response(['error' => 'Bot offline'], 503),
+            '*/notify-direct' => Http::response(['error' => 'Bot offline'], 503),
         ]);
 
         $this->mock(WhatsAppBotLauncher::class, function (MockInterface $mock) {
@@ -645,7 +645,7 @@ class AuthenticationTest extends TestCase
     public function test_subsequent_non_admin_login_clears_previous_admin_bot_recovery_session(): void
     {
         Http::fake([
-            'http://localhost:3000/notify-direct' => Http::response(['error' => 'Bot offline'], 503),
+            '*/notify-direct' => Http::response(['error' => 'Bot offline'], 503),
         ]);
 
         $this->mock(WhatsAppBotLauncher::class, function (MockInterface $mock) {

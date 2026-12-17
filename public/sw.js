@@ -1,16 +1,16 @@
 /**
- * Telunas Fix - Offline-First Service Worker (v8)
+ * Telunas Fix - Offline-First Service Worker (v9)
  * Caches app shell, Vite build assets, maps, and handles offline outbox & web push.
  */
 
-const SHELL_CACHE_NAME = 'telunas-shell-v8';
-const MAPS_CACHE_NAME = 'telunas-maps-v7';
+const SHELL_CACHE_NAME = 'telunas-shell-v9';
+const MAPS_CACHE_NAME = 'telunas-maps-v8';
 
 const PRECACHE_ASSETS = [
     '/logo.png',
     '/hktyc.png',
     '/site.webmanifest',
-    '/images/maps/tpi_masterplan_v2.png',
+    '/images/maps/tpi_masterplan_v3.png?v=1',
     '/images/maps/tbr_masterplan.png',
 ];
 

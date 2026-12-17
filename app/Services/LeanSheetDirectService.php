@@ -1012,7 +1012,6 @@ class LeanSheetDirectService
         }
 
         try {
-            $service = $this->getSheetsService();
             $monthName = self::getMonthNameForDate($issue->created_at);
             $year = $issue->created_at ? (int) $issue->created_at->format('Y') : (int) date('Y');
             $targetSpreadsheetId = $this->getSpreadsheetIdForYear($year);
@@ -1021,6 +1020,8 @@ class LeanSheetDirectService
                 Log::info("Issue #{$issue->id} holding sync: Spreadsheet for year {$year} is not connected yet.");
                 return false;
             }
+
+            $service = $this->getSheetsService();
 
             $oldCode = \App\Http\Controllers\LeanController::formatIssueCodeWithDept($issue, $oldDept);
             $newCode = \App\Http\Controllers\LeanController::formatIssueCodeWithDept($issue, $newDept);
@@ -1208,7 +1209,6 @@ class LeanSheetDirectService
         }
 
         try {
-            $service = $this->getSheetsService();
             $monthName = self::getMonthNameForDate($issue->created_at);
             $year = $issue->created_at ? (int) $issue->created_at->format('Y') : (int) date('Y');
             $targetSpreadsheetId = $this->getSpreadsheetIdForYear($year);
@@ -1217,6 +1217,8 @@ class LeanSheetDirectService
                 Log::info("Issue #{$issue->id} holding sync: Spreadsheet for year {$year} is not connected yet.");
                 return false;
             }
+
+            $service = $this->getSheetsService();
 
             $row = $this->formatIssueRow($issue);
             $code = $row[0];
@@ -1288,7 +1290,6 @@ class LeanSheetDirectService
         }
 
         try {
-            $service = $this->getSheetsService();
             $monthName = self::getMonthNameForDate($issue->created_at);
             $year = $issue->created_at ? (int) $issue->created_at->format('Y') : (int) date('Y');
             $targetSpreadsheetId = $this->getSpreadsheetIdForYear($year);
@@ -1297,6 +1298,8 @@ class LeanSheetDirectService
                 Log::info("Issue #{$issue->id} holding sync: Spreadsheet for year {$year} is not connected yet.");
                 return false;
             }
+
+            $service = $this->getSheetsService();
             $code = \App\Services\GoogleSheetsSyncService::formatIssueCode($issue);
 
             // Search row index by ticket code in Column A

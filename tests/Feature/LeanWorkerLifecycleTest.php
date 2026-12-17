@@ -39,13 +39,20 @@ class LeanWorkerLifecycleTest extends TestCase
 
     public function test_open_issue_creation_persists_initial_and_active_workers_and_logs_assignment(): void
     {
-        $user = User::factory()->create([
-            'role' => 'admin',
+        $reporter = User::factory()->create([
+            'role'       => 'department',
             'department' => 'IT',
             'staff_name' => 'Admin Staff',
         ]);
 
-        $response = $this->actingAs($user)->post('/lapangan/issues', [
+        $engSupervisor = User::factory()->create([
+            'role'       => 'department',
+            'department' => 'Engineer',
+            'staff_name' => 'Budi',
+            'is_hod'     => true,
+        ]);
+
+        $response = $this->actingAs($reporter)->post('/lapangan/issues', [
             'location'           => 'TPI Room 101',
             'title'              => 'AC Tidak Dingin',
             'description'        => 'Perlu pengecekan freon',
@@ -59,14 +66,25 @@ class LeanWorkerLifecycleTest extends TestCase
 
         $issue = LeanIssue::where('title', 'AC Tidak Dingin')->firstOrFail();
         $this->assertEquals('open', $issue->status);
+        $this->assertSame([], $issue->initial_workers ?? []);
+        $this->assertSame([], $issue->active_workers ?? []);
+        $this->assertSame([], $issue->contributors ?? []);
+
+        $claimResponse = $this->actingAs($engSupervisor)->postJson("/lapangan/issues/{$issue->id}/claim", [
+            'workers' => ['Budi', 'Joko'],
+        ]);
+        $claimResponse->assertStatus(200);
+
+        $issue->refresh();
+        $this->assertEquals('in_progress', $issue->status);
         $this->assertEquals(['Budi', 'Joko'], $issue->initial_workers);
         $this->assertEquals(['Budi', 'Joko'], $issue->active_workers);
         $this->assertEquals(['Budi', 'Joko'], $issue->contributors);
 
-        $assignmentLogs = array_filter($issue->progress_logs ?? [], fn ($log) => $log['type'] === 'assignment');
-        $this->assertNotEmpty($assignmentLogs, 'Expected an assignment progress log entry');
-        $assignLog = reset($assignmentLogs);
-        $this->assertStringContainsString('Ditugaskan sejak awal: Budi, Joko', $assignLog['message']);
+        $claimLogs = array_filter($issue->progress_logs ?? [], fn ($log) => ($log['type'] ?? '') === 'claim');
+        $this->assertNotEmpty($claimLogs, 'Expected a claimed progress log entry');
+        $claimLog = reset($claimLogs);
+        $this->assertStringContainsString('Budi, Joko', $claimLog['message']);
     }
 
     public function test_claim_retains_assigned_workers_or_logs_diff_with_timestamp(): void

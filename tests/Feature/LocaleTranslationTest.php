@@ -268,20 +268,21 @@ class LocaleTranslationTest extends TestCase
         $launcherStatus = app(WhatsAppBotLauncher::class)->inspectStatus();
         $this->assertSame('needs_pairing', $launcherStatus['state']);
         $this->assertSame(
-            'Bot is running, but its WhatsApp session is disconnected or unpaired (QR / pairing required).',
+            'Bot is running and displaying a fresh QR Code. Please scan the QR code in the server terminal using WhatsApp on your phone.',
             $launcherStatus['message']
         );
 
         app()->setLocale('id');
         $launcherStatusId = app(WhatsAppBotLauncher::class)->inspectStatus();
         $this->assertSame(
-            'Bot sudah menyala, namun sesi WhatsApp sedang terputus atau belum ter-pair (butuh scan QR / pairing ulang).',
+            'Bot menyala dan sedang menampilkan QR Code baru. Silakan scan QR code di terminal server menggunakan WhatsApp HP Anda.',
             $launcherStatusId['message']
         );
     }
 
     public function test_admin_login_offline_bot_recovery_hint_respects_locale(): void
     {
+        Config::set('telunas.admin_login_slug', 'telunas123454321');
         Http::preventStrayRequests();
         Http::fake([
             'http://127.0.0.1:3000/*' => Http::response(['error' => 'Offline'], 503),
@@ -296,8 +297,8 @@ class LocaleTranslationTest extends TestCase
         ]);
 
         $this->withHeaders(['X-Telunas-Locale' => 'en'])
-            ->from('/login')
-            ->post('/login', [
+            ->from('/telunas123454321/login')
+            ->post('/telunas123454321/login', [
                 'email'    => $admin->email,
                 'password' => 'password',
             ])
