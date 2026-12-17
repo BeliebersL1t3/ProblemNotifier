@@ -23,6 +23,9 @@ export default function LocationPickerFields({
     errorMessage = '',
     onClearError = null,
     labelText = null,
+    mapProximityInfo = null,
+    specificInputRef = null,
+    allowedMainLocations = MAIN_LOCATIONS,
 }) {
     const [areaQuery, setAreaQuery] = useState(selectedArea || '');
     const [showAreaDropdown, setShowAreaDropdown] = useState(false);
@@ -130,6 +133,11 @@ export default function LocationPickerFields({
         ? `w-full text-xs bg-slate-800 border border-slate-700 rounded-lg text-white placeholder-slate-500 focus:outline-none ${focusBorderClass}`
         : `w-full text-xs bg-white border border-slate-300 rounded-lg text-slate-900 placeholder-slate-400 focus:outline-none ${focusBorderClass}`;
 
+    const mainLocationsToRender =
+        Array.isArray(allowedMainLocations) && allowedMainLocations.length > 0
+            ? allowedMainLocations
+            : MAIN_LOCATIONS;
+
     return (
         <div>
             <label className={`block text-xs font-bold mb-1.5 flex items-center gap-1 ${isDark ? 'text-slate-300' : 'text-slate-700'}`}>
@@ -138,8 +146,8 @@ export default function LocationPickerFields({
             </label>
 
             {/* Row 1: Primary Location Selector (TBR | TPI | Kantor) */}
-            <div className="grid grid-cols-3 gap-2 mb-2.5">
-                {MAIN_LOCATIONS.map((loc) => (
+            <div className={`grid ${mainLocationsToRender.length === 2 ? 'grid-cols-2' : 'grid-cols-3'} gap-2 mb-2.5`}>
+                {mainLocationsToRender.map((loc) => (
                     <button
                         type="button"
                         key={loc}
@@ -310,15 +318,101 @@ export default function LocationPickerFields({
                         </span>
                     </div>
                     <input
+                        ref={specificInputRef}
                         type="text"
                         value={specificLoc}
                         onChange={(e) => onChangeSpecificLoc?.(e.target.value)}
-                        placeholder={isEn ? 'e.g., Bathroom / 2nd Floor / Left Door' : 'Contoh: Kamar Mandi / Lantai 2 / Pintu Kiri'}
+                        placeholder={
+                            mapProximityInfo?.tier === 'nearby' && selectedArea
+                                ? (isEn ? `Add specific detail near ${selectedArea}...` : `Tambahkan detail spesifik di dekat ${selectedArea}...`)
+                                : (isEn ? 'e.g., Bathroom / 2nd Floor / Left Door' : 'Contoh: Kamar Mandi / Lantai 2 / Pintu Kiri')
+                        }
                         aria-label={isEn ? 'Specific location detail' : 'Detail lokasi spesifik'}
                         className={`${inputBaseClass} px-3 py-2`}
                     />
                 </div>
             </div>
+
+            {/* Contextual Map Pin Proximity Feedback */}
+            {mapProximityInfo && (
+                <div className="mt-2 space-y-1.5">
+                    {mapProximityInfo.suggestedSwitchArea && (
+                        <div className={`px-2.5 py-1.5 rounded-lg border text-[11px] flex items-center justify-between gap-2 flex-wrap ${
+                            isDark
+                                ? 'bg-amber-950/35 border-amber-500/40 text-amber-200'
+                                : 'bg-amber-50 border-amber-300 text-amber-900'
+                        }`}>
+                            <span className="flex items-center gap-1.5 min-w-0">
+                                <MapPin className={`w-3.5 h-3.5 shrink-0 ${isDark ? 'text-amber-400' : 'text-amber-600'}`} />
+                                <span className="truncate">
+                                    {isEn
+                                        ? `Pin is closer to ${mapProximityInfo.suggestedSwitchArea}`
+                                        : `Titik pin lebih dekat ke ${mapProximityInfo.suggestedSwitchArea}`}
+                                </span>
+                            </span>
+                            {typeof mapProximityInfo.onAcceptSuggestedArea === 'function' && (
+                                <button
+                                    type="button"
+                                    onClick={mapProximityInfo.onAcceptSuggestedArea}
+                                    className="px-2 py-0.5 rounded-md bg-emerald-600 hover:bg-emerald-500 text-white keep-white text-[10.5px] font-bold transition-colors shrink-0 cursor-pointer"
+                                >
+                                    {isEn
+                                        ? `Switch Area to ${mapProximityInfo.suggestedSwitchArea}`
+                                        : `Ganti Area ke ${mapProximityInfo.suggestedSwitchArea}`}
+                                </button>
+                            )}
+                        </div>
+                    )}
+
+                    {Array.isArray(mapProximityInfo.coLocatedAreas) && mapProximityInfo.coLocatedAreas.length > 1 && (
+                        <div className={`px-2.5 py-1.5 rounded-lg border text-[10.5px] ${
+                            isDark
+                                ? 'bg-slate-900/60 border-slate-700/80 text-slate-300'
+                                : 'bg-slate-50 border-slate-200 text-slate-700'
+                        }`}>
+                            <div className={`text-[10px] font-semibold mb-1 ${isDark ? 'text-slate-400' : 'text-slate-500'}`}>
+                                {isEn ? 'Facilities at this point:' : 'Fasilitas di titik ini:'}
+                            </div>
+                            <div className="flex flex-wrap gap-1">
+                                {mapProximityInfo.coLocatedAreas.map((areaOpt) => {
+                                    const isCoActive = selectedArea === areaOpt;
+                                    return (
+                                        <button
+                                            key={areaOpt}
+                                            type="button"
+                                            onClick={() => mapProximityInfo.onSelectCoLocatedArea?.(areaOpt)}
+                                            className={`px-2 py-0.5 rounded-md border text-[10.5px] font-semibold transition-colors cursor-pointer ${
+                                                isCoActive
+                                                    ? 'bg-emerald-600 border-emerald-500 text-white keep-white'
+                                                    : isDark
+                                                    ? 'bg-slate-800 border-slate-700 hover:bg-slate-700 text-slate-200'
+                                                    : 'bg-white border-slate-300 hover:bg-slate-100 text-slate-700'
+                                            }`}
+                                        >
+                                            {areaOpt}
+                                        </button>
+                                    );
+                                })}
+                            </div>
+                        </div>
+                    )}
+
+                    {mapProximityInfo.tier === 'far' && (
+                        <div className={`px-2.5 py-1.5 rounded-lg border text-[10.5px] flex items-center gap-1.5 ${
+                            isDark
+                                ? 'bg-amber-950/30 border-amber-500/35 text-amber-300'
+                                : 'bg-amber-50 border-amber-300 text-amber-800'
+                        }`}>
+                            <AlertCircle className="w-3.5 h-3.5 shrink-0" />
+                            <span>
+                                {isEn
+                                    ? 'Pin is far from mapped facilities — please select the nearest Area above.'
+                                    : 'Titik pin jauh dari fasilitas di peta — silakan pilih Area terdekat pada daftar di atas.'}
+                            </span>
+                        </div>
+                    )}
+                </div>
+            )}
 
             {/* Row 3: Live Composed Location Preview */}
             <div className={`mt-2 px-2.5 py-1.5 rounded-lg border text-[11px] flex items-center justify-between gap-2 ${

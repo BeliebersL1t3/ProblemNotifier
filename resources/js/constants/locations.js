@@ -723,6 +723,100 @@ export function getAreaMapPin(mainLoc, areaName) {
     return { ...found.mapPin };
 }
 
+const MAP_IMAGE_ASPECT_RATIOS = {
+    TPI: 3759 / 1579,
+    TBR: 1024 / 1012,
+};
+
+const EXACT_PIN_VISUAL_DIST = 2.2;
+const NEARBY_PIN_VISUAL_DIST = 14.0;
+
+/**
+ * Compute visual Euclidean distance on a resort masterplan adjusted for its native image aspect ratio.
+ */
+export function computeVisualMapDistance(resort, x1, y1, x2, y2) {
+    const aspect = MAP_IMAGE_ASPECT_RATIOS[resort] || 1;
+    const dx = Number(x1) - Number(x2);
+    const dy = (Number(y1) - Number(y2)) / aspect;
+    return Math.hypot(dx, dy);
+}
+
+/**
+ * Resolve nearest official Area and 3-tier proximity ('exact' | 'nearby' | 'far') for a clicked map coordinate.
+ */
+export function findNearestMapArea(resort, x, y) {
+    const numX = Number(x);
+    const numY = Number(y);
+    if ((resort !== 'TPI' && resort !== 'TBR') || !Number.isFinite(numX) || !Number.isFinite(numY)) {
+        return { tier: 'far', areaName: null, enAreaName: null, distance: Infinity, coLocatedAreas: [] };
+    }
+
+    const options = getAreaOptionsForMainLocation(resort).filter((opt) => opt?.mapPin);
+    let bestOpt = null;
+    let bestDist = Infinity;
+
+    for (const opt of options) {
+        const dist = computeVisualMapDistance(resort, numX, numY, opt.mapPin.x, opt.mapPin.y);
+        if (dist < bestDist) {
+            bestDist = dist;
+            bestOpt = opt;
+        }
+    }
+
+    if (!bestOpt) {
+        return { tier: 'far', areaName: null, enAreaName: null, distance: Infinity, coLocatedAreas: [] };
+    }
+
+    const tier =
+        bestDist <= EXACT_PIN_VISUAL_DIST
+            ? 'exact'
+            : bestDist <= NEARBY_PIN_VISUAL_DIST
+            ? 'nearby'
+            : 'far';
+
+    const coLocatedAreas =
+        tier === 'far'
+            ? []
+            : options
+                  .filter(
+                      (opt) =>
+                          Math.hypot(
+                              Number(opt.mapPin.x) - Number(bestOpt.mapPin.x),
+                              Number(opt.mapPin.y) - Number(bestOpt.mapPin.y)
+                          ) <= 0.05
+                  )
+                  .map((opt) => opt.name);
+
+    return {
+        tier,
+        areaName: tier === 'far' ? null : bestOpt.name,
+        enAreaName: tier === 'far' ? null : (bestOpt.enName || bestOpt.name),
+        distance: Number(bestDist.toFixed(2)),
+        coLocatedAreas,
+    };
+}
+
+/**
+ * Format concise map pin bubble label based on proximity tier.
+ */
+export function buildProximityPinLabel(areaName, tier, isEn = false) {
+    if (!areaName || tier === 'far') {
+        return isEn ? 'Manual Pin' : 'Titik Manual';
+    }
+    if (tier === 'exact') {
+        return areaName;
+    }
+    return isEn ? `Near ${areaName}` : `Dekat ${areaName}`;
+}
+
+/**
+ * Format default 'Spesifik' prefix when pinning nearby an official area.
+ */
+export function buildProximitySpecificPrefix(areaName, isEn = false) {
+    if (!areaName) return '';
+    return isEn ? `Near ${areaName} area` : `Dekat area ${areaName}`;
+}
+
 /**
  * Resolve high-level dashboard location bucket ('TPI' | 'TBR' | 'Kantor' | null) for an issue.
  */
