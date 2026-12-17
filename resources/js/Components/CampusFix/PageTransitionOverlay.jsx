@@ -41,7 +41,7 @@ const DESTINATIONS = {
     },
 };
 
-const MIN_DWELL_MS = 120;
+const MIN_DWELL_MS = 420;
 const EXIT_DURATION_MS = 250;
 const WATCHDOG_TIMEOUT_MS = 7000;
 
