@@ -25,6 +25,25 @@ import { initTextSize } from '@/hooks/useTextSize';
 
 if (typeof window !== 'undefined') {
     initTextSize();
+
+    window.addEventListener('vite:preloadError', (event) => {
+        event.preventDefault();
+        try {
+            const key = 'telunas_vite_preload_reload_at';
+            const lastAt = Number(sessionStorage.getItem(key) || '0');
+            const now = Date.now();
+            if (now - lastAt < 10000) {
+                console.error('[App] Repeated Vite preload error detected; skipping auto-reload.', event.payload);
+                return;
+            }
+            sessionStorage.setItem(key, String(now));
+        } catch (storageErr) {
+            console.warn('[App] sessionStorage unavailable during Vite preload recovery:', storageErr);
+        }
+
+        const targetUrl = window.__telunasPendingNavUrl || window.location.href;
+        window.location.assign(targetUrl);
+    });
 }
 
 // Automatically register service worker for PWA & Web Push

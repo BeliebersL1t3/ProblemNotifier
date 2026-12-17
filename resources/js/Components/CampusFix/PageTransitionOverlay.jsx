@@ -41,8 +41,9 @@ const DESTINATIONS = {
     },
 };
 
-const MIN_DWELL_MS = 120;
+const MIN_DWELL_MS = 420;
 const EXIT_DURATION_MS = 250;
+const WATCHDOG_TIMEOUT_MS = 7000;
 
 export function normalizePathname(pathname) {
     if (!pathname || typeof pathname !== 'string') return null;
@@ -91,10 +92,12 @@ export function PageTransitionOverlay() {
     const [destKey, setDestKey] = useState(null);
 
     const startedAtRef = useRef(0);
-    // null | { fromPath: string, targetPath: string, targetKey: string, navigated: boolean }
+    // null | { id: number, fromPath: string, targetPath: string, targetKey: string, navigated: boolean }
     const activeTransitionRef = useRef(null);
     const dwellTimerRef = useRef(null);
     const exitTimerRef = useRef(null);
+    const watchdogTimerRef = useRef(null);
+    const interruptTimerRef = useRef(null);
     const raf1Ref = useRef(null);
     const raf2Ref = useRef(null);
 
@@ -106,6 +109,14 @@ export function PageTransitionOverlay() {
         if (exitTimerRef.current) {
             clearTimeout(exitTimerRef.current);
             exitTimerRef.current = null;
+        }
+        if (watchdogTimerRef.current) {
+            clearTimeout(watchdogTimerRef.current);
+            watchdogTimerRef.current = null;
+        }
+        if (interruptTimerRef.current) {
+            clearTimeout(interruptTimerRef.current);
+            interruptTimerRef.current = null;
         }
         if (raf1Ref.current && typeof cancelAnimationFrame === 'function') {
             cancelAnimationFrame(raf1Ref.current);
@@ -122,6 +133,9 @@ export function PageTransitionOverlay() {
 
         if (immediate) {
             activeTransitionRef.current = null;
+            if (typeof window !== 'undefined') {
+                window.__telunasPendingNavUrl = null;
+            }
             setPhase('idle');
             setDestKey(null);
             return;
@@ -138,6 +152,9 @@ export function PageTransitionOverlay() {
                 exitTimerRef.current = setTimeout(() => {
                     exitTimerRef.current = null;
                     activeTransitionRef.current = null;
+                    if (typeof window !== 'undefined') {
+                        window.__telunasPendingNavUrl = null;
+                    }
                     setPhase('idle');
                     setDestKey(null);
                 }, EXIT_DURATION_MS);
@@ -182,12 +199,28 @@ export function PageTransitionOverlay() {
                 }
 
                 clearTimers();
+                const transitionId = Date.now() + Math.random();
                 activeTransitionRef.current = {
+                    id: transitionId,
                     fromPath,
                     targetPath,
                     targetKey: toKey,
                     navigated: false,
                 };
+                window.__telunasPendingNavUrl = visit.url ? String(visit.url) : targetPath;
+                watchdogTimerRef.current = setTimeout(() => {
+                    watchdogTimerRef.current = null;
+                    if (
+                        activeTransitionRef.current?.id === transitionId &&
+                        !activeTransitionRef.current.navigated
+                    ) {
+                        console.warn(
+                            '[PageTransitionOverlay] Transition watchdog dismissed stuck overlay for:',
+                            targetPath
+                        );
+                        finishTransition(true);
+                    }
+                }, WATCHDOG_TIMEOUT_MS);
                 startedAtRef.current = Date.now();
                 setDestKey(toKey);
                 setPhase('active');
@@ -214,7 +247,7 @@ export function PageTransitionOverlay() {
         const offFinish = router.on('finish', (event) => {
             const visit = event?.detail?.visit;
             if (!activeTransitionRef.current || activeTransitionRef.current.navigated || !visit) return;
-            if (visit.prefetch || visit.async || isPartialVisit(visit) || visit.interrupted) return;
+            if (visit.prefetch || visit.async || isPartialVisit(visit)) return;
 
             const visitPath = extractPathname(visit.url);
             const visitKey = resolveDestinationKey(visitPath);
@@ -224,11 +257,31 @@ export function PageTransitionOverlay() {
 
             if (!matchesTarget) return;
 
+            if (visit.interrupted) {
+                const interruptedId = activeTransitionRef.current.id;
+                interruptTimerRef.current = setTimeout(() => {
+                    interruptTimerRef.current = null;
+                    if (
+                        activeTransitionRef.current?.id === interruptedId &&
+                        !activeTransitionRef.current.navigated
+                    ) {
+                        finishTransition(true);
+                    }
+                }, 120);
+                return;
+            }
+
             if (visit.cancelled) {
                 finishTransition(true);
             } else {
                 activeTransitionRef.current.navigated = true;
                 finishTransition(false);
+            }
+        });
+
+        const offError = router.on('error', () => {
+            if (activeTransitionRef.current && !activeTransitionRef.current.navigated) {
+                finishTransition(true);
             }
         });
 
@@ -261,13 +314,25 @@ export function PageTransitionOverlay() {
             finishTransition(true);
         });
 
+        const handleChunkRejection = (event) => {
+            if (!activeTransitionRef.current || activeTransitionRef.current.navigated) return;
+            const msg = String(event?.reason?.message || event?.reason || '');
+            if (/Failed to fetch dynamically imported module|Importing a module script failed|Loading chunk/i.test(msg)) {
+                console.warn('[PageTransitionOverlay] Dynamic chunk rejection dismissed overlay:', msg);
+                finishTransition(true);
+            }
+        };
+        window.addEventListener('unhandledrejection', handleChunkRejection);
+
         return () => {
             offBefore();
             offNavigate();
             offSuccess();
             offFinish();
+            offError();
             offInvalid();
             offException();
+            window.removeEventListener('unhandledrejection', handleChunkRejection);
             clearTimers();
         };
     }, []);

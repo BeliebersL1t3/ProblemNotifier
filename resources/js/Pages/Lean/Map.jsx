@@ -1,11 +1,14 @@
-import React, { useState, useEffect, useRef, useMemo } from 'react';
+import React, { useState, useEffect, useRef, useMemo, lazy, Suspense } from 'react';
 import { Head, router, usePage } from '@inertiajs/react';
 import { useLeanTheme } from '@/hooks/useLeanTheme';
 import { useLanguage } from '@/context/LanguageContext';
 import LeanHeader from '@/Components/CampusFix/LeanHeader';
 import LeanBottomNav from '@/Components/CampusFix/LeanBottomNav';
-import LeanInteractiveMapView from '@/Components/CampusFix/LeanInteractiveMapView';
 import IssueActivityTimeline from '@/Components/CampusFix/IssueActivityTimeline';
+
+const LeanInteractiveMapView = lazy(() =>
+    import('@/Components/CampusFix/LeanInteractiveMapView')
+);
 import LocationPickerFields from '@/Components/CampusFix/LocationPickerFields';
 import ResortMiniMapPicker from '@/Components/CampusFix/ResortMiniMapPicker';
 import { MapCanvasSkeleton, ImageWithSkeleton, InitialDeferred } from '@/Components/CampusFix/SkeletonUI';
@@ -634,19 +637,21 @@ export default function LeanMap({
 
             <main className="w-full px-2 sm:px-4 lg:px-8 pt-2 sm:pt-4 flex-1">
                 <InitialDeferred data="issues" fallback={<MapCanvasSkeleton isDark={isDark} />}>
-                    <LeanInteractiveMapView
-                        issues={issues}
-                        currentUser={currentUser}
-                        onSelectIssue={openDetailIssue}
-                        onOpenCreateIssue={handleOpenCreateIssueFromMap}
-                        focusedIssueId={focusedMapIssueId}
-                        onClearFocusIssue={() => setFocusedMapIssueId(null)}
-                        initialPendingPinIssue={pendingPinIssue}
-                        onClearPendingPinIssue={() => setPendingPinIssue(null)}
-                        clearDraftSignal={clearDraftSignal}
-                        isDark={isDark}
-                        isEn={isEn}
-                    />
+                    <Suspense fallback={<MapCanvasSkeleton isDark={isDark} />}>
+                        <LeanInteractiveMapView
+                            issues={issues}
+                            currentUser={currentUser}
+                            onSelectIssue={openDetailIssue}
+                            onOpenCreateIssue={handleOpenCreateIssueFromMap}
+                            focusedIssueId={focusedMapIssueId}
+                            onClearFocusIssue={() => setFocusedMapIssueId(null)}
+                            initialPendingPinIssue={pendingPinIssue}
+                            onClearPendingPinIssue={() => setPendingPinIssue(null)}
+                            clearDraftSignal={clearDraftSignal}
+                            isDark={isDark}
+                            isEn={isEn}
+                        />
+                    </Suspense>
                 </InitialDeferred>
             </main>
 

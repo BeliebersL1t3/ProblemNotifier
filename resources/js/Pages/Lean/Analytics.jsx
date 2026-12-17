@@ -1,12 +1,17 @@
-import React, { useState, useEffect } from 'react';
+import React, { useState, useEffect, lazy, Suspense } from 'react';
 import { Head, router } from '@inertiajs/react';
 import { useLeanTheme } from '@/hooks/useLeanTheme';
 import { useLanguage } from '@/context/LanguageContext';
 import LeanHeader from '@/Components/CampusFix/LeanHeader';
 import LeanBottomNav from '@/Components/CampusFix/LeanBottomNav';
-import { LeanAnalyticsView } from '@/Components/CampusFix/LeanAnalyticsView';
 import { AnalyticsSkeleton, InitialDeferred } from '@/Components/CampusFix/SkeletonUI';
 import { TravelingIssueModal, useTravelingModal } from '@/Components/CampusFix/TravelingIssueModal';
+
+const LeanAnalyticsView = lazy(() =>
+    import('@/Components/CampusFix/LeanAnalyticsView').then((m) => ({
+        default: m.LeanAnalyticsView,
+    }))
+);
 import {
     getOutboxCount,
     registerOutboxAutoSync,
@@ -93,22 +98,24 @@ export default function LeanAnalytics({
 
             <main className="w-full px-2 sm:px-4 lg:px-8 pt-2 sm:pt-4 flex-1">
                 <InitialDeferred data="issues" fallback={<AnalyticsSkeleton isDark={isDark} />}>
-                    <LeanAnalyticsView
-                        issues={issues}
-                        departments={departments}
-                        theme={theme}
-                        activeTab={activeAnalyticsTab}
-                        onTabChange={setActiveAnalyticsTab}
-                        onSelectIssue={openDetailIssue}
-                        focusMapRequest={(issue) => {
-                            if (issue?.id) {
-                                router.visit(`/lapangan/peta?focus_map=${issue.id}`);
-                            }
-                        }}
-                        spreadsheetUrl={spreadsheetUrl}
-                        monthGids={monthGids}
-                        unconnectedYearAlerts={unconnectedYearAlerts}
-                    />
+                    <Suspense fallback={<AnalyticsSkeleton isDark={isDark} />}>
+                        <LeanAnalyticsView
+                            issues={issues}
+                            departments={departments}
+                            theme={theme}
+                            activeTab={activeAnalyticsTab}
+                            onTabChange={setActiveAnalyticsTab}
+                            onSelectIssue={openDetailIssue}
+                            focusMapRequest={(issue) => {
+                                if (issue?.id) {
+                                    router.visit(`/lapangan/peta?focus_map=${issue.id}`);
+                                }
+                            }}
+                            spreadsheetUrl={spreadsheetUrl}
+                            monthGids={monthGids}
+                            unconnectedYearAlerts={unconnectedYearAlerts}
+                        />
+                    </Suspense>
                 </InitialDeferred>
             </main>
 
