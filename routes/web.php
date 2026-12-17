@@ -95,7 +95,6 @@ Route::prefix('api')->group(function () {
     // Strictly Bot-Only Endpoints
     Route::middleware('bot.key')->group(function () {
         Route::get('/staff-directory', [ProfileController::class, 'staffDirectory']);
-        Route::post('/reset-whatsapp-password', [ProfileController::class, 'resetPasswordViaWhatsApp'])->middleware('throttle:15,1');
     });
 
     // Bot Status endpoint accessible by Logged-in Web Users OR Authenticated WhatsApp Bot

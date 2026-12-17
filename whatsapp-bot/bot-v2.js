@@ -1,31 +1,25 @@
 /**
  * Telunas CampusFix - WhatsApp Bot V2
- * 
- * Architecture:
- * 1. Reporting 100% via WhatsApp DM (Zero friction, auto-detect staff identity).
- * 2. Single target department selection (no multi-dept confusion).
- * 3. Dual Group Dispatch:
- *    - Location Group (TBR / TPC / Kantor): FYI Read-only broadcast.
- *    - Department Group: Action hub for `ambil`, `edit`, `selesai`.
- * 4. List commands (`list menunggu`, `list progress`, `list pending`, `list selesai`):
- *    - If DM: answers immediately for caller's department.
- *    - If Group: delivers list to caller's DM to keep group clean.
- * 5. Reassignment (`edit [ID] ke [DEPT] [Alasan]`):
- *    - Releases ticket, updates target dept, resets status to open, logs transfer history,
- *      and notifies old group, new group, and reporter's DM.
+ *
+ * Architecture (1-Way Outbound Gateway):
+ * 1. Strictly 1-way outbound broadcaster & verification service (ignores incoming chat commands/DMs).
+ * 2. Group Broadcasts (`/notify`): dispatches Web Dashboard issue lifecycle alerts to General Broadcast
+ *    and Official Department groups with safe media attachment fallback.
+ * 3. Direct Messaging (`/notify-direct`): delivers 2-step login OTP codes, reporter issue tracking updates,
+ *    SLA escalations (1h Supervisor / 3h Owner / 24h Pending), and Admin security alerts.
+ * 4. Persistence & Reliability: SQLite Baileys auth state with automated 60-day housekeeping,
+ *    rate-limited outbound send queue, and DB outbox flush on reconnect.
  */
 
 const {
     makeWASocket,
     makeCacheableSignalKeyStore,
     DisconnectReason,
-    downloadMediaMessage,
     fetchLatestWaWebVersion,
     fetchLatestBaileysVersion,
 } = require('@whiskeysockets/baileys');
 const pino = require('pino');
 const axios = require('axios');
-const FormData = require('form-data');
 const express = require('express');
 const crypto = require('crypto');
 const qrcode = require('qrcode-terminal');
@@ -37,10 +31,8 @@ const {
     useSqliteAuthState,
     resetAuthDirectory,
     clearSessionKeysById,
-    pruneCorruptedSessionRows,
     getAuthDbPath,
 } = require('./sqliteAuthState');
-const { findNearestTelunasFacility } = require('./services/telunasGeofence');
 const {
     createOutboundSendQueue,
     createSlidingWindowLimiter,
@@ -130,11 +122,6 @@ function normalizeDept(input) {
 // ─── Group Configuration ──────────────────────────────────────────────────────
 let botConfig = {
     generalGroupId: null,
-    locationGroups: {
-        tbr: null,
-        tpc: null,
-        kantor: null
-    },
     departmentGroups: {},
     lastKnownBotPhone: null
 };
@@ -144,12 +131,6 @@ function loadConfig() {
         if (fs.existsSync('config.json')) {
             const raw = JSON.parse(fs.readFileSync('config.json', 'utf8'));
             botConfig.generalGroupId = raw.generalGroupId || null;
-            botConfig.locationGroups = {
-                tbr: null,
-                tpc: null,
-                kantor: null,
-                ...(raw.locationGroups || {})
-            };
             botConfig.departmentGroups = raw.departmentGroups || {};
             botConfig.lastKnownBotPhone = raw.lastKnownBotPhone || null;
         }
@@ -561,18 +542,6 @@ async function syncCommunityGroups(sock) {
                 }
             }
             if (matchedDept) continue;
-
-            // 3. Dedicated Location Groups (only when NOT a department group)
-            if (lowerSubject === 'tbr' || lowerSubject.includes('telunas beach') || lowerSubject.includes('lokasi tbr') || lowerSubject.includes('info tbr')) {
-                botConfig.locationGroups.tbr = group.id;
-                matched.push(`Location TBR: "${subject}"`);
-            } else if (lowerSubject === 'tpc' || lowerSubject === 'tpi' || lowerSubject.includes('private island') || lowerSubject.includes('lokasi tpc') || lowerSubject.includes('lokasi tpi') || lowerSubject.includes('info tpi')) {
-                botConfig.locationGroups.tpc = group.id;
-                matched.push(`Location TPC/TPI: "${subject}"`);
-            } else if (lowerSubject === 'kantor' || lowerSubject.includes('sekupang') || lowerSubject.includes('lokasi kantor')) {
-                botConfig.locationGroups.kantor = group.id;
-                matched.push(`Location Kantor: "${subject}"`);
-            }
         }
 
         saveDeviceMappings();
@@ -921,7 +890,6 @@ app.use([
     '/notify-direct', '/api/notify-direct',
     '/notify', '/api/notify',
     '/shutdown', '/api/shutdown',
-    '/repair-sessions', '/api/repair-sessions',
     '/cleanup-stats', '/api/cleanup-stats',
     '/cleanup-auth', '/api/cleanup-auth'
 ], authenticateInbound);
@@ -1167,25 +1135,7 @@ app.post(['/notify', '/api/notify'], async (req, res) => {
         }
 
         if (!isDeptOnly) {
-            let locMatchedGid = null;
-            if (includeLocation && location) {
-                const locLower = String(location).toLowerCase();
-                if (locLower.includes('tbr')) {
-                    locMatchedGid = botConfig.locationGroups?.tbr || null;
-                } else if (locLower.includes('tpc') || locLower.includes('tpi')) {
-                    locMatchedGid = botConfig.locationGroups?.tpc || null;
-                } else if (locLower.includes('kantor') || locLower.includes('office')) {
-                    locMatchedGid = botConfig.locationGroups?.kantor || null;
-                }
-            }
-
-            if (locMatchedGid) {
-                targetGroupIds.add(locMatchedGid);
-            } else if ((includeGeneral !== false || includeLocation) && botConfig.generalGroupId) {
-                targetGroupIds.add(botConfig.generalGroupId);
-            }
-
-            if (includeGeneral === true && botConfig.generalGroupId) {
+            if ((includeGeneral !== false || includeLocation) && botConfig.generalGroupId) {
                 targetGroupIds.add(botConfig.generalGroupId);
             }
         }
@@ -1269,41 +1219,6 @@ app.post(['/shutdown', '/api/shutdown'], (req, res) => {
         }
         process.exit(0);
     }, 500);
-});
-
-app.post(['/repair-sessions', '/api/repair-sessions'], async (req, res) => {
-    try {
-        const { targetId } = req.body || {};
-        let removed = 0;
-        if (targetId) {
-            removed = clearCorruptedSession(targetId);
-        } else if (fs.existsSync(getAuthDbPath(AUTH_DIR))) {
-            removed = pruneCorruptedSessionRows(AUTH_DIR);
-            if (removed > 0) {
-                await invalidateAuthKeyCache();
-            }
-        } else if (fs.existsSync(AUTH_DIR)) {
-            const files = fs.readdirSync(AUTH_DIR);
-            for (const f of files) {
-                if (f.startsWith('session-') || f.startsWith('sender-key-')) {
-                    const p = path.join(AUTH_DIR, f);
-                    try {
-                        const st = fs.statSync(p);
-                        if (st.size === 0) {
-                            fs.unlinkSync(p);
-                            removed++;
-                        }
-                    } catch (fileErr) {
-                        console.warn(`[RepairSessions V2] Gagal memeriksa/menghapus ${f}:`, fileErr.message);
-                    }
-                }
-            }
-        }
-        res.json({ success: true, message: `Session repair completed. Removed ${removed} entries.` });
-    } catch (e) {
-        console.error('[RepairSessions V2 Error]', e.message);
-        res.status(500).json({ success: false, error: e.message });
-    }
 });
 
 app.get(['/cleanup-stats', '/api/cleanup-stats'], (req, res) => {
