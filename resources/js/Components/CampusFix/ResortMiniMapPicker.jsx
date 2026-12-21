@@ -3,12 +3,12 @@ import { Compass, MapPin, RotateCcw, Trash2, ZoomIn, ZoomOut, LocateFixed } from
 
 const RESORT_MAP_ASSETS = {
     TPI: {
-        src: '/images/maps/tpi_masterplan_v3.png?v=1',
+        src: '/images/maps/tpi_masterplan_v3.webp?v=1',
         title: 'Peta Telunas Private Island (TPI)',
         enTitle: 'Telunas Private Island (TPI) Map',
     },
     TBR: {
-        src: '/images/maps/tbr_masterplan.png',
+        src: '/images/maps/tbr_masterplan.webp',
         title: 'Denah Telunas Beach Resort (TBR)',
         enTitle: 'Telunas Beach Resort (TBR) Layout',
     },
