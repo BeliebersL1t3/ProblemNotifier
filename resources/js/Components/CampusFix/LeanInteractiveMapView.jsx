@@ -1303,244 +1303,305 @@ export default function LeanInteractiveMapView({
                 </div>
             </div>
 
-            {/* TOP BAR: ROW 2 (FILTERS & COUNTERS) - Always visible on desktop (lg:flex), Collapsible on mobile */}
-            {(() => {
-                const mapTimeOptions = [
-                    {
-                        key: 'all_active',
-                        label: isEn ? 'All Active (Unresolved)' : 'Semua Isu Aktif',
-                        mobileLabel: isEn ? 'Active' : 'Aktif',
-                    },
-                    {
-                        key: '24h',
-                        label: isEn ? 'Last 24 Hours' : '24 Jam Terakhir',
-                        mobileLabel: isEn ? '24h' : '24 Jam',
-                    },
-                    {
-                        key: '7d',
-                        label: isEn ? 'Last 7 Days' : '7 Hari Terakhir',
-                        mobileLabel: isEn ? '7 Days' : '7 Hari',
-                    },
-                    {
-                        key: '30d',
-                        label: isEn ? 'Last 30 Days' : '30 Hari Terakhir',
-                        mobileLabel: isEn ? '30 Days' : '30 Hari',
-                    },
-                ];
-                const mapStatusOptions = [
-                    { key: 'all', label: isEn ? 'All Status' : 'Semua Status', mobileLabel: 'Status', dot: null },
-                    { key: 'open', label: 'Open', mobileLabel: 'Open', dot: 'bg-rose-500' },
-                    { key: 'in_progress', label: isEn ? 'In Progress' : 'Dikerjakan', mobileLabel: isEn ? 'Progress' : 'Dikerjakan', dot: 'bg-sky-500' },
-                    { key: 'pending', label: 'Pending', mobileLabel: 'Pending', dot: 'bg-amber-500' },
-                    { key: 'resolved', label: isEn ? 'Resolved' : 'Selesai', mobileLabel: isEn ? 'Resolved' : 'Selesai', dot: 'bg-emerald-500' },
-                ];
+            {/* MAIN WORKSPACE: CANVAS (LEFT) + SIDEBAR TRAY (RIGHT) */}
+            <div className="flex flex-col lg:flex-row items-stretch gap-3 w-full">
+                {/* 1. UNIFIED WHITE MAP CARD (INTEGRATED HEADER STRIP + CANVAS) */}
+                <div
+                    className={`flex-1 min-w-0 flex flex-col rounded-2xl border shadow-lg bg-white ${
+                        isDark ? 'border-slate-700/80' : 'border-slate-300'
+                    }`}
+                >
+                    {/* INTEGRATED PURE-WHITE TOP STRIP (z-30 keeps all popovers above canvas z-10) */}
+                    {(() => {
+                        const mapTimeOptions = [
+                            {
+                                key: 'all_active',
+                                label: isEn ? 'All Active (Unresolved)' : 'Semua Isu Aktif',
+                                mobileLabel: isEn ? 'Active' : 'Aktif',
+                            },
+                            {
+                                key: '24h',
+                                label: isEn ? 'Last 24 Hours' : '24 Jam Terakhir',
+                                mobileLabel: isEn ? '24h' : '24 Jam',
+                            },
+                            {
+                                key: '7d',
+                                label: isEn ? 'Last 7 Days' : '7 Hari Terakhir',
+                                mobileLabel: isEn ? '7 Days' : '7 Hari',
+                            },
+                            {
+                                key: '30d',
+                                label: isEn ? 'Last 30 Days' : '30 Hari Terakhir',
+                                mobileLabel: isEn ? '30 Days' : '30 Hari',
+                            },
+                        ];
+                        const mapStatusOptions = [
+                            { key: 'all', label: isEn ? 'All Status' : 'Semua Status', mobileLabel: 'Status', dot: null },
+                            { key: 'open', label: 'Open', mobileLabel: 'Open', dot: 'bg-rose-500' },
+                            { key: 'in_progress', label: isEn ? 'In Progress' : 'Dikerjakan', mobileLabel: isEn ? 'Progress' : 'Dikerjakan', dot: 'bg-sky-500' },
+                            { key: 'pending', label: 'Pending', mobileLabel: 'Pending', dot: 'bg-amber-500' },
+                            { key: 'resolved', label: isEn ? 'Resolved' : 'Selesai', mobileLabel: isEn ? 'Resolved' : 'Selesai', dot: 'bg-emerald-500' },
+                        ];
 
-                const activeTimeOpt = mapTimeOptions.find((o) => o.key === timeFilter);
-                const timeDesktopLabel =
-                    timeFilter === 'custom'
-                        ? customStartDate && customEndDate
-                            ? `${customStartDate.slice(5)} – ${customEndDate.slice(5)}`
-                            : customStartDate || customEndDate || (isEn ? 'Custom Date' : 'Tanggal Khusus')
-                        : activeTimeOpt?.label || (isEn ? 'All Active (Unresolved)' : 'Semua Isu Aktif');
-                const timeMobileLabel =
-                    timeFilter === 'custom'
-                        ? isEn ? 'Custom' : 'Tanggal'
-                        : activeTimeOpt?.mobileLabel || (isEn ? 'Active' : 'Aktif');
+                        const activeTimeOpt = mapTimeOptions.find((o) => o.key === timeFilter);
+                        const timeDesktopLabel =
+                            timeFilter === 'custom'
+                                ? customStartDate && customEndDate
+                                    ? `${customStartDate.slice(5)} – ${customEndDate.slice(5)}`
+                                    : customStartDate || customEndDate || (isEn ? 'Custom Date' : 'Tanggal Khusus')
+                                : activeTimeOpt?.label || (isEn ? 'All Active (Unresolved)' : 'Semua Isu Aktif');
+                        const timeMobileLabel =
+                            timeFilter === 'custom'
+                                ? isEn ? 'Custom' : 'Tanggal'
+                                : activeTimeOpt?.mobileLabel || (isEn ? 'Active' : 'Aktif');
 
-                const deptDesktopLabel =
-                    selectedDeptFilter === 'all'
-                        ? isEn ? 'All Departments' : 'Semua Departemen'
-                        : formatDepartmentDisplay(selectedDeptFilter, isEn);
-                const deptMobileLabel =
-                    selectedDeptFilter === 'all'
-                        ? isEn ? 'All Dept' : 'Semua Dept'
-                        : formatDepartmentDisplay(selectedDeptFilter, isEn);
+                        const deptDesktopLabel =
+                            selectedDeptFilter === 'all'
+                                ? isEn ? 'All Departments' : 'Semua Departemen'
+                                : formatDepartmentDisplay(selectedDeptFilter, isEn);
+                        const deptMobileLabel =
+                            selectedDeptFilter === 'all'
+                                ? isEn ? 'All Dept' : 'Semua Dept'
+                                : formatDepartmentDisplay(selectedDeptFilter, isEn);
 
-                const activeStatusOpt = mapStatusOptions.find((o) => o.key === selectedStatusFilter) || mapStatusOptions[0];
-                const popoverShellClass = `absolute top-full mt-2 z-50 rounded-2xl border p-3 max-h-[75vh] overflow-y-auto backdrop-blur-xl ${
-                    isDark
-                        ? 'bg-slate-900/95 border-white/15 text-slate-200 shadow-2xl'
-                        : 'bg-white/95 border-slate-200/90 text-slate-800 shadow-[0_18px_44px_rgba(15,23,42,0.18)]'
-                }`;
+                        const activeStatusOpt = mapStatusOptions.find((o) => o.key === selectedStatusFilter) || mapStatusOptions[0];
+                        const popoverShellClass =
+                            'absolute top-full mt-2 z-50 rounded-2xl border p-3 max-h-[75vh] overflow-y-auto backdrop-blur-xl bg-white/98 border-slate-200/90 text-slate-800 shadow-[0_18px_44px_rgba(15,23,42,0.20)]';
+                        const triggerBaseClass =
+                            'w-full lg:w-auto lg:h-9 text-[11px] lg:text-xs font-semibold lg:font-medium rounded-xl lg:rounded-lg pl-6 lg:pl-8 pr-5 lg:pr-7 py-1.5 focus:ring-1 focus:ring-emerald-500 cursor-pointer border flex lg:inline-flex items-center text-left relative transition-colors';
 
-                return (
-                    <div
-                        className={`relative z-30 p-2.5 sm:p-3 rounded-2xl border shadow-sm flex-col lg:flex-row lg:items-center justify-between gap-2.5 liquid-glass-subtle ${
-                            showMobileFilters ? 'flex' : 'hidden lg:flex'
-                        }`}
-                    >
-                        {/* Left: 3-Column Equal Grid on Mobile, Flex Row on Desktop */}
-                        <div ref={filterMenusRef} className="grid grid-cols-3 gap-1.5 w-full lg:flex lg:w-auto lg:items-center lg:gap-2">
-                            {/* 1. Time Filter Popover */}
-                            <div className="relative min-w-0">
-                                <button
-                                    type="button"
-                                    onClick={() => toggleFilterMenu('time')}
-                                    aria-expanded={openFilterMenu === 'time'}
-                                    aria-haspopup="dialog"
-                                    title={isEn ? 'Filter by Time Range' : 'Filter Rentang Waktu'}
-                                    className={`w-full lg:w-auto lg:h-9 text-[11px] lg:text-xs font-semibold lg:font-medium rounded-xl lg:rounded-lg pl-6 lg:pl-8 pr-5 lg:pr-7 py-1.5 focus:ring-1 focus:ring-emerald-500 cursor-pointer border flex lg:inline-flex items-center text-left relative liquid-glass-control ${
-                                        timeFilter !== 'all_active' ? 'border-emerald-500/60' : ''
-                                    } ${isDark ? 'text-slate-200' : 'text-slate-800'}`}
-                                >
-                                    <Clock className="w-3 h-3 lg:w-3.5 lg:h-3.5 text-emerald-500 absolute left-2 lg:left-2.5 pointer-events-none shrink-0" />
-                                    <span className="truncate sm:hidden">{timeMobileLabel}</span>
-                                    <span className="truncate hidden sm:inline lg:max-w-[175px]">{timeDesktopLabel}</span>
-                                    <ChevronDown
-                                        className={`w-3 h-3 lg:w-3.5 lg:h-3.5 opacity-65 absolute right-1.5 lg:right-2 pointer-events-none shrink-0 transition-transform ${
-                                            openFilterMenu === 'time' ? 'rotate-180' : ''
-                                        }`}
-                                    />
-                                </button>
-
-                                {openFilterMenu === 'time' && (
-                                    <div
-                                        role="dialog"
-                                        aria-label={isEn ? 'Time Filter' : 'Filter Waktu'}
-                                        className={`${popoverShellClass} left-0 w-[min(320px,calc(100vw-24px))] lg:w-[320px]`}
-                                    >
-                                        <div className="flex items-center justify-between gap-2 mb-2.5">
-                                            <span className="text-[11px] font-bold uppercase tracking-wider flex items-center gap-1.5">
-                                                <Clock className="w-3.5 h-3.5 text-emerald-500" />
-                                                <span>{isEn ? 'Time Filter' : 'Filter Waktu'}</span>
-                                            </span>
-                                            {timeFilter !== 'all_active' && (
-                                                <button
-                                                    type="button"
-                                                    onClick={() => {
-                                                        setTimeFilter('all_active');
-                                                        setCustomStartDate('');
-                                                        setCustomEndDate('');
-                                                        if (isolatedIssueId) handleClearIsolation();
-                                                        setOpenFilterMenu(null);
-                                                    }}
-                                                    className={`px-2 py-0.5 rounded-lg text-[10.5px] font-semibold transition-colors cursor-pointer ${
-                                                        isDark
-                                                            ? 'bg-white/10 hover:bg-white/15 text-slate-300'
-                                                            : 'bg-slate-100 hover:bg-slate-200 text-slate-700'
-                                                    }`}
-                                                >
-                                                    Reset
-                                                </button>
-                                            )}
-                                        </div>
-
-                                        <div className="grid grid-cols-2 gap-1.5">
-                                            {mapTimeOptions.map((opt) => {
-                                                const isActive = timeFilter === opt.key;
-                                                return (
-                                                    <button
-                                                        key={opt.key}
-                                                        type="button"
-                                                        onClick={() => {
-                                                            setTimeFilter(opt.key);
-                                                            if (isolatedIssueId) handleClearIsolation();
-                                                            setOpenFilterMenu(null);
-                                                        }}
-                                                        className={`px-2.5 py-1.5 rounded-xl border text-[11px] font-semibold text-left flex items-center justify-between gap-1 transition-colors cursor-pointer ${
-                                                            isActive
-                                                                ? 'bg-emerald-600 border-emerald-500 text-white keep-white'
-                                                                : isDark
-                                                                ? 'bg-white/5 border-white/10 hover:bg-white/10 text-slate-200'
-                                                                : 'bg-slate-50 border-slate-200 hover:bg-slate-100 text-slate-700'
-                                                        }`}
-                                                    >
-                                                        <span className="leading-snug">{opt.label}</span>
-                                                        {isActive && <Check className="w-3 h-3 shrink-0" />}
-                                                    </button>
-                                                );
-                                            })}
-                                        </div>
-
-                                        <div className={`my-2.5 h-px ${isDark ? 'bg-white/10' : 'bg-slate-200'}`} />
-
-                                        <div className="space-y-2">
-                                            <div
-                                                className={`text-[10px] font-bold uppercase tracking-wider flex items-center gap-1.5 ${
-                                                    isDark ? 'text-slate-400' : 'text-slate-500'
+                        return (
+                            <div className="relative z-30 rounded-t-2xl bg-white text-slate-800 px-2.5 sm:px-3 pt-2.5 sm:pt-3 pb-2 border-b border-slate-100 flex flex-col lg:flex-row lg:flex-wrap lg:items-center gap-2">
+                                {/* Top/Left: Geser / + Taruh Pin Capsule + Mobile Compact Counters */}
+                                <div className="flex items-center justify-between gap-2 shrink-0">
+                                    {!isolatedIssue ? (
+                                        <div className="flex items-center gap-1 p-1 rounded-xl bg-slate-100/90 border border-slate-200/90">
+                                            <button
+                                                type="button"
+                                                onClick={() => {
+                                                    setInteractionMode('navigate');
+                                                    setPendingIssueToPin(null);
+                                                }}
+                                                className={`flex items-center gap-1.5 px-2.5 py-1.5 rounded-lg text-[11px] font-bold transition-colors cursor-pointer ${
+                                                    interactionMode === 'navigate' && !pendingIssueToPin
+                                                        ? 'bg-emerald-600 text-white keep-white shadow-xs'
+                                                        : 'text-slate-600 hover:bg-white'
                                                 }`}
+                                                title={isEn ? 'Pan & inspect pins' : 'Geser & lihat pin'}
                                             >
-                                                <Calendar className="w-3 h-3 text-emerald-500" />
-                                                <span>{isEn ? 'Custom Date Range' : 'Rentang Tanggal Khusus'}</span>
-                                            </div>
-                                            <div className="grid grid-cols-2 gap-1.5">
-                                                <input
-                                                    type="date"
-                                                    value={customStartDate}
-                                                    onChange={(e) => {
-                                                        setCustomStartDate(e.target.value);
-                                                        setTimeFilter('custom');
-                                                        if (isolatedIssueId) handleClearIsolation();
-                                                    }}
-                                                    className={`w-full rounded-xl px-2 py-1.5 text-[11px] border focus:ring-1 focus:ring-emerald-500 focus:outline-none ${
-                                                        isDark
-                                                            ? 'bg-slate-800/90 border-white/10 text-white'
-                                                            : 'bg-slate-50 border-slate-200 text-slate-900'
-                                                    }`}
-                                                />
-                                                <input
-                                                    type="date"
-                                                    value={customEndDate}
-                                                    onChange={(e) => {
-                                                        setCustomEndDate(e.target.value);
-                                                        setTimeFilter('custom');
-                                                        if (isolatedIssueId) handleClearIsolation();
-                                                    }}
-                                                    className={`w-full rounded-xl px-2 py-1.5 text-[11px] border focus:ring-1 focus:ring-emerald-500 focus:outline-none ${
-                                                        isDark
-                                                            ? 'bg-slate-800/90 border-white/10 text-white'
-                                                            : 'bg-slate-50 border-slate-200 text-slate-900'
-                                                    }`}
-                                                />
-                                            </div>
-                                            <div className="flex justify-end">
-                                                <button
-                                                    type="button"
-                                                    onClick={() => setOpenFilterMenu(null)}
-                                                    className="px-3 py-1 rounded-lg bg-emerald-600 hover:bg-emerald-500 text-white keep-white text-[11px] font-semibold transition-colors cursor-pointer"
-                                                >
-                                                    {isEn ? 'Done' : 'Terapkan'}
-                                                </button>
-                                            </div>
+                                                <Hand className="w-3.5 h-3.5 shrink-0" />
+                                                <span>{isEn ? 'Pan' : 'Geser'}</span>
+                                            </button>
+                                            <button
+                                                type="button"
+                                                onClick={() => {
+                                                    setInteractionMode('pin');
+                                                    setPendingIssueToPin(null);
+                                                }}
+                                                className={`flex items-center gap-1.5 px-2.5 py-1.5 rounded-lg text-[11px] font-bold transition-colors cursor-pointer ${
+                                                    interactionMode === 'pin' || pendingIssueToPin
+                                                        ? 'bg-amber-500 text-slate-950 shadow-xs'
+                                                        : 'text-amber-700 hover:bg-amber-50'
+                                                }`}
+                                                title={isEn ? 'Click directly on map to drop pin' : 'Klik langsung di denah untuk taruh pin'}
+                                            >
+                                                <MapPin className="w-3.5 h-3.5 shrink-0" />
+                                                <span>{isEn ? '+ Drop Pin' : '+ Taruh Pin'}</span>
+                                            </button>
                                         </div>
+                                    ) : (
+                                        <div />
+                                    )}
+
+                                    {/* Mobile Compact Counter */}
+                                    <div className="flex lg:hidden items-center gap-2 text-[11px] font-semibold shrink-0">
+                                        <span className="flex items-center gap-1 text-emerald-600 tabular-nums">
+                                            <MapPin className="w-3 h-3 shrink-0" />
+                                            <strong>{pinnedIssues.length}</strong>
+                                        </span>
+                                        <span className="text-slate-300">•</span>
+                                        <span className="flex items-center gap-1 text-amber-600 tabular-nums">
+                                            <AlertCircle className="w-3 h-3 shrink-0" />
+                                            <strong>{unmappedIssues.length}</strong>
+                                        </span>
                                     </div>
-                                )}
-                            </div>
+                                </div>
 
-                            {/* 2. Department Filter Popover (2-Column Grid) */}
-                            <div className="relative min-w-0">
-                                <button
-                                    type="button"
-                                    onClick={() => toggleFilterMenu('dept')}
-                                    aria-expanded={openFilterMenu === 'dept'}
-                                    aria-haspopup="dialog"
-                                    title={isEn ? 'Filter by Department' : 'Filter Departemen'}
-                                    className={`w-full lg:w-auto lg:h-9 text-[11px] lg:text-xs font-semibold lg:font-medium rounded-xl lg:rounded-lg pl-6 lg:pl-8 pr-5 lg:pr-7 py-1.5 focus:ring-1 focus:ring-emerald-500 cursor-pointer border flex lg:inline-flex items-center text-left relative liquid-glass-control ${
-                                        selectedDeptFilter !== 'all' ? 'border-emerald-500/60' : ''
-                                    } ${isDark ? 'text-slate-200' : 'text-slate-800'}`}
+                                {/* 3-Filter Group: Equal 3-Col Grid on Mobile (collapsible), Flex Row on Desktop */}
+                                <div
+                                    ref={filterMenusRef}
+                                    className={`${showMobileFilters ? 'grid' : 'hidden'} grid-cols-3 gap-1.5 w-full lg:flex lg:w-auto lg:items-center lg:gap-2`}
                                 >
-                                    <Building2 className="w-3 h-3 lg:w-3.5 lg:h-3.5 text-emerald-500 absolute left-2 lg:left-2.5 pointer-events-none shrink-0" />
-                                    <span className="truncate sm:hidden">{deptMobileLabel}</span>
-                                    <span className="truncate hidden sm:inline lg:max-w-[160px]">{deptDesktopLabel}</span>
-                                    <ChevronDown
-                                        className={`w-3 h-3 lg:w-3.5 lg:h-3.5 opacity-65 absolute right-1.5 lg:right-2 pointer-events-none shrink-0 transition-transform ${
-                                            openFilterMenu === 'dept' ? 'rotate-180' : ''
-                                        }`}
-                                    />
-                                </button>
+                                    {/* 1. Time Filter Popover */}
+                                    <div className="relative min-w-0">
+                                        <button
+                                            type="button"
+                                            onClick={() => toggleFilterMenu('time')}
+                                            aria-expanded={openFilterMenu === 'time'}
+                                            aria-haspopup="dialog"
+                                            title={isEn ? 'Filter by Time Range' : 'Filter Rentang Waktu'}
+                                            className={`${triggerBaseClass} ${
+                                                timeFilter !== 'all_active'
+                                                    ? 'border-emerald-500 bg-emerald-50/70 text-emerald-950'
+                                                    : 'bg-slate-50/95 hover:bg-slate-100/90 border-slate-200/90 text-slate-800'
+                                            }`}
+                                        >
+                                            <Clock className="w-3 h-3 lg:w-3.5 lg:h-3.5 text-emerald-600 absolute left-2 lg:left-2.5 pointer-events-none shrink-0" />
+                                            <span className="truncate sm:hidden">{timeMobileLabel}</span>
+                                            <span className="truncate hidden sm:inline lg:max-w-[165px]">{timeDesktopLabel}</span>
+                                            <ChevronDown
+                                                className={`w-3 h-3 lg:w-3.5 lg:h-3.5 opacity-60 absolute right-1.5 lg:right-2 pointer-events-none shrink-0 transition-transform ${
+                                                    openFilterMenu === 'time' ? 'rotate-180' : ''
+                                                }`}
+                                            />
+                                        </button>
 
-                                {openFilterMenu === 'dept' && (
-                                    <div
-                                        role="dialog"
-                                        aria-label={isEn ? 'Department Filter' : 'Filter Departemen'}
-                                        className={`${popoverShellClass} left-1/2 -translate-x-1/2 lg:left-0 lg:translate-x-0 w-[min(340px,calc(100vw-24px))] lg:w-[348px]`}
-                                    >
-                                        <div className="flex items-center justify-between gap-2 mb-2.5">
-                                            <span className="text-[11px] font-bold uppercase tracking-wider flex items-center gap-1.5">
-                                                <Building2 className="w-3.5 h-3.5 text-emerald-500" />
-                                                <span>{isEn ? 'Department' : 'Filter Departemen'}</span>
-                                            </span>
-                                            {selectedDeptFilter !== 'all' && (
+                                        {openFilterMenu === 'time' && (
+                                            <div
+                                                role="dialog"
+                                                aria-label={isEn ? 'Time Filter' : 'Filter Waktu'}
+                                                className={`${popoverShellClass} left-0 w-[min(320px,calc(100vw-24px))] lg:w-[320px]`}
+                                            >
+                                                <div className="flex items-center justify-between gap-2 mb-2.5">
+                                                    <span className="text-[11px] font-bold uppercase tracking-wider flex items-center gap-1.5 text-slate-800">
+                                                        <Clock className="w-3.5 h-3.5 text-emerald-600" />
+                                                        <span>{isEn ? 'Time Filter' : 'Filter Waktu'}</span>
+                                                    </span>
+                                                    {timeFilter !== 'all_active' && (
+                                                        <button
+                                                            type="button"
+                                                            onClick={() => {
+                                                                setTimeFilter('all_active');
+                                                                setCustomStartDate('');
+                                                                setCustomEndDate('');
+                                                                if (isolatedIssueId) handleClearIsolation();
+                                                                setOpenFilterMenu(null);
+                                                            }}
+                                                            className="px-2 py-0.5 rounded-lg text-[10.5px] font-semibold transition-colors cursor-pointer bg-slate-100 hover:bg-slate-200 text-slate-700"
+                                                        >
+                                                            Reset
+                                                        </button>
+                                                    )}
+                                                </div>
+
+                                                <div className="grid grid-cols-2 gap-1.5">
+                                                    {mapTimeOptions.map((opt) => {
+                                                        const isActive = timeFilter === opt.key;
+                                                        return (
+                                                            <button
+                                                                key={opt.key}
+                                                                type="button"
+                                                                onClick={() => {
+                                                                    setTimeFilter(opt.key);
+                                                                    if (isolatedIssueId) handleClearIsolation();
+                                                                    setOpenFilterMenu(null);
+                                                                }}
+                                                                className={`px-2.5 py-1.5 rounded-xl border text-[11px] font-semibold text-left flex items-center justify-between gap-1 transition-colors cursor-pointer ${
+                                                                    isActive
+                                                                        ? 'bg-emerald-600 border-emerald-500 text-white keep-white'
+                                                                        : 'bg-slate-50 border-slate-200 hover:bg-slate-100 text-slate-700'
+                                                                }`}
+                                                            >
+                                                                <span className="leading-snug">{opt.label}</span>
+                                                                {isActive && <Check className="w-3 h-3 shrink-0" />}
+                                                            </button>
+                                                        );
+                                                    })}
+                                                </div>
+
+                                                <div className="my-2.5 h-px bg-slate-200" />
+
+                                                <div className="space-y-2">
+                                                    <div className="text-[10px] font-bold uppercase tracking-wider flex items-center gap-1.5 text-slate-500">
+                                                        <Calendar className="w-3 h-3 text-emerald-600" />
+                                                        <span>{isEn ? 'Custom Date Range' : 'Rentang Tanggal Khusus'}</span>
+                                                    </div>
+                                                    <div className="grid grid-cols-2 gap-1.5">
+                                                        <input
+                                                            type="date"
+                                                            value={customStartDate}
+                                                            onChange={(e) => {
+                                                                setCustomStartDate(e.target.value);
+                                                                setTimeFilter('custom');
+                                                                if (isolatedIssueId) handleClearIsolation();
+                                                            }}
+                                                            className="w-full rounded-xl px-2 py-1.5 text-[11px] border focus:ring-1 focus:ring-emerald-500 focus:outline-none bg-slate-50 border-slate-200 text-slate-900"
+                                                        />
+                                                        <input
+                                                            type="date"
+                                                            value={customEndDate}
+                                                            onChange={(e) => {
+                                                                setCustomEndDate(e.target.value);
+                                                                setTimeFilter('custom');
+                                                                if (isolatedIssueId) handleClearIsolation();
+                                                            }}
+                                                            className="w-full rounded-xl px-2 py-1.5 text-[11px] border focus:ring-1 focus:ring-emerald-500 focus:outline-none bg-slate-50 border-slate-200 text-slate-900"
+                                                        />
+                                                    </div>
+                                                    <div className="flex justify-end">
+                                                        <button
+                                                            type="button"
+                                                            onClick={() => setOpenFilterMenu(null)}
+                                                            className="px-3 py-1 rounded-lg bg-emerald-600 hover:bg-emerald-500 text-white keep-white text-[11px] font-semibold transition-colors cursor-pointer"
+                                                        >
+                                                            {isEn ? 'Done' : 'Terapkan'}
+                                                        </button>
+                                                    </div>
+                                                </div>
+                                            </div>
+                                        )}
+                                    </div>
+
+                                    {/* 2. Department Filter Popover (2-Column Grid) */}
+                                    <div className="relative min-w-0">
+                                        <button
+                                            type="button"
+                                            onClick={() => toggleFilterMenu('dept')}
+                                            aria-expanded={openFilterMenu === 'dept'}
+                                            aria-haspopup="dialog"
+                                            title={isEn ? 'Filter by Department' : 'Filter Departemen'}
+                                            className={`${triggerBaseClass} ${
+                                                selectedDeptFilter !== 'all'
+                                                    ? 'border-emerald-500 bg-emerald-50/70 text-emerald-950'
+                                                    : 'bg-slate-50/95 hover:bg-slate-100/90 border-slate-200/90 text-slate-800'
+                                            }`}
+                                        >
+                                            <Building2 className="w-3 h-3 lg:w-3.5 lg:h-3.5 text-emerald-600 absolute left-2 lg:left-2.5 pointer-events-none shrink-0" />
+                                            <span className="truncate sm:hidden">{deptMobileLabel}</span>
+                                            <span className="truncate hidden sm:inline lg:max-w-[155px]">{deptDesktopLabel}</span>
+                                            <ChevronDown
+                                                className={`w-3 h-3 lg:w-3.5 lg:h-3.5 opacity-60 absolute right-1.5 lg:right-2 pointer-events-none shrink-0 transition-transform ${
+                                                    openFilterMenu === 'dept' ? 'rotate-180' : ''
+                                                }`}
+                                            />
+                                        </button>
+
+                                        {openFilterMenu === 'dept' && (
+                                            <div
+                                                role="dialog"
+                                                aria-label={isEn ? 'Department Filter' : 'Filter Departemen'}
+                                                className={`${popoverShellClass} left-1/2 -translate-x-1/2 lg:left-0 lg:translate-x-0 w-[min(340px,calc(100vw-24px))] lg:w-[348px]`}
+                                            >
+                                                <div className="flex items-center justify-between gap-2 mb-2.5">
+                                                    <span className="text-[11px] font-bold uppercase tracking-wider flex items-center gap-1.5 text-slate-800">
+                                                        <Building2 className="w-3.5 h-3.5 text-emerald-600" />
+                                                        <span>{isEn ? 'Department' : 'Filter Departemen'}</span>
+                                                    </span>
+                                                    {selectedDeptFilter !== 'all' && (
+                                                        <button
+                                                            type="button"
+                                                            onClick={() => {
+                                                                setSelectedDeptFilter('all');
+                                                                if (isolatedIssueId) handleClearIsolation();
+                                                                setOpenFilterMenu(null);
+                                                            }}
+                                                            className="px-2 py-0.5 rounded-lg text-[10.5px] font-semibold transition-colors cursor-pointer bg-slate-100 hover:bg-slate-200 text-slate-700"
+                                                        >
+                                                            Reset
+                                                        </button>
+                                                    )}
+                                                </div>
+
                                                 <button
                                                     type="button"
                                                     onClick={() => {
@@ -1548,248 +1609,166 @@ export default function LeanInteractiveMapView({
                                                         if (isolatedIssueId) handleClearIsolation();
                                                         setOpenFilterMenu(null);
                                                     }}
-                                                    className={`px-2 py-0.5 rounded-lg text-[10.5px] font-semibold transition-colors cursor-pointer ${
-                                                        isDark
-                                                            ? 'bg-white/10 hover:bg-white/15 text-slate-300'
-                                                            : 'bg-slate-100 hover:bg-slate-200 text-slate-700'
+                                                    className={`w-full flex items-center justify-between gap-2 px-2.5 py-2 rounded-xl border text-[11px] font-semibold transition-colors cursor-pointer ${
+                                                        selectedDeptFilter === 'all'
+                                                            ? 'bg-emerald-600 border-emerald-500 text-white keep-white'
+                                                            : 'bg-slate-50 border-slate-200 hover:bg-slate-100 text-slate-700'
                                                     }`}
                                                 >
-                                                    Reset
+                                                    <span className="truncate">{isEn ? 'All Departments' : 'Semua Departemen'}</span>
+                                                    {selectedDeptFilter === 'all' && <Check className="w-3.5 h-3.5 shrink-0" />}
                                                 </button>
-                                            )}
-                                        </div>
 
+                                                <div className="my-2.5 h-px bg-slate-200" />
+
+                                                <div className="grid grid-cols-2 gap-1.5">
+                                                    {departmentsList.map((d) => {
+                                                        const isActive = selectedDeptFilter === d;
+                                                        const displayLabel = formatDepartmentDisplay(d, isEn);
+                                                        return (
+                                                            <button
+                                                                key={d}
+                                                                type="button"
+                                                                onClick={() => {
+                                                                    setSelectedDeptFilter(d);
+                                                                    if (isolatedIssueId) handleClearIsolation();
+                                                                    setOpenFilterMenu(null);
+                                                                }}
+                                                                title={displayLabel}
+                                                                className={`px-2.5 py-1.5 rounded-xl border text-[11px] font-semibold text-left flex items-center justify-between gap-1 transition-colors cursor-pointer ${
+                                                                    isActive
+                                                                        ? 'bg-emerald-600 border-emerald-500 text-white keep-white'
+                                                                        : 'bg-slate-50 border-slate-200 hover:bg-slate-100 text-slate-700'
+                                                                }`}
+                                                            >
+                                                                <span className="leading-snug break-words">{displayLabel}</span>
+                                                                {isActive && <Check className="w-3 h-3 shrink-0" />}
+                                                            </button>
+                                                        );
+                                                    })}
+                                                </div>
+                                            </div>
+                                        )}
+                                    </div>
+
+                                    {/* 3. Status Filter Popover */}
+                                    <div className="relative min-w-0">
                                         <button
                                             type="button"
-                                            onClick={() => {
-                                                setSelectedDeptFilter('all');
-                                                if (isolatedIssueId) handleClearIsolation();
-                                                setOpenFilterMenu(null);
-                                            }}
-                                            className={`w-full flex items-center justify-between gap-2 px-2.5 py-2 rounded-xl border text-[11px] font-semibold transition-colors cursor-pointer ${
-                                                selectedDeptFilter === 'all'
-                                                    ? 'bg-emerald-600 border-emerald-500 text-white keep-white'
-                                                    : isDark
-                                                    ? 'bg-white/5 border-white/10 hover:bg-white/10 text-slate-200'
-                                                    : 'bg-slate-50 border-slate-200 hover:bg-slate-100 text-slate-700'
+                                            onClick={() => toggleFilterMenu('status')}
+                                            aria-expanded={openFilterMenu === 'status'}
+                                            aria-haspopup="dialog"
+                                            title={isEn ? 'Filter by Status' : 'Filter Status'}
+                                            className={`${triggerBaseClass} ${
+                                                selectedStatusFilter !== 'all'
+                                                    ? 'border-emerald-500 bg-emerald-50/70 text-emerald-950'
+                                                    : 'bg-slate-50/95 hover:bg-slate-100/90 border-slate-200/90 text-slate-800'
                                             }`}
                                         >
-                                            <span className="truncate">{isEn ? 'All Departments' : 'Semua Departemen'}</span>
-                                            {selectedDeptFilter === 'all' && <Check className="w-3.5 h-3.5 shrink-0" />}
+                                            <Filter className="w-3 h-3 lg:w-3.5 lg:h-3.5 text-emerald-600 absolute left-2 lg:left-2.5 pointer-events-none shrink-0" />
+                                            <span className="truncate sm:hidden">{activeStatusOpt.mobileLabel}</span>
+                                            <span className="truncate hidden sm:inline lg:max-w-[125px]">{activeStatusOpt.label}</span>
+                                            <ChevronDown
+                                                className={`w-3 h-3 lg:w-3.5 lg:h-3.5 opacity-60 absolute right-1.5 lg:right-2 pointer-events-none shrink-0 transition-transform ${
+                                                    openFilterMenu === 'status' ? 'rotate-180' : ''
+                                                }`}
+                                            />
                                         </button>
 
-                                        <div className={`my-2.5 h-px ${isDark ? 'bg-white/10' : 'bg-slate-200'}`} />
+                                        {openFilterMenu === 'status' && (
+                                            <div
+                                                role="dialog"
+                                                aria-label={isEn ? 'Status Filter' : 'Filter Status'}
+                                                className={`${popoverShellClass} right-0 lg:left-0 lg:right-auto w-[min(220px,calc(100vw-24px))] lg:w-[220px]`}
+                                            >
+                                                <div className="flex items-center justify-between gap-2 mb-2.5">
+                                                    <span className="text-[11px] font-bold uppercase tracking-wider flex items-center gap-1.5 text-slate-800">
+                                                        <Filter className="w-3.5 h-3.5 text-emerald-600" />
+                                                        <span>{isEn ? 'Status Filter' : 'Filter Status'}</span>
+                                                    </span>
+                                                    {selectedStatusFilter !== 'all' && (
+                                                        <button
+                                                            type="button"
+                                                            onClick={() => {
+                                                                setSelectedStatusFilter('all');
+                                                                if (isolatedIssueId) handleClearIsolation();
+                                                                setOpenFilterMenu(null);
+                                                            }}
+                                                            className="px-2 py-0.5 rounded-lg text-[10.5px] font-semibold transition-colors cursor-pointer bg-slate-100 hover:bg-slate-200 text-slate-700"
+                                                        >
+                                                            Reset
+                                                        </button>
+                                                    )}
+                                                </div>
 
-                                        <div className="grid grid-cols-2 gap-1.5">
-                                            {departmentsList.map((d) => {
-                                                const isActive = selectedDeptFilter === d;
-                                                const displayLabel = formatDepartmentDisplay(d, isEn);
-                                                return (
-                                                    <button
-                                                        key={d}
-                                                        type="button"
-                                                        onClick={() => {
-                                                            setSelectedDeptFilter(d);
-                                                            if (isolatedIssueId) handleClearIsolation();
-                                                            setOpenFilterMenu(null);
-                                                        }}
-                                                        title={displayLabel}
-                                                        className={`px-2.5 py-1.5 rounded-xl border text-[11px] font-semibold text-left flex items-center justify-between gap-1 transition-colors cursor-pointer ${
-                                                            isActive
-                                                                ? 'bg-emerald-600 border-emerald-500 text-white keep-white'
-                                                                : isDark
-                                                                ? 'bg-white/5 border-white/10 hover:bg-white/10 text-slate-200'
-                                                                : 'bg-slate-50 border-slate-200 hover:bg-slate-100 text-slate-700'
-                                                        }`}
-                                                    >
-                                                        <span className="leading-snug break-words">{displayLabel}</span>
-                                                        {isActive && <Check className="w-3 h-3 shrink-0" />}
-                                                    </button>
-                                                );
-                                            })}
-                                        </div>
+                                                <div className="space-y-1.5">
+                                                    {mapStatusOptions.map((opt) => {
+                                                        const isActive = selectedStatusFilter === opt.key;
+                                                        return (
+                                                            <button
+                                                                key={opt.key}
+                                                                type="button"
+                                                                onClick={() => {
+                                                                    setSelectedStatusFilter(opt.key);
+                                                                    if (isolatedIssueId) handleClearIsolation();
+                                                                    setOpenFilterMenu(null);
+                                                                }}
+                                                                className={`w-full flex items-center justify-between gap-2 px-2.5 py-2 rounded-xl border text-[11px] font-semibold text-left transition-colors cursor-pointer ${
+                                                                    isActive
+                                                                        ? 'bg-emerald-600 border-emerald-500 text-white keep-white'
+                                                                        : 'bg-slate-50 border-slate-200 hover:bg-slate-100 text-slate-700'
+                                                                }`}
+                                                            >
+                                                                <span className="flex items-center gap-2 truncate">
+                                                                    {opt.dot && (
+                                                                        <span className={`w-2 h-2 rounded-full shrink-0 ${isActive ? 'bg-white' : opt.dot}`} />
+                                                                    )}
+                                                                    <span className="truncate">{opt.label}</span>
+                                                                </span>
+                                                                {isActive && <Check className="w-3.5 h-3.5 shrink-0" />}
+                                                            </button>
+                                                        );
+                                                    })}
+                                                </div>
+                                            </div>
+                                        )}
                                     </div>
-                                )}
+                                </div>
+
+                                {/* Desktop Right: Counter Stats */}
+                                <div className="hidden lg:flex items-center gap-2.5 text-xs font-semibold ml-auto shrink-0">
+                                    <span className="flex items-center gap-1.5 text-emerald-600 tabular-nums">
+                                        <MapPin className="w-3.5 h-3.5 shrink-0" />
+                                        <strong>{pinnedIssues.length}</strong> {isEn ? 'pinned on map' : 'di peta'}
+                                    </span>
+                                    <span className="text-slate-300">•</span>
+                                    <span className="flex items-center gap-1.5 text-amber-600 tabular-nums">
+                                        <AlertCircle className="w-3.5 h-3.5 shrink-0" />
+                                        <strong>{unmappedIssues.length}</strong> {isEn ? 'unmapped' : 'belum ada pin'}
+                                    </span>
+                                </div>
                             </div>
+                        );
+                    })()}
 
-                            {/* 3. Status Filter Popover */}
-                            <div className="relative min-w-0">
-                                <button
-                                    type="button"
-                                    onClick={() => toggleFilterMenu('status')}
-                                    aria-expanded={openFilterMenu === 'status'}
-                                    aria-haspopup="dialog"
-                                    title={isEn ? 'Filter by Status' : 'Filter Status'}
-                                    className={`w-full lg:w-auto lg:h-9 text-[11px] lg:text-xs font-semibold lg:font-medium rounded-xl lg:rounded-lg pl-6 lg:pl-8 pr-5 lg:pr-7 py-1.5 focus:ring-1 focus:ring-emerald-500 cursor-pointer border flex lg:inline-flex items-center text-left relative liquid-glass-control ${
-                                        selectedStatusFilter !== 'all' ? 'border-emerald-500/60' : ''
-                                    } ${isDark ? 'text-slate-200' : 'text-slate-800'}`}
-                                >
-                                    <Filter className="w-3 h-3 lg:w-3.5 lg:h-3.5 text-emerald-500 absolute left-2 lg:left-2.5 pointer-events-none shrink-0" />
-                                    <span className="truncate sm:hidden">{activeStatusOpt.mobileLabel}</span>
-                                    <span className="truncate hidden sm:inline lg:max-w-[130px]">{activeStatusOpt.label}</span>
-                                    <ChevronDown
-                                        className={`w-3 h-3 lg:w-3.5 lg:h-3.5 opacity-65 absolute right-1.5 lg:right-2 pointer-events-none shrink-0 transition-transform ${
-                                            openFilterMenu === 'status' ? 'rotate-180' : ''
-                                        }`}
-                                    />
-                                </button>
-
-                                {openFilterMenu === 'status' && (
-                                    <div
-                                        role="dialog"
-                                        aria-label={isEn ? 'Status Filter' : 'Filter Status'}
-                                        className={`${popoverShellClass} right-0 lg:left-0 lg:right-auto w-[min(220px,calc(100vw-24px))] lg:w-[220px]`}
-                                    >
-                                        <div className="flex items-center justify-between gap-2 mb-2.5">
-                                            <span className="text-[11px] font-bold uppercase tracking-wider flex items-center gap-1.5">
-                                                <Filter className="w-3.5 h-3.5 text-emerald-500" />
-                                                <span>{isEn ? 'Status Filter' : 'Filter Status'}</span>
-                                            </span>
-                                            {selectedStatusFilter !== 'all' && (
-                                                <button
-                                                    type="button"
-                                                    onClick={() => {
-                                                        setSelectedStatusFilter('all');
-                                                        if (isolatedIssueId) handleClearIsolation();
-                                                        setOpenFilterMenu(null);
-                                                    }}
-                                                    className={`px-2 py-0.5 rounded-lg text-[10.5px] font-semibold transition-colors cursor-pointer ${
-                                                        isDark
-                                                            ? 'bg-white/10 hover:bg-white/15 text-slate-300'
-                                                            : 'bg-slate-100 hover:bg-slate-200 text-slate-700'
-                                                    }`}
-                                                >
-                                                    Reset
-                                                </button>
-                                            )}
-                                        </div>
-
-                                        <div className="space-y-1.5">
-                                            {mapStatusOptions.map((opt) => {
-                                                const isActive = selectedStatusFilter === opt.key;
-                                                return (
-                                                    <button
-                                                        key={opt.key}
-                                                        type="button"
-                                                        onClick={() => {
-                                                            setSelectedStatusFilter(opt.key);
-                                                            if (isolatedIssueId) handleClearIsolation();
-                                                            setOpenFilterMenu(null);
-                                                        }}
-                                                        className={`w-full flex items-center justify-between gap-2 px-2.5 py-2 rounded-xl border text-[11px] font-semibold text-left transition-colors cursor-pointer ${
-                                                            isActive
-                                                                ? 'bg-emerald-600 border-emerald-500 text-white keep-white'
-                                                                : isDark
-                                                                ? 'bg-white/5 border-white/10 hover:bg-white/10 text-slate-200'
-                                                                : 'bg-slate-50 border-slate-200 hover:bg-slate-100 text-slate-700'
-                                                        }`}
-                                                    >
-                                                        <span className="flex items-center gap-2 truncate">
-                                                            {opt.dot && (
-                                                                <span className={`w-2 h-2 rounded-full shrink-0 ${isActive ? 'bg-white' : opt.dot}`} />
-                                                            )}
-                                                            <span className="truncate">{opt.label}</span>
-                                                        </span>
-                                                        {isActive && <Check className="w-3.5 h-3.5 shrink-0" />}
-                                                    </button>
-                                                );
-                                            })}
-                                        </div>
-                                    </div>
-                                )}
-                            </div>
-                        </div>
-
-                        {/* Right: Counter Stats */}
-                        <div className={`w-full pt-2 border-t flex items-center justify-between lg:w-auto lg:pt-0 lg:border-t-0 lg:justify-end gap-3 text-xs font-semibold ${
-                            isDark ? 'border-white/10' : 'border-slate-200/80'
-                        }`}>
-                            <span className={`flex items-center gap-1.5 ${isDark ? 'text-emerald-400' : 'text-emerald-600'}`}>
-                                <MapPin className="w-3.5 h-3.5 shrink-0" />
-                                <strong>{pinnedIssues.length}</strong> {isEn ? 'pinned on map' : 'di peta'}
-                            </span>
-                            <span className={`hidden sm:inline ${isDark ? 'text-slate-700' : 'text-slate-300'}`}>•</span>
-                            <span className={`flex items-center gap-1.5 ${isDark ? 'text-amber-400' : 'text-amber-600'}`}>
-                                <AlertCircle className="w-3.5 h-3.5 shrink-0" />
-                                <strong>{unmappedIssues.length}</strong> {isEn ? 'unmapped' : 'belum ada pin'}
-                            </span>
-                        </div>
-                    </div>
-                );
-            })()}
-
-            {/* MAIN WORKSPACE: CANVAS (LEFT) + SIDEBAR TRAY (RIGHT) */}
-            <div className="flex flex-col lg:flex-row items-stretch gap-3 w-full">
-                {/* 1. MAP CANVAS */}
-                <div
-                    ref={canvasContainerRef}
-                    className={`relative flex-1 h-[580px] sm:h-[640px] lg:h-[680px] rounded-2xl overflow-hidden border shadow-lg flex items-center justify-center select-none transition-colors bg-white ${
-                        isDark ? 'border-slate-700/80' : 'border-slate-300'
-                    } ${
-                        pendingIssueToPin || interactionMode === 'pin'
-                            ? 'cursor-crosshair'
-                            : isDragging
-                            ? 'cursor-grabbing'
-                            : 'cursor-grab'
-                    }`}
-                    style={{ backgroundColor: '#ffffff' }}
-                    onMouseDown={handleMouseDown}
-                    onMouseMove={handleMouseMove}
-                    onMouseUp={handleMouseUp}
-                    onMouseLeave={handleMouseUp}
-                    onTouchStart={handleTouchStart}
-                    onTouchMove={handleTouchMove}
-                >
-                    {/* FLOATING MAP INTERACTION CAPSULE (DIRECTLY ON MAP CANVAS) */}
-                    {!isolatedIssue && (
-                        <div
-                            onMouseDown={(e) => e.stopPropagation()}
-                            onTouchStart={(e) => e.stopPropagation()}
-                            onClick={(e) => e.stopPropagation()}
-                            className={`absolute top-3 left-3 z-30 flex items-center gap-1 p-1 rounded-xl border shadow-xl backdrop-blur-md ${
-                                isDark
-                                    ? 'bg-slate-900/90 border-white/15 text-slate-200'
-                                    : 'bg-white/95 border-slate-300 text-slate-800'
-                            }`}
-                        >
-                            <button
-                                type="button"
-                                onClick={() => {
-                                    setInteractionMode('navigate');
-                                    setPendingIssueToPin(null);
-                                }}
-                                className={`flex items-center gap-1.5 px-2.5 py-1.5 rounded-lg text-[11px] font-bold transition-colors cursor-pointer ${
-                                    interactionMode === 'navigate' && !pendingIssueToPin
-                                        ? 'bg-emerald-600 text-white keep-white shadow-xs'
-                                        : isDark
-                                        ? 'text-slate-300 hover:bg-white/10'
-                                        : 'text-slate-600 hover:bg-slate-100'
-                                }`}
-                                title={isEn ? 'Pan & inspect pins' : 'Geser & lihat pin'}
-                            >
-                                <Hand className="w-3.5 h-3.5 shrink-0" />
-                                <span>{isEn ? 'Pan' : 'Geser'}</span>
-                            </button>
-                            <button
-                                type="button"
-                                onClick={() => {
-                                    setInteractionMode('pin');
-                                    setPendingIssueToPin(null);
-                                }}
-                                className={`flex items-center gap-1.5 px-2.5 py-1.5 rounded-lg text-[11px] font-bold transition-colors cursor-pointer ${
-                                    interactionMode === 'pin' || pendingIssueToPin
-                                        ? 'bg-amber-500 text-slate-950 shadow-xs ring-1 ring-white/40'
-                                        : isDark
-                                        ? 'text-amber-300 hover:bg-amber-500/15'
-                                        : 'text-amber-700 hover:bg-amber-50'
-                                }`}
-                                title={isEn ? 'Click directly on map to drop pin' : 'Klik langsung di denah untuk taruh pin'}
-                            >
-                                <MapPin className="w-3.5 h-3.5 shrink-0" />
-                                <span>{isEn ? '+ Drop Pin' : '+ Taruh Pin'}</span>
-                            </button>
-                        </div>
-                    )}
+                    {/* 1. MAP CANVAS (z-10 keeps pins, banners & zoom strictly under top strip z-30) */}
+                    <div
+                        ref={canvasContainerRef}
+                        className={`relative z-10 flex-1 h-[540px] sm:h-[600px] lg:h-[640px] rounded-b-2xl overflow-hidden flex items-center justify-center select-none transition-colors bg-white ${
+                            pendingIssueToPin || interactionMode === 'pin'
+                                ? 'cursor-crosshair'
+                                : isDragging
+                                ? 'cursor-grabbing'
+                                : 'cursor-grab'
+                        }`}
+                        style={{ backgroundColor: '#ffffff' }}
+                        onMouseDown={handleMouseDown}
+                        onMouseMove={handleMouseMove}
+                        onMouseUp={handleMouseUp}
+                        onMouseLeave={handleMouseUp}
+                        onTouchStart={handleTouchStart}
+                        onTouchMove={handleTouchMove}
+                    >
 
                     {/* FLOATING ACTION BANNER */}
                     {isolatedIssue ? (
@@ -1816,7 +1795,7 @@ export default function LeanInteractiveMapView({
                             onMouseDown={(e) => e.stopPropagation()}
                             onTouchStart={(e) => e.stopPropagation()}
                             onClick={(e) => e.stopPropagation()}
-                            className="absolute top-14 sm:top-3 left-3 sm:left-1/2 sm:-translate-x-1/2 z-30 max-w-[calc(100%-24px)] px-3.5 py-2 rounded-xl bg-amber-500 text-slate-950 text-xs font-semibold shadow-xl border border-white/80 flex items-center gap-2"
+                            className="absolute top-3 left-1/2 -translate-x-1/2 z-30 max-w-[calc(100%-24px)] px-3.5 py-2 rounded-xl bg-amber-500 text-slate-950 text-xs font-semibold shadow-xl border border-white/80 flex items-center gap-2"
                         >
                             <MapPin className="w-4 h-4 shrink-0" />
                             <span className="truncate">
@@ -1835,7 +1814,7 @@ export default function LeanInteractiveMapView({
                             onMouseDown={(e) => e.stopPropagation()}
                             onTouchStart={(e) => e.stopPropagation()}
                             onClick={(e) => e.stopPropagation()}
-                            className="absolute top-14 sm:top-3 left-3 sm:left-1/2 sm:-translate-x-1/2 z-30 max-w-[calc(100%-24px)] px-3.5 py-1.5 rounded-xl bg-amber-500 text-slate-950 text-[11.5px] font-semibold shadow-xl border border-white/80 flex items-center gap-2"
+                            className="absolute top-3 left-1/2 -translate-x-1/2 z-30 max-w-[calc(100%-24px)] px-3.5 py-1.5 rounded-xl bg-amber-500 text-slate-950 text-[11.5px] font-semibold shadow-xl border border-white/80 flex items-center gap-2"
                         >
                             <MapPin className="w-3.5 h-3.5 shrink-0" />
                             <span className="truncate">
@@ -2053,6 +2032,7 @@ export default function LeanInteractiveMapView({
                                 </button>
                             );
                         })}
+                    </div>
                     </div>
                 </div>
 
