@@ -4,13 +4,13 @@ import { useLeanTheme } from '@/hooks/useLeanTheme';
 import { useLanguage } from '@/context/LanguageContext';
 import LeanHeader from '@/Components/CampusFix/LeanHeader';
 import LeanBottomNav from '@/Components/CampusFix/LeanBottomNav';
-import IssueActivityTimeline from '@/Components/CampusFix/IssueActivityTimeline';
+const IssueActivityTimeline = lazy(() => import('@/Components/CampusFix/IssueActivityTimeline'));
 
 const LeanInteractiveMapView = lazy(() =>
     import('@/Components/CampusFix/LeanInteractiveMapView')
 );
-import LocationPickerFields from '@/Components/CampusFix/LocationPickerFields';
-import ResortMiniMapPicker from '@/Components/CampusFix/ResortMiniMapPicker';
+const LocationPickerFields = lazy(() => import('@/Components/CampusFix/LocationPickerFields'));
+const ResortMiniMapPicker = lazy(() => import('@/Components/CampusFix/ResortMiniMapPicker'));
 import { MapCanvasSkeleton, ImageWithSkeleton, InitialDeferred } from '@/Components/CampusFix/SkeletonUI';
 import { TravelingIssueModal, useTravelingModal } from '@/Components/CampusFix/TravelingIssueModal';
 import { compressImage } from '@/services/imageCompressor';
@@ -798,50 +798,54 @@ export default function LeanMap({
                                     </div>
 
                                     {/* 2. Location Picker */}
-                                    <LocationPickerFields
-                                        mainLoc={formMainLoc}
-                                        onChangeMainLoc={handleFormMainLocChange}
-                                        selectedArea={formArea}
-                                        onChangeSelectedArea={handleFormAreaChange}
-                                        specificLoc={formSpecificLoc}
-                                        onChangeSpecificLoc={setFormSpecificLoc}
-                                        isDark={isDark}
-                                        isEn={isEn}
-                                        accent="emerald"
-                                        formatMainLocDisplay={formatMainLocDisplay}
-                                        areaInputRef={formAreaInputRef}
-                                        specificInputRef={formSpecificInputRef}
-                                        errorMessage={formAreaError}
-                                        onClearError={() => setFormAreaError('')}
-                                        labelText={isEn ? '2. Issue Location *' : '2. Lokasi Masalah *'}
-                                        mapProximityInfo={
-                                            formPinProximity
-                                                ? {
-                                                      ...formPinProximity,
-                                                      onAcceptSuggestedArea: handleAcceptFormSuggestedArea,
-                                                      onSelectCoLocatedArea: handleSelectFormCoLocatedArea,
-                                                  }
-                                                : null
-                                        }
-                                    />
+                                    <Suspense fallback={null}>
+                                        <LocationPickerFields
+                                            mainLoc={formMainLoc}
+                                            onChangeMainLoc={handleFormMainLocChange}
+                                            selectedArea={formArea}
+                                            onChangeSelectedArea={handleFormAreaChange}
+                                            specificLoc={formSpecificLoc}
+                                            onChangeSpecificLoc={setFormSpecificLoc}
+                                            isDark={isDark}
+                                            isEn={isEn}
+                                            accent="emerald"
+                                            formatMainLocDisplay={formatMainLocDisplay}
+                                            areaInputRef={formAreaInputRef}
+                                            specificInputRef={formSpecificInputRef}
+                                            errorMessage={formAreaError}
+                                            onClearError={() => setFormAreaError('')}
+                                            labelText={isEn ? '2. Issue Location *' : '2. Lokasi Masalah *'}
+                                            mapProximityInfo={
+                                                formPinProximity
+                                                    ? {
+                                                          ...formPinProximity,
+                                                          onAcceptSuggestedArea: handleAcceptFormSuggestedArea,
+                                                          onSelectCoLocatedArea: handleSelectFormCoLocatedArea,
+                                                      }
+                                                    : null
+                                            }
+                                        />
+                                    </Suspense>
 
                                     {/* Inline Mini Map on Mobile */}
                                     {showReportMap && (
                                         <div className="lg:hidden">
-                                            <ResortMiniMapPicker
-                                                resort={formMainLoc}
-                                                pinX={formMapResort === formMainLoc ? formMapX : null}
-                                                pinY={formMapResort === formMainLoc ? formMapY : null}
-                                                pinLabel={formMapLabel || formArea}
-                                                pinSource={formPinSource}
-                                                canResetToAutoPin={hasReportAutoPin}
-                                                onPickCoordinate={handleFormMapClick}
-                                                onResetToAutoPin={handleFormResetToAutoPin}
-                                                onClearPin={handleFormClearPin}
-                                                isDark={isDark}
-                                                isEn={isEn}
-                                                variant="inline"
-                                            />
+                                            <Suspense fallback={null}>
+                                                <ResortMiniMapPicker
+                                                    resort={formMainLoc}
+                                                    pinX={formMapResort === formMainLoc ? formMapX : null}
+                                                    pinY={formMapResort === formMainLoc ? formMapY : null}
+                                                    pinLabel={formMapLabel || formArea}
+                                                    pinSource={formPinSource}
+                                                    canResetToAutoPin={hasReportAutoPin}
+                                                    onPickCoordinate={handleFormMapClick}
+                                                    onResetToAutoPin={handleFormResetToAutoPin}
+                                                    onClearPin={handleFormClearPin}
+                                                    isDark={isDark}
+                                                    isEn={isEn}
+                                                    variant="inline"
+                                                />
+                                            </Suspense>
                                         </div>
                                     )}
 
@@ -978,20 +982,22 @@ export default function LeanMap({
                                         isDark ? 'border-white/10' : 'border-slate-200/80'
                                     }`}>
                                         <div className="w-full h-full">
-                                            <ResortMiniMapPicker
-                                                resort={formMainLoc}
-                                                pinX={formMapResort === formMainLoc ? formMapX : null}
-                                                pinY={formMapResort === formMainLoc ? formMapY : null}
-                                                pinLabel={formMapLabel || formArea}
-                                                pinSource={formPinSource}
-                                                canResetToAutoPin={hasReportAutoPin}
-                                                onPickCoordinate={handleFormMapClick}
-                                                onResetToAutoPin={handleFormResetToAutoPin}
-                                                onClearPin={handleFormClearPin}
-                                                isDark={isDark}
-                                                isEn={isEn}
-                                                variant="side"
-                                            />
+                                            <Suspense fallback={null}>
+                                                <ResortMiniMapPicker
+                                                    resort={formMainLoc}
+                                                    pinX={formMapResort === formMainLoc ? formMapX : null}
+                                                    pinY={formMapResort === formMainLoc ? formMapY : null}
+                                                    pinLabel={formMapLabel || formArea}
+                                                    pinSource={formPinSource}
+                                                    canResetToAutoPin={hasReportAutoPin}
+                                                    onPickCoordinate={handleFormMapClick}
+                                                    onResetToAutoPin={handleFormResetToAutoPin}
+                                                    onClearPin={handleFormClearPin}
+                                                    isDark={isDark}
+                                                    isEn={isEn}
+                                                    variant="side"
+                                                />
+                                            </Suspense>
                                         </div>
                                     </div>
                                 )}
@@ -1112,15 +1118,17 @@ export default function LeanMap({
                             )}
 
                             {/* Timeline Aktivitas (Per-Fase Departemen jika pernah dialihkan) */}
-                            <IssueActivityTimeline
-                                issue={activeDetailIssue}
-                                isDark={isDark}
-                                isEn={isEn}
-                                formatDateTimeId={formatDateTimeId}
-                                formatDeptDisplay={formatDeptDisplay}
-                                showActorDept={false}
-                                title={isEn ? 'Activity History' : 'Riwayat Aktivitas'}
-                            />
+                            <Suspense fallback={null}>
+                                <IssueActivityTimeline
+                                    issue={activeDetailIssue}
+                                    isDark={isDark}
+                                    isEn={isEn}
+                                    formatDateTimeId={formatDateTimeId}
+                                    formatDeptDisplay={formatDeptDisplay}
+                                    showActorDept={false}
+                                    title={isEn ? 'Activity History' : 'Riwayat Aktivitas'}
+                                />
+                            </Suspense>
 
                             {/* View Full in Dashboard Link */}
                             <div className="pt-2">

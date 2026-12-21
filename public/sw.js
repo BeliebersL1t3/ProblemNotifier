@@ -1,17 +1,18 @@
 /**
- * Telunas Fix - Offline-First Service Worker (v9)
+ * Telunas Fix - Offline-First Service Worker (v10)
  * Caches app shell, Vite build assets, maps, and handles offline outbox & web push.
  */
 
-const SHELL_CACHE_NAME = 'telunas-shell-v9';
-const MAPS_CACHE_NAME = 'telunas-maps-v8';
+const SHELL_CACHE_NAME = 'telunas-shell-v10';
+const MAPS_CACHE_NAME = 'telunas-maps-v9';
 
 const PRECACHE_ASSETS = [
     '/logo.png',
-    '/hktyc.png',
+    '/hktyc.webp',
+    '/images/bg-leaves-light.webp',
     '/site.webmanifest',
-    '/images/maps/tpi_masterplan_v3.png?v=1',
-    '/images/maps/tbr_masterplan.png',
+    '/images/maps/tpi_masterplan_v3.webp?v=1',
+    '/images/maps/tbr_masterplan.webp',
 ];
 
 self.addEventListener('install', (event) => {

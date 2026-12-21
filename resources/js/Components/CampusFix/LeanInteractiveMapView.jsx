@@ -1640,8 +1640,8 @@ export default function LeanInteractiveMapView({
                             ref={mapImageRef}
                             src={
                                 activeResort === 'TPI'
-                                    ? '/images/maps/tpi_masterplan_v3.png?v=1'
-                                    : '/images/maps/tbr_masterplan.png'
+                                    ? '/images/maps/tpi_masterplan_v3.webp?v=1'
+                                    : '/images/maps/tbr_masterplan.webp'
                             }
                             alt={`${activeResort} Masterplan`}
                             draggable={false}
