@@ -49,7 +49,6 @@ export default function IssueDetailModal({
     canManageIssue,
     canManageIssuePin,
     isTransferredOutForCurrentView,
-    getPendingAccDept,
     getEditEligibility,
     formatEditCountdown,
     visibleColumns,
@@ -72,7 +71,6 @@ export default function IssueDetailModal({
     setRejectTransferReason,
     setShowRejectTransferModal,
     handleCancelTransfer,
-    handleAccConfirm,
     openClaimModal,
     openProgressModal,
     openPendingModal,
@@ -312,49 +310,6 @@ export default function IssueDetailModal({
                                             {currentUser?.is_admin ? (isEn ? 'Admin Access' : 'Akses Admin') : `Dept: ${formatDeptDisplay(myDept)}`}
                                         </span>
                                     </div>
-                                    {(() => {
-                                        const pendingAccDept = getPendingAccDept(activeDetailIssue);
-                                        if (!pendingAccDept) return null;
-                                        const latestTr = Array.isArray(activeDetailIssue.transfer_history) && activeDetailIssue.transfer_history.length > 0
-                                            ? activeDetailIssue.transfer_history[activeDetailIssue.transfer_history.length - 1]
-                                            : null;
-                                        return (
-                                            <div className={`p-2.5 rounded-xl border flex flex-col sm:flex-row sm:items-center justify-between gap-2 ${
-                                                isDark
-                                                    ? 'bg-amber-950/40 border-amber-500/40 text-amber-200'
-                                                    : 'bg-amber-50 border-amber-300 text-amber-900'
-                                            }`}>
-                                                <div className="flex items-start gap-2 min-w-0">
-                                                    <BellRing className="w-4 h-4 text-amber-500 shrink-0 mt-0.5" />
-                                                    <div className="text-[11px] leading-snug">
-                                                        <p className="font-bold">
-                                                            {isEn
-                                                                ? `Awaiting receipt confirmation (${formatDeptDisplay(pendingAccDept)})`
-                                                                : `Menunggu konfirmasi penerimaan / ACC (${formatDeptDisplay(pendingAccDept)})`}
-                                                        </p>
-                                                        <p className={`text-[10px] ${isDark ? 'text-amber-300/80' : 'text-amber-800/80'}`}>
-                                                            {latestTr
-                                                                ? (isEn
-                                                                    ? `Transferred from ${formatDeptDisplay(latestTr.from_department)}. Acknowledge receipt or start working directly.`
-                                                                    : `Dialihkan dari ${formatDeptDisplay(latestTr.from_department)}. Klik ACC terima atau langsung mulai kerjakan.`)
-                                                                : (isEn
-                                                                    ? 'Acknowledge receipt for this department or start working directly.'
-                                                                    : 'Konfirmasi penerimaan tiket untuk departemen ini atau langsung kerjakan.')}
-                                                        </p>
-                                                    </div>
-                                                </div>
-                                                <button
-                                                    type="button"
-                                                    disabled={isSubmitting}
-                                                    onClick={() => handleAccConfirm(activeDetailIssue, pendingAccDept)}
-                                                    className="px-3 py-1.5 rounded-lg bg-emerald-600 hover:bg-emerald-500 disabled:opacity-50 text-white keep-white text-[11px] font-bold flex items-center justify-center gap-1.5 shadow-xs shrink-0 cursor-pointer"
-                                                >
-                                                    <Check className="w-3.5 h-3.5" />
-                                                    <span>{isEn ? 'Confirm Receipt (ACC)' : 'Konfirmasi Terima (ACC)'}</span>
-                                                </button>
-                                            </div>
-                                        );
-                                    })()}
                                     <div className="grid grid-cols-4 gap-2">
                                         {(activeDetailIssue.status === 'open' || activeDetailIssue.status === 'pending') && (() => {
                                             const isPend = activeDetailIssue.status === 'pending';

@@ -1,7 +1,6 @@
 import React from 'react';
 import {
     ArrowRightLeft,
-    BellRing,
     CalendarClock,
     CheckCircle2,
     Clock,
@@ -30,7 +29,6 @@ export default function IssueCardGrid({
     formatDeptDisplay,
     formatRelativeTime,
     getEtaChipClasses,
-    getPendingAccDept,
     isCompactCard,
     isDark,
     isDetailModalClosing,
@@ -102,8 +100,7 @@ export default function IssueCardGrid({
                 const hasAccOrTransferBadge = Boolean(
                     isTransferredOutForCurrentView(issue) ||
                         (issue.transfer_history && issue.transfer_history.length > 0) ||
-                        issue.pending_transfer?.to_department ||
-                        getPendingAccDept(issue)
+                        issue.pending_transfer?.to_department
                 );
                 const showCardHeader = Boolean(
                     visibleColumns.id ||
@@ -197,7 +194,7 @@ export default function IssueCardGrid({
                                                             <span>{issue.transfer_history.length}x</span>
                                                         </span>
                                                     )}
-                                                    {issue.pending_transfer?.to_department ? (
+                                                    {issue.pending_transfer?.to_department && (
                                                         <span
                                                             className={`px-2 py-0.5 rounded-md text-[11px] font-medium border flex items-center gap-1 ${
                                                                 isDark
@@ -208,18 +205,6 @@ export default function IssueCardGrid({
                                                         >
                                                             <Clock className="w-3 h-3 shrink-0" />
                                                             <span>{isEn ? 'Pending ACC' : 'Menunggu ACC'} · {formatDeptDisplay(issue.pending_transfer.to_department)}</span>
-                                                        </span>
-                                                    ) : getPendingAccDept(issue) && (
-                                                        <span
-                                                            className={`px-2 py-0.5 rounded-md text-[11px] font-medium border flex items-center gap-1 ${
-                                                                isDark
-                                                                    ? 'bg-amber-500/15 text-amber-300 border-amber-500/30'
-                                                                    : 'bg-amber-50 text-amber-800 border-amber-200'
-                                                            }`}
-                                                            title={isEn ? 'Awaiting receiving department confirmation (ACC)' : 'Menunggu konfirmasi penerimaan (ACC)'}
-                                                        >
-                                                            <BellRing className="w-3 h-3 shrink-0" />
-                                                            <span>{isEn ? 'Needs ACC' : 'Perlu ACC'}</span>
                                                         </span>
                                                     )}
                                                 </>

@@ -516,24 +516,18 @@ export function ExportPdfModal({
             // Duration / Time Solve
             const duration = cleanDuration(i.duration_label || i.time_to_solve || i.durationLabel);
 
-            // Departments with ACC Status & Tags
+            // Departments & Tags
             const targetDepts = Array.isArray(i.target_departments)
                 ? i.target_departments
                 : (i.department ? [i.department] : []);
-            const accs = (typeof i.department_accs === 'object' && i.department_accs !== null)
-                ? i.department_accs
-                : {};
 
             const deptLines = targetDepts.map((dept) => {
                 const isClaimed = i.claimed_by_dept && (i.claimed_by_dept.toLowerCase() === dept.toLowerCase());
-                const isAcc = accs[dept]?.is_acc || isClaimed;
                 const isWorking = i.status === 'in_progress' && isClaimed;
 
                 let tag = '';
                 if (isWorking) {
                     tag = isEn ? ' [Working]' : ' [Dikerjakan]';
-                } else if (isAcc) {
-                    tag = ' [ACC]';
                 }
                 return `${formatDepartmentDisplay(dept, isEn)}${tag}`;
             });

@@ -1,7 +1,6 @@
 import React from 'react';
 import {
     ArrowRightLeft,
-    BellRing,
     CalendarClock,
     CheckCircle2,
     ChevronDown,
@@ -19,7 +18,6 @@ export default function IssueMobileTable({
     formatDeptDisplay,
     formatRelativeTime,
     getEtaChipClasses,
-    getPendingAccDept,
     isDark,
     isDetailModalClosing,
     isEn,
@@ -189,16 +187,7 @@ export default function IssueMobileTable({
                                                         <ArrowRightLeft className="w-2.5 h-2.5 shrink-0" />
                                                         {isEn ? 'Sent' : 'Dialihkan'} ➔ {targetDepts.map(formatDeptDisplay).join(', ')}
                                                     </span>
-                                                ) : getPendingAccDept(issue) && (
-                                                    <span className={`px-1.5 py-0.2 rounded text-[9px] font-bold border inline-flex items-center gap-0.5 ${
-                                                        isDark
-                                                            ? 'bg-amber-500/20 text-amber-300 border-amber-500/40'
-                                                            : 'bg-amber-50 text-amber-800 border-amber-300'
-                                                    }`}>
-                                                        <BellRing className="w-2.5 h-2.5 shrink-0" />
-                                                        {isEn ? 'Needs ACC' : 'Perlu ACC'}
-                                                    </span>
-                                                )}
+                                                ) : null}
                                             </div>
                                         </td>
 

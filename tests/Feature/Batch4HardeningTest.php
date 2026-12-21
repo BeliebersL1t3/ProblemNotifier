@@ -220,10 +220,15 @@ class Batch4HardeningTest extends TestCase
         $claimRes = $this->actingAs($viewerOnly)->postJson("/lapangan/issues/{$issue->id}/claim");
         $claimRes->assertStatus(403);
 
-        $accRes = $this->actingAs($viewerOnly)->postJson("/lapangan/issues/{$issue->id}/acc", [
-            'department' => 'Engineering',
+        $pendingRes = $this->actingAs($viewerOnly)->postJson("/lapangan/issues/{$issue->id}/pending", [
+            'reason' => 'Unauthorized pending',
         ]);
-        $accRes->assertStatus(403);
+        $pendingRes->assertStatus(403);
+
+        $accRes = $this->actingAs($viewerOnly)->postJson("/lapangan/issues/{$issue->id}/acc", [
+            'dept' => 'Engineering',
+        ]);
+        $accRes->assertStatus(404);
 
         $this->assertSame('open', $issue->fresh()->status);
     }

@@ -64,7 +64,6 @@ return [
     'lean_dept_denied'             => 'Access denied: Only accounts from the target department (:targets) or an Admin may update this issue.',
     'lean_dashboard_auth'          => 'Please sign in first to access the field tracker dashboard.',
     'lean_store_success'           => 'Issue report submitted successfully!',
-    'lean_acc_success'             => 'Department :dept confirmed ready (ACC)!',
     'lean_claim_resolved_err'      => 'An already resolved issue cannot be claimed again.',
     'lean_workers_min_err'         => 'Select at least 1 assigned worker.',
     'lean_claim_resumed_ok'        => 'Issue resumed to In Progress by :workers (:dept).',

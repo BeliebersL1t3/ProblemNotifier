@@ -20,7 +20,7 @@ import {
     Send,
     Users,
     Calendar,
-    BellRing,
+    ArrowRightLeft,
     FileText,
     Loader2,
     Hash,
@@ -111,7 +111,7 @@ export default function LeanIndex({
         { id: 'reporter', label: isEn ? 'Reporter Name' : 'Nama Pelapor', icon: User },
         { id: 'desc', label: isEn ? 'Detailed Description' : 'Deskripsi Detail', icon: FileText },
         { id: 'status', label: 'Status', icon: Tag },
-        { id: 'accNotif', label: isEn ? 'ACC & Transfer Alerts' : 'Notif ACC & Pengalihan', icon: BellRing },
+        { id: 'accNotif', label: isEn ? 'Transfer Alerts' : 'Notif Pengalihan', icon: ArrowRightLeft },
         { id: 'eta', label: isEn ? 'Progress Timer' : 'Timer Progres', icon: Clock },
         { id: 'time', label: isEn ? 'Reported Time' : 'Waktu Pelaporan', icon: Calendar },
         { id: 'workers', label: isEn ? 'Assigned Workers' : 'Tim Pekerja', icon: Users },
@@ -1003,33 +1003,6 @@ export default function LeanIndex({
             return wasTransferredFromDept(issue, scope);
         }
         return showTransferredOut && Array.isArray(issue.transfer_history) && issue.transfer_history.length > 0;
-    };
-
-    const getPendingAccDept = (issue) => {
-        if (!issue || issue.status !== 'open' || !canManageIssue(issue)) return null;
-        const targets = Array.isArray(issue.target_departments) ? issue.target_departments : [];
-        const accs = issue.department_accs && typeof issue.department_accs === 'object' ? issue.department_accs : {};
-        const findEntry = (deptName) => {
-            const norm = normalizeDepartment(deptName).toLowerCase();
-            const key = Object.keys(accs).find((k) => normalizeDepartment(k).toLowerCase() === norm);
-            return key ? accs[key] : null;
-        };
-
-        if (!currentUser?.is_admin && hasOperationalDept) {
-            const myNorm = normalizeDepartment(myDept).toLowerCase();
-            const myTarget = targets.find((t) => normalizeDepartment(t).toLowerCase() === myNorm);
-            if (!myTarget) return null;
-            const entry = findEntry(myTarget);
-            return entry && entry.is_acc === false ? myTarget : null;
-        }
-
-        for (const t of targets) {
-            const entry = findEntry(t);
-            if (entry && entry.is_acc === false) {
-                return t;
-            }
-        }
-        return null;
     };
 
     const formatHeldMinutes = (mins) => {
@@ -3630,33 +3603,6 @@ export default function LeanIndex({
         }));
     };
 
-    // Confirm Receipt / ACC on an Open (e.g. transferred or multi-dept) issue
-    const handleAccConfirm = (issue, deptName) => {
-        if (!issue || !deptName || isSubmitting) return;
-        setIsSubmitting(true);
-        setActionBuffer({
-            target: 'acc',
-            phase: 'working',
-            title: isEn ? `Confirming receipt (${formatDeptDisplay(deptName)})...` : `Mengkonfirmasi penerimaan (${formatDeptDisplay(deptName)})...`,
-            detail: isEn ? 'Acknowledging handoff & updating Google Sheets' : 'Mencatat ACC penerimaan & memperbarui Google Sheets',
-            progress: null,
-            accent: 'emerald',
-        });
-        router.post(`/lapangan/issues/${issue.id}/acc`, {
-            dept: deptName,
-        }, makeSafeInertiaHandlers({
-            bufferTarget: 'acc',
-            doneTitle: isEn ? 'Receipt Confirmed (ACC)!' : 'Penerimaan Dikonfirmasi (ACC)!',
-            doneDetail: isEn ? `Acknowledged by ${formatDeptDisplay(deptName)}` : `Di-ACC oleh ${formatDeptDisplay(deptName)}`,
-            defaultErrorMsg: isEn ? 'Failed to confirm issue receipt.' : 'Gagal mengkonfirmasi penerimaan isu.',
-            onSuccess: () => {
-                showNotice('success', isEn
-                    ? `Issue receipt confirmed for ${formatDeptDisplay(deptName)}.`
-                    : `Penerimaan isu berhasil di-ACC untuk ${formatDeptDisplay(deptName)}.`);
-            },
-        }));
-    };
-
     // Trigger Soft Delete Issue
     const handleDeleteConfirm = () => {
         if (!issueToDelete || isDeleting) return;
@@ -4263,7 +4209,6 @@ export default function LeanIndex({
                             formatDeptDisplay={formatDeptDisplay}
                             formatRelativeTime={formatRelativeTime}
                             getEtaChipClasses={getEtaChipClasses}
-                            getPendingAccDept={getPendingAccDept}
                             isDark={isDark}
                             isDetailModalClosing={isDetailModalClosing}
                             isEn={isEn}
@@ -4287,7 +4232,6 @@ export default function LeanIndex({
                             formatDeptDisplay={formatDeptDisplay}
                             formatRelativeTime={formatRelativeTime}
                             getEtaChipClasses={getEtaChipClasses}
-                            getPendingAccDept={getPendingAccDept}
                             isDark={isDark}
                             isDetailModalClosing={isDetailModalClosing}
                             isEn={isEn}
@@ -4312,7 +4256,6 @@ export default function LeanIndex({
                         formatDeptDisplay={formatDeptDisplay}
                         formatRelativeTime={formatRelativeTime}
                         getEtaChipClasses={getEtaChipClasses}
-                        getPendingAccDept={getPendingAccDept}
                         isCompactCard={isCompactCard}
                         isDark={isDark}
                         isDetailModalClosing={isDetailModalClosing}
@@ -4553,7 +4496,6 @@ export default function LeanIndex({
                         canManageIssue={canManageIssue}
                         canManageIssuePin={canManageIssuePin}
                         isTransferredOutForCurrentView={isTransferredOutForCurrentView}
-                        getPendingAccDept={getPendingAccDept}
                         getEditEligibility={getEditEligibility}
                         formatEditCountdown={formatEditCountdown}
                         visibleColumns={visibleColumns}
@@ -4576,7 +4518,6 @@ export default function LeanIndex({
                         setRejectTransferReason={setRejectTransferReason}
                         setShowRejectTransferModal={setShowRejectTransferModal}
                         handleCancelTransfer={handleCancelTransfer}
-                        handleAccConfirm={handleAccConfirm}
                         openClaimModal={openClaimModal}
                         openProgressModal={openProgressModal}
                         openPendingModal={openPendingModal}

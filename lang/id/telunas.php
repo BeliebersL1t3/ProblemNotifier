@@ -64,7 +64,6 @@ return [
     'lean_dept_denied'             => 'Akses ditolak: Hanya akun dari departemen tujuan (:targets) atau Admin yang dapat mengubah status isu ini.',
     'lean_dashboard_auth'          => 'Silakan login terlebih dahulu untuk mengakses dashboard lapangan.',
     'lean_store_success'           => 'Laporan berhasil dibuat!',
-    'lean_acc_success'             => 'Departemen :dept berhasil ACC / Siap!',
     'lean_claim_resolved_err'      => 'Isu yang sudah selesai tidak dapat diambil ulang.',
     'lean_workers_min_err'         => 'Pilih minimal 1 pekerja yang mengerjakan.',
     'lean_claim_resumed_ok'        => 'Isu dilanjutkan ke tahap Progress oleh :workers (:dept).',

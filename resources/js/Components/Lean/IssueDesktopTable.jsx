@@ -1,7 +1,6 @@
 import React from 'react';
 import {
     ArrowRightLeft,
-    BellRing,
     CalendarClock,
     CheckCircle2,
     Clock,
@@ -17,7 +16,6 @@ export default function IssueDesktopTable({
     formatDeptDisplay,
     formatRelativeTime,
     getEtaChipClasses,
-    getPendingAccDept,
     isDark,
     isDetailModalClosing,
     isEn,
@@ -210,16 +208,7 @@ export default function IssueDesktopTable({
                                                         {isEn ? 'Sent' : 'Dialihkan'} ➔ {(issue.target_departments || []).map(formatDeptDisplay).join(', ')}
                                                     </span>
                                                 </div>
-                                            ) : getPendingAccDept(issue) && (
-                                                <div className="mt-1">
-                                                    <span className={`px-1.5 py-0.5 rounded text-[9px] font-bold inline-flex items-center gap-1 border ${
-                                                        isDark ? 'bg-amber-500/20 text-amber-300 border-amber-500/40' : 'bg-amber-50 text-amber-800 border-amber-300'
-                                                    }`}>
-                                                        <BellRing className="w-2.5 h-2.5 shrink-0" />
-                                                        {isEn ? 'Needs ACC' : 'Perlu ACC'}
-                                                    </span>
-                                                </div>
-                                            )
+                                            ) : null
                                         )}
                                     </td>
                                 )}
