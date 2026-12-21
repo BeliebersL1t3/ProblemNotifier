@@ -529,13 +529,16 @@ class LeanController extends Controller
     /**
      * Build shared dataset for Lean views (Dashboard, Map, Analytics).
      */
-    protected static function appendLocalUploadVersion(?string $rawUrl): ?string
+    protected static function appendLocalUploadVersion(?string $rawUrl, ?Carbon $updatedAt = null): ?string
     {
         if (!$rawUrl) {
             return null;
         }
         $path = parse_url($rawUrl, PHP_URL_PATH) ?: $rawUrl;
         if (str_starts_with($path, '/uploads/') && !str_contains($path, '..')) {
+            if ($updatedAt !== null) {
+                return $path . '?v=' . $updatedAt->timestamp;
+            }
             $fullPath = public_path(ltrim($path, '/'));
             if (is_file($fullPath)) {
                 $mtime = filemtime($fullPath);
@@ -549,97 +552,208 @@ class LeanController extends Controller
 
     protected function buildIssuesPayload(User $authUser)
     {
-        return LeanIssue::orderBy('created_at', 'desc')->get()->map(function ($item) use ($authUser) {
-            $code = self::formatIssueCode($item);
-            $imageUrl = self::appendLocalUploadVersion($item->image_url);
-            $resImageUrl = self::appendLocalUploadVersion($item->resolution_image_url);
-
-            return [
-                'id'                   => $item->id,
-                'issue_code'           => $code,
-                'location'             => $item->location,
-                'title'                => $item->title,
-                'description'          => $item->description,
-                'target_departments'     => $item->target_departments ?? [],
-                'reporter_user_id'       => $item->reporter_user_id ? (int) $item->reporter_user_id : null,
-                'reporter_name'          => $item->reporter_name,
-                'reporter_dept'          => $item->reporter_dept,
-                'reporter_phone'         => $item->reporter_phone,
-                'image_url'              => $imageUrl,
-                'status'                 => $item->status,
-                'department_accs'        => $item->department_accs ?? [],
-                'claimed_by_name'        => $item->claimed_by_name,
-                'claimed_by_dept'        => $item->claimed_by_dept,
-                'claimed_at'             => $item->claimed_at ? $item->claimed_at->toIso8601String() : null,
-                'initial_workers'        => $item->initial_workers ?? [],
-                'progress_workers'       => $item->progress_workers ?? [],
-                'active_workers'         => $item->active_workers ?? [],
-                'contributors'           => $item->contributors ?? [],
-                'progress_logs'          => $item->progress_logs ?? [],
-                'pending_reason'         => $item->pending_reason,
-                'pending_since'          => $item->pending_since ? $item->pending_since->toIso8601String() : null,
-                'last_progress_at'       => $item->last_progress_at ? $item->last_progress_at->toIso8601String() : ($item->created_at ? $item->created_at->toIso8601String() : null),
-                'group_escalated_at'     => $item->group_escalated_at ? $item->group_escalated_at->toIso8601String() : null,
-                'owner_escalated_at'     => $item->owner_escalated_at ? $item->owner_escalated_at->toIso8601String() : null,
-                'escalation_group_count' => (int) ($item->escalation_group_count ?? 0),
-                'escalation_owner_count' => (int) ($item->escalation_owner_count ?? 0),
-                'resolved_by_name'       => $item->resolved_by_name,
-                'resolved_by_dept'       => $item->resolved_by_dept,
-                'resolved_at'            => $item->resolved_at ? $item->resolved_at->toIso8601String() : null,
-                'resolution_note'        => $item->resolution_note,
-                'resolution_image_url'   => $resImageUrl,
-                'created_at'             => $item->created_at ? $item->created_at->toIso8601String() : null,
-                'created_at_human'       => $item->created_at ? $item->created_at->locale(app()->getLocale())->diffForHumans() : '',
-                'total_pending_minutes'  => (int) ($item->total_pending_minutes ?? 0),
-                'pending_history'        => $item->pending_history ?? [],
-                'reopen_count'           => (int) ($item->reopen_count ?? 0),
-                'reopen_history'         => $item->reopen_history ?? [],
-                'can_reopen'             => $authUser->isAdmin() || ((bool) $authUser->is_hod && self::canUserManageIssue($authUser, $item)),
-                'edit_count'             => (int) ($item->edit_count ?? 0),
-                'edit_history'           => $item->edit_history ?? [],
-                'max_edits'              => LeanIssue::MAX_REPORTER_EDITS,
-                'edit_window_expires_at' => $item->getEditWindowExpiresAt()?->toIso8601String(),
-                'can_edit_report'        => $item->canBeEditedBy($authUser),
-                'can_delete'             => $authUser->isAdmin(),
-                'can_request_delete'     => !$authUser->isAdmin() && ($item->isReporter($authUser) || self::canUserManageIssue($authUser, $item)),
-                'transfer_history'       => $item->transfer_history ?? [],
-                'pending_transfer'       => $item->pending_transfer,
-                'can_decide_transfer'    => self::canUserDecidePendingTransfer($authUser, $item),
-                'can_cancel_transfer'    => self::canUserCancelPendingTransfer($authUser, $item),
-                'can_manage'             => self::canUserManageIssue($authUser, $item),
-                'map_resort'             => $item->map_resort,
-                'map_x'                  => $item->map_x !== null ? (float) $item->map_x : null,
-                'map_y'                  => $item->map_y !== null ? (float) $item->map_y : null,
-                'map_label'              => $item->map_label,
-            ];
-        });
-    }
-
-    protected function buildStaffDirectoryPayload()
-    {
-        return User::activeApproved()
-            ->select('id', 'name', 'staff_name', 'department', 'subdivision', 'whatsapp_number')
-            ->orderBy('name')
+        return LeanIssue::query()
+            ->select([
+                'id',
+                'location',
+                'title',
+                'description',
+                'target_departments',
+                'reporter_user_id',
+                'reporter_name',
+                'reporter_dept',
+                'reporter_phone',
+                'image_url',
+                'status',
+                'department_accs',
+                'claimed_by_name',
+                'claimed_by_dept',
+                'claimed_at',
+                'initial_workers',
+                'progress_workers',
+                'active_workers',
+                'contributors',
+                'progress_logs',
+                'pending_reason',
+                'pending_since',
+                'last_progress_at',
+                'group_escalated_at',
+                'owner_escalated_at',
+                'escalation_group_count',
+                'escalation_owner_count',
+                'resolved_by_name',
+                'resolved_by_dept',
+                'resolved_at',
+                'resolution_note',
+                'resolution_image_url',
+                'created_at',
+                'updated_at',
+                'total_pending_minutes',
+                'pending_history',
+                'reopen_count',
+                'reopen_history',
+                'edit_count',
+                'edit_history',
+                'transfer_history',
+                'pending_transfer',
+                'map_resort',
+                'map_x',
+                'map_y',
+                'map_label',
+                'deleted_at',
+            ])
+            ->orderBy('created_at', 'desc')
             ->get()
-            ->map(function ($u) {
+            ->map(function ($item) use ($authUser) {
+                $code = self::formatIssueCode($item);
+                $imageUrl = self::appendLocalUploadVersion($item->image_url, $item->updated_at);
+                $resImageUrl = self::appendLocalUploadVersion($item->resolution_image_url, $item->updated_at);
+
                 return [
-                    'id'              => $u->id,
-                    'name'            => $u->staff_name ?: $u->name,
-                    'department'      => $u->department,
-                    'subdivision'     => $u->subdivision,
-                    'whatsapp_number' => $u->whatsapp_number,
+                    'id'                   => $item->id,
+                    'issue_code'           => $code,
+                    'location'             => $item->location,
+                    'title'                => $item->title,
+                    'description'          => $item->description,
+                    'target_departments'     => $item->target_departments ?? [],
+                    'reporter_user_id'       => $item->reporter_user_id ? (int) $item->reporter_user_id : null,
+                    'reporter_name'          => $item->reporter_name,
+                    'reporter_dept'          => $item->reporter_dept,
+                    'reporter_phone'         => $item->reporter_phone,
+                    'image_url'              => $imageUrl,
+                    'status'                 => $item->status,
+                    'department_accs'        => $item->department_accs ?? [],
+                    'claimed_by_name'        => $item->claimed_by_name,
+                    'claimed_by_dept'        => $item->claimed_by_dept,
+                    'claimed_at'             => $item->claimed_at ? $item->claimed_at->toIso8601String() : null,
+                    'initial_workers'        => $item->initial_workers ?? [],
+                    'progress_workers'       => $item->progress_workers ?? [],
+                    'active_workers'         => $item->active_workers ?? [],
+                    'contributors'           => $item->contributors ?? [],
+                    'progress_logs'          => $item->progress_logs ?? [],
+                    'pending_reason'         => $item->pending_reason,
+                    'pending_since'          => $item->pending_since ? $item->pending_since->toIso8601String() : null,
+                    'last_progress_at'       => $item->last_progress_at ? $item->last_progress_at->toIso8601String() : ($item->created_at ? $item->created_at->toIso8601String() : null),
+                    'group_escalated_at'     => $item->group_escalated_at ? $item->group_escalated_at->toIso8601String() : null,
+                    'owner_escalated_at'     => $item->owner_escalated_at ? $item->owner_escalated_at->toIso8601String() : null,
+                    'escalation_group_count' => (int) ($item->escalation_group_count ?? 0),
+                    'escalation_owner_count' => (int) ($item->escalation_owner_count ?? 0),
+                    'resolved_by_name'       => $item->resolved_by_name,
+                    'resolved_by_dept'       => $item->resolved_by_dept,
+                    'resolved_at'            => $item->resolved_at ? $item->resolved_at->toIso8601String() : null,
+                    'resolution_note'        => $item->resolution_note,
+                    'resolution_image_url'   => $resImageUrl,
+                    'created_at'             => $item->created_at ? $item->created_at->toIso8601String() : null,
+                    'created_at_human'       => $item->created_at ? $item->created_at->locale(app()->getLocale())->diffForHumans() : '',
+                    'total_pending_minutes'  => (int) ($item->total_pending_minutes ?? 0),
+                    'pending_history'        => $item->pending_history ?? [],
+                    'reopen_count'           => (int) ($item->reopen_count ?? 0),
+                    'reopen_history'         => $item->reopen_history ?? [],
+                    'can_reopen'             => $authUser->isAdmin() || ((bool) $authUser->is_hod && self::canUserManageIssue($authUser, $item)),
+                    'edit_count'             => (int) ($item->edit_count ?? 0),
+                    'edit_history'           => $item->edit_history ?? [],
+                    'max_edits'              => LeanIssue::MAX_REPORTER_EDITS,
+                    'edit_window_expires_at' => $item->getEditWindowExpiresAt()?->toIso8601String(),
+                    'can_edit_report'        => $item->canBeEditedBy($authUser),
+                    'can_delete'             => $authUser->isAdmin(),
+                    'can_request_delete'     => !$authUser->isAdmin() && ($item->isReporter($authUser) || self::canUserManageIssue($authUser, $item)),
+                    'transfer_history'       => $item->transfer_history ?? [],
+                    'pending_transfer'       => $item->pending_transfer,
+                    'can_decide_transfer'    => self::canUserDecidePendingTransfer($authUser, $item),
+                    'can_cancel_transfer'    => self::canUserCancelPendingTransfer($authUser, $item),
+                    'can_manage'             => self::canUserManageIssue($authUser, $item),
+                    'map_resort'             => $item->map_resort,
+                    'map_x'                  => $item->map_x !== null ? (float) $item->map_x : null,
+                    'map_y'                  => $item->map_y !== null ? (float) $item->map_y : null,
+                    'map_label'              => $item->map_label,
                 ];
             });
     }
 
-    protected function buildSharedLeanData(): array
+    /**
+     * Build a lighter issues dataset tailored for the interactive island map view.
+     */
+    protected function buildMapIssuesPayload()
+    {
+        return LeanIssue::query()
+            ->select([
+                'id',
+                'location',
+                'title',
+                'description',
+                'target_departments',
+                'reporter_name',
+                'reporter_dept',
+                'image_url',
+                'status',
+                'claimed_at',
+                'progress_logs',
+                'resolved_at',
+                'created_at',
+                'updated_at',
+                'transfer_history',
+                'map_resort',
+                'map_x',
+                'map_y',
+                'map_label',
+                'deleted_at',
+            ])
+            ->orderBy('created_at', 'desc')
+            ->get()
+            ->map(function ($item) {
+                return [
+                    'id'                 => $item->id,
+                    'issue_code'         => self::formatIssueCode($item),
+                    'location'           => $item->location,
+                    'title'              => $item->title,
+                    'description'        => $item->description,
+                    'target_departments' => $item->target_departments ?? [],
+                    'reporter_name'      => $item->reporter_name,
+                    'reporter_dept'      => $item->reporter_dept,
+                    'image_url'          => self::appendLocalUploadVersion($item->image_url, $item->updated_at),
+                    'status'             => $item->status,
+                    'claimed_at'         => $item->claimed_at ? $item->claimed_at->toIso8601String() : null,
+                    'progress_logs'      => $item->progress_logs ?? [],
+                    'resolved_at'        => $item->resolved_at ? $item->resolved_at->toIso8601String() : null,
+                    'created_at'         => $item->created_at ? $item->created_at->toIso8601String() : null,
+                    'updated_at'         => $item->updated_at ? $item->updated_at->toIso8601String() : null,
+                    'transfer_history'   => $item->transfer_history ?? [],
+                    'map_resort'         => $item->map_resort,
+                    'map_x'              => $item->map_x !== null ? (float) $item->map_x : null,
+                    'map_y'              => $item->map_y !== null ? (float) $item->map_y : null,
+                    'map_label'          => $item->map_label,
+                ];
+            });
+    }
+
+    protected function buildStaffDirectoryPayload(): array
+    {
+        return Cache::remember('lean_staff_directory_payload', 120, function () {
+            return User::activeApproved()
+                ->select('id', 'name', 'staff_name', 'department', 'subdivision', 'whatsapp_number')
+                ->orderBy('name')
+                ->get()
+                ->map(function ($u) {
+                    return [
+                        'id'              => $u->id,
+                        'name'            => $u->staff_name ?: $u->name,
+                        'department'      => $u->department,
+                        'subdivision'     => $u->subdivision,
+                        'whatsapp_number' => $u->whatsapp_number,
+                    ];
+                })
+                ->all();
+        });
+    }
+
+    protected function buildSharedLeanData(string $view = 'index'): array
     {
         $authUser = auth()->user();
         if (!$authUser) {
             abort(401, __('telunas.lean_dashboard_auth'));
         }
 
-        $currentUser = $authUser ? [
+        $currentUser = [
             'id'          => $authUser->id,
             'name'        => $authUser->name,
             'staff_name'  => $authUser->staff_name ?: $authUser->name,
@@ -649,20 +763,41 @@ class LeanController extends Controller
             'is_hod'      => (bool) $authUser->is_hod,
             'hod_title'   => $authUser->hod_title,
             'avatar_url'  => $authUser->avatar_url,
-        ] : null;
+        ];
 
-        $isAdmin = $authUser ? $authUser->isAdmin() : false;
+        $base = [
+            'departments' => self::DEPARTMENTS,
+            'locations'   => self::MAIN_LOCATIONS,
+            'currentUser' => $currentUser,
+        ];
+
+        if ($view === 'map') {
+            return [
+                ...$base,
+                'issues' => Inertia::defer(fn () => $this->buildMapIssuesPayload(), 'issues'),
+            ];
+        }
+
+        $isAdmin = $authUser->isAdmin();
         $spreadsheetId = config('services.google.lean_spreadsheet_id') ?: '1hF2X6DrcWvOv4h77T_B4pmcNklO2-Zq2CzAiAR-UYIg';
         $spreadsheetUrl = $isAdmin ? "https://docs.google.com/spreadsheets/d/{$spreadsheetId}/edit?usp=sharing" : null;
 
-        $pendingSyncCount = LeanIssue::withTrashed()->where('needs_sheets_sync', true)->count();
-        $needsAutoReconcile = $pendingSyncCount > 0 || \App\Services\LeanSheetDirectService::hasPendingClear();
+        if ($view === 'analytics') {
+            return [
+                ...$base,
+                'issues'                => Inertia::defer(fn () => $this->buildIssuesPayload($authUser), 'issues'),
+                'spreadsheetUrl'        => $spreadsheetUrl,
+                'monthGids'             => Inertia::defer(fn () => $isAdmin ? app(\App\Services\LeanSheetDirectService::class)->getMonthGids() : [], 'meta'),
+                'unconnectedYearAlerts' => Inertia::defer(fn () => $isAdmin ? app(\App\Services\LeanSheetDirectService::class)->getUnconnectedYearsWithPendingIssues() : [], 'meta'),
+            ];
+        }
+
+        $hasPendingSync = LeanIssue::withTrashed()->where('needs_sheets_sync', true)->exists();
+        $needsAutoReconcile = $hasPendingSync || \App\Services\LeanSheetDirectService::hasPendingClear();
 
         return [
+            ...$base,
             'issues'                => Inertia::defer(fn () => $this->buildIssuesPayload($authUser), 'issues'),
-            'departments'           => self::DEPARTMENTS,
-            'locations'             => self::MAIN_LOCATIONS,
-            'currentUser'           => $currentUser,
             'staffDirectory'        => Inertia::defer(fn () => $this->buildStaffDirectoryPayload(), 'meta'),
             'spreadsheetUrl'        => $spreadsheetUrl,
             'monthGids'             => Inertia::defer(fn () => $isAdmin ? app(\App\Services\LeanSheetDirectService::class)->getMonthGids() : [], 'meta'),
@@ -676,7 +811,7 @@ class LeanController extends Controller
      */
     public function index(Request $request)
     {
-        return Inertia::render('Lean/Index', $this->buildSharedLeanData());
+        return Inertia::render('Lean/Index', $this->buildSharedLeanData('index'));
     }
 
     /**
@@ -684,7 +819,7 @@ class LeanController extends Controller
      */
     public function map(Request $request)
     {
-        return Inertia::render('Lean/Map', $this->buildSharedLeanData());
+        return Inertia::render('Lean/Map', $this->buildSharedLeanData('map'));
     }
 
     /**
@@ -711,7 +846,7 @@ class LeanController extends Controller
      */
     public function analytics(Request $request)
     {
-        return Inertia::render('Lean/Analytics', $this->buildSharedLeanData());
+        return Inertia::render('Lean/Analytics', $this->buildSharedLeanData('analytics'));
     }
 
     /**

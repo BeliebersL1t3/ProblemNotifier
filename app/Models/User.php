@@ -87,14 +87,17 @@ class User extends Authenticatable
         static::saved(function () {
             \Illuminate\Support\Facades\Cache::forget('active_staff_roster');
             \Illuminate\Support\Facades\Cache::forget('archived_staff_names');
+            \Illuminate\Support\Facades\Cache::forget('lean_staff_directory_payload');
         });
         static::deleted(function () {
             \Illuminate\Support\Facades\Cache::forget('active_staff_roster');
             \Illuminate\Support\Facades\Cache::forget('archived_staff_names');
+            \Illuminate\Support\Facades\Cache::forget('lean_staff_directory_payload');
         });
         static::restored(function () {
             \Illuminate\Support\Facades\Cache::forget('active_staff_roster');
             \Illuminate\Support\Facades\Cache::forget('archived_staff_names');
+            \Illuminate\Support\Facades\Cache::forget('lean_staff_directory_payload');
         });
     }
 
