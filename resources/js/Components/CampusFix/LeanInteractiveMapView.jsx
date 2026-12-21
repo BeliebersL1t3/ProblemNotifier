@@ -22,7 +22,6 @@ import {
     ArrowRight,
     HelpCircle,
     Filter,
-    SlidersHorizontal,
     Lock,
     Building2,
     ChevronDown,
@@ -208,7 +207,6 @@ export default function LeanInteractiveMapView({
         }
     }, [selectedDeptFilter]);
     const [selectedStatusFilter, setSelectedStatusFilter] = useState('all'); // 'all', 'open', 'in_progress', 'pending', 'resolved'
-    const [showMobileFilters, setShowMobileFilters] = useState(false);
     const [openFilterMenu, setOpenFilterMenu] = useState(null); // null | 'time' | 'dept' | 'status'
     const filterMenusRef = useRef(null);
 
@@ -1173,23 +1171,6 @@ export default function LeanInteractiveMapView({
 
                 {/* Right controls for Mobile (Icon-First Header Bar) */}
                 <div className="flex lg:hidden items-center gap-1.5 shrink-0">
-                    {/* Mobile Filter Toggle Icon Button */}
-                    <button
-                        type="button"
-                        onClick={() => setShowMobileFilters((f) => !f)}
-                        className={`w-9 h-9 rounded-xl border flex items-center justify-center transition-colors duration-150 cursor-pointer shrink-0 ${
-                            showMobileFilters
-                                ? 'bg-emerald-600 text-white border-emerald-500 shadow-xs'
-                                : isDark
-                                ? 'bg-slate-800 text-slate-300 border-slate-700'
-                                : 'bg-slate-100 text-slate-700 border-slate-300'
-                        }`}
-                        title={isEn ? 'Time & Status Filters' : 'Filter Waktu & Status'}
-                        aria-label={isEn ? 'Time & Status Filters' : 'Filter Waktu & Status'}
-                    >
-                        <SlidersHorizontal className="w-4 h-4" />
-                    </button>
-
                     {/* Mobile Drawer Toggle Icon Button */}
                     <button
                         type="button"
@@ -1278,95 +1259,78 @@ export default function LeanInteractiveMapView({
                                 : formatDepartmentDisplay(selectedDeptFilter, isEn);
                         const deptMobileLabel =
                             selectedDeptFilter === 'all'
-                                ? isEn ? 'All Dept' : 'Semua Dept'
+                                ? 'Dept'
                                 : formatDepartmentDisplay(selectedDeptFilter, isEn);
 
                         const activeStatusOpt = mapStatusOptions.find((o) => o.key === selectedStatusFilter) || mapStatusOptions[0];
                         const popoverShellClass =
                             'absolute top-full mt-2 z-50 rounded-2xl border p-3 max-h-[75vh] overflow-y-auto backdrop-blur-xl bg-white/98 border-slate-200/90 text-slate-800 shadow-[0_18px_44px_rgba(15,23,42,0.20)]';
                         const triggerBaseClass =
-                            'w-full lg:w-auto lg:h-9 text-[11px] lg:text-xs font-semibold lg:font-medium rounded-xl lg:rounded-lg pl-6 lg:pl-8 pr-5 lg:pr-7 py-1.5 focus:ring-1 focus:ring-emerald-500 cursor-pointer border flex lg:inline-flex items-center text-left relative transition-colors';
+                            'w-full sm:w-auto h-8 sm:h-9 text-[11px] sm:text-xs font-semibold sm:font-medium rounded-xl sm:rounded-lg pl-5 sm:pl-8 pr-4 sm:pr-7 py-1 focus:ring-1 focus:ring-emerald-500 cursor-pointer border flex sm:inline-flex items-center text-left relative transition-colors';
 
                         return (
-                            <div className="relative z-30 rounded-t-2xl bg-white text-slate-800 px-2.5 sm:px-3 pt-2.5 sm:pt-3 pb-2 border-b border-slate-100 flex flex-col lg:flex-row lg:flex-wrap lg:items-center gap-2">
-                                {/* Top/Left: Single Taruh Pin Toggle (OFF = Geser/Pan, ON = Drop Pin) + Mobile Compact Counters */}
-                                <div className="flex items-center justify-between gap-2 shrink-0">
-                                    {!isolatedIssue ? (
-                                        (() => {
-                                            const isPinActive = interactionMode === 'pin' || Boolean(pendingIssueToPin);
-                                            return (
-                                                <button
-                                                    type="button"
-                                                    role="switch"
-                                                    aria-checked={isPinActive}
-                                                    onClick={() => {
-                                                        if (isPinActive) {
-                                                            setInteractionMode('navigate');
-                                                            setPendingIssueToPin(null);
-                                                        } else {
-                                                            setInteractionMode('pin');
-                                                            setPendingIssueToPin(null);
-                                                        }
-                                                    }}
-                                                    title={
-                                                        isPinActive
-                                                            ? (isEn
-                                                                ? 'Drop Pin active — click to switch back to Pan mode'
-                                                                : 'Mode Taruh Pin aktif — klik untuk kembali ke mode Geser')
-                                                            : (isEn
-                                                                ? 'Currently in Pan mode — turn on to drop a pin on map'
-                                                                : 'Saat ini mode Geser — nyalakan untuk menaruh pin di denah')
+                            <div className="relative z-30 rounded-t-2xl bg-white text-slate-800 px-2 sm:px-3 py-2 border-b border-slate-100 flex items-center gap-1.5 sm:gap-2">
+                                {/* Left: Icon-only Pin toggle on mobile (< sm), labeled switch on sm+ */}
+                                {!isolatedIssue &&
+                                    (() => {
+                                        const isPinActive = interactionMode === 'pin' || Boolean(pendingIssueToPin);
+                                        return (
+                                            <button
+                                                type="button"
+                                                role="switch"
+                                                aria-checked={isPinActive}
+                                                aria-label={isEn ? 'Drop Pin Mode' : 'Mode Taruh Pin'}
+                                                onClick={() => {
+                                                    if (isPinActive) {
+                                                        setInteractionMode('navigate');
+                                                        setPendingIssueToPin(null);
+                                                    } else {
+                                                        setInteractionMode('pin');
+                                                        setPendingIssueToPin(null);
                                                     }
-                                                    className={`inline-flex items-center gap-2 px-3 py-1.5 rounded-xl border text-[11.5px] font-semibold transition-all cursor-pointer shrink-0 ${
-                                                        isPinActive
-                                                            ? 'bg-amber-500 hover:bg-amber-400 border-amber-500 text-slate-950 font-bold shadow-xs ring-2 ring-amber-400/35'
-                                                            : 'bg-slate-100 hover:bg-amber-50/90 border-slate-200/90 text-slate-700'
+                                                }}
+                                                title={
+                                                    isPinActive
+                                                        ? (isEn
+                                                            ? 'Drop Pin active — click to switch back to Pan mode'
+                                                            : 'Mode Taruh Pin aktif — klik untuk kembali ke mode Geser')
+                                                        : (isEn
+                                                            ? 'Currently in Pan mode — turn on to drop a pin on map'
+                                                            : 'Saat ini mode Geser — nyalakan untuk menaruh pin di denah')
+                                                }
+                                                className={`inline-flex items-center justify-center w-8 h-8 sm:w-auto sm:h-9 sm:px-3 sm:gap-2 rounded-xl sm:rounded-lg border text-[11.5px] font-semibold transition-all cursor-pointer shrink-0 ${
+                                                    isPinActive
+                                                        ? 'bg-amber-500 hover:bg-amber-400 border-amber-500 text-slate-950 font-bold shadow-xs ring-2 ring-amber-400/35'
+                                                        : 'bg-slate-100 hover:bg-amber-50/90 border-slate-200/90 text-amber-600 sm:text-slate-700'
+                                                }`}
+                                            >
+                                                <MapPin
+                                                    className={`w-4 h-4 sm:w-3.5 sm:h-3.5 shrink-0 ${
+                                                        isPinActive ? 'text-slate-950' : 'text-amber-600'
+                                                    }`}
+                                                />
+                                                <span className="hidden sm:inline whitespace-nowrap">
+                                                    {isEn ? 'Drop Pin' : 'Taruh Pin'}
+                                                </span>
+                                                <span
+                                                    className={`hidden sm:inline-flex relative h-4 w-7 shrink-0 items-center rounded-full transition-colors ${
+                                                        isPinActive ? 'bg-slate-950/25' : 'bg-slate-300'
                                                     }`}
                                                 >
-                                                    <MapPin
-                                                        className={`w-3.5 h-3.5 shrink-0 ${
-                                                            isPinActive ? 'text-slate-950' : 'text-amber-600'
+                                                    <span
+                                                        className={`inline-block h-3 w-3 transform rounded-full bg-white shadow-xs transition-transform ${
+                                                            isPinActive ? 'translate-x-3.5' : 'translate-x-0.5'
                                                         }`}
                                                     />
-                                                    <span className="whitespace-nowrap">
-                                                        {isEn ? 'Drop Pin' : 'Taruh Pin'}
-                                                    </span>
-                                                    <span
-                                                        className={`relative inline-flex h-4 w-7 shrink-0 items-center rounded-full transition-colors ${
-                                                            isPinActive ? 'bg-slate-950/25' : 'bg-slate-300'
-                                                        }`}
-                                                    >
-                                                        <span
-                                                            className={`inline-block h-3 w-3 transform rounded-full bg-white shadow-xs transition-transform ${
-                                                                isPinActive ? 'translate-x-3.5' : 'translate-x-0.5'
-                                                            }`}
-                                                        />
-                                                    </span>
-                                                </button>
-                                            );
-                                        })()
-                                    ) : (
-                                        <div />
-                                    )}
+                                                </span>
+                                            </button>
+                                        );
+                                    })()}
 
-                                    {/* Mobile Compact Counter */}
-                                    <div className="flex lg:hidden items-center gap-2 text-[11px] font-semibold shrink-0">
-                                        <span className="flex items-center gap-1 text-emerald-600 tabular-nums">
-                                            <MapPin className="w-3 h-3 shrink-0" />
-                                            <strong>{pinnedIssues.length}</strong>
-                                        </span>
-                                        <span className="text-slate-300">•</span>
-                                        <span className="flex items-center gap-1 text-amber-600 tabular-nums">
-                                            <AlertCircle className="w-3 h-3 shrink-0" />
-                                            <strong>{unmappedIssues.length}</strong>
-                                        </span>
-                                    </div>
-                                </div>
-
-                                {/* 3-Filter Group: Equal 3-Col Grid on Mobile (collapsible), Flex Row on Desktop */}
+                                {/* Right: 3-Filter Group Always Visible in Same Single Row */}
                                 <div
                                     ref={filterMenusRef}
-                                    className={`${showMobileFilters ? 'grid' : 'hidden'} grid-cols-3 gap-1.5 w-full lg:flex lg:w-auto lg:items-center lg:gap-2`}
+                                    className="flex-1 min-w-0 grid grid-cols-3 gap-1 sm:flex sm:flex-none sm:w-auto sm:items-center sm:gap-2"
                                 >
                                     {/* 1. Time Filter Popover */}
                                     <div className="relative min-w-0">
@@ -1382,11 +1346,11 @@ export default function LeanInteractiveMapView({
                                                     : 'bg-slate-50/95 hover:bg-slate-100/90 border-slate-200/90 text-slate-800'
                                             }`}
                                         >
-                                            <Clock className="w-3 h-3 lg:w-3.5 lg:h-3.5 text-emerald-600 absolute left-2 lg:left-2.5 pointer-events-none shrink-0" />
+                                            <Clock className="w-3 h-3 sm:w-3.5 sm:h-3.5 text-emerald-600 absolute left-1.5 sm:left-2.5 pointer-events-none shrink-0" />
                                             <span className="truncate sm:hidden">{timeMobileLabel}</span>
-                                            <span className="truncate hidden sm:inline lg:max-w-[165px]">{timeDesktopLabel}</span>
+                                            <span className="truncate hidden sm:inline sm:max-w-[165px]">{timeDesktopLabel}</span>
                                             <ChevronDown
-                                                className={`w-3 h-3 lg:w-3.5 lg:h-3.5 opacity-60 absolute right-1.5 lg:right-2 pointer-events-none shrink-0 transition-transform ${
+                                                className={`w-3 h-3 sm:w-3.5 sm:h-3.5 opacity-60 absolute right-1 sm:right-2 pointer-events-none shrink-0 transition-transform ${
                                                     openFilterMenu === 'time' ? 'rotate-180' : ''
                                                 }`}
                                             />
@@ -1502,11 +1466,11 @@ export default function LeanInteractiveMapView({
                                                     : 'bg-slate-50/95 hover:bg-slate-100/90 border-slate-200/90 text-slate-800'
                                             }`}
                                         >
-                                            <Building2 className="w-3 h-3 lg:w-3.5 lg:h-3.5 text-emerald-600 absolute left-2 lg:left-2.5 pointer-events-none shrink-0" />
+                                            <Building2 className="w-3 h-3 sm:w-3.5 sm:h-3.5 text-emerald-600 absolute left-1.5 sm:left-2.5 pointer-events-none shrink-0" />
                                             <span className="truncate sm:hidden">{deptMobileLabel}</span>
-                                            <span className="truncate hidden sm:inline lg:max-w-[155px]">{deptDesktopLabel}</span>
+                                            <span className="truncate hidden sm:inline sm:max-w-[155px]">{deptDesktopLabel}</span>
                                             <ChevronDown
-                                                className={`w-3 h-3 lg:w-3.5 lg:h-3.5 opacity-60 absolute right-1.5 lg:right-2 pointer-events-none shrink-0 transition-transform ${
+                                                className={`w-3 h-3 sm:w-3.5 sm:h-3.5 opacity-60 absolute right-1 sm:right-2 pointer-events-none shrink-0 transition-transform ${
                                                     openFilterMenu === 'dept' ? 'rotate-180' : ''
                                                 }`}
                                             />
@@ -1601,11 +1565,11 @@ export default function LeanInteractiveMapView({
                                                     : 'bg-slate-50/95 hover:bg-slate-100/90 border-slate-200/90 text-slate-800'
                                             }`}
                                         >
-                                            <Filter className="w-3 h-3 lg:w-3.5 lg:h-3.5 text-emerald-600 absolute left-2 lg:left-2.5 pointer-events-none shrink-0" />
+                                            <Filter className="w-3 h-3 sm:w-3.5 sm:h-3.5 text-emerald-600 absolute left-1.5 sm:left-2.5 pointer-events-none shrink-0" />
                                             <span className="truncate sm:hidden">{activeStatusOpt.mobileLabel}</span>
-                                            <span className="truncate hidden sm:inline lg:max-w-[125px]">{activeStatusOpt.label}</span>
+                                            <span className="truncate hidden sm:inline sm:max-w-[125px]">{activeStatusOpt.label}</span>
                                             <ChevronDown
-                                                className={`w-3 h-3 lg:w-3.5 lg:h-3.5 opacity-60 absolute right-1.5 lg:right-2 pointer-events-none shrink-0 transition-transform ${
+                                                className={`w-3 h-3 sm:w-3.5 sm:h-3.5 opacity-60 absolute right-1 sm:right-2 pointer-events-none shrink-0 transition-transform ${
                                                     openFilterMenu === 'status' ? 'rotate-180' : ''
                                                 }`}
                                             />
@@ -1669,19 +1633,6 @@ export default function LeanInteractiveMapView({
                                             </div>
                                         )}
                                     </div>
-                                </div>
-
-                                {/* Desktop Right: Counter Stats */}
-                                <div className="hidden lg:flex items-center gap-2.5 text-xs font-semibold ml-auto shrink-0">
-                                    <span className="flex items-center gap-1.5 text-emerald-600 tabular-nums">
-                                        <MapPin className="w-3.5 h-3.5 shrink-0" />
-                                        <strong>{pinnedIssues.length}</strong> {isEn ? 'pinned on map' : 'di peta'}
-                                    </span>
-                                    <span className="text-slate-300">•</span>
-                                    <span className="flex items-center gap-1.5 text-amber-600 tabular-nums">
-                                        <AlertCircle className="w-3.5 h-3.5 shrink-0" />
-                                        <strong>{unmappedIssues.length}</strong> {isEn ? 'unmapped' : 'belum ada pin'}
-                                    </span>
                                 </div>
                             </div>
                         );
