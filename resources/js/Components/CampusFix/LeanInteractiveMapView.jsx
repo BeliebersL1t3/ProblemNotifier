@@ -26,6 +26,8 @@ import {
     SlidersHorizontal,
     Lock,
     Hand,
+    Building2,
+    ChevronDown,
 } from 'lucide-react';
 import axios from 'axios';
 import { router } from '@inertiajs/react';
@@ -209,6 +211,35 @@ export default function LeanInteractiveMapView({
     }, [selectedDeptFilter]);
     const [selectedStatusFilter, setSelectedStatusFilter] = useState('all'); // 'all', 'open', 'in_progress', 'pending', 'resolved'
     const [showMobileFilters, setShowMobileFilters] = useState(false);
+    const [openFilterMenu, setOpenFilterMenu] = useState(null); // null | 'time' | 'dept' | 'status'
+    const filterMenusRef = useRef(null);
+
+    useEffect(() => {
+        if (!openFilterMenu) return undefined;
+
+        const handleMouseDown = (event) => {
+            if (!filterMenusRef.current?.contains(event.target)) {
+                setOpenFilterMenu(null);
+            }
+        };
+
+        const handleKeyDown = (event) => {
+            if (event.key === 'Escape') {
+                setOpenFilterMenu(null);
+            }
+        };
+
+        document.addEventListener('mousedown', handleMouseDown);
+        document.addEventListener('keydown', handleKeyDown);
+        return () => {
+            document.removeEventListener('mousedown', handleMouseDown);
+            document.removeEventListener('keydown', handleKeyDown);
+        };
+    }, [openFilterMenu]);
+
+    const toggleFilterMenu = (key) => {
+        setOpenFilterMenu((prev) => (prev === key ? null : key));
+    };
 
     // 5. Sidebar Tray & Direct Pinning State
     const [showSidebar, setShowSidebar] = useState(() => (typeof window !== 'undefined' ? window.innerWidth >= 1024 : true));
@@ -1273,168 +1304,419 @@ export default function LeanInteractiveMapView({
             </div>
 
             {/* TOP BAR: ROW 2 (FILTERS & COUNTERS) - Always visible on desktop (lg:flex), Collapsible on mobile */}
-            <div
-                className={`p-2.5 sm:p-3 rounded-2xl border shadow-sm items-center justify-between gap-2.5 ${
-                    showMobileFilters ? 'flex flex-wrap' : 'hidden lg:flex'
-                } ${isDark ? 'bg-slate-900/80 border-slate-700/80' : 'bg-white border-slate-200'}`}
-            >
-                {/* Left: Filters */}
-                <div className="flex items-center gap-2 flex-wrap">
-                    {/* Time Filter */}
+            {(() => {
+                const mapTimeOptions = [
+                    {
+                        key: 'all_active',
+                        label: isEn ? 'All Active (Unresolved)' : 'Semua Isu Aktif',
+                        mobileLabel: isEn ? 'Active' : 'Aktif',
+                    },
+                    {
+                        key: '24h',
+                        label: isEn ? 'Last 24 Hours' : '24 Jam Terakhir',
+                        mobileLabel: isEn ? '24h' : '24 Jam',
+                    },
+                    {
+                        key: '7d',
+                        label: isEn ? 'Last 7 Days' : '7 Hari Terakhir',
+                        mobileLabel: isEn ? '7 Days' : '7 Hari',
+                    },
+                    {
+                        key: '30d',
+                        label: isEn ? 'Last 30 Days' : '30 Hari Terakhir',
+                        mobileLabel: isEn ? '30 Days' : '30 Hari',
+                    },
+                ];
+                const mapStatusOptions = [
+                    { key: 'all', label: isEn ? 'All Status' : 'Semua Status', mobileLabel: 'Status', dot: null },
+                    { key: 'open', label: 'Open', mobileLabel: 'Open', dot: 'bg-rose-500' },
+                    { key: 'in_progress', label: isEn ? 'In Progress' : 'Dikerjakan', mobileLabel: isEn ? 'Progress' : 'Dikerjakan', dot: 'bg-sky-500' },
+                    { key: 'pending', label: 'Pending', mobileLabel: 'Pending', dot: 'bg-amber-500' },
+                    { key: 'resolved', label: isEn ? 'Resolved' : 'Selesai', mobileLabel: isEn ? 'Resolved' : 'Selesai', dot: 'bg-emerald-500' },
+                ];
+
+                const activeTimeOpt = mapTimeOptions.find((o) => o.key === timeFilter);
+                const timeDesktopLabel =
+                    timeFilter === 'custom'
+                        ? customStartDate && customEndDate
+                            ? `${customStartDate.slice(5)} – ${customEndDate.slice(5)}`
+                            : customStartDate || customEndDate || (isEn ? 'Custom Date' : 'Tanggal Khusus')
+                        : activeTimeOpt?.label || (isEn ? 'All Active (Unresolved)' : 'Semua Isu Aktif');
+                const timeMobileLabel =
+                    timeFilter === 'custom'
+                        ? isEn ? 'Custom' : 'Tanggal'
+                        : activeTimeOpt?.mobileLabel || (isEn ? 'Active' : 'Aktif');
+
+                const deptDesktopLabel =
+                    selectedDeptFilter === 'all'
+                        ? isEn ? 'All Departments' : 'Semua Departemen'
+                        : formatDepartmentDisplay(selectedDeptFilter, isEn);
+                const deptMobileLabel =
+                    selectedDeptFilter === 'all'
+                        ? isEn ? 'All Dept' : 'Semua Dept'
+                        : formatDepartmentDisplay(selectedDeptFilter, isEn);
+
+                const activeStatusOpt = mapStatusOptions.find((o) => o.key === selectedStatusFilter) || mapStatusOptions[0];
+                const popoverShellClass = `absolute top-full mt-2 z-50 rounded-2xl border p-3 max-h-[75vh] overflow-y-auto backdrop-blur-xl ${
+                    isDark
+                        ? 'bg-slate-900/95 border-white/15 text-slate-200 shadow-2xl'
+                        : 'bg-white/95 border-slate-200/90 text-slate-800 shadow-[0_18px_44px_rgba(15,23,42,0.18)]'
+                }`;
+
+                return (
                     <div
-                        className={`flex items-center rounded-xl border px-2.5 py-1.5 text-xs ${
-                            isDark ? 'bg-slate-950/80 border-slate-700/80 text-white' : 'bg-slate-50 border-slate-300 text-slate-800'
+                        className={`relative z-30 p-2.5 sm:p-3 rounded-2xl border shadow-sm flex-col lg:flex-row lg:items-center justify-between gap-2.5 liquid-glass-subtle ${
+                            showMobileFilters ? 'flex' : 'hidden lg:flex'
                         }`}
                     >
-                        <Clock className="w-3.5 h-3.5 text-emerald-500 mr-2 shrink-0" />
-                        <select
-                            value={timeFilter}
-                            onChange={(e) => {
-                                setTimeFilter(e.target.value);
-                                if (isolatedIssueId) handleClearIsolation();
-                            }}
-                            className="bg-transparent font-bold text-xs border-none focus:outline-none cursor-pointer pr-4"
-                        >
-                            <option value="all_active" className={isDark ? 'bg-slate-900 text-white' : 'bg-white text-slate-800'}>
-                                {isEn ? 'All Active (Unresolved)' : 'Semua Isu Aktif'}
-                            </option>
-                            <option value="24h" className={isDark ? 'bg-slate-900 text-white' : 'bg-white text-slate-800'}>
-                                {isEn ? 'Last 24 Hours' : '24 Jam Terakhir'}
-                            </option>
-                            <option value="7d" className={isDark ? 'bg-slate-900 text-white' : 'bg-white text-slate-800'}>
-                                {isEn ? 'Last 7 Days' : '7 Hari Terakhir'}
-                            </option>
-                            <option value="30d" className={isDark ? 'bg-slate-900 text-white' : 'bg-white text-slate-800'}>
-                                {isEn ? 'Last 30 Days' : '30 Hari Terakhir'}
-                            </option>
-                            <option value="custom" className={isDark ? 'bg-slate-900 text-white' : 'bg-white text-slate-800'}>
-                                {isEn ? 'Custom Date Range...' : 'Rentang Tanggal Khusus...'}
-                            </option>
-                        </select>
-                    </div>
+                        {/* Left: 3-Column Equal Grid on Mobile, Flex Row on Desktop */}
+                        <div ref={filterMenusRef} className="grid grid-cols-3 gap-1.5 w-full lg:flex lg:w-auto lg:items-center lg:gap-2">
+                            {/* 1. Time Filter Popover */}
+                            <div className="relative min-w-0">
+                                <button
+                                    type="button"
+                                    onClick={() => toggleFilterMenu('time')}
+                                    aria-expanded={openFilterMenu === 'time'}
+                                    aria-haspopup="dialog"
+                                    title={isEn ? 'Filter by Time Range' : 'Filter Rentang Waktu'}
+                                    className={`w-full lg:w-auto lg:h-9 text-[11px] lg:text-xs font-semibold lg:font-medium rounded-xl lg:rounded-lg pl-6 lg:pl-8 pr-5 lg:pr-7 py-1.5 focus:ring-1 focus:ring-emerald-500 cursor-pointer border flex lg:inline-flex items-center text-left relative liquid-glass-control ${
+                                        timeFilter !== 'all_active' ? 'border-emerald-500/60' : ''
+                                    } ${isDark ? 'text-slate-200' : 'text-slate-800'}`}
+                                >
+                                    <Clock className="w-3 h-3 lg:w-3.5 lg:h-3.5 text-emerald-500 absolute left-2 lg:left-2.5 pointer-events-none shrink-0" />
+                                    <span className="truncate sm:hidden">{timeMobileLabel}</span>
+                                    <span className="truncate hidden sm:inline lg:max-w-[175px]">{timeDesktopLabel}</span>
+                                    <ChevronDown
+                                        className={`w-3 h-3 lg:w-3.5 lg:h-3.5 opacity-65 absolute right-1.5 lg:right-2 pointer-events-none shrink-0 transition-transform ${
+                                            openFilterMenu === 'time' ? 'rotate-180' : ''
+                                        }`}
+                                    />
+                                </button>
 
-                    {/* Department Filter */}
-                    <div
-                        className={`flex items-center rounded-xl border px-2.5 py-1.5 text-xs ${
-                            isDark ? 'bg-slate-950/80 border-slate-700/80 text-white' : 'bg-slate-50 border-slate-300 text-slate-800'
-                        }`}
-                    >
-                        <select
-                            value={selectedDeptFilter}
-                            onChange={(e) => {
-                                setSelectedDeptFilter(e.target.value);
-                                if (isolatedIssueId) handleClearIsolation();
-                            }}
-                            className="bg-transparent font-semibold text-xs border-none focus:outline-none cursor-pointer pr-4"
-                        >
-                            <option value="all" className={isDark ? 'bg-slate-900 text-white' : 'bg-white text-slate-800'}>
-                                {isEn ? 'All Departments' : 'Semua Departemen'}
-                            </option>
-                            {departmentsList.map((d) => (
-                                <option key={d} value={d} className={isDark ? 'bg-slate-900 text-white' : 'bg-white text-slate-800'}>
-                                    {formatDepartmentDisplay(d, isEn)}
-                                </option>
-                            ))}
-                        </select>
-                    </div>
+                                {openFilterMenu === 'time' && (
+                                    <div
+                                        role="dialog"
+                                        aria-label={isEn ? 'Time Filter' : 'Filter Waktu'}
+                                        className={`${popoverShellClass} left-0 w-[min(320px,calc(100vw-24px))] lg:w-[320px]`}
+                                    >
+                                        <div className="flex items-center justify-between gap-2 mb-2.5">
+                                            <span className="text-[11px] font-bold uppercase tracking-wider flex items-center gap-1.5">
+                                                <Clock className="w-3.5 h-3.5 text-emerald-500" />
+                                                <span>{isEn ? 'Time Filter' : 'Filter Waktu'}</span>
+                                            </span>
+                                            {timeFilter !== 'all_active' && (
+                                                <button
+                                                    type="button"
+                                                    onClick={() => {
+                                                        setTimeFilter('all_active');
+                                                        setCustomStartDate('');
+                                                        setCustomEndDate('');
+                                                        if (isolatedIssueId) handleClearIsolation();
+                                                        setOpenFilterMenu(null);
+                                                    }}
+                                                    className={`px-2 py-0.5 rounded-lg text-[10.5px] font-semibold transition-colors cursor-pointer ${
+                                                        isDark
+                                                            ? 'bg-white/10 hover:bg-white/15 text-slate-300'
+                                                            : 'bg-slate-100 hover:bg-slate-200 text-slate-700'
+                                                    }`}
+                                                >
+                                                    Reset
+                                                </button>
+                                            )}
+                                        </div>
 
-                    {/* Status Filter */}
-                    <div
-                        className={`flex items-center rounded-xl border px-2.5 py-1.5 text-xs ${
-                            isDark ? 'bg-slate-950/80 border-slate-700/80 text-white' : 'bg-slate-50 border-slate-300 text-slate-800'
-                        }`}
-                    >
-                        <select
-                            value={selectedStatusFilter}
-                            onChange={(e) => {
-                                setSelectedStatusFilter(e.target.value);
-                                if (isolatedIssueId) handleClearIsolation();
-                            }}
-                            className="bg-transparent font-semibold text-xs border-none focus:outline-none cursor-pointer pr-4"
-                        >
-                            <option value="all" className={isDark ? 'bg-slate-900 text-white' : 'bg-white text-slate-800'}>
-                                {isEn ? 'All Status' : 'Semua Status'}
-                            </option>
-                            <option value="open" className={isDark ? 'bg-slate-900 text-white' : 'bg-white text-slate-800'}>
-                                Open
-                            </option>
-                            <option value="in_progress" className={isDark ? 'bg-slate-900 text-white' : 'bg-white text-slate-800'}>
-                                Dikerjakan
-                            </option>
-                            <option value="pending" className={isDark ? 'bg-slate-900 text-white' : 'bg-white text-slate-800'}>
-                                Pending
-                            </option>
-                            <option value="resolved" className={isDark ? 'bg-slate-900 text-white' : 'bg-white text-slate-800'}>
-                                Selesai
-                            </option>
-                        </select>
-                    </div>
-                </div>
+                                        <div className="grid grid-cols-2 gap-1.5">
+                                            {mapTimeOptions.map((opt) => {
+                                                const isActive = timeFilter === opt.key;
+                                                return (
+                                                    <button
+                                                        key={opt.key}
+                                                        type="button"
+                                                        onClick={() => {
+                                                            setTimeFilter(opt.key);
+                                                            if (isolatedIssueId) handleClearIsolation();
+                                                            setOpenFilterMenu(null);
+                                                        }}
+                                                        className={`px-2.5 py-1.5 rounded-xl border text-[11px] font-semibold text-left flex items-center justify-between gap-1 transition-colors cursor-pointer ${
+                                                            isActive
+                                                                ? 'bg-emerald-600 border-emerald-500 text-white keep-white'
+                                                                : isDark
+                                                                ? 'bg-white/5 border-white/10 hover:bg-white/10 text-slate-200'
+                                                                : 'bg-slate-50 border-slate-200 hover:bg-slate-100 text-slate-700'
+                                                        }`}
+                                                    >
+                                                        <span className="leading-snug">{opt.label}</span>
+                                                        {isActive && <Check className="w-3 h-3 shrink-0" />}
+                                                    </button>
+                                                );
+                                            })}
+                                        </div>
 
-                {/* Right: Counter Stats */}
-                <div className="flex items-center gap-3 text-xs font-semibold">
-                    <span className={`flex items-center gap-1.5 ${isDark ? 'text-emerald-400' : 'text-emerald-600'}`}>
-                        <MapPin className="w-3.5 h-3.5" />
-                        <strong>{pinnedIssues.length}</strong> {isEn ? 'pinned on map' : 'di peta'}
-                    </span>
-                    <span className={isDark ? 'text-slate-700' : 'text-slate-300'}>•</span>
-                    <span className={`flex items-center gap-1.5 ${isDark ? 'text-amber-400' : 'text-amber-600'}`}>
-                        <AlertCircle className="w-3.5 h-3.5" />
-                        <strong>{unmappedIssues.length}</strong> {isEn ? 'unmapped' : 'belum ada pin'}
-                    </span>
-                </div>
-            </div>
+                                        <div className={`my-2.5 h-px ${isDark ? 'bg-white/10' : 'bg-slate-200'}`} />
 
-            {/* CUSTOM DATE ROW */}
-            {timeFilter === 'custom' && (
-                <div
-                    className={`p-3 rounded-xl border flex items-center gap-3 text-xs animate-in fade-in ${
-                        isDark ? 'bg-slate-900/90 border-slate-700/80 text-white' : 'bg-white border-slate-200 text-slate-800'
-                    }`}
-                >
-                    <span className={`font-bold flex items-center gap-1.5 ${isDark ? 'text-emerald-400' : 'text-emerald-600'}`}>
-                        <Calendar className="w-3.5 h-3.5" />
-                        {isEn ? 'Date Range:' : 'Rentang Tanggal:'}
-                    </span>
-                    <div className="flex items-center gap-2">
-                        <input
-                            type="date"
-                            value={customStartDate}
-                            onChange={(e) => setCustomStartDate(e.target.value)}
-                            className={`rounded-lg px-2.5 py-1 text-xs border ${
-                                isDark
-                                    ? 'bg-slate-800 border-slate-700 text-white'
-                                    : 'bg-slate-100 border-slate-300 text-slate-900'
-                            }`}
-                        />
-                        <span className="text-slate-400">&rarr;</span>
-                        <input
-                            type="date"
-                            value={customEndDate}
-                            onChange={(e) => setCustomEndDate(e.target.value)}
-                            className={`rounded-lg px-2.5 py-1 text-xs border ${
-                                isDark
-                                    ? 'bg-slate-800 border-slate-700 text-white'
-                                    : 'bg-slate-100 border-slate-300 text-slate-900'
-                            }`}
-                        />
+                                        <div className="space-y-2">
+                                            <div
+                                                className={`text-[10px] font-bold uppercase tracking-wider flex items-center gap-1.5 ${
+                                                    isDark ? 'text-slate-400' : 'text-slate-500'
+                                                }`}
+                                            >
+                                                <Calendar className="w-3 h-3 text-emerald-500" />
+                                                <span>{isEn ? 'Custom Date Range' : 'Rentang Tanggal Khusus'}</span>
+                                            </div>
+                                            <div className="grid grid-cols-2 gap-1.5">
+                                                <input
+                                                    type="date"
+                                                    value={customStartDate}
+                                                    onChange={(e) => {
+                                                        setCustomStartDate(e.target.value);
+                                                        setTimeFilter('custom');
+                                                        if (isolatedIssueId) handleClearIsolation();
+                                                    }}
+                                                    className={`w-full rounded-xl px-2 py-1.5 text-[11px] border focus:ring-1 focus:ring-emerald-500 focus:outline-none ${
+                                                        isDark
+                                                            ? 'bg-slate-800/90 border-white/10 text-white'
+                                                            : 'bg-slate-50 border-slate-200 text-slate-900'
+                                                    }`}
+                                                />
+                                                <input
+                                                    type="date"
+                                                    value={customEndDate}
+                                                    onChange={(e) => {
+                                                        setCustomEndDate(e.target.value);
+                                                        setTimeFilter('custom');
+                                                        if (isolatedIssueId) handleClearIsolation();
+                                                    }}
+                                                    className={`w-full rounded-xl px-2 py-1.5 text-[11px] border focus:ring-1 focus:ring-emerald-500 focus:outline-none ${
+                                                        isDark
+                                                            ? 'bg-slate-800/90 border-white/10 text-white'
+                                                            : 'bg-slate-50 border-slate-200 text-slate-900'
+                                                    }`}
+                                                />
+                                            </div>
+                                            <div className="flex justify-end">
+                                                <button
+                                                    type="button"
+                                                    onClick={() => setOpenFilterMenu(null)}
+                                                    className="px-3 py-1 rounded-lg bg-emerald-600 hover:bg-emerald-500 text-white keep-white text-[11px] font-semibold transition-colors cursor-pointer"
+                                                >
+                                                    {isEn ? 'Done' : 'Terapkan'}
+                                                </button>
+                                            </div>
+                                        </div>
+                                    </div>
+                                )}
+                            </div>
+
+                            {/* 2. Department Filter Popover (2-Column Grid) */}
+                            <div className="relative min-w-0">
+                                <button
+                                    type="button"
+                                    onClick={() => toggleFilterMenu('dept')}
+                                    aria-expanded={openFilterMenu === 'dept'}
+                                    aria-haspopup="dialog"
+                                    title={isEn ? 'Filter by Department' : 'Filter Departemen'}
+                                    className={`w-full lg:w-auto lg:h-9 text-[11px] lg:text-xs font-semibold lg:font-medium rounded-xl lg:rounded-lg pl-6 lg:pl-8 pr-5 lg:pr-7 py-1.5 focus:ring-1 focus:ring-emerald-500 cursor-pointer border flex lg:inline-flex items-center text-left relative liquid-glass-control ${
+                                        selectedDeptFilter !== 'all' ? 'border-emerald-500/60' : ''
+                                    } ${isDark ? 'text-slate-200' : 'text-slate-800'}`}
+                                >
+                                    <Building2 className="w-3 h-3 lg:w-3.5 lg:h-3.5 text-emerald-500 absolute left-2 lg:left-2.5 pointer-events-none shrink-0" />
+                                    <span className="truncate sm:hidden">{deptMobileLabel}</span>
+                                    <span className="truncate hidden sm:inline lg:max-w-[160px]">{deptDesktopLabel}</span>
+                                    <ChevronDown
+                                        className={`w-3 h-3 lg:w-3.5 lg:h-3.5 opacity-65 absolute right-1.5 lg:right-2 pointer-events-none shrink-0 transition-transform ${
+                                            openFilterMenu === 'dept' ? 'rotate-180' : ''
+                                        }`}
+                                    />
+                                </button>
+
+                                {openFilterMenu === 'dept' && (
+                                    <div
+                                        role="dialog"
+                                        aria-label={isEn ? 'Department Filter' : 'Filter Departemen'}
+                                        className={`${popoverShellClass} left-1/2 -translate-x-1/2 lg:left-0 lg:translate-x-0 w-[min(340px,calc(100vw-24px))] lg:w-[348px]`}
+                                    >
+                                        <div className="flex items-center justify-between gap-2 mb-2.5">
+                                            <span className="text-[11px] font-bold uppercase tracking-wider flex items-center gap-1.5">
+                                                <Building2 className="w-3.5 h-3.5 text-emerald-500" />
+                                                <span>{isEn ? 'Department' : 'Filter Departemen'}</span>
+                                            </span>
+                                            {selectedDeptFilter !== 'all' && (
+                                                <button
+                                                    type="button"
+                                                    onClick={() => {
+                                                        setSelectedDeptFilter('all');
+                                                        if (isolatedIssueId) handleClearIsolation();
+                                                        setOpenFilterMenu(null);
+                                                    }}
+                                                    className={`px-2 py-0.5 rounded-lg text-[10.5px] font-semibold transition-colors cursor-pointer ${
+                                                        isDark
+                                                            ? 'bg-white/10 hover:bg-white/15 text-slate-300'
+                                                            : 'bg-slate-100 hover:bg-slate-200 text-slate-700'
+                                                    }`}
+                                                >
+                                                    Reset
+                                                </button>
+                                            )}
+                                        </div>
+
+                                        <button
+                                            type="button"
+                                            onClick={() => {
+                                                setSelectedDeptFilter('all');
+                                                if (isolatedIssueId) handleClearIsolation();
+                                                setOpenFilterMenu(null);
+                                            }}
+                                            className={`w-full flex items-center justify-between gap-2 px-2.5 py-2 rounded-xl border text-[11px] font-semibold transition-colors cursor-pointer ${
+                                                selectedDeptFilter === 'all'
+                                                    ? 'bg-emerald-600 border-emerald-500 text-white keep-white'
+                                                    : isDark
+                                                    ? 'bg-white/5 border-white/10 hover:bg-white/10 text-slate-200'
+                                                    : 'bg-slate-50 border-slate-200 hover:bg-slate-100 text-slate-700'
+                                            }`}
+                                        >
+                                            <span className="truncate">{isEn ? 'All Departments' : 'Semua Departemen'}</span>
+                                            {selectedDeptFilter === 'all' && <Check className="w-3.5 h-3.5 shrink-0" />}
+                                        </button>
+
+                                        <div className={`my-2.5 h-px ${isDark ? 'bg-white/10' : 'bg-slate-200'}`} />
+
+                                        <div className="grid grid-cols-2 gap-1.5">
+                                            {departmentsList.map((d) => {
+                                                const isActive = selectedDeptFilter === d;
+                                                const displayLabel = formatDepartmentDisplay(d, isEn);
+                                                return (
+                                                    <button
+                                                        key={d}
+                                                        type="button"
+                                                        onClick={() => {
+                                                            setSelectedDeptFilter(d);
+                                                            if (isolatedIssueId) handleClearIsolation();
+                                                            setOpenFilterMenu(null);
+                                                        }}
+                                                        title={displayLabel}
+                                                        className={`px-2.5 py-1.5 rounded-xl border text-[11px] font-semibold text-left flex items-center justify-between gap-1 transition-colors cursor-pointer ${
+                                                            isActive
+                                                                ? 'bg-emerald-600 border-emerald-500 text-white keep-white'
+                                                                : isDark
+                                                                ? 'bg-white/5 border-white/10 hover:bg-white/10 text-slate-200'
+                                                                : 'bg-slate-50 border-slate-200 hover:bg-slate-100 text-slate-700'
+                                                        }`}
+                                                    >
+                                                        <span className="leading-snug break-words">{displayLabel}</span>
+                                                        {isActive && <Check className="w-3 h-3 shrink-0" />}
+                                                    </button>
+                                                );
+                                            })}
+                                        </div>
+                                    </div>
+                                )}
+                            </div>
+
+                            {/* 3. Status Filter Popover */}
+                            <div className="relative min-w-0">
+                                <button
+                                    type="button"
+                                    onClick={() => toggleFilterMenu('status')}
+                                    aria-expanded={openFilterMenu === 'status'}
+                                    aria-haspopup="dialog"
+                                    title={isEn ? 'Filter by Status' : 'Filter Status'}
+                                    className={`w-full lg:w-auto lg:h-9 text-[11px] lg:text-xs font-semibold lg:font-medium rounded-xl lg:rounded-lg pl-6 lg:pl-8 pr-5 lg:pr-7 py-1.5 focus:ring-1 focus:ring-emerald-500 cursor-pointer border flex lg:inline-flex items-center text-left relative liquid-glass-control ${
+                                        selectedStatusFilter !== 'all' ? 'border-emerald-500/60' : ''
+                                    } ${isDark ? 'text-slate-200' : 'text-slate-800'}`}
+                                >
+                                    <Filter className="w-3 h-3 lg:w-3.5 lg:h-3.5 text-emerald-500 absolute left-2 lg:left-2.5 pointer-events-none shrink-0" />
+                                    <span className="truncate sm:hidden">{activeStatusOpt.mobileLabel}</span>
+                                    <span className="truncate hidden sm:inline lg:max-w-[130px]">{activeStatusOpt.label}</span>
+                                    <ChevronDown
+                                        className={`w-3 h-3 lg:w-3.5 lg:h-3.5 opacity-65 absolute right-1.5 lg:right-2 pointer-events-none shrink-0 transition-transform ${
+                                            openFilterMenu === 'status' ? 'rotate-180' : ''
+                                        }`}
+                                    />
+                                </button>
+
+                                {openFilterMenu === 'status' && (
+                                    <div
+                                        role="dialog"
+                                        aria-label={isEn ? 'Status Filter' : 'Filter Status'}
+                                        className={`${popoverShellClass} right-0 lg:left-0 lg:right-auto w-[min(220px,calc(100vw-24px))] lg:w-[220px]`}
+                                    >
+                                        <div className="flex items-center justify-between gap-2 mb-2.5">
+                                            <span className="text-[11px] font-bold uppercase tracking-wider flex items-center gap-1.5">
+                                                <Filter className="w-3.5 h-3.5 text-emerald-500" />
+                                                <span>{isEn ? 'Status Filter' : 'Filter Status'}</span>
+                                            </span>
+                                            {selectedStatusFilter !== 'all' && (
+                                                <button
+                                                    type="button"
+                                                    onClick={() => {
+                                                        setSelectedStatusFilter('all');
+                                                        if (isolatedIssueId) handleClearIsolation();
+                                                        setOpenFilterMenu(null);
+                                                    }}
+                                                    className={`px-2 py-0.5 rounded-lg text-[10.5px] font-semibold transition-colors cursor-pointer ${
+                                                        isDark
+                                                            ? 'bg-white/10 hover:bg-white/15 text-slate-300'
+                                                            : 'bg-slate-100 hover:bg-slate-200 text-slate-700'
+                                                    }`}
+                                                >
+                                                    Reset
+                                                </button>
+                                            )}
+                                        </div>
+
+                                        <div className="space-y-1.5">
+                                            {mapStatusOptions.map((opt) => {
+                                                const isActive = selectedStatusFilter === opt.key;
+                                                return (
+                                                    <button
+                                                        key={opt.key}
+                                                        type="button"
+                                                        onClick={() => {
+                                                            setSelectedStatusFilter(opt.key);
+                                                            if (isolatedIssueId) handleClearIsolation();
+                                                            setOpenFilterMenu(null);
+                                                        }}
+                                                        className={`w-full flex items-center justify-between gap-2 px-2.5 py-2 rounded-xl border text-[11px] font-semibold text-left transition-colors cursor-pointer ${
+                                                            isActive
+                                                                ? 'bg-emerald-600 border-emerald-500 text-white keep-white'
+                                                                : isDark
+                                                                ? 'bg-white/5 border-white/10 hover:bg-white/10 text-slate-200'
+                                                                : 'bg-slate-50 border-slate-200 hover:bg-slate-100 text-slate-700'
+                                                        }`}
+                                                    >
+                                                        <span className="flex items-center gap-2 truncate">
+                                                            {opt.dot && (
+                                                                <span className={`w-2 h-2 rounded-full shrink-0 ${isActive ? 'bg-white' : opt.dot}`} />
+                                                            )}
+                                                            <span className="truncate">{opt.label}</span>
+                                                        </span>
+                                                        {isActive && <Check className="w-3.5 h-3.5 shrink-0" />}
+                                                    </button>
+                                                );
+                                            })}
+                                        </div>
+                                    </div>
+                                )}
+                            </div>
+                        </div>
+
+                        {/* Right: Counter Stats */}
+                        <div className={`w-full pt-2 border-t flex items-center justify-between lg:w-auto lg:pt-0 lg:border-t-0 lg:justify-end gap-3 text-xs font-semibold ${
+                            isDark ? 'border-white/10' : 'border-slate-200/80'
+                        }`}>
+                            <span className={`flex items-center gap-1.5 ${isDark ? 'text-emerald-400' : 'text-emerald-600'}`}>
+                                <MapPin className="w-3.5 h-3.5 shrink-0" />
+                                <strong>{pinnedIssues.length}</strong> {isEn ? 'pinned on map' : 'di peta'}
+                            </span>
+                            <span className={`hidden sm:inline ${isDark ? 'text-slate-700' : 'text-slate-300'}`}>•</span>
+                            <span className={`flex items-center gap-1.5 ${isDark ? 'text-amber-400' : 'text-amber-600'}`}>
+                                <AlertCircle className="w-3.5 h-3.5 shrink-0" />
+                                <strong>{unmappedIssues.length}</strong> {isEn ? 'unmapped' : 'belum ada pin'}
+                            </span>
+                        </div>
                     </div>
-                    {(customStartDate || customEndDate) && (
-                        <button
-                            type="button"
-                            onClick={() => {
-                                setCustomStartDate('');
-                                setCustomEndDate('');
-                            }}
-                            className={`underline text-[11px] ${
-                                isDark ? 'text-slate-400 hover:text-white' : 'text-slate-500 hover:text-slate-800'
-                            }`}
-                        >
-                            Reset
-                        </button>
-                    )}
-                </div>
-            )}
+                );
+            })()}
 
             {/* MAIN WORKSPACE: CANVAS (LEFT) + SIDEBAR TRAY (RIGHT) */}
             <div className="flex flex-col lg:flex-row items-stretch gap-3 w-full">
