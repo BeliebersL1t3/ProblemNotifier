@@ -66,7 +66,8 @@ import {
     formatShortDateKey,
     DEFAULT_COLUMNS,
 } from '@/constants/leanDashboard';
-import IssueDetailModal from '@/Components/Lean/Modals/IssueDetailModal';
+const loadIssueDetailModal = () => import('@/Components/Lean/Modals/IssueDetailModal');
+const IssueDetailModal = lazy(loadIssueDetailModal);
 import IssueFilterBar, { MobileFilterPopup } from '@/Components/Lean/IssueFilterBar';
 import IssueMobileTable from '@/Components/Lean/IssueMobileTable';
 import IssueDesktopTable from '@/Components/Lean/IssueDesktopTable';
@@ -729,6 +730,21 @@ export default function LeanIndex({
         originRect: detailOriginRect,
         isClosing: isDetailModalClosing,
     } = useTravelingModal(setSelectedDetailIssue);
+
+    useEffect(() => {
+        if (typeof window === 'undefined') return undefined;
+        const warm = () => {
+            loadIssueDetailModal().catch((err) => {
+                console.warn('[LeanIndex] Idle prefetch of IssueDetailModal failed:', err);
+            });
+        };
+        if (typeof window.requestIdleCallback === 'function') {
+            const id = window.requestIdleCallback(warm, { timeout: 2000 });
+            return () => window.cancelIdleCallback?.(id);
+        }
+        const timer = window.setTimeout(warm, 1200);
+        return () => window.clearTimeout(timer);
+    }, []);
     const [showReportModal, setShowReportModal] = useState(false);
     const [showResolveModal, setShowResolveModal] = useState(null); // issue object
     const [showClaimModal, setShowClaimModal] = useState(null);
@@ -4514,68 +4530,72 @@ export default function LeanIndex({
                 )}
             </Suspense>
 
-            {/* MODAL: DETAIL ISU LENGKAP (Eagerly loaded to preserve TravelingIssueModal smoothness) */}
-            <IssueDetailModal
-                activeDetailIssue={activeDetailIssue}
-                detailOriginRect={detailOriginRect}
-                isDetailModalClosing={isDetailModalClosing}
-                closeDetailIssue={closeDetailIssue}
-                disableEscape={Boolean(
-                    lightboxImage ||
-                        issueToDelete ||
-                        showResolveModal ||
-                        showClaimModal ||
-                        showProgressModal ||
-                        showPendingModal ||
-                        showTransferModal ||
-                        showRejectTransferModal ||
-                        showReopenModal
+            {/* MODAL: DETAIL ISU LENGKAP (Lazy-loaded + idle-prefetched to preserve TravelingIssueModal smoothness) */}
+            <Suspense fallback={null}>
+                {(activeDetailIssue || isDetailModalClosing) && (
+                    <IssueDetailModal
+                        activeDetailIssue={activeDetailIssue}
+                        detailOriginRect={detailOriginRect}
+                        isDetailModalClosing={isDetailModalClosing}
+                        closeDetailIssue={closeDetailIssue}
+                        disableEscape={Boolean(
+                            lightboxImage ||
+                                issueToDelete ||
+                                showResolveModal ||
+                                showClaimModal ||
+                                showProgressModal ||
+                                showPendingModal ||
+                                showTransferModal ||
+                                showRejectTransferModal ||
+                                showReopenModal
+                        )}
+                        isDark={isDark}
+                        isEn={isEn}
+                        currentUser={currentUser}
+                        myName={myName}
+                        myDept={myDept}
+                        canManageIssue={canManageIssue}
+                        canManageIssuePin={canManageIssuePin}
+                        isTransferredOutForCurrentView={isTransferredOutForCurrentView}
+                        getPendingAccDept={getPendingAccDept}
+                        getEditEligibility={getEditEligibility}
+                        formatEditCountdown={formatEditCountdown}
+                        visibleColumns={visibleColumns}
+                        columnDefs={columnDefs}
+                        activeColumnCount={activeColumnCount}
+                        nowMs={nowMs}
+                        workerRawDeptByName={workerRawDeptByName}
+                        workerDeptByName={workerDeptByName}
+                        isSubmitting={isSubmitting}
+                        renderModalBufferOverlay={renderModalBufferOverlay}
+                        formatHeldMinutes={formatHeldMinutes}
+                        formatDeptDisplay={formatDeptDisplay}
+                        formatDateTimeId={formatDateTimeId}
+                        formatRelativeTime={formatRelativeTime}
+                        getEtaChipClasses={getEtaChipClasses}
+                        renderReporterWaBadge={renderReporterWaBadge}
+                        handleNavigateToMap={handleNavigateToMap}
+                        handleStartPinningFromModal={handleStartPinningFromModal}
+                        handleAcceptTransfer={handleAcceptTransfer}
+                        setRejectTransferReason={setRejectTransferReason}
+                        setShowRejectTransferModal={setShowRejectTransferModal}
+                        handleCancelTransfer={handleCancelTransfer}
+                        handleAccConfirm={handleAccConfirm}
+                        openClaimModal={openClaimModal}
+                        openProgressModal={openProgressModal}
+                        openPendingModal={openPendingModal}
+                        openResolveModal={openResolveModal}
+                        openTransferModal={openTransferModal}
+                        openDeleteModal={openDeleteModal}
+                        setShowRejectDeleteModal={setShowRejectDeleteModal}
+                        openEditModal={openEditModal}
+                        openReopenModal={openReopenModal}
+                        setLightboxImage={setLightboxImage}
+                        setShowColumnModal={setShowColumnModal}
+                        setShowRequestDeleteModal={setShowRequestDeleteModal}
+                    />
                 )}
-                isDark={isDark}
-                isEn={isEn}
-                currentUser={currentUser}
-                myName={myName}
-                myDept={myDept}
-                canManageIssue={canManageIssue}
-                canManageIssuePin={canManageIssuePin}
-                isTransferredOutForCurrentView={isTransferredOutForCurrentView}
-                getPendingAccDept={getPendingAccDept}
-                getEditEligibility={getEditEligibility}
-                formatEditCountdown={formatEditCountdown}
-                visibleColumns={visibleColumns}
-                columnDefs={columnDefs}
-                activeColumnCount={activeColumnCount}
-                nowMs={nowMs}
-                workerRawDeptByName={workerRawDeptByName}
-                workerDeptByName={workerDeptByName}
-                isSubmitting={isSubmitting}
-                renderModalBufferOverlay={renderModalBufferOverlay}
-                formatHeldMinutes={formatHeldMinutes}
-                formatDeptDisplay={formatDeptDisplay}
-                formatDateTimeId={formatDateTimeId}
-                formatRelativeTime={formatRelativeTime}
-                getEtaChipClasses={getEtaChipClasses}
-                renderReporterWaBadge={renderReporterWaBadge}
-                handleNavigateToMap={handleNavigateToMap}
-                handleStartPinningFromModal={handleStartPinningFromModal}
-                handleAcceptTransfer={handleAcceptTransfer}
-                setRejectTransferReason={setRejectTransferReason}
-                setShowRejectTransferModal={setShowRejectTransferModal}
-                handleCancelTransfer={handleCancelTransfer}
-                handleAccConfirm={handleAccConfirm}
-                openClaimModal={openClaimModal}
-                openProgressModal={openProgressModal}
-                openPendingModal={openPendingModal}
-                openResolveModal={openResolveModal}
-                openTransferModal={openTransferModal}
-                openDeleteModal={openDeleteModal}
-                setShowRejectDeleteModal={setShowRejectDeleteModal}
-                openEditModal={openEditModal}
-                openReopenModal={openReopenModal}
-                setLightboxImage={setLightboxImage}
-                setShowColumnModal={setShowColumnModal}
-                setShowRequestDeleteModal={setShowRequestDeleteModal}
-            />
+            </Suspense>
 
             <Suspense fallback={null}>
                 {lightboxImage && (

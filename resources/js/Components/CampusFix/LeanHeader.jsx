@@ -17,9 +17,13 @@ import {
 import { useLanguage } from '@/context/LanguageContext';
 import { useLeanTheme } from '@/hooks/useLeanTheme';
 import { useTextSize } from '@/hooks/useTextSize';
-import { MandatoryRealEmailModal } from '@/Components/CampusFix/MandatoryRealEmailModal';
-import NotificationDropdown from '@/Components/CampusFix/NotificationDropdown';
-import NotificationToast from '@/Components/CampusFix/NotificationToast';
+const MandatoryRealEmailModal = lazy(() =>
+    import('@/Components/CampusFix/MandatoryRealEmailModal').then((m) => ({
+        default: m.MandatoryRealEmailModal,
+    }))
+);
+const NotificationDropdown = lazy(() => import('@/Components/CampusFix/NotificationDropdown'));
+const NotificationToast = lazy(() => import('@/Components/CampusFix/NotificationToast'));
 import {
     getCachedBotStatus,
     fetchBotStatusShared,
@@ -139,8 +143,12 @@ export function LeanHeader({
 
     return (
         <>
-            {webNotificationsEnabled && <NotificationToast />}
-            <MandatoryRealEmailModal user={authUser || effectiveUser} />
+            <Suspense fallback={null}>
+                {webNotificationsEnabled && <NotificationToast />}
+                {Boolean((authUser || effectiveUser)?.is_dummy_email) && (
+                    <MandatoryRealEmailModal user={authUser || effectiveUser} />
+                )}
+            </Suspense>
 
             {/* TOP HEADER */}
             <header
@@ -608,7 +616,9 @@ export function LeanHeader({
 
                                 {/* Notification Bell Dropdown (Controlled by WEB_NOTIFICATIONS_ENABLED feature flag) */}
                                 {webNotificationsEnabled && (
-                                    <NotificationDropdown themeVariant="lean" isDark={isDark} />
+                                    <Suspense fallback={null}>
+                                        <NotificationDropdown themeVariant="lean" isDark={isDark} />
+                                    </Suspense>
                                 )}
 
                                 {/* Account Profile Link (Desktop only — on mobile, profile logo lives in the bottom nav bar) */}
