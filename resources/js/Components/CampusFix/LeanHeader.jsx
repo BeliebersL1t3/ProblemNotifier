@@ -17,6 +17,7 @@ import {
 import { useLanguage } from '@/context/LanguageContext';
 import { useLeanTheme } from '@/hooks/useLeanTheme';
 import { useTextSize } from '@/hooks/useTextSize';
+import { formatDepartmentDisplay } from '@/constants/staff';
 const MandatoryRealEmailModal = lazy(() =>
     import('@/Components/CampusFix/MandatoryRealEmailModal').then((m) => ({
         default: m.MandatoryRealEmailModal,
@@ -64,7 +65,7 @@ export function LeanHeader({
                 : `/uploads/avatars/${effectiveUser.avatar}`
             : null);
 
-    const formatDeptDisplay = (dept) => (dept === 'Umum' && isEn ? 'General' : dept);
+    const formatDeptDisplay = (dept) => formatDepartmentDisplay(dept, isEn);
 
     // --- WhatsApp Bot V2 Status Polling & Control Modal ---
     const [botControlModalOpen, setBotControlModalOpen] = useState(false);

@@ -23,6 +23,7 @@ import {
 } from 'lucide-react';
 import { useLanguage } from '@/context/LanguageContext';
 import { useLeanTheme } from '@/hooks/useLeanTheme';
+import { formatDepartmentDisplay } from '@/constants/staff';
 import jsPDF from 'jspdf';
 import autoTable from 'jspdf-autotable';
 
@@ -422,7 +423,7 @@ export function ExportPdfModal({
         doc.setFont('helvetica', 'bold');
         doc.setFontSize(9.5);
         doc.setTextColor(28, 27, 14); // #1C1B0E
-        const deptLabel = selectedDept === 'all' ? (isEn ? 'All Depts' : 'Semua Dept') : selectedDept;
+        const deptLabel = selectedDept === 'all' ? (isEn ? 'All Depts' : 'Semua Dept') : formatDepartmentDisplay(selectedDept, isEn);
         doc.text(
             `Issue Tracking Report — Period: ${resolvedPeriod} | Filter: ${deptLabel}`,
             36,
@@ -534,7 +535,7 @@ export function ExportPdfModal({
                 } else if (isAcc) {
                     tag = ' [ACC]';
                 }
-                return `${dept}${tag}`;
+                return `${formatDepartmentDisplay(dept, isEn)}${tag}`;
             });
 
             const taggedDepts = Array.isArray(i.tagged_departments) ? i.tagged_departments : [];
@@ -904,7 +905,7 @@ export function ExportPdfModal({
                                     <SelectItem value="all" className={selectItemClass}>{isEn ? 'All Departments (Entire Resort)' : 'Semua Departemen (Seluruh Resort)'}</SelectItem>
                                     {(departments || []).map((d) => (
                                         <SelectItem key={d} value={d} className={selectItemClass}>
-                                            {d === 'Umum' && isEn ? 'General' : d}
+                                            {formatDepartmentDisplay(d, isEn)}
                                         </SelectItem>
                                     ))}
                                 </SelectContent>

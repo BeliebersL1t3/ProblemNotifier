@@ -1439,7 +1439,7 @@ class UserController extends Controller
                 : "Administrator baru saja memperbarui kredensial login Dashboard Anda:\n\n")
             . "• *Email:* {$user->email}\n"
             . "• *Password:* *{$plainPassword}*\n"
-            . (!empty($user->department) ? "• *Departemen:* {$user->department}\n" : "")
+            . (!empty($user->department) ? "• *Departemen:* " . \App\Http\Controllers\LeanController::formatDepartmentDisplay($user->department) . "\n" : "")
             . "\n🌐 *Link Login:* {$loginUrl}\n\n"
             . "💡 _Demi keamanan, segera ganti password ini setelah berhasil login jika diperlukan._";
 
@@ -1465,7 +1465,7 @@ class UserController extends Controller
                         : "Administrator baru saja memperbarui kredensial login Web Dashboard Telunas Anda:\n\n")
                     . "Email: {$user->email}\n"
                     . "Password: {$plainPassword}\n"
-                    . (!empty($user->department) ? "Departemen: {$user->department}\n" : "")
+                    . (!empty($user->department) ? "Departemen: " . \App\Http\Controllers\LeanController::formatDepartmentDisplay($user->department) . "\n" : "")
                     . "\nSilakan login di: {$loginUrl}\n\n"
                     . "Demi keamanan, segera ganti password ini setelah berhasil login jika diperlukan.\n\n"
                     . "Salam,\nTim Administrator Telunas Resorts",

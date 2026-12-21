@@ -7,7 +7,7 @@ import {
 } from 'lucide-react';
 import { Button } from '@/Components/UI/Button';
 import { Input } from '@/Components/UI/Input';
-import { DEPARTMENTS, SUBDEPARTMENTS } from '@/constants/departments';
+import { DEPARTMENTS, SUBDEPARTMENTS, formatDepartmentDisplay } from '@/constants/departments';
 import { formatToLocalPhone } from '@/utils/phone';
 import { useLeanTheme } from '@/hooks/useLeanTheme';
 
@@ -391,7 +391,7 @@ export function UserModal({ isOpen, onClose, user = null, onSaved }) {
                                         >
                                             <option value="">-- Pilih Departemen --</option>
                                             {DEPARTMENTS.map(d => (
-                                                <option key={d} value={d}>{d}</option>
+                                                <option key={d} value={d}>{formatDepartmentDisplay(d)}</option>
                                             ))}
                                         </select>
                                     </div>

@@ -320,13 +320,14 @@ class TicketNotificationService
      */
     public static function notifyHods(ApprovalTicket $ticket, string $actionTitle): void
     {
+        $deptDisplay = \App\Http\Controllers\LeanController::formatDepartmentDisplay($ticket->department);
         // 1. In-app notification for HODs of the department
         self::createDashboardNotification([
             'department' => $ticket->department,
             'role_target' => 'hod',
             'type' => 'ticket_request',
             'title' => "Tiket Baru: {$actionTitle} ({$ticket->ticket_number})",
-            'message' => "Staf {$ticket->staff_name} mengajukan {$ticket->type} di departemen {$ticket->department}. Perlu tinjauan HOD.",
+            'message' => "Staf {$ticket->staff_name} mengajukan {$ticket->type} di departemen {$deptDisplay}. Perlu tinjauan HOD.",
             'link' => "/tickets?id={$ticket->id}",
         ]);
 
@@ -343,7 +344,7 @@ class TicketNotificationService
                  . "Tipe: *{$actionTitle}*\n"
                  . "Nomor Tiket: *{$ticket->ticket_number}*\n"
                  . "Staf: *{$ticket->staff_name}*\n"
-                 . "Departemen: *{$ticket->department}*\n\n"
+                 . "Departemen: *{$deptDisplay}*\n\n"
                  . "Silakan masuk ke Web Dashboard untuk meninjau dan memberikan persetujuan:\n"
                  . "🔗 {$ticketLink}";
             self::sendWhatsApp($hod->whatsapp_number, $msg);
@@ -387,9 +388,10 @@ class TicketNotificationService
             ->pluck('name')
             ->toArray();
 
+        $deptLabel = \App\Http\Controllers\LeanController::formatDepartmentDisplay($cleanDept);
         $fallbackReason = !empty($resignedSupervisors)
-            ? "Supervisor departemen {$cleanDept} (" . implode(', ', $resignedSupervisors) . ") saat ini tidak aktif / telah resign. Notifikasi dialihkan otomatis ke Administrator."
-            : "Departemen {$cleanDept} belum memiliki supervisor aktif. Notifikasi dialihkan otomatis ke Administrator.";
+            ? "Supervisor departemen {$deptLabel} (" . implode(', ', $resignedSupervisors) . ") saat ini tidak aktif / telah resign. Notifikasi dialihkan otomatis ke Administrator."
+            : "Departemen {$deptLabel} belum memiliki supervisor aktif. Notifikasi dialihkan otomatis ke Administrator.";
 
         // 3. Fallback to active Admins so no ticket notice is ever lost
         $admins = User::where('role', 'admin')
@@ -421,12 +423,12 @@ class TicketNotificationService
             ? array_values(array_unique(array_filter(array_map('trim', $issue->target_departments))))
             : [trim((string) ($issue->department ?? 'Umum')) ?: 'Umum'];
 
-        $deptDisplay = implode(', ', $targetDepts);
+        $deptDisplay = \App\Http\Controllers\LeanController::formatDepartmentList($targetDepts);
         $issueCode = $context['issueCode'] ?? \App\Http\Controllers\LeanController::formatIssueCode($issue);
         $tailscaleLink = self::getTailscaleAppUrl("/lapangan?focus={$issueCode}");
         $location = $issue->location ?: '-';
         $reporter = $issue->reporter_name ?: 'Staf';
-        $reporterDept = $issue->reporter_dept ? " ({$issue->reporter_dept})" : '';
+        $reporterDept = $issue->reporter_dept ? ' (' . \App\Http\Controllers\LeanController::formatDepartmentDisplay($issue->reporter_dept) . ')' : '';
         $idleFormatted = $context['idleFormatted'] ?? '1 jam';
         $lastUpdateWib = $context['lastUpdateWib'] ?? '-';
         $statusLabel = $context['statusLabel'] ?? ($issue->status === 'in_progress'
@@ -460,7 +462,8 @@ class TicketNotificationService
                 }
                 $notifiedUserIds[$recipient->id] = true;
 
-                $spvTitle = $recipient->hod_title ?: ($recipient->role === 'admin' ? 'Administrator' : 'Supervisor ' . $targetDept);
+                $targetDeptLabel = \App\Http\Controllers\LeanController::formatDepartmentDisplay($targetDept);
+                $spvTitle = $recipient->hod_title ?: ($recipient->role === 'admin' ? 'Administrator' : 'Supervisor ' . $targetDeptLabel);
                 $spvName = $recipient->staff_name ?: $recipient->name;
 
                 // In-app dashboard notification
@@ -470,7 +473,7 @@ class TicketNotificationService
                     'role_target' => $recipient->role === 'admin' ? 'admin' : 'supervisor',
                     'type'        => 'issue_escalation',
                     'title'       => "⏰ Eskalasi 1 Jam ({$issueCode})",
-                    'message'     => "Isu #{$issueCode} [{$targetDept}]: {$issue->title} di {$location} belum diperbarui selama {$idleFormatted}.",
+                    'message'     => "Isu #{$issueCode} [{$targetDeptLabel}]: {$issue->title} di {$location} belum diperbarui selama {$idleFormatted}.",
                     'link'        => "/lapangan?focus={$issueCode}",
                 ]);
 
@@ -480,7 +483,7 @@ class TicketNotificationService
 
                     $msg = "⏰ *ESKALASI SUPERVISOR (1 JAM TANPA KABAR)* ⏰\n\n"
                          . "Halo *{$spvName}* ({$spvTitle}),\n"
-                         . "Isu pada departemen *{$targetDept}* berikut belum mendapatkan pembaruan progres selama *{$idleFormatted}*:\n\n"
+                         . "Isu pada departemen *{$targetDeptLabel}* berikut belum mendapatkan pembaruan progres selama *{$idleFormatted}*:\n\n"
                          . "• *ID Tiket:* #{$issueCode}\n"
                          . "• *Masalah:* {$issue->title}\n"
                          . "• *Lokasi:* {$location}\n"
@@ -519,10 +522,10 @@ class TicketNotificationService
             ? array_values(array_unique(array_filter(array_map('trim', $issue->target_departments))))
             : [trim((string) ($issue->department ?? 'Umum')) ?: 'Umum'];
 
-        $deptDisplay = implode(', ', $targetDepts);
+        $deptDisplay = \App\Http\Controllers\LeanController::formatDepartmentList($targetDepts);
         $issueCode = \App\Http\Controllers\LeanController::formatIssueCode($issue);
         $actorName = $actor->staff_name ?: $actor->name;
-        $actorDept = $actor->department ?: 'Staff';
+        $actorDept = \App\Http\Controllers\LeanController::formatDepartmentDisplay($actor->department ?: 'Staff');
         $ageMinutes = (int) ($meta['age_minutes'] ?? 0);
         $wasEscalated = !empty($meta['was_escalated']);
         $statusBefore = strtoupper((string) ($meta['status_at_deletion'] ?? ($issue->status ?: 'open')));
@@ -606,7 +609,7 @@ class TicketNotificationService
             ? array_values(array_unique(array_filter(array_map('trim', $issue->target_departments))))
             : [trim((string) ($issue->department ?? 'Umum')) ?: 'Umum'];
 
-        $deptDisplay = implode(', ', $targetDepts);
+        $deptDisplay = \App\Http\Controllers\LeanController::formatDepartmentList($targetDepts);
         $issueCode = \App\Http\Controllers\LeanController::formatIssueCode($issue);
         $tailscaleLink = self::getTailscaleAppUrl("/lapangan?focus={$issueCode}");
         $location = $issue->location ?: '-';
@@ -635,20 +638,21 @@ class TicketNotificationService
 
                 $spvName = $recipient->staff_name ?: $recipient->name;
 
+                $targetDeptLabel = \App\Http\Controllers\LeanController::formatDepartmentDisplay($targetDept);
                 self::createDashboardNotification([
                     'user_id'     => $recipient->id,
                     'department'  => $targetDept,
                     'role_target' => $recipient->role === 'admin' ? 'admin' : 'supervisor',
                     'type'        => 'issue_pending_reminder',
                     'title'       => "⏸️ Pengingat Pending {$pendingHours} Jam ({$issueCode})",
-                    'message'     => "Isu #{$issueCode} [{$targetDept}] berstatus Pending selama {$pendingHours} jam: \"{$pendingReason}\".",
+                    'message'     => "Isu #{$issueCode} [{$targetDeptLabel}] berstatus Pending selama {$pendingHours} jam: \"{$pendingReason}\".",
                     'link'        => "/lapangan?focus={$issueCode}",
                 ]);
 
                 if ($recipient->notify_whatsapp_tickets !== false && !empty($recipient->whatsapp_number)) {
                     $msg = "⏸️ *PENGINGAT TIKET PENDING ({$pendingHours} JAM)* ⏸️\n\n"
                         . "Halo *{$spvName}*,\n"
-                        . "Tiket pada departemen *{$targetDept}* berikut masih berstatus *Pending* selama *{$pendingHours} jam*:\n\n"
+                        . "Tiket pada departemen *{$targetDeptLabel}* berikut masih berstatus *Pending* selama *{$pendingHours} jam*:\n\n"
                         . "• *ID Tiket:* #{$issueCode}\n"
                         . "• *Masalah:* {$issue->title}\n"
                         . "• *Lokasi:* {$location}\n"
@@ -680,12 +684,13 @@ class TicketNotificationService
      */
     public static function notifyAdminsNewRegistration(ApprovalTicket $ticket): void
     {
+        $deptDisplay = \App\Http\Controllers\LeanController::formatDepartmentDisplay($ticket->department);
         // 1. In-app notification for Admins
         self::createDashboardNotification([
             'role_target' => 'admin',
             'type' => 'ticket_request',
             'title' => "Info Registrasi Akun Baru: {$ticket->staff_name} ({$ticket->ticket_number})",
-            'message' => "Pengguna baru {$ticket->staff_name} telah mendaftar di departemen {$ticket->department}. Saat ini sedang menunggu tinjauan HOD.",
+            'message' => "Pengguna baru {$ticket->staff_name} telah mendaftar di departemen {$deptDisplay}. Saat ini sedang menunggu tinjauan HOD.",
             'link' => "/tickets?id={$ticket->id}",
         ]);
 
@@ -700,7 +705,7 @@ class TicketNotificationService
         foreach ($admins as $admin) {
             $msg = "📋 *[Info Monitoring] Pendaftaran Akun Baru*\n\n"
                  . "Pengguna: *{$ticket->staff_name}*\n"
-                 . "Departemen: *{$ticket->department}*\n"
+                 . "Departemen: *{$deptDisplay}*\n"
                  . "Nomor Tiket: *{$ticket->ticket_number}*\n"
                  . "Status: *Menunggu Tinjauan HOD*\n\n"
                  . "User baru telah mendaftar dan menunggu verifikasi dari HOD departemen terkait.\n"
@@ -715,7 +720,13 @@ class TicketNotificationService
     public static function notifyAdmins(ApprovalTicket $ticket, string $actionTitle): void
     {
         $isDirectHodTransfer = ($ticket->type === 'department_transfer' && !$ticket->hod_id);
+        $deptDisplay = \App\Http\Controllers\LeanController::formatDepartmentDisplay($ticket->department);
         $targetDisplay = str_replace('::', ' - ', $ticket->requested_value ?: '-');
+        if ($ticket->type === 'department_transfer' && $ticket->requested_value) {
+            $parts = explode('::', $ticket->requested_value);
+            $parts[0] = \App\Http\Controllers\LeanController::formatDepartmentDisplay($parts[0]);
+            $targetDisplay = implode(' - ', $parts);
+        }
 
         // 1. In-app notification for Admins
         self::createDashboardNotification([
@@ -723,8 +734,8 @@ class TicketNotificationService
             'type' => 'ticket_request',
             'title' => "Tiket Menunggu ACC Admin: {$actionTitle} ({$ticket->ticket_number})",
             'message' => $isDirectHodTransfer
-                ? "HoD {$ticket->staff_name} ({$ticket->department} ➔ {$targetDisplay}) mengajukan pindah departemen. Menunggu ACC final Admin."
-                : "Tiket {$ticket->ticket_number} ({$ticket->staff_name} - {$ticket->department}) telah disetujui HOD dan menunggu ACC final Admin.",
+                ? "HoD {$ticket->staff_name} ({$deptDisplay} ➔ {$targetDisplay}) mengajukan pindah departemen. Menunggu ACC final Admin."
+                : "Tiket {$ticket->ticket_number} ({$ticket->staff_name} - {$deptDisplay}) telah disetujui HOD dan menunggu ACC final Admin.",
             'link' => "/tickets?id={$ticket->id}",
         ]);
 
@@ -740,7 +751,7 @@ class TicketNotificationService
             if ($isDirectHodTransfer) {
                 $msg = "👑 *Permohonan Pindah Departemen (HOD)*\n\n"
                      . "Nomor Tiket: *#{$ticket->ticket_number}*\n"
-                     . "Pemohon: *{$ticket->staff_name}* (HOD {$ticket->department})\n"
+                     . "Pemohon: *{$ticket->staff_name}* (HOD {$deptDisplay})\n"
                      . "Departemen Tujuan: *{$targetDisplay}*\n"
                      . "Alasan: " . ($ticket->reason ?: '-') . "\n\n"
                      . "Status: Menunggu ACC Final Admin (Tersedia opsi penetapan status HOD di departemen baru).\n"
@@ -749,7 +760,7 @@ class TicketNotificationService
                 $msg = "👑 *Pemberitahuan Tiket Menunggu ACC Final Admin*\n\n"
                      . "Tipe: *{$actionTitle}*\n"
                      . "Nomor: *{$ticket->ticket_number}*\n"
-                     . "Staf: *{$ticket->staff_name}* ({$ticket->department})\n"
+                     . "Staf: *{$ticket->staff_name}* ({$deptDisplay})\n"
                      . "Catatan HOD: " . ($ticket->hod_notes ?: '-') . "\n\n"
                      . "Silakan login ke Web Dashboard untuk memberikan persetujuan final:\n"
                      . "🔗 {$ticketLink}";
@@ -819,7 +830,7 @@ class TicketNotificationService
     public static function notifyHodStatusChange(User $targetUser, bool $isGranted, ?User $adminUser, ?string $hodTitle = null): void
     {
         $adminName = $adminUser ? ($adminUser->staff_name ?: $adminUser->name) : 'Administrator';
-        $department = $targetUser->department ?: 'Umum';
+        $department = \App\Http\Controllers\LeanController::formatDepartmentDisplay($targetUser->department ?: 'Umum');
 
         if ($isGranted) {
             $userTitle = "👑 Diangkat Menjadi Head of Department (HOD)";
@@ -929,7 +940,7 @@ class TicketNotificationService
         $type = (string) ($event['type'] ?? 'PROMOTED_TO_ADMIN');
         $targetName = (string) ($event['target_name'] ?? '-');
         $targetEmail = (string) ($event['target_email'] ?? '-');
-        $targetDept = (string) ($event['target_department'] ?? 'Umum');
+        $targetDept = \App\Http\Controllers\LeanController::formatDepartmentDisplay((string) ($event['target_department'] ?? 'Umum'));
         $changeDetail = (string) ($event['change_detail'] ?? '-');
         $actorName = (string) ($event['actor_name'] ?? 'Administrator');
         $actorIp = (string) ($event['actor_ip'] ?? '-');

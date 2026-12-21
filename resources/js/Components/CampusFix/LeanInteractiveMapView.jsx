@@ -30,6 +30,7 @@ import {
 import axios from 'axios';
 import { router } from '@inertiajs/react';
 import { useTextSize } from '@/hooks/useTextSize';
+import { formatDepartmentDisplay } from '@/constants/staff';
 import LocationPickerFields from '@/Components/CampusFix/LocationPickerFields';
 import {
     findNearestMapArea,
@@ -1331,7 +1332,7 @@ export default function LeanInteractiveMapView({
                             </option>
                             {departmentsList.map((d) => (
                                 <option key={d} value={d} className={isDark ? 'bg-slate-900 text-white' : 'bg-white text-slate-800'}>
-                                    {d}
+                                    {formatDepartmentDisplay(d, isEn)}
                                 </option>
                             ))}
                         </select>
@@ -2126,8 +2127,8 @@ export default function LeanInteractiveMapView({
                                                                     }`}
                                                                     title={
                                                                         isEn
-                                                                            ? `Only ${iss.target_departments?.join(', ') || iss.department || 'the assigned'} department or Admin can map this ticket.`
-                                                                            : `Hanya departemen ${iss.target_departments?.join(', ') || iss.department || 'terkait'} atau Admin yang dapat memetakan tiket ini.`
+                                                                            ? `Only ${(iss.target_departments || []).map((d) => formatDepartmentDisplay(d, isEn)).join(', ') || formatDepartmentDisplay(iss.department, isEn) || 'the assigned'} department or Admin can map this ticket.`
+                                                                            : `Hanya departemen ${(iss.target_departments || []).map((d) => formatDepartmentDisplay(d, isEn)).join(', ') || formatDepartmentDisplay(iss.department, isEn) || 'terkait'} atau Admin yang dapat memetakan tiket ini.`
                                                                     }
                                                                 >
                                                                     <Lock className="w-3 h-3 text-slate-400" />
@@ -2336,8 +2337,8 @@ export default function LeanInteractiveMapView({
                                                                     }`}
                                                                     title={
                                                                         isEn
-                                                                            ? `Only ${iss.target_departments?.join(', ') || iss.department || 'the assigned'} department or Admin can place a pin for this ticket.`
-                                                                            : `Hanya departemen ${iss.target_departments?.join(', ') || iss.department || 'terkait'} atau Admin yang dapat menaruh pin tiket ini.`
+                                                                            ? `Only ${(iss.target_departments || []).map((d) => formatDepartmentDisplay(d, isEn)).join(', ') || formatDepartmentDisplay(iss.department, isEn) || 'the assigned'} department or Admin can place a pin for this ticket.`
+                                                                            : `Hanya departemen ${(iss.target_departments || []).map((d) => formatDepartmentDisplay(d, isEn)).join(', ') || formatDepartmentDisplay(iss.department, isEn) || 'terkait'} atau Admin yang dapat menaruh pin tiket ini.`
                                                                     }
                                                                 >
                                                                     <Lock className="w-3.5 h-3.5 text-slate-400" />

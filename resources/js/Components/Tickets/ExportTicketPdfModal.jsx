@@ -10,7 +10,7 @@ import {
     DialogTitle,
 } from '@/Components/UI/Dialog';
 import { Loader2, Download, FileText, Filter, ExternalLink, RefreshCw, CheckCircle2, Clock, XCircle, Shield } from 'lucide-react';
-import { DEPARTMENTS } from '@/constants/departments';
+import { DEPARTMENTS, formatDepartmentDisplay } from '@/constants/departments';
 import { useLanguage } from '@/context/LanguageContext';
 import { useLeanTheme } from '@/hooks/useLeanTheme';
 import jsPDF from 'jspdf';
@@ -163,7 +163,7 @@ export function ExportTicketPdfModal({ open, onOpenChange, currentUser }) {
         doc.setFont('helvetica', 'normal');
         doc.setFontSize(8);
         doc.setTextColor(120, 120, 120);
-        const filterSubtitle = `Status: ${statusOptions.find(s => s.id === statusFilter)?.label || 'All'} | Type: ${ticketTypes.find(tItem => tItem.id === typeFilter)?.label || 'All'} | Dept: ${deptFilter === 'all' ? t('all_departments') : deptFilter}`;
+        const filterSubtitle = `Status: ${statusOptions.find(s => s.id === statusFilter)?.label || 'All'} | Type: ${ticketTypes.find(tItem => tItem.id === typeFilter)?.label || 'All'} | Dept: ${deptFilter === 'all' ? t('all_departments') : formatDepartmentDisplay(deptFilter)}`;
         doc.text(filterSubtitle, 10, 76);
 
         // Filter and slice data
@@ -479,7 +479,7 @@ export function ExportTicketPdfModal({ open, onOpenChange, currentUser }) {
                         >
                             <option value="all">{t('all_departments')}</option>
                             {DEPARTMENTS.map(d => (
-                                <option key={d} value={d}>{d}</option>
+                                <option key={d} value={d}>{formatDepartmentDisplay(d)}</option>
                             ))}
                         </select>
                     </div>

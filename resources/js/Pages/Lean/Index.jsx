@@ -47,7 +47,7 @@ import {
     buildProximityPinLabel,
     buildProximitySpecificPrefix,
 } from '@/constants/locations';
-import { normalizeDepartment } from '@/constants/staff';
+import { normalizeDepartment, formatDepartmentDisplay } from '@/constants/staff';
 import { useLanguage } from '@/context/LanguageContext';
 import { compressImage } from '@/services/imageCompressor';
 import {
@@ -139,11 +139,7 @@ export default function LeanIndex({
     const defaultAdminTargetDept = (Array.isArray(departments) && departments.length > 0) ? departments[0] : 'Engineer';
     const [formTargetDept, setFormTargetDept] = useState('');
 
-    const formatDeptDisplay = (dept) => {
-        if (!dept) return dept;
-        if (isEn && (dept === 'Umum' || dept === 'Lainnya')) return 'General';
-        return dept;
-    };
+    const formatDeptDisplay = (dept) => formatDepartmentDisplay(dept, isEn);
 
     // --- Unified staff suggestions for fast autocomplete (strictly active, approved DB users) ---
     const staffSuggestions = useMemo(() => {

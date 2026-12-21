@@ -42,6 +42,8 @@ export const DEPARTMENT_ALIASES = {
     // 🏢 HR Group
     'hr': 'HR',
     'human resources': 'HR',
+    'hr, legal, l&d': 'HR',
+    'hr, legal, lnd': 'HR',
     'legal': 'HR',
     'lnd': 'HR',
     'learning & development': 'HR',
@@ -85,6 +87,8 @@ export const DEPARTMENT_ALIASES = {
     // 🛎️ Reservasi Group (includes Sales & Marketing)
     'reservasi': 'Reservasi',
     'reservation': 'Reservasi',
+    'sales, marketing & reservasi': 'Reservasi',
+    'sales, marketing, reservasi': 'Reservasi',
     'sales': 'Reservasi',
     'marketing': 'Reservasi',
     'sales/marketing': 'Reservasi',
@@ -106,6 +110,16 @@ export function normalizeDepartment(deptName) {
     if (!deptName) return '';
     const key = String(deptName).toLowerCase().trim();
     return DEPARTMENT_ALIASES[key] || deptName;
+}
+
+export function formatDepartmentDisplay(dept, isEn = false) {
+    if (!dept) return dept || '';
+    const raw = String(dept).trim();
+    if (isEn && (raw === 'Umum' || raw === 'Lainnya')) return 'General';
+    const canonical = normalizeDepartment(raw);
+    if (canonical === 'HR') return 'HR, Legal, L&D';
+    if (canonical === 'Reservasi') return 'Sales, Marketing & Reservasi';
+    return raw;
 }
 
 // Intentionally empty: active, approved database accounts are the sole source of truth.

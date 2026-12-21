@@ -62,7 +62,7 @@ class CheckLeanIssueEscalationsCommand extends Command
             $targetDepts = is_array($issue->target_departments) && !empty($issue->target_departments)
                 ? $issue->target_departments
                 : ['Umum'];
-            $deptDisplay = implode(', ', $targetDepts);
+            $deptDisplay = LeanController::formatDepartmentList($targetDepts);
             $idleFormatted = $this->formatMinutesIndonesian($idleMinutes);
             $createdWib = $issue->created_at
                 ? $issue->created_at->copy()->setTimezone('Asia/Jakarta')->format('d M Y, H:i') . ' WIB'

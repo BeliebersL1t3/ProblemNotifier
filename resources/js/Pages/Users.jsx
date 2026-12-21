@@ -13,7 +13,7 @@ import { LeanHeader } from '@/Components/CampusFix/LeanHeader';
 import { MobileBottomNav } from '@/Components/CampusFix/MobileBottomNav';
 import { useLeanTheme } from '@/hooks/useLeanTheme';
 import { useAuth } from '@/hooks/useAuth';
-import { DEPARTMENTS, getDepartmentTheme } from '@/constants/departments';
+import { DEPARTMENTS, getDepartmentTheme, formatDepartmentDisplay } from '@/constants/departments';
 import SubdivisionTag from '@/Components/CampusFix/SubdivisionTag';
 import { UsersListSkeleton, AuditTrailSkeleton, SkeletonBlock } from '@/Components/CampusFix/SkeletonUI';
 
@@ -639,7 +639,7 @@ function UsersInner({ initialUsers, initialStats }) {
                                     >
                                         <option value="all">Semua Dept</option>
                                         {DEPARTMENTS.map(d => (
-                                            <option key={d} value={d}>{d}</option>
+                                            <option key={d} value={d}>{formatDepartmentDisplay(d)}</option>
                                         ))}
                                     </select>
                                 </div>

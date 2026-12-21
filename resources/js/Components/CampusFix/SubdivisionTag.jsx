@@ -1,5 +1,5 @@
 import React from 'react';
-import { getDepartmentTheme } from '@/constants/departments';
+import { getDepartmentTheme, formatDepartmentDisplay } from '@/constants/departments';
 import { useLeanTheme } from '@/hooks/useLeanTheme';
 
 /**
@@ -10,6 +10,7 @@ export default function SubdivisionTag({ department, subdivision, size = 'sm', c
     if (!department && !subdivision) return null;
 
     const mainDept = department || '';
+    const mainDeptDisplay = formatDepartmentDisplay(mainDept);
     const subDept = subdivision || '';
     const theme = getDepartmentTheme(mainDept);
 
@@ -37,13 +38,13 @@ export default function SubdivisionTag({ department, subdivision, size = 'sm', c
                 borderColor: isDark ? `${theme.bg}55` : `${theme.bg}45`,
                 color: resolvedColor,
             }}
-            title={`${mainDept}${hasDistinctSub ? ` — Sub-unit: ${subDept}` : ''}`}
+            title={`${mainDeptDisplay}${hasDistinctSub ? ` — Sub-unit: ${subDept}` : ''}`}
         >
             <span
                 className="w-1.5 h-1.5 rounded-full shrink-0"
                 style={{ backgroundColor: theme.bg }}
             />
-            <span className="uppercase font-extrabold">{mainDept}</span>
+            <span className="uppercase font-extrabold">{mainDeptDisplay}</span>
             {hasDistinctSub && (
                 <>
                     <span className="opacity-40 text-[10px]">/</span>

@@ -20,6 +20,7 @@ export const DEPARTMENT_COLORS = {
     // 🏢 1. HR Group (HR, Legal, LnD, Transportasi)
     'hr': { bg: '#737FCC', text: '#FFFFFF', name: 'HR', label: 'Lavender (#737FCC)' },
     'human resources': { bg: '#737FCC', text: '#FFFFFF', name: 'HR', label: 'Lavender' },
+    'hr, legal, l&d': { bg: '#737FCC', text: '#FFFFFF', name: 'HR', label: 'Lavender' },
     'legal': { bg: '#737FCC', text: '#FFFFFF', name: 'HR', label: 'Lavender' },
     'lnd': { bg: '#737FCC', text: '#FFFFFF', name: 'HR', label: 'Lavender' },
     'learning & development': { bg: '#737FCC', text: '#FFFFFF', name: 'HR', label: 'Lavender' },
@@ -62,6 +63,7 @@ export const DEPARTMENT_COLORS = {
 
     // 🛎️ 9. Reservasi Group (Reservasi, Sales, Marketing)
     'reservasi': { bg: '#0058FF', text: '#FFFFFF', name: 'Reservasi', label: 'Cobalt (#0058FF)' },
+    'sales, marketing & reservasi': { bg: '#0058FF', text: '#FFFFFF', name: 'Reservasi', label: 'Cobalt' },
     'sales': { bg: '#0058FF', text: '#FFFFFF', name: 'Reservasi', label: 'Cobalt' },
     'marketing': { bg: '#0058FF', text: '#FFFFFF', name: 'Reservasi', label: 'Cobalt' },
     'sales/marketing': { bg: '#0058FF', text: '#FFFFFF', name: 'Reservasi', label: 'Cobalt' },
@@ -204,6 +206,7 @@ export function getShortDepartmentName(dept) {
         'hk': 'HK',
         'pest control': 'PEST',
         'human resources': 'HR',
+        'hr, legal, l&d': 'HR',
         'hr': 'HR',
         'legal': 'LEGAL',
         'finance': 'FIN',
@@ -218,6 +221,7 @@ export function getShortDepartmentName(dept) {
         'spa': 'SPA',
         'tirek': 'TIREK',
         'reservasi': 'RES',
+        'sales, marketing & reservasi': 'RES',
         'reservation': 'RES',
         'sales/marketing': 'RES',
         'sales marketing': 'RES',
@@ -237,6 +241,7 @@ export {
     DEPARTMENT_SUBDIVISIONS, 
     ALL_DEPARTMENTS as DEPARTMENTS, 
     DEPARTMENT_SUBDIVISIONS as SUBDEPARTMENTS,
-    normalizeDepartment
+    normalizeDepartment,
+    formatDepartmentDisplay,
 } from './staff';
 

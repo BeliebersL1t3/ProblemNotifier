@@ -179,10 +179,14 @@ class LeanController extends Controller
             'finance'         => 'Finance',
             'reservasi'       => 'Reservasi',
             'reservation'     => 'Reservasi',
+            'sales, marketing & reservasi' => 'Reservasi',
+            'sales, marketing, reservasi'  => 'Reservasi',
             'sales'           => 'Reservasi',
             'marketing'       => 'Reservasi',
             'hr'              => 'HR',
             'human resources' => 'HR',
+            'hr, legal, l&d'  => 'HR',
+            'hr, legal, lnd'  => 'HR',
             'legal'           => 'HR',
             'lnd'             => 'HR',
             'transportasi'    => 'HR',
@@ -192,6 +196,41 @@ class LeanController extends Controller
         ];
 
         return $aliases[$clean] ?? trim($dept);
+    }
+
+    /**
+     * Format a canonical department key into its user-facing display label.
+     * Keeps DB storage, ticket codes, Sheets sync, and WA group routing canonical.
+     */
+    public static function formatDepartmentDisplay(?string $dept): string
+    {
+        $trimmed = trim((string) ($dept ?? ''));
+        if ($trimmed === '') {
+            return '';
+        }
+
+        $canonical = self::normalizeDepartment($trimmed);
+        return match ($canonical) {
+            'HR'        => 'HR, Legal, L&D',
+            'Reservasi' => 'Sales, Marketing & Reservasi',
+            default     => $trimmed,
+        };
+    }
+
+    /**
+     * Format a list of canonical department keys into a readable comma-separated label.
+     */
+    public static function formatDepartmentList(array $departments, string $fallback = 'Umum'): string
+    {
+        $formatted = [];
+        foreach ($departments as $dept) {
+            $label = self::formatDepartmentDisplay((string) $dept);
+            if ($label !== '' && !in_array($label, $formatted, true)) {
+                $formatted[] = $label;
+            }
+        }
+
+        return !empty($formatted) ? implode(', ', $formatted) : $fallback;
     }
 
     /**
@@ -4132,8 +4171,8 @@ class LeanController extends Controller
 
         $issueCode = self::formatIssueCode($issue);
         $targetDeptDisplay = !empty($issue->target_departments)
-            ? implode(', ', $issue->target_departments)
-            : $receiverDept;
+            ? self::formatDepartmentList($issue->target_departments)
+            : self::formatDepartmentDisplay($receiverDept);
         $statusText = $issue->status === 'in_progress'
             ? "⚡ *Sedang Langsung Dikerjakan*"
             : "🕒 *Open (Menunggu Penanganan)*";
@@ -4173,7 +4212,7 @@ class LeanController extends Controller
         $tailscaleLink = TicketNotificationService::getTailscaleAppUrl("/lapangan?focus={$issueCode}");
         $mapLine = self::formatIssueMapLink($issue, 'Lihat di Peta');
         $solverDisplay = $solverName ?: 'Tim Departemen';
-        $deptDisplay = $solverDept ?: 'Resort';
+        $deptDisplay = self::formatDepartmentDisplay($solverDept ?: 'Resort');
         $noteText = !empty($note) ? "\n📝 *Catatan:* {$note}" : "";
 
         $message = "✅ *Laporan Selesai Ditangani - Telunas Tracker*\n\n"
@@ -4210,13 +4249,14 @@ class LeanController extends Controller
             : "Isu Anda kini berstatus *In Progress*:";
         $noteLine = $note !== '' ? "\n📝 *Catatan:* {$note}" : '';
 
+        $deptDisplay = self::formatDepartmentDisplay($dept);
         $message = "{$titleHeader}\n\n"
                  . "Halo *{$issue->reporter_name}*,\n"
                  . "{$statusLine}\n\n"
                  . "📌 *Masalah:* {$issue->title}\n"
                  . "📍 *Lokasi:* {$issue->location}\n"
                  . "🏷️ *Kode Tiket:* #{$issueCode}\n"
-                 . "🏢 *Departemen:* {$dept}\n"
+                 . "🏢 *Departemen:* {$deptDisplay}\n"
                  . "👷 *Dikerjakan Oleh:* {$workersStr}{$noteLine}\n\n"
                  . "Kami akan terus mengabari perkembangan penanganannya melalui WhatsApp ini.\n\n"
                  . "🔗 *Pantau Progres:* {$tailscaleLink}{$mapLine}";
@@ -4256,13 +4296,14 @@ class LeanController extends Controller
         }
         $teamChangeLine = !empty($changeParts) ? "\n🔄 *Perubahan Tim:* " . implode(' | ', $changeParts) : '';
 
+        $deptDisplay = self::formatDepartmentDisplay($dept);
         $message = "🔧 *Update Progress Laporan - Telunas Tracker*\n\n"
                  . "Halo *{$issue->reporter_name}*,\n"
                  . "Berikut informasi terbaru dari tim yang menangani laporan Anda:\n\n"
                  . "📌 *Masalah:* {$issue->title}\n"
                  . "📍 *Lokasi:* {$issue->location}\n"
                  . "🏷️ *Kode Tiket:* #{$issueCode}\n"
-                 . "👷 *Tim Aktif ({$dept}):* {$workersText}"
+                 . "👷 *Tim Aktif ({$deptDisplay}):* {$workersText}"
                  . $commentLine
                  . $teamChangeLine . "\n"
                  . "👤 *Diperbarui Oleh:* {$actorName}\n\n"
@@ -4288,13 +4329,14 @@ class LeanController extends Controller
             ? "⏳ *Update Alasan Pending - Telunas Tracker*"
             : "⏳ *Laporan Ditunda Sementara (Pending) - Telunas Tracker*";
 
+        $deptDisplay = self::formatDepartmentDisplay($dept);
         $message = "{$heading}\n\n"
                  . "Halo *{$issue->reporter_name}*,\n"
                  . "Penanganan laporan Anda saat ini berstatus *Pending*:\n\n"
                  . "📌 *Masalah:* {$issue->title}\n"
                  . "📍 *Lokasi:* {$issue->location}\n"
                  . "🏷️ *Kode Tiket:* #{$issueCode}\n"
-                 . "🏢 *Departemen:* {$dept}\n"
+                 . "🏢 *Departemen:* {$deptDisplay}\n"
                  . "📝 *Alasan Pending:* {$reason}\n"
                  . "👤 *Dicatat Oleh:* {$actorName}\n\n"
                  . "Tim akan kembali melanjutkan pengerjaan begitu kendala di atas teratasi.\n\n"
@@ -4323,16 +4365,18 @@ class LeanController extends Controller
         $tailscaleLink = TicketNotificationService::getTailscaleAppUrl("/lapangan?focus={$issueCode}");
         $mapLine = self::formatIssueMapLink($issue, 'Lihat di Peta');
 
+        $fromDeptDisplay = self::formatDepartmentDisplay($fromDept);
+        $toDeptDisplay = self::formatDepartmentDisplay($toDept);
         $message = "⏳ *Pengajuan Pengalihan Departemen (Menunggu ACC) - Telunas Tracker*\n\n"
                  . "Halo *{$issue->reporter_name}*,\n"
-                 . "Tim *{$fromDept}* mengajukan pengalihan penanganan laporan Anda ke departemen *{$toDept}* (sedang menunggu konfirmasi ACC):\n\n"
+                 . "Tim *{$fromDeptDisplay}* mengajukan pengalihan penanganan laporan Anda ke departemen *{$toDeptDisplay}* (sedang menunggu konfirmasi ACC):\n\n"
                  . "📌 *Masalah:* {$issue->title}\n"
                  . "📍 *Lokasi:* {$issue->location}\n"
                  . "🏷️ *Kode Tiket:* #{$issueCode}\n"
-                 . "➡️ *Rencana Alih:* {$fromDept} ➔ *{$toDept}*\n"
+                 . "➡️ *Rencana Alih:* {$fromDeptDisplay} ➔ *{$toDeptDisplay}*\n"
                  . "📝 *Alasan Pengalihan:* {$reason}\n"
                  . "👤 *Diajukan Oleh:* {$actorName}\n\n"
-                 . "Kami akan mengabari kembali setelah departemen *{$toDept}* menerima (ACC) atau menolak pengalihan ini.\n\n"
+                 . "Kami akan mengabari kembali setelah departemen *{$toDeptDisplay}* menerima (ACC) atau menolak pengalihan ini.\n\n"
                  . "🔗 *Lihat Laporan:* {$tailscaleLink}{$mapLine}";
 
         return $this->sendOrQueueReporterNotification($issue, $progressLogId, 'transfer', $message);
@@ -4358,18 +4402,20 @@ class LeanController extends Controller
         $issueCode = self::formatIssueCode($issue);
         $tailscaleLink = TicketNotificationService::getTailscaleAppUrl("/lapangan?focus={$issueCode}");
         $mapLine = self::formatIssueMapLink($issue, 'Lihat di Peta');
-        $accLine = $decidedBy ? "\n✅ *Di-ACC Oleh:* {$decidedBy} ({$toDept})" : '';
+        $fromDeptDisplay = self::formatDepartmentDisplay($fromDept);
+        $toDeptDisplay = self::formatDepartmentDisplay($toDept);
+        $accLine = $decidedBy ? "\n✅ *Di-ACC Oleh:* {$decidedBy} ({$toDeptDisplay})" : '';
 
         $message = "🔀 *Pengalihan Departemen Penangan (Resmi Diterima) - Telunas Tracker*\n\n"
                  . "Halo *{$issue->reporter_name}*,\n"
-                 . "Pengalihan laporan Anda telah resmi *di-ACC* oleh departemen *{$toDept}*:\n\n"
+                 . "Pengalihan laporan Anda telah resmi *di-ACC* oleh departemen *{$toDeptDisplay}*:\n\n"
                  . "📌 *Masalah:* {$issue->title}\n"
                  . "📍 *Lokasi:* {$issue->location}\n"
                  . "🏷️ *Kode Tiket Baru:* #{$issueCode}\n"
-                 . "➡️ *Dialihkan:* {$fromDept} ➔ *{$toDept}*\n"
+                 . "➡️ *Dialihkan:* {$fromDeptDisplay} ➔ *{$toDeptDisplay}*\n"
                  . "📝 *Alasan Pengalihan:* {$reason}\n"
                  . "👤 *Diajukan Oleh:* {$actorName}{$accLine}\n\n"
-                 . "Status tiket kembali *Open* untuk ditangani oleh departemen *{$toDept}*.\n\n"
+                 . "Status tiket kembali *Open* untuk ditangani oleh departemen *{$toDeptDisplay}*.\n\n"
                  . "🔗 *Lihat Laporan:* {$tailscaleLink}{$mapLine}";
 
         return $this->sendOrQueueReporterNotification($issue, $progressLogId, 'transfer', $message);
@@ -4395,13 +4441,15 @@ class LeanController extends Controller
         $tailscaleLink = TicketNotificationService::getTailscaleAppUrl("/lapangan?focus={$issueCode}");
         $mapLine = self::formatIssueMapLink($issue, 'Lihat di Peta');
 
-        $message = "❌ *Pengalihan Isu Ditolak Departemen ({$toDept}) - Telunas Tracker*\n\n"
+        $fromDeptDisplay = self::formatDepartmentDisplay($fromDept);
+        $toDeptDisplay = self::formatDepartmentDisplay($toDept);
+        $message = "❌ *Pengalihan Isu Ditolak Departemen ({$toDeptDisplay}) - Telunas Tracker*\n\n"
                  . "Halo *{$issue->reporter_name}*,\n"
-                 . "Isu #{$issueCode} yang ditransfer ke departemen *{$toDept}* ditolak oleh *{$decidedBy}* ({$toDept}).\n\n"
+                 . "Isu #{$issueCode} yang ditransfer ke departemen *{$toDeptDisplay}* ditolak oleh *{$decidedBy}* ({$toDeptDisplay}).\n\n"
                  . "📌 *Masalah:* {$issue->title}\n"
                  . "📍 *Lokasi:* {$issue->location}\n"
                  . "💬 *Alasan Penolakan:* {$rejectionReason}\n\n"
-                 . "Penanganan tiket tetap aktif dan dilanjutkan oleh departemen *{$fromDept}*.\n\n"
+                 . "Penanganan tiket tetap aktif dan dilanjutkan oleh departemen *{$fromDeptDisplay}*.\n\n"
                  . "🔗 *Lihat Laporan:* {$tailscaleLink}{$mapLine}";
 
         return $this->sendOrQueueReporterNotification($issue, $progressLogId, 'transfer', $message);
@@ -4415,8 +4463,8 @@ class LeanController extends Controller
         $tailscaleLink = TicketNotificationService::getTailscaleAppUrl("/lapangan?focus={$issueCode}");
         $mapLine = self::formatIssueMapLink($issue, 'Buka di Peta');
         $targetDepts = is_array($issue->target_departments) ? $issue->target_departments : [$receiverDept];
-        $deptDisplay = implode(', ', $targetDepts) ?: $receiverDept;
-        $reporterDeptDisplay = $issue->reporter_dept ? " ({$issue->reporter_dept})" : '';
+        $deptDisplay = self::formatDepartmentList($targetDepts, self::formatDepartmentDisplay($receiverDept));
+        $reporterDeptDisplay = $issue->reporter_dept ? ' (' . self::formatDepartmentDisplay($issue->reporter_dept) . ')' : '';
         $descText = trim((string) $issue->description) !== '' ? trim((string) $issue->description) : '-';
         $statusText = $issue->status === 'in_progress'
             ? "⚡ *Langsung Dikerjakan* oleh {$assignedWorkers}"
@@ -4467,7 +4515,8 @@ class LeanController extends Controller
         $tailscaleLink = TicketNotificationService::getTailscaleAppUrl("/lapangan?focus={$issueCode}");
         $mapLine = self::formatIssueMapLink($issue, 'Buka di Peta');
         $targetDepts = is_array($issue->target_departments) ? $issue->target_departments : [];
-        $deptDisplay = implode(', ', $targetDepts) ?: 'Umum';
+        $deptDisplay = self::formatDepartmentList($targetDepts);
+        $actorDeptDisplay = self::formatDepartmentDisplay($actorDept);
         $groupDepts = array_values(array_unique(array_filter(array_merge(
             $targetDepts,
             !empty($issue->reporter_dept) ? [$issue->reporter_dept] : [$actorDept]
@@ -4485,7 +4534,7 @@ class LeanController extends Controller
                  . "• *ID Tiket:* #{$issueCode}\n"
                  . "• *Masalah:* {$issue->title}\n"
                  . "• *Departemen Penangan:* {$deptDisplay}\n"
-                 . "• *Pelapor:* {$actorName} ({$actorDept})\n"
+                 . "• *Pelapor:* {$actorName} ({$actorDeptDisplay})\n"
                  . "• *Perubahan:*\n{$diffText}\n\n"
                  . "🔗 *Lihat Tiket:* {$tailscaleLink}{$mapLine}";
 
@@ -4511,8 +4560,8 @@ class LeanController extends Controller
     {
         $issueCode = self::formatIssueCode($issue);
         $targetDepts = is_array($issue->target_departments) ? $issue->target_departments : [];
-        $deptDisplay = implode(', ', $targetDepts) ?: 'Umum';
-        $reporterDeptDisplay = $issue->reporter_dept ? " ({$issue->reporter_dept})" : '';
+        $deptDisplay = self::formatDepartmentList($targetDepts);
+        $reporterDeptDisplay = $issue->reporter_dept ? ' (' . self::formatDepartmentDisplay($issue->reporter_dept) . ')' : '';
         $groupDepts = array_values(array_unique(array_filter(array_merge(
             $targetDepts,
             !empty($issue->reporter_dept) ? [$issue->reporter_dept] : []
@@ -4548,7 +4597,7 @@ class LeanController extends Controller
     {
         $issueCode = self::formatIssueCode($issue);
         $targetDepts = is_array($issue->target_departments) ? $issue->target_departments : [];
-        $deptDisplay = implode(', ', $targetDepts) ?: 'Umum';
+        $deptDisplay = self::formatDepartmentList($targetDepts);
 
         $message = "🗑️ *Laporan Dihapus oleh Admin - Telunas Tracker*\n\n"
                  . "Halo *{$issue->reporter_name}*,\n"
@@ -4578,11 +4627,12 @@ class LeanController extends Controller
         $statusLabel = $wasPending ? 'Progress' : 'In Progress';
         $noteLine = $note !== '' ? "\n• *Catatan:* {$note}" : '';
 
+        $deptDisplay = self::formatDepartmentDisplay($dept);
         $message = "{$heading}\n\n"
                  . "• *ID Tiket:* #{$issueCode}\n"
                  . "• *Masalah:* {$issue->title}\n"
                  . "• *Lokasi:* {$issue->location}\n"
-                 . "• *Dikerjakan Oleh:* {$workersStr} ({$dept})\n"
+                 . "• *Dikerjakan Oleh:* {$workersStr} ({$deptDisplay})\n"
                  . "• *Status:* 🟡 {$statusLabel}{$noteLine}\n\n"
                  . "🔗 *Pantau Progres:* {$tailscaleLink}{$mapLine}";
 
@@ -4623,11 +4673,12 @@ class LeanController extends Controller
         }
         $teamChangeLine = !empty($changeParts) ? "\n• *Perubahan Tim:* " . implode(' | ', $changeParts) : '';
 
+        $deptDisplay = self::formatDepartmentDisplay($dept);
         $message = "🔧 *UPDATE PROGRESS PEKERJAAN* 🔧\n\n"
                  . "• *ID Tiket:* #{$issueCode}\n"
                  . "• *Masalah:* {$issue->title}\n"
                  . "• *Lokasi:* {$issue->location}\n"
-                 . "• *Tim Aktif ({$dept}):* {$workersText}"
+                 . "• *Tim Aktif ({$deptDisplay}):* {$workersText}"
                  . $commentLine
                  . $teamChangeLine . "\n"
                  . "• *Diperbarui Oleh:* {$actorName}\n\n"
@@ -4656,11 +4707,12 @@ class LeanController extends Controller
             ? "⏸️ *UPDATE ALASAN PENDING TIKET* ⏸️"
             : "⏸️ *TIKET DITANDAI PENDING / TERTUNDA* ⏸️";
 
+        $deptDisplay = self::formatDepartmentDisplay($dept);
         $message = "{$heading}\n\n"
                  . "• *ID Tiket:* #{$issueCode}\n"
                  . "• *Masalah:* {$issue->title}\n"
                  . "• *Lokasi:* {$issue->location}\n"
-                 . "• *Departemen:* {$dept}\n"
+                 . "• *Departemen:* {$deptDisplay}\n"
                  . "• *Alasan Pending:* {$reason}\n"
                  . "• *Dicatat Oleh:* {$actorName}\n\n"
                  . "🔗 *Detail Tiket:* {$tailscaleLink}{$mapLine}";
@@ -4685,7 +4737,7 @@ class LeanController extends Controller
             ? $issue->target_departments
             : [$solverDept ?: 'Resort'];
         $solverDisplay = $solverName ?: 'Tim Departemen';
-        $deptDisplay = $solverDept ?: 'Resort';
+        $deptDisplay = self::formatDepartmentDisplay($solverDept ?: 'Resort');
         $contributorsList = is_array($issue->contributors) && !empty($issue->contributors)
             ? implode(', ', $issue->contributors)
             : $solverDisplay;
@@ -4735,16 +4787,19 @@ class LeanController extends Controller
             $filteredOldDepts = [$oldDept];
         }
 
+        $oldDeptDisplay = self::formatDepartmentDisplay($oldDept);
+        $newDeptDisplay = self::formatDepartmentDisplay($newDept);
+
         // 1. Notify old department group(s): ticket released
         if (!empty($filteredOldDepts)) {
             $oldDeptMsg = "🔄 *TIKET DIALIHKAN KE DEPARTEMEN LAIN* 🔄\n\n"
                         . "• *ID Tiket:* #{$issueCode}\n"
                         . "• *Masalah:* {$issue->title}\n"
                         . "• *Lokasi:* {$issue->location}\n"
-                        . "• *Dialihkan:* {$oldDept} ➔ *{$newDept}*\n"
+                        . "• *Dialihkan:* {$oldDeptDisplay} ➔ *{$newDeptDisplay}*\n"
                         . "• *Oleh:* {$actorName}\n"
                         . "• *Alasan:* {$reason}\n\n"
-                        . "_Tiket telah resmi dilepaskan dari antrean {$oldDept} dan diteruskan ke grup {$newDept}._\n\n"
+                        . "_Tiket telah resmi dilepaskan dari antrean {$oldDeptDisplay} dan diteruskan ke grup {$newDeptDisplay}._\n\n"
                         . "🔗 *Pantau Tiket:* {$tailscaleLink}{$mapLine}";
 
             try {
@@ -4760,15 +4815,15 @@ class LeanController extends Controller
 
         // 2. Notify new target department group: incoming ticket (with photo if available)
         $descText = trim((string) $issue->description) !== '' ? trim((string) $issue->description) : '-';
-        $newDeptMsg = "📥 *TIKET MASUK (DIALIHKAN DARI {$oldDept})* 📥\n\n"
+        $newDeptMsg = "📥 *TIKET MASUK (DIALIHKAN DARI {$oldDeptDisplay})* 📥\n\n"
                     . "• *ID Tiket:* #{$issueCode}\n"
                     . "• *Masalah:* {$issue->title}\n"
                     . "• *Lokasi:* {$issue->location}\n"
-                    . "• *Dialihkan Dari:* {$oldDept}\n"
+                    . "• *Dialihkan Dari:* {$oldDeptDisplay}\n"
                     . "• *Dialihkan Oleh:* {$actorName}\n"
                     . "• *Alasan Pengalihan:* {$reason}\n"
                     . "• *Deskripsi Asal:* {$descText}\n"
-                    . "• *Status:* 🕒 Open (Menunggu Penanganan {$newDept})\n\n"
+                    . "• *Status:* 🕒 Open (Menunggu Penanganan {$newDeptDisplay})\n\n"
                     . "🔗 *Buka Tiket:* {$tailscaleLink}{$mapLine}";
 
         try {
@@ -4787,10 +4842,10 @@ class LeanController extends Controller
                     . "• *ID Tiket:* #{$issueCode}\n"
                     . "• *Masalah:* {$issue->title}\n"
                     . "• *Lokasi:* {$issue->location}\n"
-                    . "• *Alur:* {$oldDept} ➔ *{$newDept}*\n"
+                    . "• *Alur:* {$oldDeptDisplay} ➔ *{$newDeptDisplay}*\n"
                     . "• *Dialihkan Oleh:* {$actorName}\n"
                     . "• *Alasan Pengalihan:* {$reason}\n"
-                    . "• *Status Terkini:* 🕒 Open ({$newDept})\n\n"
+                    . "• *Status Terkini:* 🕒 Open ({$newDeptDisplay})\n\n"
                     . "🔗 *Buka Tiket di Dashboard:* {$tailscaleLink}{$mapLine}";
 
         try {
@@ -4818,11 +4873,13 @@ class LeanController extends Controller
         $tailscaleLink = TicketNotificationService::getTailscaleAppUrl("/lapangan?focus={$issueCode}");
         $mapLine = self::formatIssueMapLink($issue, 'Buka di Peta');
 
+        $fromDeptDisplay = self::formatDepartmentDisplay($fromDept);
+        $toDeptDisplay = self::formatDepartmentDisplay($toDept);
         $msg = "⏳ *PENGAJUAN PENGALIHAN TIKET (MENUNGGU ACC)* ⏳\n\n"
              . "• *ID Tiket:* #{$issueCode}\n"
              . "• *Masalah:* {$issue->title}\n"
              . "• *Lokasi:* {$issue->location}\n"
-             . "• *Dari Departemen:* {$fromDept} ➔ *{$toDept}*\n"
+             . "• *Dari Departemen:* {$fromDeptDisplay} ➔ *{$toDeptDisplay}*\n"
              . "• *Diajukan Oleh:* {$actorName}\n"
              . "• *Alasan:* {$reason}\n\n"
              . "_Silakan buka Web Dashboard untuk ACC Terima atau Tolak pengalihan ini._\n\n"
@@ -4857,13 +4914,15 @@ class LeanController extends Controller
 
         $sourceDepts = !empty($oldDepts) ? $oldDepts : [$oldDept];
 
-        $msg = "❌ *PENGALIHAN ISU DITOLAK DEPARTEMEN ({$toDept})* ❌\n\n"
+        $oldDeptDisplay = self::formatDepartmentDisplay($oldDept);
+        $toDeptDisplay = self::formatDepartmentDisplay($toDept);
+        $msg = "❌ *PENGALIHAN ISU DITOLAK DEPARTEMEN ({$toDeptDisplay})* ❌\n\n"
              . "• *ID Tiket:* #{$issueCode}\n"
              . "• *Masalah:* {$issue->title}\n"
              . "• *Lokasi:* {$issue->location}\n"
-             . "• *Ditolak Oleh:* {$decidedBy} ({$toDept})\n"
+             . "• *Ditolak Oleh:* {$decidedBy} ({$toDeptDisplay})\n"
              . "• *Alasan Penolakan:* {$rejectionReason}\n\n"
-             . "_Isu yang ditransfer ke {$toDept} ditolak. Tiket tetap aktif dan ditangani departemen {$oldDept}._\n\n"
+             . "_Isu yang ditransfer ke {$toDeptDisplay} ditolak. Tiket tetap aktif dan ditangani departemen {$oldDeptDisplay}._\n\n"
              . "🔗 *Pantau Tiket:* {$tailscaleLink}{$mapLine}";
 
         try {

@@ -14,7 +14,7 @@ const ResortMiniMapPicker = lazy(() => import('@/Components/CampusFix/ResortMini
 import { MapCanvasSkeleton, ImageWithSkeleton, InitialDeferred } from '@/Components/CampusFix/SkeletonUI';
 import { TravelingIssueModal, useTravelingModal } from '@/Components/CampusFix/TravelingIssueModal';
 import { compressImage } from '@/services/imageCompressor';
-import { normalizeDepartment } from '@/constants/staff';
+import { normalizeDepartment, formatDepartmentDisplay } from '@/constants/staff';
 import {
     composeLocationString,
     findMatchingAreaOption,
@@ -198,11 +198,7 @@ export default function LeanMap({
     }, [issues, isIssuesLoaded]);
 
     // Formatters
-    const formatDeptDisplay = (dept) => {
-        if (!dept) return dept;
-        if (isEn && (dept === 'Umum' || dept === 'Lainnya')) return 'General';
-        return dept;
-    };
+    const formatDeptDisplay = (dept) => formatDepartmentDisplay(dept, isEn);
 
     const formatDateTimeId = (isoStr) => {
         if (!isoStr) return '';

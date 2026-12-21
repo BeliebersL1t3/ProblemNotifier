@@ -71,6 +71,7 @@ import axios from 'axios';
 import { getEtaBadgeInfo, formatEtaDisplayWib } from '@/Components/CampusFix/EtaPickerField';
 import { useLanguage } from '@/context/LanguageContext';
 import { useAuth } from '@/hooks/useAuth';
+import { formatDepartmentDisplay } from '@/constants/staff';
 
 const ExportPdfModal = lazy(() =>
     import('@/Components/CampusFix/ExportPdfModal').then((m) => ({ default: m.ExportPdfModal }))
@@ -574,7 +575,7 @@ export function LeanAnalyticsView({
         return status;
     };
 
-    const formatDeptDisplay = (name) => (name === 'Umum' && isEn ? 'General' : name);
+    const formatDeptDisplay = (name) => formatDepartmentDisplay(name, isEn);
 
     // 0. Global Year Filter (Default to '2026' active operational year per Option A)
     const [selectedYear, setSelectedYear] = useState('2026');

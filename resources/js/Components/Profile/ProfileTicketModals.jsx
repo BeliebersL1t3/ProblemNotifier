@@ -9,7 +9,7 @@ import {
     Check,
 } from 'lucide-react';
 import { Dialog, DialogContent, DialogHeader, DialogTitle } from '@/Components/UI/Dialog';
-import { ALL_DEPARTMENTS, DEPARTMENT_SUBDIVISIONS } from '@/constants/departments';
+import { ALL_DEPARTMENTS, DEPARTMENT_SUBDIVISIONS, formatDepartmentDisplay } from '@/constants/departments';
 
 export function ProfileTicketModals({
     isDark,
@@ -91,7 +91,7 @@ export function ProfileTicketModals({
                             >
                                 <option value="">-- Pilih Departemen Tujuan --</option>
                                 {ALL_DEPARTMENTS.filter(d => d.toLowerCase() !== (department || '').toLowerCase()).map(d => (
-                                    <option key={d} value={d}>{d}</option>
+                                    <option key={d} value={d}>{formatDepartmentDisplay(d)}</option>
                                 ))}
                             </select>
                             {transferErrors.target_department && (

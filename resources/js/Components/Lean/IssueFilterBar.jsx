@@ -403,7 +403,7 @@ export default function IssueFilterBar({
                                     : 'bg-slate-50 border-slate-200 hover:bg-slate-100 text-slate-700'
                             }`}
                         >
-                            <span className="truncate">{formatDeptDisplay(dept)}</span>
+                            <span className="leading-snug break-words">{formatDeptDisplay(dept)}</span>
                             {isActive && <Check className="w-3 h-3 shrink-0" />}
                         </button>
                     );
@@ -797,7 +797,7 @@ export default function IssueFilterBar({
                                     }`}
                                 />
                             </button>
-                            {showDeptMenu && renderDeptFilterPopover('left-1/2 -translate-x-1/2 w-[min(320px,calc(100vw-24px))]')}
+                            {showDeptMenu && renderDeptFilterPopover('left-1/2 -translate-x-1/2 w-[min(340px,calc(100vw-24px))]')}
                         </div>
 
                         {/* 3. Sort Filter Popover Trigger */}
@@ -895,7 +895,7 @@ export default function IssueFilterBar({
                                     }`}
                                 />
                             </button>
-                            {showDeptMenu && renderDeptFilterPopover('left-0 w-[300px]')}
+                            {showDeptMenu && renderDeptFilterPopover('left-0 w-[348px]')}
                         </div>
 
                         {/* 3. View Switcher between Cards and Table inside Dashboard */}
