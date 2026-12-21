@@ -1,9 +1,10 @@
-import React from 'react';
+import React, { useState, useEffect, useRef } from 'react';
 import {
     ArrowRightLeft,
     ArrowUpDown,
     Building2,
     Calendar,
+    Check,
     ChevronDown,
     LayoutGrid,
     MapPin,
@@ -225,6 +226,253 @@ export default function IssueFilterBar({
     toggleStatus,
     viewMode,
 }) {
+    const [showDeptMenu, setShowDeptMenu] = useState(false);
+    const [showSortMenu, setShowSortMenu] = useState(false);
+    const mobileDeptMenuRef = useRef(null);
+    const desktopDeptMenuRef = useRef(null);
+    const mobileSortMenuRef = useRef(null);
+    const desktopSortMenuRef = useRef(null);
+
+    useEffect(() => {
+        if (!showDeptMenu && !showSortMenu) return undefined;
+
+        const handleMouseDown = (event) => {
+            const clickedInsideDept =
+                mobileDeptMenuRef.current?.contains(event.target) ||
+                desktopDeptMenuRef.current?.contains(event.target);
+            const clickedInsideSort =
+                mobileSortMenuRef.current?.contains(event.target) ||
+                desktopSortMenuRef.current?.contains(event.target);
+
+            if (showDeptMenu && !clickedInsideDept) {
+                setShowDeptMenu(false);
+            }
+            if (showSortMenu && !clickedInsideSort) {
+                setShowSortMenu(false);
+            }
+        };
+
+        const handleKeyDown = (event) => {
+            if (event.key === 'Escape') {
+                setShowDeptMenu(false);
+                setShowSortMenu(false);
+            }
+        };
+
+        document.addEventListener('mousedown', handleMouseDown);
+        document.addEventListener('keydown', handleKeyDown);
+        return () => {
+            document.removeEventListener('mousedown', handleMouseDown);
+            document.removeEventListener('keydown', handleKeyDown);
+        };
+    }, [showDeptMenu, showSortMenu]);
+
+    const toggleTimeMenu = () => {
+        setShowDeptMenu(false);
+        setShowSortMenu(false);
+        setShowDesktopFilterMenu(false);
+        setShowTimeFilterMenu((prev) => !prev);
+    };
+
+    const toggleDeptMenu = () => {
+        setShowTimeFilterMenu(false);
+        setShowSortMenu(false);
+        setShowDesktopFilterMenu(false);
+        setShowDeptMenu((prev) => !prev);
+    };
+
+    const toggleSortMenu = () => {
+        setShowTimeFilterMenu(false);
+        setShowDeptMenu(false);
+        setShowDesktopFilterMenu(false);
+        setShowSortMenu((prev) => !prev);
+    };
+
+    const sortOptions = [
+        {
+            key: 'newest',
+            label: isEn ? 'Newest' : 'Terbaru',
+            mobileLabel: isEn ? 'Newest' : 'Terbaru',
+        },
+        {
+            key: 'oldest',
+            label: isEn ? 'Oldest' : 'Terlama',
+            mobileLabel: isEn ? 'Oldest' : 'Terlama',
+        },
+        {
+            key: 'status',
+            label: isEn ? 'Progress Status' : 'Status Progres',
+            mobileLabel: isEn ? 'Status' : 'Status',
+        },
+        {
+            key: 'eta_urgent',
+            label: isEn ? 'Longest Without Update' : 'Paling Lama Tanpa Update',
+            mobileLabel: isEn ? 'Overdue' : 'Tanpa Update',
+        },
+        {
+            key: 'open_first',
+            label: isEn ? 'Open (Unclaimed)' : 'Belum Ditangani (Open)',
+            mobileLabel: isEn ? 'Open First' : 'Open Dulu',
+        },
+    ];
+
+    const desktopDeptLabel =
+        selectedDeptFilter === 'all'
+            ? isEn
+                ? 'All Departments'
+                : 'Semua Departemen'
+            : formatDeptDisplay(selectedDeptFilter);
+    const mobileDeptLabel =
+        selectedDeptFilter === 'all'
+            ? isEn
+                ? 'All Dept'
+                : 'Semua Dept'
+            : formatDeptDisplay(selectedDeptFilter);
+    const activeSortOption = sortOptions.find((o) => o.key === sortBy) || sortOptions[0];
+
+    const renderDeptFilterPopover = (positionClass) => (
+        <div
+            role="dialog"
+            aria-label={isEn ? 'Department Filter' : 'Filter Departemen'}
+            className={`absolute top-full mt-2 z-50 rounded-2xl border p-3 max-h-[75vh] overflow-y-auto backdrop-blur-xl ${positionClass} ${
+                isDark
+                    ? 'bg-slate-900/95 border-white/15 text-slate-200 shadow-2xl'
+                    : 'bg-white/95 border-slate-200/90 text-slate-800 shadow-[0_18px_44px_rgba(15,23,42,0.18)]'
+            }`}
+        >
+            <div className="flex items-center justify-between gap-2 mb-2.5">
+                <span className="text-[11px] font-bold uppercase tracking-wider flex items-center gap-1.5">
+                    <Building2 className="w-3.5 h-3.5 text-emerald-500" />
+                    <span>{isEn ? 'Department' : 'Filter Departemen'}</span>
+                </span>
+                {selectedDeptFilter !== 'all' && (
+                    <button
+                        type="button"
+                        onClick={() => {
+                            setSelectedDeptFilter('all');
+                            setShowDeptMenu(false);
+                        }}
+                        className={`px-2 py-0.5 rounded-lg text-[10.5px] font-semibold transition-colors cursor-pointer ${
+                            isDark
+                                ? 'bg-white/10 hover:bg-white/15 text-slate-300'
+                                : 'bg-slate-100 hover:bg-slate-200 text-slate-700'
+                        }`}
+                    >
+                        Reset
+                    </button>
+                )}
+            </div>
+
+            <button
+                type="button"
+                onClick={() => {
+                    setSelectedDeptFilter('all');
+                    setShowDeptMenu(false);
+                }}
+                className={`w-full flex items-center justify-between gap-2 px-2.5 py-2 rounded-xl border text-[11px] font-semibold transition-colors cursor-pointer ${
+                    selectedDeptFilter === 'all'
+                        ? 'bg-emerald-600 border-emerald-500 text-white keep-white'
+                        : isDark
+                        ? 'bg-white/5 border-white/10 hover:bg-white/10 text-slate-200'
+                        : 'bg-slate-50 border-slate-200 hover:bg-slate-100 text-slate-700'
+                }`}
+            >
+                <span className="truncate">{isEn ? 'All Departments' : 'Semua Departemen'}</span>
+                {selectedDeptFilter === 'all' && <Check className="w-3.5 h-3.5 shrink-0" />}
+            </button>
+
+            <div className={`my-2.5 h-px ${isDark ? 'bg-white/10' : 'bg-slate-200'}`} />
+
+            <div className="grid grid-cols-2 gap-1.5">
+                {departments.map((dept) => {
+                    const isActive = selectedDeptFilter === dept;
+                    return (
+                        <button
+                            key={dept}
+                            type="button"
+                            onClick={() => {
+                                setSelectedDeptFilter(dept);
+                                setShowDeptMenu(false);
+                            }}
+                            title={formatDeptDisplay(dept)}
+                            className={`px-2.5 py-1.5 rounded-xl border text-[11px] font-semibold text-left flex items-center justify-between gap-1 transition-colors cursor-pointer ${
+                                isActive
+                                    ? 'bg-emerald-600 border-emerald-500 text-white keep-white'
+                                    : isDark
+                                    ? 'bg-white/5 border-white/10 hover:bg-white/10 text-slate-200'
+                                    : 'bg-slate-50 border-slate-200 hover:bg-slate-100 text-slate-700'
+                            }`}
+                        >
+                            <span className="truncate">{formatDeptDisplay(dept)}</span>
+                            {isActive && <Check className="w-3 h-3 shrink-0" />}
+                        </button>
+                    );
+                })}
+            </div>
+        </div>
+    );
+
+    const renderSortFilterPopover = (positionClass) => (
+        <div
+            role="dialog"
+            aria-label={isEn ? 'Sort By' : 'Urutkan'}
+            className={`absolute top-full mt-2 z-50 rounded-2xl border p-3 max-h-[75vh] overflow-y-auto backdrop-blur-xl ${positionClass} ${
+                isDark
+                    ? 'bg-slate-900/95 border-white/15 text-slate-200 shadow-2xl'
+                    : 'bg-white/95 border-slate-200/90 text-slate-800 shadow-[0_18px_44px_rgba(15,23,42,0.18)]'
+            }`}
+        >
+            <div className="flex items-center justify-between gap-2 mb-2.5">
+                <span className="text-[11px] font-bold uppercase tracking-wider flex items-center gap-1.5">
+                    <ArrowUpDown className="w-3.5 h-3.5 text-emerald-500" />
+                    <span>{isEn ? 'Sort By' : 'Urutkan'}</span>
+                </span>
+                {sortBy !== 'newest' && (
+                    <button
+                        type="button"
+                        onClick={() => {
+                            setSortBy('newest');
+                            setShowSortMenu(false);
+                        }}
+                        className={`px-2 py-0.5 rounded-lg text-[10.5px] font-semibold transition-colors cursor-pointer ${
+                            isDark
+                                ? 'bg-white/10 hover:bg-white/15 text-slate-300'
+                                : 'bg-slate-100 hover:bg-slate-200 text-slate-700'
+                        }`}
+                    >
+                        Reset
+                    </button>
+                )}
+            </div>
+
+            <div className="space-y-1.5">
+                {sortOptions.map((opt) => {
+                    const isActive = sortBy === opt.key;
+                    return (
+                        <button
+                            key={opt.key}
+                            type="button"
+                            onClick={() => {
+                                setSortBy(opt.key);
+                                setShowSortMenu(false);
+                            }}
+                            className={`w-full flex items-center justify-between gap-2 px-2.5 py-2 rounded-xl border text-[11px] font-semibold text-left transition-colors cursor-pointer ${
+                                isActive
+                                    ? 'bg-emerald-600 border-emerald-500 text-white keep-white'
+                                    : isDark
+                                    ? 'bg-white/5 border-white/10 hover:bg-white/10 text-slate-200'
+                                    : 'bg-slate-50 border-slate-200 hover:bg-slate-100 text-slate-700'
+                            }`}
+                        >
+                            <span className="truncate">{opt.label}</span>
+                            {isActive && <Check className="w-3.5 h-3.5 shrink-0" />}
+                        </button>
+                    );
+                })}
+            </div>
+        </div>
+    );
+
     const renderTimeFilterPopover = (widthClass) => {
         const quickOptions = [
             { key: 'all', label: isEn ? 'All Time' : 'Semua' },
@@ -510,7 +758,7 @@ export default function IssueFilterBar({
                         <div ref={mobileTimeMenuRef} className="relative min-w-0">
                             <button
                                 type="button"
-                                onClick={() => setShowTimeFilterMenu((prev) => !prev)}
+                                onClick={toggleTimeMenu}
                                 aria-expanded={showTimeFilterMenu}
                                 aria-haspopup="dialog"
                                 title={isEn ? 'Filter by Time, Week, Date or Month' : 'Filter Waktu, Minggu, Tanggal atau Bulan'}
@@ -529,41 +777,50 @@ export default function IssueFilterBar({
                             {showTimeFilterMenu && renderTimeFilterPopover('w-[min(320px,calc(100vw-24px))]')}
                         </div>
 
-                        {/* 2. Department */}
-                        <div className="relative flex items-center min-w-0">
-                            <Building2 className="w-3 h-3 text-emerald-500 absolute left-2 pointer-events-none z-10 shrink-0" />
-                            <select
-                                value={selectedDeptFilter}
-                                onChange={(e) => setSelectedDeptFilter(e.target.value)}
-                                className={`w-full text-[11px] font-semibold rounded-xl pl-6 pr-2 py-1.5 focus:ring-1 focus:ring-emerald-500 cursor-pointer shadow-sm border truncate liquid-glass-control ${
-                                    isDark ? 'text-slate-200' : 'text-slate-800'
-                                }`}
+                        {/* 2. Department Filter Popover Trigger */}
+                        <div ref={mobileDeptMenuRef} className="relative min-w-0">
+                            <button
+                                type="button"
+                                onClick={toggleDeptMenu}
+                                aria-expanded={showDeptMenu}
+                                aria-haspopup="dialog"
                                 title={isEn ? 'Select Department' : 'Pilih Departemen'}
+                                className={`w-full text-[11px] font-semibold rounded-xl pl-6 pr-5 py-1.5 focus:ring-1 focus:ring-emerald-500 cursor-pointer shadow-sm border flex items-center text-left relative liquid-glass-control ${
+                                    selectedDeptFilter !== 'all' ? 'border-emerald-500/60' : ''
+                                } ${isDark ? 'text-slate-200' : 'text-slate-800'}`}
                             >
-                                <option value="all">{isEn ? 'All Dept' : 'Semua Dept'}</option>
-                                {departments.map((dept) => (
-                                    <option key={dept} value={dept}>{formatDeptDisplay(dept)}</option>
-                                ))}
-                            </select>
+                                <Building2 className="w-3 h-3 text-emerald-500 absolute left-2 pointer-events-none shrink-0" />
+                                <span className="truncate">{mobileDeptLabel}</span>
+                                <ChevronDown
+                                    className={`w-3 h-3 opacity-65 absolute right-1.5 pointer-events-none shrink-0 transition-transform ${
+                                        showDeptMenu ? 'rotate-180' : ''
+                                    }`}
+                                />
+                            </button>
+                            {showDeptMenu && renderDeptFilterPopover('left-1/2 -translate-x-1/2 w-[min(320px,calc(100vw-24px))]')}
                         </div>
 
-                        {/* 3. Sort */}
-                        <div className="relative flex items-center min-w-0">
-                            <ArrowUpDown className="w-3 h-3 text-emerald-500 absolute left-2 pointer-events-none z-10 shrink-0" />
-                            <select
-                                value={sortBy}
-                                onChange={(e) => setSortBy(e.target.value)}
-                                className={`w-full text-[11px] font-semibold rounded-xl pl-6 pr-2 py-1.5 focus:ring-1 focus:ring-emerald-500 cursor-pointer shadow-sm border truncate liquid-glass-control ${
-                                    isDark ? 'text-slate-200' : 'text-slate-800'
-                                }`}
+                        {/* 3. Sort Filter Popover Trigger */}
+                        <div ref={mobileSortMenuRef} className="relative min-w-0">
+                            <button
+                                type="button"
+                                onClick={toggleSortMenu}
+                                aria-expanded={showSortMenu}
+                                aria-haspopup="dialog"
                                 title={isEn ? 'Sort by' : 'Urutkan'}
+                                className={`w-full text-[11px] font-semibold rounded-xl pl-6 pr-5 py-1.5 focus:ring-1 focus:ring-emerald-500 cursor-pointer shadow-sm border flex items-center text-left relative liquid-glass-control ${
+                                    sortBy !== 'newest' ? 'border-emerald-500/60' : ''
+                                } ${isDark ? 'text-slate-200' : 'text-slate-800'}`}
                             >
-                                <option value="newest">{isEn ? 'Newest' : 'Terbaru'}</option>
-                                <option value="oldest">{isEn ? 'Oldest' : 'Terlama'}</option>
-                                <option value="status">{isEn ? 'Status' : 'Status'}</option>
-                                <option value="eta_urgent">{isEn ? 'Overdue' : 'Tanpa Update'}</option>
-                                <option value="open_first">{isEn ? 'Open First' : 'Open Dulu'}</option>
-                            </select>
+                                <ArrowUpDown className="w-3 h-3 text-emerald-500 absolute left-2 pointer-events-none shrink-0" />
+                                <span className="truncate">{activeSortOption.mobileLabel}</span>
+                                <ChevronDown
+                                    className={`w-3 h-3 opacity-65 absolute right-1.5 pointer-events-none shrink-0 transition-transform ${
+                                        showSortMenu ? 'rotate-180' : ''
+                                    }`}
+                                />
+                            </button>
+                            {showSortMenu && renderSortFilterPopover('right-0 w-[min(250px,calc(100vw-24px))]')}
                         </div>
                     </div>
 
@@ -599,7 +856,7 @@ export default function IssueFilterBar({
                         <div ref={desktopTimeMenuRef} className="relative w-auto order-1">
                             <button
                                 type="button"
-                                onClick={() => setShowTimeFilterMenu((prev) => !prev)}
+                                onClick={toggleTimeMenu}
                                 aria-expanded={showTimeFilterMenu}
                                 aria-haspopup="dialog"
                                 title={isEn ? 'Filter by Time, Week, Date or Month' : 'Filter Waktu, Minggu, Tanggal atau Bulan'}
@@ -618,22 +875,27 @@ export default function IssueFilterBar({
                             {showTimeFilterMenu && renderTimeFilterPopover('w-[332px]')}
                         </div>
 
-                        {/* 2. Department Filter */}
-                        <div className="w-auto order-2">
-                            <select
-                                value={selectedDeptFilter}
-                                onChange={(e) => setSelectedDeptFilter(e.target.value)}
-                                className={`w-auto h-9 text-xs font-medium rounded-lg px-3 py-1.5 focus:ring-1 focus:ring-emerald-500 cursor-pointer border truncate liquid-glass-control ${
-                                    isDark
-                                        ? 'text-slate-200'
-                                        : 'text-slate-800'
-                                }`}
+                        {/* 2. Department Filter Popover Trigger */}
+                        <div ref={desktopDeptMenuRef} className="relative w-auto order-2">
+                            <button
+                                type="button"
+                                onClick={toggleDeptMenu}
+                                aria-expanded={showDeptMenu}
+                                aria-haspopup="dialog"
+                                title={isEn ? 'Filter by Department' : 'Filter Departemen'}
+                                className={`w-auto h-9 text-xs font-medium rounded-lg pl-8 pr-7 py-1.5 focus:ring-1 focus:ring-emerald-500 cursor-pointer border inline-flex items-center gap-1.5 relative liquid-glass-control ${
+                                    selectedDeptFilter !== 'all' ? 'border-emerald-500/60' : ''
+                                } ${isDark ? 'text-slate-200' : 'text-slate-800'}`}
                             >
-                                <option value="all">{isEn ? 'All Departments' : 'Semua Departemen'}</option>
-                                {departments.map((dept) => (
-                                    <option key={dept} value={dept}>{formatDeptDisplay(dept)}</option>
-                                ))}
-                            </select>
+                                <Building2 className="w-3.5 h-3.5 text-emerald-500 absolute left-2.5 pointer-events-none shrink-0" />
+                                <span className="truncate max-w-[160px]">{desktopDeptLabel}</span>
+                                <ChevronDown
+                                    className={`w-3.5 h-3.5 opacity-65 absolute right-2 pointer-events-none shrink-0 transition-transform ${
+                                        showDeptMenu ? 'rotate-180' : ''
+                                    }`}
+                                />
+                            </button>
+                            {showDeptMenu && renderDeptFilterPopover('left-0 w-[300px]')}
                         </div>
 
                         {/* 3. View Switcher between Cards and Table inside Dashboard */}
@@ -702,25 +964,27 @@ export default function IssueFilterBar({
                             </button>
                         </div>
 
-                        {/* 5. Sort Cepat Control */}
-                        <div className="w-auto relative flex items-center order-3">
-                            <ArrowUpDown className="w-3.5 h-3.5 text-slate-400 absolute left-3 pointer-events-none z-10" />
-                            <select
-                                value={sortBy}
-                                onChange={(e) => setSortBy(e.target.value)}
-                                className={`w-auto h-9 text-xs font-medium rounded-lg pl-8 pr-3 py-1.5 focus:ring-1 focus:ring-emerald-500 cursor-pointer border truncate liquid-glass-control ${
-                                    isDark
-                                        ? 'text-slate-200'
-                                        : 'text-slate-800'
-                                }`}
+                        {/* 5. Sort Cepat Popover Trigger */}
+                        <div ref={desktopSortMenuRef} className="w-auto relative order-3">
+                            <button
+                                type="button"
+                                onClick={toggleSortMenu}
+                                aria-expanded={showSortMenu}
+                                aria-haspopup="dialog"
                                 title={isEn ? 'Quickly sort ticket list' : 'Urutkan daftar tiket secara cepat'}
+                                className={`w-auto h-9 text-xs font-medium rounded-lg pl-8 pr-7 py-1.5 focus:ring-1 focus:ring-emerald-500 cursor-pointer border inline-flex items-center gap-1.5 relative liquid-glass-control ${
+                                    sortBy !== 'newest' ? 'border-emerald-500/60' : ''
+                                } ${isDark ? 'text-slate-200' : 'text-slate-800'}`}
                             >
-                                <option value="newest">{isEn ? 'Newest' : 'Terbaru'}</option>
-                                <option value="oldest">{isEn ? 'Oldest' : 'Terlama'}</option>
-                                <option value="status">{isEn ? 'Progress Status' : 'Status Progres'}</option>
-                                <option value="eta_urgent">{isEn ? 'Longest Without Update' : 'Paling Lama Tanpa Update'}</option>
-                                <option value="open_first">{isEn ? 'Open (Unclaimed)' : 'Belum Ditangani (Open)'}</option>
-                            </select>
+                                <ArrowUpDown className="w-3.5 h-3.5 text-emerald-500 absolute left-2.5 pointer-events-none shrink-0" />
+                                <span className="truncate max-w-[175px]">{activeSortOption.label}</span>
+                                <ChevronDown
+                                    className={`w-3.5 h-3.5 opacity-65 absolute right-2 pointer-events-none shrink-0 transition-transform ${
+                                        showSortMenu ? 'rotate-180' : ''
+                                    }`}
+                                />
+                            </button>
+                            {showSortMenu && renderSortFilterPopover('left-0 w-[250px]')}
                         </div>
 
                         {/* 6. Desktop-Only Controls: Grid Density Switcher & Desktop New Report */}
@@ -923,7 +1187,12 @@ export default function IssueFilterBar({
                 <div ref={desktopFilterMenuRef} className="relative">
                     <button
                         type="button"
-                        onClick={() => setShowDesktopFilterMenu((prev) => !prev)}
+                        onClick={() => {
+                            setShowDeptMenu(false);
+                            setShowSortMenu(false);
+                            setShowTimeFilterMenu(false);
+                            setShowDesktopFilterMenu((prev) => !prev);
+                        }}
                         aria-expanded={showDesktopFilterMenu}
                         aria-haspopup="dialog"
                         title={isEn ? 'Filter Location, My Reports & Transferred' : 'Filter Lokasi, Laporan Saya & Dialihkan'}
