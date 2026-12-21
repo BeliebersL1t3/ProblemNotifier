@@ -16,7 +16,6 @@ import {
     Link as LinkIcon,
     Unlink,
     Trash2,
-    Compass,
     Check,
     PanelRightClose,
     PanelRightOpen,
@@ -25,7 +24,6 @@ import {
     Filter,
     SlidersHorizontal,
     Lock,
-    Hand,
     Building2,
     ChevronDown,
 } from 'lucide-react';
@@ -1102,49 +1100,6 @@ export default function LeanInteractiveMapView({
                 {/* Right controls for Desktop (LG and UP) */}
                 <div className="hidden lg:flex items-center gap-2 flex-wrap">
                     {/* Interaction Mode Toggle */}
-                    <div
-                        className={`flex items-center p-1 rounded-xl border ${
-                            isDark ? 'bg-slate-950/80 border-slate-700/80' : 'bg-slate-100 border-slate-300/80'
-                        }`}
-                    >
-                        <button
-                            type="button"
-                            onClick={() => {
-                                setInteractionMode('navigate');
-                                setPendingIssueToPin(null);
-                            }}
-                            className={`flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs font-semibold transition-colors duration-150 cursor-pointer ${
-                                interactionMode === 'navigate' && !pendingIssueToPin
-                                    ? isDark
-                                        ? 'bg-slate-700 text-white shadow-xs'
-                                        : 'bg-white text-slate-900 shadow-xs ring-1 ring-slate-300'
-                                    : isDark
-                                    ? 'text-slate-400 hover:text-white'
-                                    : 'text-slate-600 hover:text-slate-900'
-                            }`}
-                            title={isEn ? 'Pan & Inspect' : 'Navigasi & Geser'}
-                        >
-                            <Compass className="w-3.5 h-3.5 text-emerald-500" />
-                            <span>{isEn ? 'Explore' : 'Navigasi'}</span>
-                        </button>
-                        <button
-                            type="button"
-                            onClick={() => {
-                                setInteractionMode('pin');
-                                setPendingIssueToPin(null);
-                            }}
-                            className={`flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs font-semibold transition-colors duration-150 cursor-pointer ${
-                                interactionMode === 'pin' || pendingIssueToPin
-                                    ? 'bg-amber-500 text-slate-950 font-bold shadow-xs ring-1 ring-white/30'
-                                    : 'text-amber-500 hover:text-amber-600'
-                            }`}
-                            title={isEn ? 'Click map anywhere to drop pin' : 'Klik denah di mana saja untuk menaruh pin'}
-                        >
-                            <MapPin className="w-3.5 h-3.5" />
-                            <span>{isEn ? '+ Drop Pin' : '+ Taruh Pin'}</span>
-                        </button>
-                    </div>
-
                     {/* Zoom in/out/reset */}
                     <div
                         className={`flex items-center gap-1 rounded-xl border p-1 ${
@@ -1218,44 +1173,6 @@ export default function LeanInteractiveMapView({
 
                 {/* Right controls for Mobile (Icon-First Header Bar) */}
                 <div className="flex lg:hidden items-center gap-1.5 shrink-0">
-                    {/* Mobile Quick Mode Toggle Icon Button */}
-                    <button
-                        type="button"
-                        onClick={() => {
-                            const next = interactionMode === 'pin' ? 'navigate' : 'pin';
-                            setInteractionMode(next);
-                            setPendingIssueToPin(null);
-                        }}
-                        className={`h-9 rounded-xl border flex items-center justify-center transition-colors duration-150 cursor-pointer shrink-0 ${
-                            isLargeText ? 'w-9 px-0' : 'px-2.5 gap-1 text-xs font-semibold'
-                        } ${
-                            interactionMode === 'pin' || pendingIssueToPin
-                                ? 'bg-amber-500 text-slate-950 border-amber-400 font-bold shadow-xs ring-2 ring-amber-400/30'
-                                : isDark
-                                ? 'bg-slate-800 text-slate-300 border-slate-700'
-                                : 'bg-slate-100 text-slate-700 border-slate-300'
-                        }`}
-                        title={
-                            interactionMode === 'pin'
-                                ? (isEn ? 'Pin Mode Active' : 'Mode Pin Aktif')
-                                : (isEn ? 'Drop New Pin' : 'Taruh Pin Baru')
-                        }
-                        aria-label={
-                            interactionMode === 'pin'
-                                ? (isEn ? 'Pin Mode Active' : 'Mode Pin Aktif')
-                                : (isEn ? 'Drop New Pin' : 'Taruh Pin Baru')
-                        }
-                    >
-                        <MapPin className="w-3.5 h-3.5 text-inherit shrink-0" />
-                        {!isLargeText && (
-                            <span className="text-[11px] whitespace-nowrap">
-                                {interactionMode === 'pin'
-                                    ? (isEn ? 'Pin Active' : 'Pin Aktif')
-                                    : (isEn ? 'Drop Pin' : 'Taruh Pin')}
-                            </span>
-                        )}
-                    </button>
-
                     {/* Mobile Filter Toggle Icon Button */}
                     <button
                         type="button"
@@ -1372,43 +1289,62 @@ export default function LeanInteractiveMapView({
 
                         return (
                             <div className="relative z-30 rounded-t-2xl bg-white text-slate-800 px-2.5 sm:px-3 pt-2.5 sm:pt-3 pb-2 border-b border-slate-100 flex flex-col lg:flex-row lg:flex-wrap lg:items-center gap-2">
-                                {/* Top/Left: Geser / + Taruh Pin Capsule + Mobile Compact Counters */}
+                                {/* Top/Left: Single Taruh Pin Toggle (OFF = Geser/Pan, ON = Drop Pin) + Mobile Compact Counters */}
                                 <div className="flex items-center justify-between gap-2 shrink-0">
                                     {!isolatedIssue ? (
-                                        <div className="flex items-center gap-1 p-1 rounded-xl bg-slate-100/90 border border-slate-200/90">
-                                            <button
-                                                type="button"
-                                                onClick={() => {
-                                                    setInteractionMode('navigate');
-                                                    setPendingIssueToPin(null);
-                                                }}
-                                                className={`flex items-center gap-1.5 px-2.5 py-1.5 rounded-lg text-[11px] font-bold transition-colors cursor-pointer ${
-                                                    interactionMode === 'navigate' && !pendingIssueToPin
-                                                        ? 'bg-emerald-600 text-white keep-white shadow-xs'
-                                                        : 'text-slate-600 hover:bg-white'
-                                                }`}
-                                                title={isEn ? 'Pan & inspect pins' : 'Geser & lihat pin'}
-                                            >
-                                                <Hand className="w-3.5 h-3.5 shrink-0" />
-                                                <span>{isEn ? 'Pan' : 'Geser'}</span>
-                                            </button>
-                                            <button
-                                                type="button"
-                                                onClick={() => {
-                                                    setInteractionMode('pin');
-                                                    setPendingIssueToPin(null);
-                                                }}
-                                                className={`flex items-center gap-1.5 px-2.5 py-1.5 rounded-lg text-[11px] font-bold transition-colors cursor-pointer ${
-                                                    interactionMode === 'pin' || pendingIssueToPin
-                                                        ? 'bg-amber-500 text-slate-950 shadow-xs'
-                                                        : 'text-amber-700 hover:bg-amber-50'
-                                                }`}
-                                                title={isEn ? 'Click directly on map to drop pin' : 'Klik langsung di denah untuk taruh pin'}
-                                            >
-                                                <MapPin className="w-3.5 h-3.5 shrink-0" />
-                                                <span>{isEn ? '+ Drop Pin' : '+ Taruh Pin'}</span>
-                                            </button>
-                                        </div>
+                                        (() => {
+                                            const isPinActive = interactionMode === 'pin' || Boolean(pendingIssueToPin);
+                                            return (
+                                                <button
+                                                    type="button"
+                                                    role="switch"
+                                                    aria-checked={isPinActive}
+                                                    onClick={() => {
+                                                        if (isPinActive) {
+                                                            setInteractionMode('navigate');
+                                                            setPendingIssueToPin(null);
+                                                        } else {
+                                                            setInteractionMode('pin');
+                                                            setPendingIssueToPin(null);
+                                                        }
+                                                    }}
+                                                    title={
+                                                        isPinActive
+                                                            ? (isEn
+                                                                ? 'Drop Pin active — click to switch back to Pan mode'
+                                                                : 'Mode Taruh Pin aktif — klik untuk kembali ke mode Geser')
+                                                            : (isEn
+                                                                ? 'Currently in Pan mode — turn on to drop a pin on map'
+                                                                : 'Saat ini mode Geser — nyalakan untuk menaruh pin di denah')
+                                                    }
+                                                    className={`inline-flex items-center gap-2 px-3 py-1.5 rounded-xl border text-[11.5px] font-semibold transition-all cursor-pointer shrink-0 ${
+                                                        isPinActive
+                                                            ? 'bg-amber-500 hover:bg-amber-400 border-amber-500 text-slate-950 font-bold shadow-xs ring-2 ring-amber-400/35'
+                                                            : 'bg-slate-100 hover:bg-amber-50/90 border-slate-200/90 text-slate-700'
+                                                    }`}
+                                                >
+                                                    <MapPin
+                                                        className={`w-3.5 h-3.5 shrink-0 ${
+                                                            isPinActive ? 'text-slate-950' : 'text-amber-600'
+                                                        }`}
+                                                    />
+                                                    <span className="whitespace-nowrap">
+                                                        {isEn ? 'Drop Pin' : 'Taruh Pin'}
+                                                    </span>
+                                                    <span
+                                                        className={`relative inline-flex h-4 w-7 shrink-0 items-center rounded-full transition-colors ${
+                                                            isPinActive ? 'bg-slate-950/25' : 'bg-slate-300'
+                                                        }`}
+                                                    >
+                                                        <span
+                                                            className={`inline-block h-3 w-3 transform rounded-full bg-white shadow-xs transition-transform ${
+                                                                isPinActive ? 'translate-x-3.5' : 'translate-x-0.5'
+                                                            }`}
+                                                        />
+                                                    </span>
+                                                </button>
+                                            );
+                                        })()
                                     ) : (
                                         <div />
                                     )}
