@@ -545,6 +545,47 @@ export function ExportPdfModal({
         const tableData = [];
 
         const problemColInnerWidth = 70 - 4.4;
+        const pendingColInnerWidth = 277 - 4.4 - 1.8;
+
+        const wrapRichSegments = (segments, maxWidth, fontSize) => {
+            doc.setFontSize(fontSize);
+            const lines = [];
+            let currentLine = [];
+            let currentWidth = 0;
+
+            const pushToken = (text, style, color) => {
+                if (!text) return;
+                doc.setFont('helvetica', style || 'normal');
+                const w = doc.getTextWidth(text);
+                if (currentLine.length > 0 && currentWidth + w > maxWidth) {
+                    const trimmedStart = text.replace(/^\s+/, '');
+                    if (!trimmedStart) return;
+                    lines.push(currentLine);
+                    currentLine = [{ text: trimmedStart, style: style || 'normal', color }];
+                    currentWidth = doc.getTextWidth(trimmedStart);
+                } else {
+                    currentLine.push({ text, style: style || 'normal', color });
+                    currentWidth += w;
+                }
+            };
+
+            segments.forEach((seg) => {
+                const rawText = String(seg.text || '');
+                if (!rawText) return;
+                const tokens = rawText.split(/(\s+)/);
+                tokens.forEach((tok) => {
+                    if (!tok) return;
+                    if (/^\s+$/.test(tok) && currentLine.length === 0) return;
+                    pushToken(tok, seg.style, seg.color);
+                });
+            });
+
+            if (currentLine.length > 0) {
+                lines.push(currentLine);
+            }
+            doc.setFont('helvetica', 'normal');
+            return lines;
+        };
 
         displayIssues.forEach((i) => {
             const rawCode = String(i.issue_code || i.id || '').replace(/^TEL-|^LEAN-/, '');
@@ -658,11 +699,12 @@ export function ExportPdfModal({
                 statusStr,
             ]);
 
-            // Sub-row: Complete Pending History (persists even after ticket is Resolved)
+            // Sub-row: Complete Pending History (persists even after ticket is Resolved) with rich bold/color hierarchy
             const pendingHistory = Array.isArray(i.pending_history) ? i.pending_history : [];
             const hasActivePending = i.status === 'pending' || Boolean(i.pending_reason);
             if (includePendingTimeline && (pendingHistory.length > 0 || hasActivePending)) {
-                const pLines = [];
+                const richLines = [];
+
                 pendingHistory.forEach((h, idx) => {
                     const openTs = sanitizePdfText(formatFullDateTimeWib(h?.started_at));
                     const closeTs = sanitizePdfText(formatFullDateTimeWib(h?.ended_at));
@@ -673,9 +715,22 @@ export function ExportPdfModal({
                             ? sanitizePdfText(isEn ? `Closed by ${h.ended_by}` : `Ditutup oleh ${h.ended_by}`)
                             : '-');
                     const durText = sanitizePdfText(formatMinutesCompact(h?.duration_minutes ?? 0));
-                    pLines.push(
-                        `Pending ${idx + 1} | Open: ${openTs} ("${openReason}") -> Close: ${closeTs} ("${closeReason}") | ${isEn ? 'Duration' : 'Durasi'}: ${durText}`
-                    );
+
+                    const segs = [
+                        { text: `Pending ${idx + 1}`, style: 'bold', color: [154, 52, 18] },
+                        { text: '  |  ', style: 'normal', color: [180, 140, 100] },
+                        { text: 'Open: ', style: 'bold', color: [194, 65, 12] },
+                        { text: openTs, style: 'bold', color: [51, 65, 85] },
+                        { text: ` ("${openReason}")`, style: 'normal', color: [30, 41, 59] },
+                        { text: '  ->  ', style: 'bold', color: [148, 163, 184] },
+                        { text: 'Close: ', style: 'bold', color: [21, 128, 61] },
+                        { text: closeTs, style: 'bold', color: [51, 65, 85] },
+                        { text: ` ("${closeReason}")`, style: 'normal', color: [30, 41, 59] },
+                        { text: '  |  ', style: 'normal', color: [180, 140, 100] },
+                        { text: isEn ? 'Duration: ' : 'Durasi: ', style: 'bold', color: [124, 45, 18] },
+                        { text: durText, style: 'bold', color: [28, 27, 14] },
+                    ];
+                    richLines.push(...wrapRichSegments(segs, pendingColInnerWidth, 6.6));
                 });
 
                 if (hasActivePending) {
@@ -683,27 +738,44 @@ export function ExportPdfModal({
                     const activeOpenTs = sanitizePdfText(formatFullDateTimeWib(i.pending_since || i.updated_at));
                     const activeReason = sanitizePdfText(String(i.pending_reason || 'Tertunda pengerjaan'));
                     const activeDurText = sanitizePdfText(formatMinutesCompact(timeSolveInfo.activePendingMins));
-                    pLines.push(
-                        `Pending ${activeNum} (${isEn ? 'Active' : 'Aktif'}) | Open: ${activeOpenTs} ("${activeReason}") -> Close: ${isEn ? 'Still Pending' : 'Masih Pending'} | ${isEn ? 'Duration' : 'Durasi'}: ${activeDurText}`
-                    );
+
+                    const segs = [
+                        { text: `Pending ${activeNum}`, style: 'bold', color: [154, 52, 18] },
+                        { text: isEn ? ' (Active)' : ' (Aktif)', style: 'bold', color: [220, 38, 38] },
+                        { text: '  |  ', style: 'normal', color: [180, 140, 100] },
+                        { text: 'Open: ', style: 'bold', color: [194, 65, 12] },
+                        { text: activeOpenTs, style: 'bold', color: [51, 65, 85] },
+                        { text: ` ("${activeReason}")`, style: 'normal', color: [30, 41, 59] },
+                        { text: '  ->  ', style: 'bold', color: [148, 163, 184] },
+                        { text: 'Close: ', style: 'bold', color: [194, 65, 12] },
+                        { text: isEn ? 'Still Pending' : 'Masih Pending', style: 'italic', color: [194, 65, 12] },
+                        { text: '  |  ', style: 'normal', color: [180, 140, 100] },
+                        { text: isEn ? 'Duration: ' : 'Durasi: ', style: 'bold', color: [124, 45, 18] },
+                        { text: activeDurText, style: 'bold', color: [28, 27, 14] },
+                    ];
+                    richLines.push(...wrapRichSegments(segs, pendingColInnerWidth, 6.6));
                 }
 
                 if (timeSolveInfo.pendingTotalText && (pendingHistory.length > 1 || (pendingHistory.length === 1 && hasActivePending))) {
-                    pLines.push(
-                        `${isEn ? 'Total Pending Duration' : 'Total Durasi Pending'}: ${sanitizePdfText(timeSolveInfo.pendingTotalText)}`
-                    );
+                    const segs = [
+                        { text: isEn ? 'Total Pending Duration: ' : 'Total Durasi Pending: ', style: 'bold', color: [124, 45, 18] },
+                        { text: sanitizePdfText(timeSolveInfo.pendingTotalText), style: 'bold', color: [28, 27, 14] },
+                    ];
+                    richLines.push(...wrapRichSegments(segs, pendingColInnerWidth, 6.6));
                 }
 
+                const plainLines = richLines.map((ln) => ln.map((s) => s.text).join(''));
                 tableData.push([
                     {
-                        content: pLines.join('\n'),
+                        content: plainLines.join('\n'),
                         colSpan: 10,
+                        _pendingRichLines: richLines,
                         styles: {
                             fillColor: [255, 247, 237],
                             textColor: [154, 52, 18],
                             fontSize: 6.6,
                             fontStyle: 'normal',
-                            cellPadding: 2.2,
+                            cellPadding: { top: 2.2, right: 2.2, bottom: 2.2, left: 4.0 },
                         },
                     },
                 ]);
@@ -786,20 +858,67 @@ export function ExportPdfModal({
             willDrawCell: function (data) {
                 if (
                     data.section === 'body' &&
-                    data.column.index === 5 &&
                     data.cell.raw &&
                     typeof data.cell.raw === 'object' &&
-                    Array.isArray(data.cell.raw._problemSections)
+                    (
+                        (data.column.index === 5 && Array.isArray(data.cell.raw._problemSections)) ||
+                        Array.isArray(data.cell.raw._pendingRichLines)
+                    )
                 ) {
                     data.cell.text = [];
                 }
             },
             didDrawCell: function (data) {
+                if (data.section !== 'body' || !data.cell.raw || typeof data.cell.raw !== 'object') {
+                    return;
+                }
+
+                // Rich typography sub-row for Pending History (left accent bar + bold labels + color-coded Open/Close)
+                if (Array.isArray(data.cell.raw._pendingRichLines)) {
+                    const richLines = data.cell.raw._pendingRichLines;
+                    if (richLines.length === 0) return;
+
+                    // Left orange accent bar (1.2mm)
+                    doc.setFillColor(234, 88, 12);
+                    doc.rect(data.cell.x, data.cell.y, 1.2, data.cell.height, 'F');
+
+                    const padTop = data.cell.padding('top');
+                    const padBottom = data.cell.padding('bottom');
+                    const padLeft = data.cell.padding('left');
+                    const lineH = (6.6 * 1.15) / doc.internal.scaleFactor;
+                    const maxBottom = data.cell.y + data.cell.height - padBottom + 0.1;
+
+                    const startOffset = Number(data.cell.raw._drawnPendingLines || 0);
+                    if (startOffset >= richLines.length) return;
+
+                    doc.setFontSize(6.6);
+                    let cursorY = data.cell.y + padTop;
+                    let consumed = startOffset;
+
+                    for (let i = startOffset; i < richLines.length; i++) {
+                        if (i > startOffset && cursorY + lineH > maxBottom) {
+                            break;
+                        }
+                        let cursorX = data.cell.x + padLeft;
+                        richLines[i].forEach((seg) => {
+                            doc.setFont('helvetica', seg.style || 'normal');
+                            const c = seg.color || [30, 41, 59];
+                            doc.setTextColor(c[0], c[1], c[2]);
+                            doc.text(seg.text, cursorX, cursorY, { baseline: 'top' });
+                            cursorX += doc.getTextWidth(seg.text);
+                        });
+                        cursorY += lineH;
+                        consumed = i + 1;
+                    }
+
+                    data.cell.raw._drawnPendingLines = consumed;
+                    doc.setFont('helvetica', 'normal');
+                    doc.setTextColor(28, 27, 14);
+                    return;
+                }
+
                 if (
-                    data.section !== 'body' ||
                     data.column.index !== 5 ||
-                    !data.cell.raw ||
-                    typeof data.cell.raw !== 'object' ||
                     !Array.isArray(data.cell.raw._problemSections)
                 ) {
                     return;
