@@ -11,8 +11,10 @@ class PendingWhatsappNotification extends Model
         'lean_issue_id',
         'progress_log_id',
         'event_type',
+        'channel',
         'phone',
         'message',
+        'payload_json',
         'event_occurred_at',
         'status',
         'attempts',
@@ -28,6 +30,7 @@ class PendingWhatsappNotification extends Model
             'sent_at'           => 'datetime',
             'expires_at'        => 'datetime',
             'attempts'          => 'integer',
+            'payload_json'      => 'array',
         ];
     }
 

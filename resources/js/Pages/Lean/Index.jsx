@@ -754,6 +754,7 @@ export default function LeanIndex({
     const [showEditModal, setShowEditModal] = useState(null);
     const [editMainLoc, setEditMainLoc] = useState('TBR');
     const [editArea, setEditArea] = useState('');
+    const [editIsManualArea, setEditIsManualArea] = useState(false);
     const [editSpecificLoc, setEditSpecificLoc] = useState('');
     const [editAreaError, setEditAreaError] = useState('');
     const editAreaInputRef = useRef(null);
@@ -885,7 +886,7 @@ export default function LeanIndex({
                 shouldCleanUrl = true;
             }
 
-            const issueParam = params.get('issue') || params.get('id') || params.get('search');
+            const issueParam = params.get('focus') || params.get('issue') || params.get('id') || params.get('search');
             if (issueParam) {
                 const found = findIssueMatch(issuesRef.current, issueParam);
                 if (found) {
@@ -894,6 +895,7 @@ export default function LeanIndex({
                 } else {
                     pendingOpenIssueRef.current = issueParam;
                 }
+                params.delete('focus');
                 params.delete('issue');
                 params.delete('id');
                 params.delete('search');
@@ -1259,6 +1261,7 @@ export default function LeanIndex({
         return 'TBR';
     });
     const [formArea, setFormArea] = useState('');
+    const [formIsManualArea, setFormIsManualArea] = useState(false);
     const [formSpecificLoc, setFormSpecificLoc] = useState('');
     const [formAreaError, setFormAreaError] = useState('');
     const formAreaInputRef = useRef(null);
@@ -1777,6 +1780,33 @@ export default function LeanIndex({
         });
         return map;
     }, [staffDirectory]);
+
+    // Derive collaborator departments from workers outside target_departments (display-only; management stays with target_departments)
+    const getCollaboratorDeptsForIssue = (issue) => {
+        if (!issue) return [];
+        const targetSet = new Set(
+            (Array.isArray(issue.target_departments) ? issue.target_departments : [])
+                .map((d) => normalizeDepartment(String(d || '')).toLowerCase())
+                .filter(Boolean)
+        );
+        const rawWorkers = [
+            ...(Array.isArray(issue.active_workers) ? issue.active_workers : []),
+            ...(Array.isArray(issue.contributors) ? issue.contributors : []),
+            ...(issue.claimed_by_name ? String(issue.claimed_by_name).split(',') : []),
+        ];
+        const seen = new Set();
+        const result = [];
+        for (const raw of rawWorkers) {
+            const cleanName = String(raw || '').trim().toLowerCase();
+            if (!cleanName) continue;
+            const deptLower = workerRawDeptByName.get(cleanName);
+            if (!deptLower || targetSet.has(deptLower) || seen.has(deptLower)) continue;
+            seen.add(deptLower);
+            const matchedDept = (departments || []).find((d) => normalizeDepartment(d).toLowerCase() === deptLower);
+            result.push(matchedDept || normalizeDepartment(deptLower));
+        }
+        return result;
+    };
 
     const filterWorkerListByQuery = (chips, query) => {
         const q = String(query || '').trim().toLowerCase();
@@ -2310,6 +2340,7 @@ export default function LeanIndex({
     // Centralize full reset of report form & map pin state
     const resetReportForm = () => {
         setFormArea('');
+        setFormIsManualArea(false);
         setFormAreaOrigin(null);
         setFormSpecificLoc('');
         setFormAutoSpecificText('');
@@ -2530,7 +2561,8 @@ export default function LeanIndex({
         const locParts = parseStructuredLocation(issue.location);
         setEditMainLoc(locParts.main);
         setEditArea(locParts.area);
-        setEditAreaOrigin(locParts.area ? 'dropdown' : null);
+        setEditIsManualArea(Boolean(locParts.isManualArea));
+        setEditAreaOrigin(locParts.area && !locParts.isManualArea ? 'dropdown' : null);
         setEditSpecificLoc(locParts.specific);
         setEditAutoSpecificText('');
         setEditPinProximity(null);
@@ -2551,12 +2583,16 @@ export default function LeanIndex({
         e.preventDefault();
         if (!showEditModal || isSubmitting) return;
 
-        const matchedEditArea = findMatchingAreaOption(editMainLoc, editArea);
+        const matchedEditArea = editIsManualArea
+            ? editArea.trim()
+            : findMatchingAreaOption(editMainLoc, editArea);
         if (!matchedEditArea) {
             setEditAreaError(
-                isEn
-                    ? 'Please choose a valid Area from the dropdown list.'
-                    : 'Mohon pilih Area yang valid dari daftar saran yang tersedia.'
+                editIsManualArea
+                    ? (isEn ? 'Please enter the manual area name.' : 'Mohon isi nama area manual.')
+                    : (isEn
+                        ? 'Please choose a valid Area from the dropdown list or use Manual Input.'
+                        : 'Mohon pilih Area dari daftar saran atau gunakan Input Manual.')
             );
             editAreaInputRef.current?.focus();
             return;
@@ -2712,12 +2748,16 @@ export default function LeanIndex({
             return;
         }
 
-        const matchedArea = findMatchingAreaOption(formMainLoc, formArea);
+        const matchedArea = formIsManualArea
+            ? formArea.trim()
+            : findMatchingAreaOption(formMainLoc, formArea);
         if (!matchedArea) {
             setFormAreaError(
-                isEn
-                    ? 'Please choose a valid Area from the dropdown list.'
-                    : 'Mohon pilih Area yang valid dari daftar saran yang tersedia.'
+                formIsManualArea
+                    ? (isEn ? 'Please enter the manual area name.' : 'Mohon isi nama area manual.')
+                    : (isEn
+                        ? 'Please choose a valid Area from the dropdown list or use Manual Input.'
+                        : 'Mohon pilih Area dari daftar saran atau gunakan Input Manual.')
             );
             formAreaInputRef.current?.focus();
             return;
@@ -4208,6 +4248,7 @@ export default function LeanIndex({
                             filteredIssues={filteredIssues}
                             formatDeptDisplay={formatDeptDisplay}
                             formatRelativeTime={formatRelativeTime}
+                            getCollaboratorDeptsForIssue={getCollaboratorDeptsForIssue}
                             getEtaChipClasses={getEtaChipClasses}
                             isDark={isDark}
                             isDetailModalClosing={isDetailModalClosing}
@@ -4231,6 +4272,7 @@ export default function LeanIndex({
                             filteredIssues={filteredIssues}
                             formatDeptDisplay={formatDeptDisplay}
                             formatRelativeTime={formatRelativeTime}
+                            getCollaboratorDeptsForIssue={getCollaboratorDeptsForIssue}
                             getEtaChipClasses={getEtaChipClasses}
                             isDark={isDark}
                             isDetailModalClosing={isDetailModalClosing}
@@ -4255,6 +4297,7 @@ export default function LeanIndex({
                         filteredIssues={filteredIssues}
                         formatDeptDisplay={formatDeptDisplay}
                         formatRelativeTime={formatRelativeTime}
+                        getCollaboratorDeptsForIssue={getCollaboratorDeptsForIssue}
                         getEtaChipClasses={getEtaChipClasses}
                         isCompactCard={isCompactCard}
                         isDark={isDark}
@@ -4297,6 +4340,8 @@ export default function LeanIndex({
                         handleReportMainLocChange={handleReportMainLocChange}
                         formArea={formArea}
                         handleReportAreaChange={handleReportAreaChange}
+                        formIsManualArea={formIsManualArea}
+                        setFormIsManualArea={setFormIsManualArea}
                         formSpecificLoc={formSpecificLoc}
                         setFormSpecificLoc={setFormSpecificLoc}
                         formAreaInputRef={formAreaInputRef}
@@ -4377,6 +4422,8 @@ export default function LeanIndex({
                         handleEditMainLocChange={handleEditMainLocChange}
                         editArea={editArea}
                         handleEditAreaChange={handleEditAreaChange}
+                        editIsManualArea={editIsManualArea}
+                        setEditIsManualArea={setEditIsManualArea}
                         editSpecificLoc={editSpecificLoc}
                         setEditSpecificLoc={setEditSpecificLoc}
                         editAreaInputRef={editAreaInputRef}

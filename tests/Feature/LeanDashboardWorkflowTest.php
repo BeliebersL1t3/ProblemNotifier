@@ -235,7 +235,14 @@ class LeanDashboardWorkflowTest extends TestCase
         $this->assertEquals('Stok gudang kosong, menunggu pengiriman boat dari Batam.', $issue->pending_reason);
         $this->assertEquals($firstPendingSince->toIso8601String(), $issue->pending_since->toIso8601String());
 
-        // Phase 4: Resolve without photo (optional photo, required note) and adding 4th contributor Doni
+        // Phase 4: Resume from Pending to In Progress before Resolve (4th contributor Doni joins at Resolve)
+        $this->actingAs($engUser)
+            ->withServerVariables(['REMOTE_ADDR' => '127.0.0.1'])
+            ->postJson("/lapangan/issues/{$issue->id}/claim", [
+                'workers' => ['Budi', 'Citra'],
+            ])
+            ->assertStatus(200);
+
         $this->actingAs($engUser)
             ->withServerVariables(['REMOTE_ADDR' => '127.0.0.1'])
             ->postJson("/lapangan/issues/{$issue->id}/resolve", [
@@ -277,7 +284,22 @@ class LeanDashboardWorkflowTest extends TestCase
         $itUser = $this->makeUser('department', 'IT', 'Spv IT');
         $issue = $this->makeEngineerIssue();
 
-        // Can go Pending directly from Open
+        // Open -> Pending is blocked by strict workflow (must claim/In Progress first)
+        $this->actingAs($engUser)
+            ->withServerVariables(['REMOTE_ADDR' => '127.0.0.1'])
+            ->postJson("/lapangan/issues/{$issue->id}/pending", [
+                'reason' => 'Menunggu konfirmasi lokasi kamar tamu',
+            ])
+            ->assertStatus(422);
+
+        // Claim first (Open -> In Progress), then Pending
+        $this->actingAs($engUser)
+            ->withServerVariables(['REMOTE_ADDR' => '127.0.0.1'])
+            ->postJson("/lapangan/issues/{$issue->id}/claim", [
+                'workers' => ['Hendra'],
+            ])
+            ->assertStatus(200);
+
         $this->actingAs($engUser)
             ->withServerVariables(['REMOTE_ADDR' => '127.0.0.1'])
             ->postJson("/lapangan/issues/{$issue->id}/pending", [
@@ -297,8 +319,9 @@ class LeanDashboardWorkflowTest extends TestCase
             ->assertStatus(200);
 
         $issue->refresh();
-        $this->assertEquals('progress', $issue->progress_logs[1]['type']);
-        $this->assertTrue($issue->progress_logs[1]['notified_wa']);
+        $latestLog = $issue->progress_logs[count($issue->progress_logs) - 1];
+        $this->assertEquals('progress', $latestLog['type']);
+        $this->assertTrue($latestLog['notified_wa']);
 
         // Cannot transfer to same single department
         $this->actingAs($engUser)
@@ -481,7 +504,15 @@ class LeanDashboardWorkflowTest extends TestCase
             && ($req['departmentOnly'] ?? false) === true
             && str_contains($req['message'] ?? '', 'Menunggu freon R32 dari gudang'));
 
-        // 5. Dashboard Resolve -> DM + /notify group (Dept + Location + Broadcast with contributors)
+        // 5. Resume from Pending -> In Progress before Resolve
+        $this->actingAs($engUser)
+            ->withServerVariables(['REMOTE_ADDR' => '127.0.0.1'])
+            ->postJson("/lapangan/issues/{$issue->id}/claim", [
+                'workers' => ['Budi', 'Citra', 'Doni'],
+            ])
+            ->assertStatus(200);
+
+        // Dashboard Resolve -> DM + /notify group (Dept + Location + Broadcast with contributors)
         $this->actingAs($engUser)
             ->withServerVariables(['REMOTE_ADDR' => '127.0.0.1'])
             ->postJson("/lapangan/issues/{$issue->id}/resolve", [

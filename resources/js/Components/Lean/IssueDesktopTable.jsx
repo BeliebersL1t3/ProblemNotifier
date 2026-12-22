@@ -15,6 +15,7 @@ export default function IssueDesktopTable({
     filteredIssues,
     formatDeptDisplay,
     formatRelativeTime,
+    getCollaboratorDeptsForIssue,
     getEtaChipClasses,
     isDark,
     isDetailModalClosing,
@@ -114,24 +115,40 @@ export default function IssueDesktopTable({
                                 )}
 
                                 {/* DEPARTEMEN TUJUAN */}
-                                {visibleColumns.dept && (
-                                    <td className="py-2 px-2 whitespace-nowrap">
-                                        <div className="flex flex-wrap gap-1">
-                                            {(issue.target_departments || []).map((dept) => (
-                                                <span
-                                                    key={dept}
-                                                    className={`px-2 py-0.5 rounded text-[9.5px] font-semibold border ${
-                                                        isDark
-                                                            ? 'bg-slate-800/80 border-slate-700/80 text-slate-200'
-                                                            : 'bg-slate-100 border-slate-300 text-slate-800'
-                                                    }`}
-                                                >
-                                                    {formatDeptDisplay(dept)}
-                                                </span>
-                                            ))}
-                                        </div>
-                                    </td>
-                                )}
+                                {visibleColumns.dept && (() => {
+                                    const collabDepts = getCollaboratorDeptsForIssue ? getCollaboratorDeptsForIssue(issue) : [];
+                                    return (
+                                        <td className="py-2 px-2 whitespace-nowrap">
+                                            <div className="flex flex-wrap gap-1">
+                                                {(issue.target_departments || []).map((dept) => (
+                                                    <span
+                                                        key={dept}
+                                                        className={`px-2 py-0.5 rounded text-[9.5px] font-semibold border ${
+                                                            isDark
+                                                                ? 'bg-slate-800/80 border-slate-700/80 text-slate-200'
+                                                                : 'bg-slate-100 border-slate-300 text-slate-800'
+                                                        }`}
+                                                    >
+                                                        {formatDeptDisplay(dept)}
+                                                    </span>
+                                                ))}
+                                                {collabDepts.map((dept) => (
+                                                    <span
+                                                        key={`collab-${dept}`}
+                                                        title={isEn ? 'Collaborator department (read-only)' : 'Departemen kolaborator pendukung'}
+                                                        className={`px-1.5 py-0.5 rounded text-[9.5px] font-semibold border ${
+                                                            isDark
+                                                                ? 'bg-sky-950/50 border-sky-600/50 text-sky-300'
+                                                                : 'bg-sky-50 border-sky-300 text-sky-800'
+                                                        }`}
+                                                    >
+                                                        + {formatDeptDisplay(dept)}
+                                                    </span>
+                                                ))}
+                                            </div>
+                                        </td>
+                                    );
+                                })()}
 
                                 {/* NAMA PELAPOR */}
                                 {visibleColumns.reporter && (

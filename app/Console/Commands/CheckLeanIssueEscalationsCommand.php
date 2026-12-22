@@ -4,6 +4,7 @@ namespace App\Console\Commands;
 
 use App\Http\Controllers\LeanController;
 use App\Models\LeanIssue;
+use App\Services\ReporterWhatsAppOutboxService;
 use App\Services\TicketNotificationService;
 use Illuminate\Console\Command;
 use Illuminate\Support\Carbon;
@@ -87,15 +88,16 @@ class CheckLeanIssueEscalationsCommand extends Command
                     'workersLine'   => $workersLine,
                 ]);
 
-                if ($spvResult['sent']) {
+                if ($spvResult['sent'] || !empty($spvResult['queued'])) {
                     $recipientNames = !empty($spvResult['recipients']) ? implode(', ', $spvResult['recipients']) : 'Supervisor';
                     $targetRoleLabel = $spvResult['is_fallback'] ? 'Admin (Failover Supervisor)' : 'Supervisor';
+                    $deliverySuffix = $spvResult['sent'] ? 'terkirim otomatis' : 'diantrekan otomatis (bot offline)';
                     $escalationEntry = [
                         'id'         => uniqid('log_', true),
                         'type'       => 'escalation_group',
                         'actor'      => 'Sistem Timer Otomatis',
                         'actor_dept' => $deptDisplay,
-                        'message'    => "Eskalasi 1 jam tanpa kabar ({$idleFormatted}) terkirim otomatis ke WhatsApp {$targetRoleLabel} ({$recipientNames}).",
+                        'message'    => "Eskalasi 1 jam tanpa kabar ({$idleFormatted}) {$deliverySuffix} ke WhatsApp {$targetRoleLabel} ({$recipientNames}).",
                         'created_at' => $now->copy()->setTimezone('Asia/Jakarta')->toIso8601String(),
                     ];
 
@@ -151,21 +153,35 @@ class CheckLeanIssueEscalationsCommand extends Command
                     . "🔗 *Tinjau Tiket:* {$tailscaleLink}";
 
                 $anyOwnerDelivered = false;
+                $anyOwnerQueued = false;
+                $outbox = app(ReporterWhatsAppOutboxService::class);
                 foreach ($ownerPhones as $phone) {
-                    if (TicketNotificationService::sendWhatsApp($phone, $ownerMessage)) {
+                    $ownerRes = $outbox->dispatchOrQueueDirect(
+                        $phone,
+                        $ownerMessage,
+                        'escalation_owner',
+                        $issue->id,
+                        null,
+                        $now
+                    );
+                    if ($ownerRes['sent']) {
                         $anyOwnerDelivered = true;
+                    } elseif ($ownerRes['status'] === 'pending') {
+                        $anyOwnerQueued = true;
+                        Log::warning("[lean:check-escalations] Queued 3h owner escalation to {$phone} for ticket #{$issueCode} (ID {$issue->id}) while bot offline.");
                     } else {
                         Log::warning("[lean:check-escalations] Failed sending 3h owner escalation to {$phone} for ticket #{$issueCode} (ID {$issue->id}).");
                     }
                 }
 
-                if ($anyOwnerDelivered) {
+                if ($anyOwnerDelivered || $anyOwnerQueued) {
+                    $ownerDeliverySuffix = $anyOwnerDelivered ? 'terkirim otomatis' : 'diantrekan otomatis (bot offline)';
                     $ownerEntry = [
                         'id'         => uniqid('log_', true),
                         'type'       => 'escalation_owner',
                         'actor'      => 'Sistem Timer Otomatis',
                         'actor_dept' => 'Owner',
-                        'message'    => "Eskalasi 3 jam tanpa kabar ({$idleFormatted}) terkirim otomatis ke WhatsApp Owner.",
+                        'message'    => "Eskalasi 3 jam tanpa kabar ({$idleFormatted}) {$ownerDeliverySuffix} ke WhatsApp Owner.",
                         'created_at' => $now->copy()->setTimezone('Asia/Jakarta')->toIso8601String(),
                     ];
 
@@ -221,17 +237,18 @@ class CheckLeanIssueEscalationsCommand extends Command
             }
 
             $spvPendingRes = TicketNotificationService::notifySupervisorStalePending($pendingIssue, $pendingHours);
-            if ($spvPendingRes['sent']) {
+            if ($spvPendingRes['sent'] || !empty($spvPendingRes['queued'])) {
                 $recipientNames = !empty($spvPendingRes['recipients']) ? implode(', ', $spvPendingRes['recipients']) : 'Supervisor';
                 $targetDepts = is_array($pendingIssue->target_departments) && !empty($pendingIssue->target_departments)
                     ? implode(', ', $pendingIssue->target_departments)
                     : 'Umum';
+                $pendingDeliverySuffix = $spvPendingRes['sent'] ? 'terkirim otomatis' : 'diantrekan otomatis (bot offline)';
                 $pendingEntry = [
                     'id'         => uniqid('log_', true),
                     'type'       => 'pending_reminder',
                     'actor'      => 'Sistem Timer Otomatis',
                     'actor_dept' => $targetDepts,
-                    'message'    => "Pengingat Pending {$pendingHours} jam terkirim otomatis ke WhatsApp Supervisor ({$recipientNames}).",
+                    'message'    => "Pengingat Pending {$pendingHours} jam {$pendingDeliverySuffix} ke WhatsApp Supervisor ({$recipientNames}).",
                     'created_at' => $now->copy()->setTimezone('Asia/Jakarta')->toIso8601String(),
                 ];
 

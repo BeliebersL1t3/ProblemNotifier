@@ -98,6 +98,7 @@ export default function LeanMap({
     const [formTargetDept, setFormTargetDept] = useState('');
     const [formMainLoc, setFormMainLoc] = useState('TPI');
     const [formArea, setFormArea] = useState('');
+    const [formIsManualArea, setFormIsManualArea] = useState(false);
     const [formAreaOrigin, setFormAreaOrigin] = useState(null);
     const [formSpecificLoc, setFormSpecificLoc] = useState('');
     const [formAutoSpecificText, setFormAutoSpecificText] = useState('');
@@ -233,6 +234,7 @@ export default function LeanMap({
     const resetReportForm = () => {
         setFormTargetDept('');
         setFormArea('');
+        setFormIsManualArea(false);
         setFormAreaOrigin(null);
         setFormSpecificLoc('');
         setFormAutoSpecificText('');
@@ -472,12 +474,16 @@ export default function LeanMap({
             return;
         }
 
-        const matchedArea = findMatchingAreaOption(formMainLoc, formArea);
+        const matchedArea = formIsManualArea
+            ? formArea.trim()
+            : findMatchingAreaOption(formMainLoc, formArea);
         if (!matchedArea) {
             setFormAreaError(
-                isEn
-                    ? 'Please choose a valid Area from the dropdown list.'
-                    : 'Mohon pilih Area yang valid dari daftar saran yang tersedia.'
+                formIsManualArea
+                    ? (isEn ? 'Please enter the manual area name.' : 'Mohon isi nama area manual.')
+                    : (isEn
+                        ? 'Please choose a valid Area from the dropdown list or use Manual Input.'
+                        : 'Mohon pilih Area dari daftar saran atau gunakan Input Manual.')
             );
             formAreaInputRef.current?.focus();
             return;
@@ -800,6 +806,8 @@ export default function LeanMap({
                                             onChangeMainLoc={handleFormMainLocChange}
                                             selectedArea={formArea}
                                             onChangeSelectedArea={handleFormAreaChange}
+                                            isManualArea={formIsManualArea}
+                                            onChangeIsManualArea={setFormIsManualArea}
                                             specificLoc={formSpecificLoc}
                                             onChangeSpecificLoc={setFormSpecificLoc}
                                             isDark={isDark}

@@ -26,6 +26,8 @@ export default function EditIssueModal({
     handleEditMainLocChange,
     editArea,
     handleEditAreaChange,
+    editIsManualArea,
+    setEditIsManualArea,
     editSpecificLoc,
     setEditSpecificLoc,
     editAreaInputRef,
@@ -145,6 +147,8 @@ export default function EditIssueModal({
                                 onChangeMainLoc={handleEditMainLocChange}
                                 selectedArea={editArea}
                                 onChangeSelectedArea={handleEditAreaChange}
+                                isManualArea={editIsManualArea}
+                                onChangeIsManualArea={setEditIsManualArea}
                                 specificLoc={editSpecificLoc}
                                 onChangeSpecificLoc={setEditSpecificLoc}
                                 isDark={isDark}

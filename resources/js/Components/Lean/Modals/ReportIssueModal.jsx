@@ -37,6 +37,8 @@ export default function ReportIssueModal({
     handleReportMainLocChange,
     formArea,
     handleReportAreaChange,
+    formIsManualArea,
+    setFormIsManualArea,
     formSpecificLoc,
     setFormSpecificLoc,
     formAreaInputRef,
@@ -200,6 +202,8 @@ export default function ReportIssueModal({
                             onChangeMainLoc={handleReportMainLocChange}
                             selectedArea={formArea}
                             onChangeSelectedArea={handleReportAreaChange}
+                            isManualArea={formIsManualArea}
+                            onChangeIsManualArea={setFormIsManualArea}
                             specificLoc={formSpecificLoc}
                             onChangeSpecificLoc={setFormSpecificLoc}
                             isDark={isDark}

@@ -28,6 +28,7 @@ export default function IssueCardGrid({
     filteredIssues,
     formatDeptDisplay,
     formatRelativeTime,
+    getCollaboratorDeptsForIssue,
     getEtaChipClasses,
     isCompactCard,
     isDark,
@@ -401,25 +402,50 @@ export default function IssueCardGrid({
                                     </div>
                                 )}
 
-                                {/* Creator Department (Dept Pembuat) */}
-                                {visibleColumns.dept && (
-                                    <div className={`mt-auto pt-2 border-t flex flex-wrap items-center gap-1.5 ${
-                                        isDark ? 'border-slate-700/60' : 'border-slate-200'
-                                    }`}>
-                                        <span className={`text-[10px] font-semibold ${isDark ? 'text-slate-400' : 'text-slate-500'}`}>
-                                            {isEn ? 'Creator Dept:' : 'Dept Pembuat:'}
-                                        </span>
-                                        <div
-                                            className={`inline-flex items-center gap-1 px-1.5 py-0.5 rounded text-[10px] font-semibold border transition-colors shadow-2xs ${
-                                                isDark
-                                                    ? 'bg-slate-800/80 border-slate-700/80 text-slate-200'
-                                                    : 'bg-slate-100 border-slate-300 text-slate-800'
-                                            }`}
-                                        >
-                                            <span>{issue.reporter_dept ? formatDeptDisplay(issue.reporter_dept) : (isEn ? 'Staff' : 'Staf')}</span>
+                                {/* Assigned Dept, Collaborator Dept(s) & Creator Dept */}
+                                {visibleColumns.dept && (() => {
+                                    const collabDepts = getCollaboratorDeptsForIssue ? getCollaboratorDeptsForIssue(issue) : [];
+                                    return (
+                                        <div className={`mt-auto pt-2 border-t flex flex-wrap items-center gap-1.5 ${
+                                            isDark ? 'border-slate-700/60' : 'border-slate-200'
+                                        }`}>
+                                            {(issue.target_departments || []).map((dept) => (
+                                                <div
+                                                    key={`target-${dept}`}
+                                                    className={`inline-flex items-center gap-1 px-1.5 py-0.5 rounded text-[10px] font-semibold border transition-colors shadow-2xs ${
+                                                        isDark
+                                                            ? 'bg-emerald-950/50 border-emerald-700/60 text-emerald-200'
+                                                            : 'bg-emerald-50 border-emerald-300 text-emerald-800'
+                                                    }`}
+                                                    title={isEn ? 'Assigned Department (owns workflow actions)' : 'Departemen Ditugaskan (pemegang hak aksi)'}
+                                                >
+                                                    <span>{formatDeptDisplay(dept)}</span>
+                                                </div>
+                                            ))}
+                                            {collabDepts.map((dept) => (
+                                                <div
+                                                    key={`collab-${dept}`}
+                                                    className={`inline-flex items-center gap-1 px-1.5 py-0.5 rounded text-[10px] font-semibold border transition-colors shadow-2xs ${
+                                                        isDark
+                                                            ? 'bg-sky-950/50 border-sky-600/50 text-sky-300'
+                                                            : 'bg-sky-50 border-sky-300 text-sky-800'
+                                                    }`}
+                                                    title={isEn ? 'Supporting collaborator department (read-only on workflow)' : 'Departemen kolaborator pendukung (tidak mengubah hak aksi utama)'}
+                                                >
+                                                    <span>+ {formatDeptDisplay(dept)}</span>
+                                                </div>
+                                            ))}
+                                            {issue.reporter_dept && (
+                                                <span
+                                                    className={`text-[10px] ${isDark ? 'text-slate-400' : 'text-slate-500'}`}
+                                                    title={isEn ? 'Creator Department' : 'Departemen Pembuat'}
+                                                >
+                                                    {isEn ? 'by' : 'dari'} {formatDeptDisplay(issue.reporter_dept)}
+                                                </span>
+                                            )}
                                         </div>
-                                    </div>
-                                )}
+                                    );
+                                })()}
                             </div>
                         </div>
 

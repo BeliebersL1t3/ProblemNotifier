@@ -1446,7 +1446,8 @@ class UserController extends Controller
         $sentViaWhatsapp = false;
         if (!empty($user->whatsapp_number)) {
             try {
-                $sentViaWhatsapp = TicketNotificationService::sendWhatsApp($user->whatsapp_number, $message);
+                // Never queue plain-text login credentials into the offline outbox (email fallback handles delivery)
+                $sentViaWhatsapp = TicketNotificationService::sendWhatsApp($user->whatsapp_number, $message, queueOnFailure: false, eventType: 'credentials');
                 if ($sentViaWhatsapp) {
                     Log::info("Login credentials sent via WhatsApp to +{$user->whatsapp_number} for user #{$user->id}");
                 }

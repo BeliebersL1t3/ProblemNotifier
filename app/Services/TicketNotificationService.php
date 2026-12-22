@@ -171,22 +171,49 @@ class TicketNotificationService
     }
 
     /**
-     * Send direct WhatsApp message via bot
+     * Send direct WhatsApp message via bot, queueing into the 72h outbox on transient/offline failure unless disabled.
      */
-    public static function sendWhatsApp(string $phone, string $message): bool
-    {
-        return self::sendWhatsAppDetailed($phone, $message)['ok'];
+    public static function sendWhatsApp(
+        string $phone,
+        string $message,
+        bool $queueOnFailure = true,
+        string $eventType = 'direct',
+        ?int $leanIssueId = null
+    ): bool {
+        $res = self::sendWhatsAppDetailed($phone, $message);
+        if (!$res['ok'] && !$res['permanent'] && $queueOnFailure) {
+            try {
+                app(ReporterWhatsAppOutboxService::class)->enqueueDirect(
+                    $phone,
+                    $message,
+                    $eventType,
+                    $leanIssueId,
+                    null,
+                    now(),
+                    $res['error']
+                );
+            } catch (\Throwable $e) {
+                Log::warning('Failed queueing offline direct WhatsApp message: ' . $e->getMessage());
+            }
+        }
+        return $res['ok'];
     }
 
     /**
-     * Send group WhatsApp notification via bot (/notify endpoint).
-     * Supports targeting departments, location groups, and broadcast generalGroupId fallback.
+     * Send group WhatsApp notification via bot (/notify endpoint) with detailed failure metadata.
+     *
+     * @return array{ok: bool, permanent: bool, error: ?string, status: ?int}
      */
-    public static function sendWhatsAppGroup(array $payload): bool
+    public static function sendWhatsAppGroupDetailed(array $payload): array
     {
         $message = trim((string) ($payload['message'] ?? ''));
         if ($message === '') {
-            return false;
+            return [
+                'ok'        => false,
+                'permanent' => true,
+                'error'     => 'Pesan grup WhatsApp kosong.',
+                'status'    => null,
+            ];
         }
 
         try {
@@ -194,16 +221,65 @@ class TicketNotificationService
                 'X-Bot-Key' => config('services.bot.api_key'),
             ])->connectTimeout(2)->timeout(8)->post(self::botBaseUrl() . '/notify', $payload);
 
-            if (!$response->successful()) {
-                Log::warning("WhatsApp group notification failed (HTTP {$response->status()}): " . mb_substr($response->body(), 0, 300));
-                return false;
+            if ($response->successful()) {
+                return [
+                    'ok'        => true,
+                    'permanent' => false,
+                    'error'     => null,
+                    'status'    => $response->status(),
+                ];
             }
 
-            return true;
+            $status = $response->status();
+            $bodySnippet = trim(mb_substr($response->body(), 0, 300));
+            $isPermanent = $status === 400;
+
+            Log::warning("WhatsApp group notification failed (HTTP {$status}): {$bodySnippet}");
+
+            return [
+                'ok'        => false,
+                'permanent' => $isPermanent,
+                'error'     => $bodySnippet !== '' ? "HTTP {$status}: {$bodySnippet}" : "HTTP {$status}",
+                'status'    => $status,
+            ];
         } catch (\Throwable $e) {
-            Log::warning("WhatsApp group notification skipped (bot offline / unreachable): " . $e->getMessage());
-            return false;
+            $errMsg = mb_substr($e->getMessage(), 0, 200);
+            Log::warning("WhatsApp group notification skipped (bot offline / unreachable): " . $errMsg);
+
+            return [
+                'ok'        => false,
+                'permanent' => false,
+                'error'     => $errMsg !== '' ? $errMsg : 'Bot WhatsApp offline atau tidak dapat dijangkau.',
+                'status'    => null,
+            ];
         }
+    }
+
+    /**
+     * Send group WhatsApp notification via bot (/notify endpoint).
+     * Supports targeting departments, location groups, and broadcast generalGroupId fallback.
+     */
+    public static function sendWhatsAppGroup(
+        array $payload,
+        bool $queueOnFailure = true,
+        string $eventType = 'group',
+        ?int $leanIssueId = null
+    ): bool {
+        $res = self::sendWhatsAppGroupDetailed($payload);
+        if (!$res['ok'] && !$res['permanent'] && $queueOnFailure) {
+            try {
+                app(ReporterWhatsAppOutboxService::class)->enqueueGroup(
+                    $payload,
+                    $eventType,
+                    $leanIssueId,
+                    now(),
+                    $res['error']
+                );
+            } catch (\Throwable $e) {
+                Log::warning('Failed queueing offline group WhatsApp message: ' . $e->getMessage());
+            }
+        }
+        return $res['ok'];
     }
 
     /**
@@ -439,6 +515,7 @@ class TicketNotificationService
         $notifiedUserIds = [];
         $notifiedNames = [];
         $anyDelivered = false;
+        $anyQueued = false;
         $anyFallback = false;
 
         foreach ($targetDepts as $targetDept) {
@@ -495,9 +572,19 @@ class TicketNotificationService
                          . "Mohon segera arahkan tim untuk memperbarui *Update Progres*, menandai *Pending* jika terkendala, atau *Selesai* di Telunas Issue Tracker. Jika masih tanpa kabar hingga *3 jam*, laporan akan otomatis diteruskan ke Owner.\n\n"
                          . "🔗 *Buka Tiket:* {$tailscaleLink}";
 
-                    if (self::sendWhatsApp($recipient->whatsapp_number, $msg)) {
+                    $dispatch = app(ReporterWhatsAppOutboxService::class)->dispatchOrQueueDirect(
+                        $recipient->whatsapp_number,
+                        $msg,
+                        'escalation_1h',
+                        $issue->id ?? null
+                    );
+                    if ($dispatch['sent']) {
                         $anyDelivered = true;
                         $notifiedNames[] = $spvName;
+                    } elseif ($dispatch['status'] === 'pending') {
+                        $anyQueued = true;
+                        $notifiedNames[] = $spvName;
+                        Log::warning("[Supervisor Escalation] Queued 1h DM for {$spvName} ({$recipient->whatsapp_number}) on ticket #{$issueCode} while bot offline.");
                     } else {
                         Log::warning("[Supervisor Escalation] Failed sending 1h DM to {$spvName} ({$recipient->whatsapp_number}) for ticket #{$issueCode}.");
                     }
@@ -507,6 +594,7 @@ class TicketNotificationService
 
         return [
             'sent'        => $anyDelivered,
+            'queued'      => $anyQueued,
             'recipients'  => $notifiedNames,
             'is_fallback' => $anyFallback,
         ];
@@ -534,6 +622,7 @@ class TicketNotificationService
         $notifiedUserIds = [];
         $notifiedNames = [];
         $anyDelivered = false;
+        $anyQueued = false;
 
         foreach ($targetDepts as $targetDept) {
             $resolved = self::resolveActiveSupervisors($targetDept);
@@ -584,9 +673,19 @@ class TicketNotificationService
                         . "⚠️ _{$flagText}_\n\n"
                         . "🔎 *Cek Audit Trail:* {$auditUrl}";
 
-                    if (self::sendWhatsApp($recipient->whatsapp_number, $msg)) {
+                    $dispatch = app(ReporterWhatsAppOutboxService::class)->dispatchOrQueueDirect(
+                        $recipient->whatsapp_number,
+                        $msg,
+                        'ticket_deleted_alert',
+                        $issue->id ?? null
+                    );
+                    if ($dispatch['sent']) {
                         $anyDelivered = true;
                         $notifiedNames[] = $spvName;
+                    } elseif ($dispatch['status'] === 'pending') {
+                        $anyQueued = true;
+                        $notifiedNames[] = $spvName;
+                        Log::warning("[Ticket Delete Audit Alert] Queued WA alert for {$spvName} ({$recipient->whatsapp_number}) on ticket #{$issueCode}.");
                     } else {
                         Log::warning("[Ticket Delete Audit Alert] Failed sending WA alert to {$spvName} ({$recipient->whatsapp_number}) for ticket #{$issueCode}.");
                     }
@@ -596,6 +695,7 @@ class TicketNotificationService
 
         return [
             'sent'       => $anyDelivered,
+            'queued'     => $anyQueued,
             'recipients' => $notifiedNames,
         ];
     }
@@ -621,6 +721,7 @@ class TicketNotificationService
         $notifiedUserIds = [];
         $notifiedNames = [];
         $anyDelivered = false;
+        $anyQueued = false;
         $anyFallback = false;
 
         foreach ($targetDepts as $targetDept) {
@@ -662,9 +763,19 @@ class TicketNotificationService
                         . "Mohon tinjau kembali apakah kendala sudah teratasi agar tim bisa *Lanjutkan Progress*, perbarui alasan pending, atau tandai *Selesai*.\n\n"
                         . "🔗 *Buka Tiket:* {$tailscaleLink}";
 
-                    if (self::sendWhatsApp($recipient->whatsapp_number, $msg)) {
+                    $dispatch = app(ReporterWhatsAppOutboxService::class)->dispatchOrQueueDirect(
+                        $recipient->whatsapp_number,
+                        $msg,
+                        'pending_reminder',
+                        $issue->id ?? null
+                    );
+                    if ($dispatch['sent']) {
                         $anyDelivered = true;
                         $notifiedNames[] = $spvName;
+                    } elseif ($dispatch['status'] === 'pending') {
+                        $anyQueued = true;
+                        $notifiedNames[] = $spvName;
+                        Log::warning("[Stale Pending Reminder] Queued WA reminder for {$spvName} ({$recipient->whatsapp_number}) on ticket #{$issueCode}.");
                     } else {
                         Log::warning("[Stale Pending Reminder] Failed sending WA reminder to {$spvName} ({$recipient->whatsapp_number}) for ticket #{$issueCode}.");
                     }
@@ -674,6 +785,7 @@ class TicketNotificationService
 
         return [
             'sent'        => $anyDelivered,
+            'queued'      => $anyQueued,
             'recipients'  => $notifiedNames,
             'is_fallback' => $anyFallback,
         ];

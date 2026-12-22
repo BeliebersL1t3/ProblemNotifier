@@ -11,7 +11,31 @@ use Illuminate\Support\Facades\Log;
 
 class ReporterWhatsAppOutboxService
 {
-    public const RETRY_WINDOW_HOURS = 24;
+    public const RETRY_WINDOW_HOURS = 72;
+
+    /**
+     * Event types whose reminders become obsolete if the issue is resolved/deleted/status-changed
+     * before the WhatsApp bot reconnects.
+     */
+    private const STALE_CHECK_EVENT_TYPES = [
+        'escalation_1h',
+        'escalation_owner',
+        'pending_reminder',
+    ];
+
+    /**
+     * Reporter lifecycle event types whose delayed notice uses "Waktu Perubahan Status:".
+     */
+    private const REPORTER_STATUS_EVENT_TYPES = [
+        'created',
+        'edit',
+        'claim',
+        'progress',
+        'pending',
+        'resolve',
+        'reopen',
+        'transfer',
+    ];
 
     /**
      * Attempt immediate delivery to reporter; if bot is offline/fails, persist into FIFO outbox
@@ -57,8 +81,10 @@ class ReporterWhatsAppOutboxService
             'lean_issue_id'     => $issue->id,
             'progress_log_id'   => $progressLogId,
             'event_type'        => $eventType,
+            'channel'           => 'direct',
             'phone'             => $phone,
             'message'           => $message,
+            'payload_json'      => null,
             'event_occurred_at' => $occurred,
             'status'            => $status,
             'attempts'          => 1,
@@ -83,11 +109,169 @@ class ReporterWhatsAppOutboxService
     }
 
     /**
-     * Inject the original status-change WIB timestamp into a delayed/retried notification message.
+     * Persist a failed direct WhatsApp notification (SPV, Owner, Admin, etc.) into the 72h FIFO outbox.
      */
-    public function appendDelayedTimestampToMessage(string $message, Carbon $occurredAt): string
+    public function enqueueDirect(
+        string $phone,
+        string $message,
+        string $eventType = 'direct',
+        ?int $leanIssueId = null,
+        ?string $progressLogId = null,
+        ?Carbon $occurredAt = null,
+        ?string $error = null,
+    ): PendingWhatsappNotification {
+        $appTz = config('app.timezone', 'UTC');
+        $occurred = ($occurredAt ?? now())->copy()->setTimezone($appTz);
+
+        return PendingWhatsappNotification::create([
+            'lean_issue_id'     => $leanIssueId,
+            'progress_log_id'   => $progressLogId,
+            'event_type'        => mb_substr(trim($eventType) ?: 'direct', 0, 32),
+            'channel'           => 'direct',
+            'phone'             => mb_substr(trim($phone), 0, 32),
+            'message'           => $message,
+            'payload_json'      => null,
+            'event_occurred_at' => $occurred,
+            'status'            => 'pending',
+            'attempts'          => 1,
+            'last_error'        => $error ?: 'Bot WhatsApp offline atau tidak dapat dijangkau.',
+            'expires_at'        => $occurred->copy()->addHours(self::RETRY_WINDOW_HOURS),
+        ]);
+    }
+
+    /**
+     * Persist a failed group WhatsApp notification payload into the 72h FIFO outbox.
+     */
+    public function enqueueGroup(
+        array $payload,
+        string $eventType = 'group',
+        ?int $leanIssueId = null,
+        ?Carbon $occurredAt = null,
+        ?string $error = null,
+    ): PendingWhatsappNotification {
+        $appTz = config('app.timezone', 'UTC');
+        $occurred = ($occurredAt ?? now())->copy()->setTimezone($appTz);
+        $message = (string) ($payload['message'] ?? '');
+
+        return PendingWhatsappNotification::create([
+            'lean_issue_id'     => $leanIssueId,
+            'progress_log_id'   => null,
+            'event_type'        => mb_substr(trim($eventType) ?: 'group', 0, 32),
+            'channel'           => 'group',
+            'phone'             => null,
+            'message'           => $message,
+            'payload_json'      => $payload,
+            'event_occurred_at' => $occurred,
+            'status'            => 'pending',
+            'attempts'          => 1,
+            'last_error'        => $error ?: 'Bot WhatsApp offline atau tidak dapat dijangkau.',
+            'expires_at'        => $occurred->copy()->addHours(self::RETRY_WINDOW_HOURS),
+        ]);
+    }
+
+    /**
+     * Attempt immediate direct delivery for non-reporter notifications (SPV, Owner, Admin);
+     * enqueue into the 72h FIFO outbox on transient/offline failure.
+     *
+     * @return array{sent: bool, status: string, notification_id: ?int, error: ?string}
+     */
+    public function dispatchOrQueueDirect(
+        string $phone,
+        string $message,
+        string $eventType = 'direct',
+        ?int $leanIssueId = null,
+        ?string $progressLogId = null,
+        ?Carbon $occurredAt = null,
+    ): array {
+        $res = TicketNotificationService::sendWhatsAppDetailed($phone, $message);
+        if ($res['ok']) {
+            return [
+                'sent'            => true,
+                'status'          => 'sent',
+                'notification_id' => null,
+                'error'           => null,
+            ];
+        }
+
+        if ($res['permanent']) {
+            return [
+                'sent'            => false,
+                'status'          => 'failed',
+                'notification_id' => null,
+                'error'           => $res['error'] ?: 'Pengiriman WhatsApp gagal permanen.',
+            ];
+        }
+
+        $record = $this->enqueueDirect(
+            $phone,
+            $message,
+            $eventType,
+            $leanIssueId,
+            $progressLogId,
+            $occurredAt,
+            $res['error']
+        );
+
+        return [
+            'sent'            => false,
+            'status'          => 'pending',
+            'notification_id' => $record->id,
+            'error'           => $res['error'],
+        ];
+    }
+
+    /**
+     * Attempt immediate group delivery; enqueue into the 72h FIFO outbox on transient/offline failure.
+     *
+     * @return array{sent: bool, status: string, notification_id: ?int, error: ?string}
+     */
+    public function dispatchOrQueueGroup(
+        array $payload,
+        string $eventType = 'group',
+        ?int $leanIssueId = null,
+        ?Carbon $occurredAt = null,
+    ): array {
+        $res = TicketNotificationService::sendWhatsAppGroupDetailed($payload);
+        if ($res['ok']) {
+            return [
+                'sent'            => true,
+                'status'          => 'sent',
+                'notification_id' => null,
+                'error'           => null,
+            ];
+        }
+
+        if ($res['permanent']) {
+            return [
+                'sent'            => false,
+                'status'          => 'failed',
+                'notification_id' => null,
+                'error'           => $res['error'] ?: 'Pengiriman WhatsApp grup gagal permanen.',
+            ];
+        }
+
+        $record = $this->enqueueGroup(
+            $payload,
+            $eventType,
+            $leanIssueId,
+            $occurredAt,
+            $res['error']
+        );
+
+        return [
+            'sent'            => false,
+            'status'          => 'pending',
+            'notification_id' => $record->id,
+            'error'           => $res['error'],
+        ];
+    }
+
+    /**
+     * Inject the original WIB timestamp into a delayed/retried notification message.
+     */
+    public function appendDelayedTimestampToMessage(string $message, Carbon $occurredAt, ?string $eventType = null): string
     {
-        if (str_contains($message, 'Waktu Perubahan Status:')) {
+        if (str_contains($message, 'Waktu Perubahan Status:') || str_contains($message, 'Waktu Kejadian:')) {
             return $message;
         }
 
@@ -100,7 +284,11 @@ class ReporterWhatsAppOutboxService
         $monthName = $months[(int) $wib->format('n')] ?? $wib->format('M');
         $formattedTime = $wib->format('d') . ' ' . $monthName . ' ' . $wib->format('Y, H.i') . ' WIB';
 
-        $delayedLine = "🕒 *Waktu Perubahan Status:* {$formattedTime} _(notifikasi tertunda saat WhatsApp kembali aktif)_";
+        $label = ($eventType === null || in_array($eventType, self::REPORTER_STATUS_EVENT_TYPES, true))
+            ? 'Waktu Perubahan Status:'
+            : 'Waktu Kejadian:';
+
+        $delayedLine = "🕒 *{$label}* {$formattedTime} _(notifikasi tertunda saat WhatsApp kembali aktif)_";
 
         $linkPos = strrpos($message, "\n\n🔗");
         if ($linkPos !== false) {
@@ -111,9 +299,9 @@ class ReporterWhatsAppOutboxService
     }
 
     /**
-     * Flush queued reporter notifications in chronological FIFO order.
+     * Flush queued WhatsApp notifications (direct & group) in chronological FIFO order.
      *
-     * @return array{skipped: bool, sent: int, failed: int, still_pending: int}
+     * @return array{skipped: bool, sent: int, failed: int, stale_skipped: int, still_pending: int}
      */
     public function flushPending(int $limit = 50, ?int $delayMs = null): array
     {
@@ -126,12 +314,14 @@ class ReporterWhatsAppOutboxService
                 'skipped'       => true,
                 'sent'          => 0,
                 'failed'        => 0,
+                'stale_skipped' => 0,
                 'still_pending' => 0,
             ];
         }
 
         $sentCount = 0;
         $failedCount = 0;
+        $staleSkippedCount = 0;
         $stillPendingCount = 0;
 
         try {
@@ -140,25 +330,27 @@ class ReporterWhatsAppOutboxService
                 ->where('updated_at', '<', now()->subMinutes(3))
                 ->update(['status' => 'pending']);
 
-            // 2. Expire notifications that have exceeded the 24-hour retry window
+            // 2. Expire notifications that have exceeded the 3-day (72-hour) retry window
             $expiredRows = PendingWhatsappNotification::where('status', 'pending')
                 ->whereNotNull('expires_at')
                 ->where('expires_at', '<=', now())
                 ->get();
 
             foreach ($expiredRows as $expired) {
-                $expireMsg = 'Melewati batas waktu pengiriman ulang 24 jam.';
+                $expireMsg = 'Melewati batas waktu pengiriman ulang 3 hari (72 jam).';
                 $expired->forceFill([
                     'status'     => 'failed',
                     'last_error' => $expireMsg,
                 ])->save();
 
-                $this->syncIssueLogWaStatus($expired->lean_issue_id, $expired->progress_log_id, [
-                    'notified_wa'        => false,
-                    'wa_status'          => 'failed',
-                    'wa_error'           => $expireMsg,
-                    'wa_notification_id' => $expired->id,
-                ]);
+                if ($expired->lean_issue_id && $expired->progress_log_id) {
+                    $this->syncIssueLogWaStatus($expired->lean_issue_id, $expired->progress_log_id, [
+                        'notified_wa'        => false,
+                        'wa_status'          => 'failed',
+                        'wa_error'           => $expireMsg,
+                        'wa_notification_id' => $expired->id,
+                    ]);
+                }
                 $failedCount++;
             }
 
@@ -185,9 +377,36 @@ class ReporterWhatsAppOutboxService
 
             $totalClaimed = $claimed->count();
             foreach ($claimed as $index => $item) {
+                // Auto-skip obsolete escalation/pending reminders if ticket already resolved/deleted/changed
+                if ($item->lean_issue_id && in_array($item->event_type, self::STALE_CHECK_EVENT_TYPES, true)) {
+                    $issueCheck = LeanIssue::withTrashed()->find($item->lean_issue_id);
+                    $isStale = !$issueCheck
+                        || $issueCheck->trashed()
+                        || $issueCheck->status === 'resolved'
+                        || ($item->event_type === 'pending_reminder' && $issueCheck->status !== 'pending');
+
+                    if ($isStale) {
+                        $item->forceFill([
+                            'status'     => 'skipped',
+                            'last_error' => 'Dibatalkan otomatis karena tiket sudah selesai/dihapus/berubah status sebelum bot aktif.',
+                        ])->save();
+                        $staleSkippedCount++;
+                        continue;
+                    }
+                }
+
                 $occurredAt = $item->event_occurred_at ?? $item->created_at ?? now();
-                $payloadMessage = $this->appendDelayedTimestampToMessage($item->message, $occurredAt);
-                $res = TicketNotificationService::sendWhatsAppDetailed($item->phone, $payloadMessage);
+                $channel = $item->channel ?: 'direct';
+
+                if ($channel === 'group') {
+                    $payload = is_array($item->payload_json) ? $item->payload_json : [];
+                    $baseMessage = (string) ($payload['message'] ?? $item->message);
+                    $payload['message'] = $this->appendDelayedTimestampToMessage($baseMessage, $occurredAt, $item->event_type);
+                    $res = TicketNotificationService::sendWhatsAppGroupDetailed($payload);
+                } else {
+                    $payloadMessage = $this->appendDelayedTimestampToMessage((string) $item->message, $occurredAt, $item->event_type);
+                    $res = TicketNotificationService::sendWhatsAppDetailed((string) $item->phone, $payloadMessage);
+                }
 
                 if ($res['ok']) {
                     $sentAt = now(config('app.timezone', 'UTC'));
@@ -198,14 +417,16 @@ class ReporterWhatsAppOutboxService
                         'last_error' => null,
                     ])->save();
 
-                    $this->syncIssueLogWaStatus($item->lean_issue_id, $item->progress_log_id, [
-                        'notified_wa'        => true,
-                        'wa_status'          => 'sent',
-                        'wa_sent_at'         => $sentAt->copy()->timezone('Asia/Jakarta')->toIso8601String(),
-                        'wa_was_delayed'     => true,
-                        'wa_error'           => null,
-                        'wa_notification_id' => $item->id,
-                    ]);
+                    if ($item->lean_issue_id && $item->progress_log_id) {
+                        $this->syncIssueLogWaStatus($item->lean_issue_id, $item->progress_log_id, [
+                            'notified_wa'        => true,
+                            'wa_status'          => 'sent',
+                            'wa_sent_at'         => $sentAt->copy()->timezone('Asia/Jakarta')->toIso8601String(),
+                            'wa_was_delayed'     => true,
+                            'wa_error'           => null,
+                            'wa_notification_id' => $item->id,
+                        ]);
+                    }
 
                     $sentCount++;
 
@@ -217,19 +438,21 @@ class ReporterWhatsAppOutboxService
 
                 $isExpiredNow = $item->expires_at && $item->expires_at->isPast();
                 if ($res['permanent'] || $isExpiredNow) {
-                    $err = $res['error'] ?: ($isExpiredNow ? 'Melewati batas waktu pengiriman ulang 24 jam.' : 'Pengiriman WhatsApp gagal permanen.');
+                    $err = $res['error'] ?: ($isExpiredNow ? 'Melewati batas waktu pengiriman ulang 3 hari (72 jam).' : 'Pengiriman WhatsApp gagal permanen.');
                     $item->forceFill([
                         'status'     => 'failed',
                         'attempts'   => ((int) $item->attempts) + 1,
                         'last_error' => $err,
                     ])->save();
 
-                    $this->syncIssueLogWaStatus($item->lean_issue_id, $item->progress_log_id, [
-                        'notified_wa'        => false,
-                        'wa_status'          => 'failed',
-                        'wa_error'           => $err,
-                        'wa_notification_id' => $item->id,
-                    ]);
+                    if ($item->lean_issue_id && $item->progress_log_id) {
+                        $this->syncIssueLogWaStatus($item->lean_issue_id, $item->progress_log_id, [
+                            'notified_wa'        => false,
+                            'wa_status'          => 'failed',
+                            'wa_error'           => $err,
+                            'wa_notification_id' => $item->id,
+                        ]);
+                    }
 
                     $failedCount++;
                     continue;
@@ -266,6 +489,7 @@ class ReporterWhatsAppOutboxService
             'skipped'       => false,
             'sent'          => $sentCount,
             'failed'        => $failedCount,
+            'stale_skipped' => $staleSkippedCount,
             'still_pending' => $stillPendingCount,
         ];
     }
@@ -303,8 +527,15 @@ class ReporterWhatsAppOutboxService
         }
 
         $occurredAt = $locked->event_occurred_at ?? $locked->created_at ?? now();
-        $payloadMessage = $this->appendDelayedTimestampToMessage($locked->message, $occurredAt);
-        $res = TicketNotificationService::sendWhatsAppDetailed($locked->phone, $payloadMessage);
+        if (($locked->channel ?: 'direct') === 'group') {
+            $payload = is_array($locked->payload_json) ? $locked->payload_json : [];
+            $baseMessage = (string) ($payload['message'] ?? $locked->message);
+            $payload['message'] = $this->appendDelayedTimestampToMessage($baseMessage, $occurredAt, $locked->event_type);
+            $res = TicketNotificationService::sendWhatsAppGroupDetailed($payload);
+        } else {
+            $payloadMessage = $this->appendDelayedTimestampToMessage((string) $locked->message, $occurredAt, $locked->event_type);
+            $res = TicketNotificationService::sendWhatsAppDetailed((string) $locked->phone, $payloadMessage);
+        }
 
         if ($res['ok']) {
             $sentAt = now(config('app.timezone', 'UTC'));
@@ -315,14 +546,16 @@ class ReporterWhatsAppOutboxService
                 'last_error' => null,
             ])->save();
 
-            $this->syncIssueLogWaStatus($issue->id, $locked->progress_log_id, [
-                'notified_wa'        => true,
-                'wa_status'          => 'sent',
-                'wa_sent_at'         => $sentAt->copy()->timezone('Asia/Jakarta')->toIso8601String(),
-                'wa_was_delayed'     => true,
-                'wa_error'           => null,
-                'wa_notification_id' => $locked->id,
-            ]);
+            if ($locked->progress_log_id) {
+                $this->syncIssueLogWaStatus($issue->id, $locked->progress_log_id, [
+                    'notified_wa'        => true,
+                    'wa_status'          => 'sent',
+                    'wa_sent_at'         => $sentAt->copy()->timezone('Asia/Jakarta')->toIso8601String(),
+                    'wa_was_delayed'     => true,
+                    'wa_error'           => null,
+                    'wa_notification_id' => $locked->id,
+                ]);
+            }
 
             return [
                 'sent'         => true,
@@ -341,12 +574,14 @@ class ReporterWhatsAppOutboxService
             'expires_at' => $res['permanent'] ? $locked->expires_at : now()->addHours(self::RETRY_WINDOW_HOURS),
         ])->save();
 
-        $this->syncIssueLogWaStatus($issue->id, $locked->progress_log_id, [
-            'notified_wa'        => false,
-            'wa_status'          => $newStatus,
-            'wa_error'           => $err,
-            'wa_notification_id' => $locked->id,
-        ]);
+        if ($locked->progress_log_id) {
+            $this->syncIssueLogWaStatus($issue->id, $locked->progress_log_id, [
+                'notified_wa'        => false,
+                'wa_status'          => $newStatus,
+                'wa_error'           => $err,
+                'wa_notification_id' => $locked->id,
+            ]);
+        }
 
         return [
             'sent'         => false,
@@ -359,9 +594,9 @@ class ReporterWhatsAppOutboxService
     /**
      * Atomically update WhatsApp delivery status fields on the matching progress_logs and transfer_history entries.
      */
-    public function syncIssueLogWaStatus(int $issueId, ?string $progressLogId, array $fields): void
+    public function syncIssueLogWaStatus(?int $issueId, ?string $progressLogId, array $fields): void
     {
-        if (empty($progressLogId)) {
+        if (empty($issueId) || empty($progressLogId)) {
             return;
         }
 

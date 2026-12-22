@@ -45,7 +45,8 @@ class LoginOtpController extends Controller
             . "⏱️ Berlaku selama *{$ttlMinutes} menit*.\n"
             . "⚠️ *RAHASIA:* Jangan berikan kode ini kepada siapa pun, termasuk staf IT/Admin.";
 
-        $sent = TicketNotificationService::sendWhatsApp($cleanDigits, $waMessage);
+        // Never queue time-sensitive login OTP codes into the 72h offline outbox
+        $sent = TicketNotificationService::sendWhatsApp($cleanDigits, $waMessage, queueOnFailure: false, eventType: 'login_otp');
         if (!$sent) {
             Log::warning('[LoginOTP] Gagal mengirim kode OTP WhatsApp.', [
                 'user_id' => $user->id,

@@ -1596,6 +1596,9 @@ class LeanController extends Controller
         if ($issue->status === 'resolved') {
             return $this->actionErrorResponse($request, __('telunas.lean_pending_resolved_err'), 422);
         }
+        if ($issue->status !== 'in_progress' && $issue->status !== 'pending') {
+            return $this->actionErrorResponse($request, __('telunas.lean_pending_must_be_in_progress'), 422);
+        }
 
         $validator = Validator::make($request->all(), [
             'reason' => 'required|string|max:1000',
@@ -1625,6 +1628,10 @@ class LeanController extends Controller
 
             if ($locked->status === 'resolved') {
                 $errorResp = $this->actionErrorResponse($request, __('telunas.lean_pending_resolved_err'), 422);
+                return $locked;
+            }
+            if ($locked->status !== 'in_progress' && $locked->status !== 'pending') {
+                $errorResp = $this->actionErrorResponse($request, __('telunas.lean_pending_must_be_in_progress'), 422);
                 return $locked;
             }
 
@@ -1680,6 +1687,9 @@ class LeanController extends Controller
         if ($issue->status === 'resolved') {
             return $this->actionErrorResponse($request, __('telunas.lean_resolve_already_err'), 422);
         }
+        if ($issue->status !== 'in_progress') {
+            return $this->actionErrorResponse($request, __('telunas.lean_resolve_must_be_in_progress'), 422);
+        }
 
         $validator = Validator::make($request->all(), [
             'note'               => 'required|string|max:2000',
@@ -1721,6 +1731,10 @@ class LeanController extends Controller
 
                 if ($locked->status === 'resolved') {
                     $errorResp = $this->actionErrorResponse($request, __('telunas.lean_resolve_already_err'), 422);
+                    return $locked;
+                }
+                if ($locked->status !== 'in_progress') {
+                    $errorResp = $this->actionErrorResponse($request, __('telunas.lean_resolve_must_be_in_progress'), 422);
                     return $locked;
                 }
 
@@ -2798,7 +2812,7 @@ class LeanController extends Controller
                 'type'        => 'issue_delete_request',
                 'title'       => "Pengajuan Hapus Tiket #{$issueCode}",
                 'message'     => "{$actorName} ({$actorDept}) mengajukan hapus tiket \"{$lockedIssue->title}\": {$reason}",
-                'link'        => "/?focus={$issueCode}",
+                'link'        => "/lapangan?focus={$issueCode}",
             ]);
         } catch (\Throwable $e) {
             Log::warning("Failed creating DashboardNotification on requestDelete #{$lockedIssue->id}: " . $e->getMessage());
@@ -2838,6 +2852,8 @@ class LeanController extends Controller
         $seenPhones = [];
         $adminCount = 0;
         $waSentCount = 0;
+        $waQueuedCount = 0;
+        $outbox = app(ReporterWhatsAppOutboxService::class);
         foreach ($admins as $admin) {
             $rawPhone = trim((string) ($admin['whatsapp_number'] ?? ''));
             if ($rawPhone === '') {
@@ -2858,9 +2874,17 @@ class LeanController extends Controller
             $seenPhones[$normDigits] = true;
             $adminCount++;
 
-            $res = TicketNotificationService::sendWhatsAppDetailed($rawPhone, $waMessage);
-            if (!empty($res['ok'])) {
+            $res = $outbox->dispatchOrQueueDirect(
+                $rawPhone,
+                $waMessage,
+                'delete_request_admin',
+                $lockedIssue->id
+            );
+            if ($res['sent']) {
                 $waSentCount++;
+            } elseif ($res['status'] === 'pending') {
+                $waQueuedCount++;
+                Log::warning("Queued delete request WA to Admin {$admin['name']} for #{$issueCode} while bot offline.");
             } else {
                 Log::warning("Failed sending delete request WA to Admin {$admin['name']} for #{$issueCode}: " . ($res['error'] ?? 'unknown'));
             }
@@ -2868,13 +2892,16 @@ class LeanController extends Controller
 
         $message = $waSentCount > 0
             ? "Pengajuan hapus tiket #{$issueCode} berhasil dikirim ke WhatsApp Admin ({$waSentCount} Admin) dan dicatat di timeline."
-            : "Pengajuan hapus tiket #{$issueCode} dicatat di timeline & notifikasi dashboard Admin, namun WhatsApp Admin belum terkirim (bot offline atau nomor Admin belum diatur).";
+            : ($waQueuedCount > 0
+                ? "Pengajuan hapus tiket #{$issueCode} dicatat di timeline & dashboard Admin. WhatsApp Admin ({$waQueuedCount} Admin) diantrekan otomatis dan akan dikirim saat bot aktif kembali."
+                : "Pengajuan hapus tiket #{$issueCode} dicatat di timeline & notifikasi dashboard Admin, namun WhatsApp Admin belum terkirim (bot offline atau nomor Admin belum diatur).");
 
         if (!$request->header('X-Inertia') && ($request->wantsJson() || $request->ajax())) {
             return response()->json([
                 'success'            => true,
                 'message'            => $message,
                 'wa_sent_count'      => $waSentCount,
+                'wa_queued_count'    => $waQueuedCount,
                 'admin_count'        => $adminCount,
                 'webpush_sent_count' => $webpushSentCount,
                 'issue'              => $lockedIssue->fresh(),
@@ -3025,7 +3052,7 @@ class LeanController extends Controller
                     'type'    => 'issue_delete_rejected',
                     'title'   => "Pengajuan Hapus Ditolak (#{$issueCode})",
                     'message' => "Admin {$adminName} menolak pengajuan hapus tiket \"{$lockedIssue->title}\": {$reason}",
-                    'link'    => "/?focus={$issueCode}",
+                    'link'    => "/lapangan?focus={$issueCode}",
                 ]);
             } catch (\Throwable $e) {
                 Log::warning("Failed creating DashboardNotification on rejectDeleteRequest #{$lockedIssue->id}: " . $e->getMessage());
@@ -3062,10 +3089,17 @@ class LeanController extends Controller
                        . "Tiket tetap aktif dan dapat ditindaklanjuti atau diajukan ulang dengan klarifikasi.\n"
                        . "🔗 *Buka Tiket:* {$tailscaleLink}";
 
+            $waQueued = false;
             try {
-                $res = TicketNotificationService::sendWhatsAppDetailed($targetPhone, $waMessage);
-                $waSent = !empty($res['ok']);
-                if (!$waSent) {
+                $res = app(ReporterWhatsAppOutboxService::class)->dispatchOrQueueDirect(
+                    $targetPhone,
+                    $waMessage,
+                    'delete_request_rejected',
+                    $lockedIssue->id
+                );
+                $waSent = $res['sent'];
+                $waQueued = $res['status'] === 'pending';
+                if (!$waSent && !$waQueued) {
                     Log::warning("Failed sending delete rejection WA to {$requesterName} for #{$issueCode}: " . ($res['error'] ?? 'unknown'));
                 }
             } catch (\Throwable $e) {
@@ -3075,7 +3109,9 @@ class LeanController extends Controller
 
         $message = $waSent
             ? "Pengajuan hapus tiket #{$issueCode} ditolak dan pemberitahuan telah dikirim ke {$requesterName} via WhatsApp & Dashboard."
-            : "Pengajuan hapus tiket #{$issueCode} ditolak dan dicatat di timeline & notifikasi dashboard {$requesterName}.";
+            : (!empty($waQueued)
+                ? "Pengajuan hapus tiket #{$issueCode} ditolak dan pemberitahuan WhatsApp ke {$requesterName} diantrekan otomatis saat bot aktif."
+                : "Pengajuan hapus tiket #{$issueCode} ditolak dan dicatat di timeline & notifikasi dashboard {$requesterName}.");
 
         if (!$request->header('X-Inertia') && ($request->wantsJson() || $request->ajax())) {
             return response()->json([

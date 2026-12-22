@@ -540,8 +540,13 @@ class Batch4HardeningTest extends TestCase
             'status'             => 'open',
         ]);
 
-        // Start in Pending 30 minutes ago
+        // Start working (Open -> In Progress) before Pending
         \Illuminate\Support\Carbon::setTestNow(now()->subMinutes(30));
+        $this->actingAs($engStaff)
+            ->postJson("/lapangan/issues/{$issue->id}/claim", ['workers' => ['Budi Eng']])
+            ->assertOk();
+
+        // Mark Pending
         $this->actingAs($engStaff)
             ->postJson("/lapangan/issues/{$issue->id}/pending", ['reason' => 'Menunggu kompresor dari Batam'])
             ->assertOk();
@@ -557,7 +562,12 @@ class Batch4HardeningTest extends TestCase
             ->postJson("/lapangan/issues/{$issue->id}/pending", ['reason' => 'Tunggu freon cadangan'])
             ->assertOk();
 
+        // Resume from second Pending back to In Progress before Resolve
         \Illuminate\Support\Carbon::setTestNow(now()->addMinutes(10));
+        $this->actingAs($engStaff)
+            ->postJson("/lapangan/issues/{$issue->id}/claim", ['workers' => ['Budi Eng']])
+            ->assertOk();
+
         $this->actingAs($engStaff)
             ->postJson("/lapangan/issues/{$issue->id}/resolve", [
                 'note'          => 'Kompresor & freon terpasang aman',
@@ -575,7 +585,7 @@ class Batch4HardeningTest extends TestCase
         $this->assertSame('resume', $issue->pending_history[0]['ended_via']);
         $this->assertSame('Tunggu freon cadangan', $issue->pending_history[1]['reason']);
         $this->assertSame(10, $issue->pending_history[1]['duration_minutes']);
-        $this->assertSame('resolve', $issue->pending_history[1]['ended_via']);
+        $this->assertSame('resume', $issue->pending_history[1]['ended_via']);
     }
 
     public function test_reopen_allows_admin_and_owning_hod_blocks_regular_staff_and_records_audit_log(): void

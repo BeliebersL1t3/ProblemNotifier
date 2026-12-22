@@ -362,6 +362,12 @@ class LocaleTranslationTest extends TestCase
                 'message' => 'Issue marked as Pending.',
             ]);
 
+        // Resume from Pending back to In Progress before Resolve
+        $this->actingAs($engUser)
+            ->withHeaders(['X-Telunas-Locale' => 'en'])
+            ->postJson("/lapangan/issues/{$issue->id}/claim", ['workers' => ['Andi']])
+            ->assertStatus(200);
+
         // Transfer & Resolve in English
         $this->actingAs($engUser)
             ->withHeaders(['X-Telunas-Locale' => 'en'])

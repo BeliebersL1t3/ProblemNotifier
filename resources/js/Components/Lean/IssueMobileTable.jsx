@@ -17,6 +17,7 @@ export default function IssueMobileTable({
     filteredIssues,
     formatDeptDisplay,
     formatRelativeTime,
+    getCollaboratorDeptsForIssue,
     getEtaChipClasses,
     isDark,
     isDetailModalClosing,
@@ -160,15 +161,33 @@ export default function IssueMobileTable({
 
                                             <div className="mt-1 flex items-center gap-1 flex-wrap">
                                                 {visibleColumns.location && issue.location && renderLocationBadge(issue, 'mobile-compact')}
-                                                {visibleColumns.dept && targetDepts.length > 0 && (
-                                                    <span className={`px-1.5 py-0.2 rounded text-[9px] font-semibold border truncate max-w-[90px] ${
-                                                        isDark
-                                                            ? 'bg-slate-800 border-slate-700 text-slate-300'
-                                                            : 'bg-slate-100 border-slate-200 text-slate-700'
-                                                    }`}>
-                                                        {formatDeptDisplay(targetDepts[0])}{targetDepts.length > 1 ? ` +${targetDepts.length - 1}` : ''}
-                                                    </span>
-                                                )}
+                                                {visibleColumns.dept && targetDepts.length > 0 && (() => {
+                                                    const collabDepts = getCollaboratorDeptsForIssue ? getCollaboratorDeptsForIssue(issue) : [];
+                                                    return (
+                                                        <>
+                                                            <span className={`px-1.5 py-0.2 rounded text-[9px] font-semibold border truncate max-w-[90px] ${
+                                                                isDark
+                                                                    ? 'bg-slate-800 border-slate-700 text-slate-300'
+                                                                    : 'bg-slate-100 border-slate-200 text-slate-700'
+                                                            }`}>
+                                                                {formatDeptDisplay(targetDepts[0])}{targetDepts.length > 1 ? ` +${targetDepts.length - 1}` : ''}
+                                                            </span>
+                                                            {collabDepts.map((dept) => (
+                                                                <span
+                                                                    key={`collab-${dept}`}
+                                                                    title={isEn ? 'Collaborator department (read-only)' : 'Departemen kolaborator pendukung'}
+                                                                    className={`px-1.5 py-0.2 rounded text-[9px] font-semibold border truncate max-w-[90px] ${
+                                                                        isDark
+                                                                            ? 'bg-sky-950/50 border-sky-600/50 text-sky-300'
+                                                                            : 'bg-sky-50 border-sky-300 text-sky-800'
+                                                                    }`}
+                                                                >
+                                                                    + {formatDeptDisplay(dept)}
+                                                                </span>
+                                                            ))}
+                                                        </>
+                                                    );
+                                                })()}
                                                 {issue.pending_transfer?.to_department ? (
                                                     <span className={`px-1.5 py-0.2 rounded text-[9px] font-bold border inline-flex items-center gap-0.5 ${
                                                         isDark

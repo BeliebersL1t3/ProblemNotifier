@@ -26,16 +26,35 @@ export default function LocationPickerFields({
     mapProximityInfo = null,
     specificInputRef = null,
     allowedMainLocations = MAIN_LOCATIONS,
+    isManualArea = false,
+    onChangeIsManualArea = null,
+    allowManualArea = true,
 }) {
     const [areaQuery, setAreaQuery] = useState(selectedArea || '');
     const [showAreaDropdown, setShowAreaDropdown] = useState(false);
+    const [internalManual, setInternalManual] = useState(false);
     const dropdownContainerRef = useRef(null);
     const internalInputRef = useRef(null);
     const inputRef = areaInputRef || internalInputRef;
 
+    const effectiveManual = Boolean(isManualArea || internalManual);
+    const setManualMode = (next) => {
+        if (typeof onChangeIsManualArea === 'function') {
+            onChangeIsManualArea(next);
+        } else {
+            setInternalManual(next);
+        }
+    };
+
     useEffect(() => {
         setAreaQuery(selectedArea || '');
     }, [selectedArea]);
+
+    useEffect(() => {
+        if (isManualArea && internalManual) {
+            setInternalManual(false);
+        }
+    }, [isManualArea, internalManual]);
 
     useEffect(() => {
         if (!showAreaDropdown) return;
@@ -68,10 +87,13 @@ export default function LocationPickerFields({
         () => findMatchingAreaOption(mainLoc, selectedArea),
         [mainLoc, selectedArea]
     );
-    const isAreaSelected = Boolean(matchedOfficialArea);
+    const isAreaSelected = effectiveManual
+        ? Boolean(selectedArea && selectedArea.trim())
+        : Boolean(matchedOfficialArea);
 
     const handleSelectMainLoc = (loc) => {
         if (loc !== mainLoc) {
+            setManualMode(false);
             onChangeMainLoc?.(loc);
             onChangeSelectedArea?.('');
             setAreaQuery('');
@@ -81,10 +103,30 @@ export default function LocationPickerFields({
     };
 
     const handleSelectArea = (areaName) => {
+        setManualMode(false);
         onChangeSelectedArea?.(areaName);
         setAreaQuery(areaName);
         setShowAreaDropdown(false);
         onClearError?.();
+    };
+
+    const handleEnableManualArea = (prefill = '') => {
+        const cleanPrefill = String(prefill || '').trim();
+        setManualMode(true);
+        setShowAreaDropdown(false);
+        onChangeSelectedArea?.(cleanPrefill);
+        setAreaQuery(cleanPrefill);
+        onClearError?.();
+        setTimeout(() => inputRef.current?.focus(), 0);
+    };
+
+    const handleSwitchToListMode = () => {
+        setManualMode(false);
+        setAreaQuery('');
+        onChangeSelectedArea?.('');
+        setShowAreaDropdown(true);
+        onClearError?.();
+        setTimeout(() => inputRef.current?.focus(), 0);
     };
 
     const handleAreaInputChange = (e) => {
@@ -122,7 +164,7 @@ export default function LocationPickerFields({
     };
 
     const composedPreview = composeLocationString(mainLoc, selectedArea, specificLoc);
-    const hasUnmatchedTypedText = !showAreaDropdown && areaQuery.trim() !== '' && !isAreaSelected;
+    const hasUnmatchedTypedText = !effectiveManual && !showAreaDropdown && areaQuery.trim() !== '' && !isAreaSelected;
 
     const focusBorderClass = accent === 'indigo' ? 'focus:border-indigo-500' : 'focus:border-emerald-500';
     const activeMainBtnClass = accent === 'indigo'
@@ -165,25 +207,83 @@ export default function LocationPickerFields({
                 ))}
             </div>
 
-            {/* Row 2: Side-by-Side Area (Strict Searchable Picker) | Spesifik (Free Detail) */}
+            {/* Row 2: Side-by-Side Area (Strict Searchable Picker or Manual Input) | Spesifik (Free Detail) */}
             <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
                 {/* Left Column: Area * */}
                 <div ref={dropdownContainerRef} className="relative">
-                    <div className="flex items-center justify-between mb-1">
+                    <div className="flex items-center justify-between gap-1 mb-1">
                         <span className={`text-[10.5px] font-semibold ${isDark ? 'text-slate-300' : 'text-slate-700'}`}>
-                            {isEn ? 'Area *' : 'Area *'}
+                            {effectiveManual
+                                ? (isEn ? 'Manual Area *' : 'Area Manual *')
+                                : (isEn ? 'Area *' : 'Area *')}
                         </span>
-                        <span className={`text-[10px] ${
-                            isAreaSelected
-                                ? 'text-emerald-400 font-semibold'
-                                : (isDark ? 'text-slate-400' : 'text-slate-500')
-                        }`}>
-                            {isAreaSelected
-                                ? (isEn ? 'Selected' : 'Terpilih')
-                                : (isEn ? 'Type to filter & click' : 'Ketik & pilih dari daftar')}
-                        </span>
+                        {effectiveManual ? (
+                            <button
+                                type="button"
+                                onClick={handleSwitchToListMode}
+                                className="text-[10px] font-semibold text-emerald-400 hover:underline cursor-pointer"
+                            >
+                                {isEn ? 'Pick from list' : 'Pilih dari daftar'}
+                            </button>
+                        ) : (
+                            <span className={`text-[10px] ${
+                                isAreaSelected
+                                    ? 'text-emerald-400 font-semibold'
+                                    : (isDark ? 'text-slate-400' : 'text-slate-500')
+                            }`}>
+                                {isAreaSelected
+                                    ? (isEn ? 'Selected' : 'Terpilih')
+                                    : (isEn ? 'Type to filter & click' : 'Ketik & pilih dari daftar')}
+                            </span>
+                        )}
                     </div>
 
+                    {effectiveManual ? (
+                        <div className="relative">
+                            <MapPin className={`w-3.5 h-3.5 absolute left-2.5 top-1/2 -translate-y-1/2 pointer-events-none ${
+                                isAreaSelected ? 'text-emerald-400' : (isDark ? 'text-amber-400' : 'text-amber-600')
+                            }`} />
+                            <input
+                                ref={inputRef}
+                                type="text"
+                                value={selectedArea}
+                                onChange={(e) => {
+                                    const val = e.target.value;
+                                    setAreaQuery(val);
+                                    onChangeSelectedArea?.(val);
+                                    onClearError?.();
+                                }}
+                                placeholder={isEn ? 'e.g., New Jetty / Behind Generator' : 'Contoh: Dermaga Baru / Belakang Genset'}
+                                aria-label={isEn ? 'Manual area outside list' : 'Input area manual di luar daftar'}
+                                autoComplete="off"
+                                className={`${inputBaseClass} pl-8 ${selectedArea ? 'pr-8' : 'pr-3'} py-2 ${
+                                    errorMessage
+                                        ? 'border-rose-500 focus:border-rose-500'
+                                        : isAreaSelected
+                                            ? (isDark ? 'border-emerald-500/50' : 'border-emerald-500')
+                                            : (isDark ? 'border-amber-500/40' : 'border-amber-400')
+                                }`}
+                            />
+                            {selectedArea && (
+                                <button
+                                    type="button"
+                                    onClick={() => {
+                                        setAreaQuery('');
+                                        onChangeSelectedArea?.('');
+                                        onClearError?.();
+                                        inputRef.current?.focus();
+                                    }}
+                                    className={`absolute right-2 top-1/2 -translate-y-1/2 p-0.5 rounded transition-colors cursor-pointer ${
+                                        isDark ? 'text-slate-400 hover:text-white' : 'text-slate-500 hover:text-slate-800'
+                                    }`}
+                                    title={isEn ? 'Clear manual area' : 'Hapus area manual'}
+                                >
+                                    <X className="w-3.5 h-3.5" />
+                                </button>
+                            )}
+                        </div>
+                    ) : (
+                        <>
                     <div className="relative">
                         <Search className={`w-3.5 h-3.5 absolute left-2.5 top-1/2 -translate-y-1/2 pointer-events-none ${
                             isAreaSelected ? 'text-emerald-400' : (isDark ? 'text-slate-400' : 'text-slate-500')
@@ -237,7 +337,8 @@ export default function LocationPickerFields({
                                 : 'bg-white border-slate-200 divide-slate-100'
                         }`}>
                             {filteredAreas.length > 0 ? (
-                                filteredAreas.map((opt) => {
+                                <>
+                                {filteredAreas.map((opt) => {
                                     const active = selectedArea && opt.name.toLowerCase() === selectedArea.toLowerCase();
                                     return (
                                         <button
@@ -270,29 +371,61 @@ export default function LocationPickerFields({
                                             </div>
                                         </button>
                                     );
-                                })
+                                })}
+                                {allowManualArea && (
+                                    <button
+                                        type="button"
+                                        onMouseDown={(e) => e.preventDefault()}
+                                        onClick={() => handleEnableManualArea(areaQuery)}
+                                        className={`w-full text-left px-3 py-2 text-xs flex items-center gap-2 font-semibold transition-colors cursor-pointer ${
+                                            isDark
+                                                ? 'bg-amber-950/30 hover:bg-amber-900/40 text-amber-300'
+                                                : 'bg-amber-50 hover:bg-amber-100 text-amber-800'
+                                        }`}
+                                    >
+                                        <MapPin className="w-3.5 h-3.5 shrink-0" />
+                                        <span>{isEn ? 'Outside Listed Areas (Manual Input)' : 'Di Luar Area (Input Manual)'}</span>
+                                    </button>
+                                )}
+                                </>
                             ) : (
-                                <div className="p-3 text-center space-y-1.5">
+                                <div className="p-3 text-center space-y-2">
                                     <p className={`text-[11px] ${isDark ? 'text-slate-300' : 'text-slate-600'}`}>
                                         {isEn
                                             ? `No matching area for "${areaQuery.trim()}" in ${formatMainLocDisplay(mainLoc)}.`
                                             : `Area "${areaQuery.trim()}" tidak ditemukan di daftar ${formatMainLocDisplay(mainLoc)}.`}
                                     </p>
-                                    <button
-                                        type="button"
-                                        onMouseDown={(e) => e.preventDefault()}
-                                        onClick={() => {
-                                            setAreaQuery('');
-                                            onChangeSelectedArea?.('');
-                                            setShowAreaDropdown(true);
-                                        }}
-                                        className="text-[11px] font-semibold text-emerald-400 hover:underline cursor-pointer"
-                                    >
-                                        {isEn ? 'Show all areas' : 'Tampilkan semua area'}
-                                    </button>
+                                    <div className="flex items-center justify-center gap-2 flex-wrap">
+                                        {allowManualArea && (
+                                            <button
+                                                type="button"
+                                                onMouseDown={(e) => e.preventDefault()}
+                                                onClick={() => handleEnableManualArea(areaQuery)}
+                                                className="px-2.5 py-1 rounded-lg bg-amber-600 hover:bg-amber-500 text-white keep-white text-[11px] font-bold cursor-pointer"
+                                            >
+                                                {isEn
+                                                    ? `Use "${areaQuery.trim()}" (Manual)`
+                                                    : `Input Manual: "${areaQuery.trim()}"`}
+                                            </button>
+                                        )}
+                                        <button
+                                            type="button"
+                                            onMouseDown={(e) => e.preventDefault()}
+                                            onClick={() => {
+                                                setAreaQuery('');
+                                                onChangeSelectedArea?.('');
+                                                setShowAreaDropdown(true);
+                                            }}
+                                            className="text-[11px] font-semibold text-emerald-400 hover:underline cursor-pointer"
+                                        >
+                                            {isEn ? 'Show all areas' : 'Tampilkan semua area'}
+                                        </button>
+                                    </div>
                                 </div>
                             )}
                         </div>
+                    )}
+                        </>
                     )}
 
                     {errorMessage ? (
@@ -301,8 +434,17 @@ export default function LocationPickerFields({
                             <span>{errorMessage}</span>
                         </p>
                     ) : hasUnmatchedTypedText ? (
-                        <p className="mt-1 text-[10.5px] text-amber-400 font-medium">
-                            {isEn ? 'Please select an Area from the suggestion list' : 'Pilih Area dari daftar saran yang tersedia'}
+                        <p className="mt-1 text-[10.5px] text-amber-400 font-medium flex items-center justify-between gap-1 flex-wrap">
+                            <span>{isEn ? 'Select an Area or use Manual Input' : 'Pilih Area atau gunakan Input Manual'}</span>
+                            {allowManualArea && (
+                                <button
+                                    type="button"
+                                    onClick={() => handleEnableManualArea(areaQuery)}
+                                    className="font-bold underline cursor-pointer"
+                                >
+                                    {isEn ? 'Manual' : 'Input Manual'}
+                                </button>
+                            )}
                         </p>
                     ) : null}
                 </div>
@@ -323,9 +465,11 @@ export default function LocationPickerFields({
                         value={specificLoc}
                         onChange={(e) => onChangeSpecificLoc?.(e.target.value)}
                         placeholder={
-                            mapProximityInfo?.tier === 'nearby' && selectedArea
-                                ? (isEn ? `Add specific detail near ${selectedArea}...` : `Tambahkan detail spesifik di dekat ${selectedArea}...`)
-                                : (isEn ? 'e.g., Bathroom / 2nd Floor / Left Door' : 'Contoh: Kamar Mandi / Lantai 2 / Pintu Kiri')
+                            effectiveManual
+                                ? (isEn ? 'e.g., Landmark / Block / Room detail' : 'Contoh: Patokan / Blok / Detail Ruangan')
+                                : mapProximityInfo?.tier === 'nearby' && selectedArea
+                                    ? (isEn ? `Add specific detail near ${selectedArea}...` : `Tambahkan detail spesifik di dekat ${selectedArea}...`)
+                                    : (isEn ? 'e.g., Bathroom / 2nd Floor / Left Door' : 'Contoh: Kamar Mandi / Lantai 2 / Pintu Kiri')
                         }
                         aria-label={isEn ? 'Specific location detail' : 'Detail lokasi spesifik'}
                         className={`${inputBaseClass} px-3 py-2`}

@@ -310,7 +310,13 @@ export default function IssueDetailModal({
                                             {currentUser?.is_admin ? (isEn ? 'Admin Access' : 'Akses Admin') : `Dept: ${formatDeptDisplay(myDept)}`}
                                         </span>
                                     </div>
-                                    <div className="grid grid-cols-4 gap-2">
+                                    <div className={`grid gap-2 ${
+                                        activeDetailIssue.status === 'open'
+                                            ? 'grid-cols-2'
+                                            : activeDetailIssue.status === 'pending'
+                                            ? 'grid-cols-3'
+                                            : 'grid-cols-4'
+                                    }`}>
                                         {(activeDetailIssue.status === 'open' || activeDetailIssue.status === 'pending') && (() => {
                                             const isPend = activeDetailIssue.status === 'pending';
                                             const fullTitle = isPend
@@ -368,7 +374,7 @@ export default function IssueDetailModal({
                                             );
                                         })()}
 
-                                        {(() => {
+                                        {(activeDetailIssue.status === 'in_progress' || activeDetailIssue.status === 'pending') && (() => {
                                             const pendingTitle = activeDetailIssue.status === 'pending'
                                                 ? (isEn ? 'Update Pending Reason' : 'Update Alasan Pending')
                                                 : 'Pending';
@@ -394,7 +400,7 @@ export default function IssueDetailModal({
                                             );
                                         })()}
 
-                                        {(() => {
+                                        {activeDetailIssue.status === 'in_progress' && (() => {
                                             const resolveTitle = isEn ? 'Mark Resolved' : 'Tandai Selesai';
                                             return (
                                                 <button

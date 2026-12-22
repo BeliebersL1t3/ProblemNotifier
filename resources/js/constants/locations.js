@@ -692,7 +692,7 @@ export function parseLocationParts(rawLoc) {
     }
 
     if (!remainder) {
-        return { main, area: '', specific: '' };
+        return { main, area: '', specific: '', isManualArea: false };
     }
 
     const segments = remainder.split(' - ').map((s) => s.trim()).filter(Boolean);
@@ -703,12 +703,20 @@ export function parseLocationParts(rawLoc) {
                 main,
                 area: matchedArea,
                 specific: segments.slice(1).join(' - '),
+                isManualArea: false,
             };
         }
+
+        // Outside listed areas (manual input): preserve first segment as manual Area and remainder as Specific
+        return {
+            main,
+            area: segments[0],
+            specific: segments.slice(1).join(' - '),
+            isManualArea: true,
+        };
     }
 
-    // Legacy free-text fallback: preserve original string inside specific while requiring an official Area on edit
-    return { main, area: '', specific: remainder };
+    return { main, area: '', specific: remainder, isManualArea: false };
 }
 
 /**

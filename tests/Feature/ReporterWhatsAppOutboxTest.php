@@ -230,8 +230,8 @@ class ReporterWhatsAppOutboxTest extends TestCase
         $issue->refresh();
         $notifId = $issue->progress_logs[0]['wa_notification_id'];
 
-        // Advance past 24h retry window
-        Carbon::setTestNow(Carbon::create(2026, 12, 4, 11, 0, 0, 'Asia/Jakarta'));
+        // Advance past 72h (3-day) retry window
+        Carbon::setTestNow(Carbon::create(2026, 12, 6, 11, 0, 0, 'Asia/Jakarta'));
         $flushResult = app(ReporterWhatsAppOutboxService::class)->flushPending(50, 0);
         $this->assertEquals(1, $flushResult['failed']);
 
