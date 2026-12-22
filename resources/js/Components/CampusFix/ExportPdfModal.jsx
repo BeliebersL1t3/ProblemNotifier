@@ -726,6 +726,7 @@ export function ExportPdfModal({
             startY: startY,
             margin: { left: 10, right: 10, bottom: 15 },
             showHead: 'everyPage',
+            rowPageBreak: 'avoid',
             head: [[
                 'ID',
                 'Submitted\n(Tgl & Waktu)',
@@ -811,39 +812,55 @@ export function ExportPdfModal({
                 const padLeft = data.cell.padding('left');
                 const padRight = data.cell.padding('right');
                 const x = data.cell.x + padLeft;
-                const availH = Math.max(1, data.cell.height - padTop - padBottom);
-                const totalLines = sections.reduce((sum, s) => sum + s.lines.length, 0) + Math.max(0, sections.length - 1);
-                const lineH = totalLines > 0 ? availH / totalLines : 2.8;
+                const lineH = (7.2 * 1.15) / doc.internal.scaleFactor;
+                const maxBottom = data.cell.y + data.cell.height - padBottom + 0.1;
+
+                // Flatten sections into ordered draw items so page-break continuations never overlap or squish text
+                const drawItems = [];
+                sections.forEach((sec, idx) => {
+                    sec.lines.forEach((line) => {
+                        drawItems.push({ isDivider: false, kind: sec.kind, text: String(line) });
+                    });
+                    if (idx < sections.length - 1) {
+                        drawItems.push({ isDivider: true });
+                    }
+                });
+
+                const startOffset = Number(data.cell.raw._drawnLineCount || 0);
+                if (startOffset >= drawItems.length) return;
 
                 doc.setFontSize(7.2);
                 let cursorY = data.cell.y + padTop;
+                let consumed = startOffset;
 
-                sections.forEach((sec, idx) => {
-                    if (sec.kind === 'title') {
-                        doc.setFont('helvetica', 'bold');
-                        doc.setTextColor(28, 27, 14);
-                    } else if (sec.kind === 'resolved') {
-                        doc.setFont('helvetica', 'normal');
-                        doc.setTextColor(21, 128, 61);
-                    } else {
-                        doc.setFont('helvetica', 'normal');
-                        doc.setTextColor(51, 65, 85);
+                for (let i = startOffset; i < drawItems.length; i++) {
+                    if (i > startOffset && cursorY + lineH > maxBottom) {
+                        break;
                     }
-
-                    sec.lines.forEach((line) => {
-                        doc.text(String(line), x, cursorY, { baseline: 'top' });
-                        cursorY += lineH;
-                    });
-
-                    if (idx < sections.length - 1) {
+                    const item = drawItems[i];
+                    if (item.isDivider) {
                         const divY = cursorY + lineH * 0.42;
                         doc.setDrawColor(205, 196, 178);
                         doc.setLineWidth(0.2);
                         doc.line(x, divY, data.cell.x + data.cell.width - padRight, divY);
-                        cursorY += lineH;
+                    } else {
+                        if (item.kind === 'title') {
+                            doc.setFont('helvetica', 'bold');
+                            doc.setTextColor(28, 27, 14);
+                        } else if (item.kind === 'resolved') {
+                            doc.setFont('helvetica', 'normal');
+                            doc.setTextColor(21, 128, 61);
+                        } else {
+                            doc.setFont('helvetica', 'normal');
+                            doc.setTextColor(51, 65, 85);
+                        }
+                        doc.text(item.text, x, cursorY, { baseline: 'top' });
                     }
-                });
+                    cursorY += lineH;
+                    consumed = i + 1;
+                }
 
+                data.cell.raw._drawnLineCount = consumed;
                 doc.setFont('helvetica', 'normal');
                 doc.setTextColor(28, 27, 14);
             },
