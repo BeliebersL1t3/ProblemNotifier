@@ -103,10 +103,20 @@ export default function IssueCardGrid({
                         (issue.transfer_history && issue.transfer_history.length > 0) ||
                         issue.pending_transfer?.to_department
                 );
+                const hasReopenBadge = Number(issue.reopen_count || 0) > 0;
+                const latestReopen = Array.isArray(issue.reopen_history) && issue.reopen_history.length > 0
+                    ? issue.reopen_history[issue.reopen_history.length - 1]
+                    : null;
+                const reopenTooltip = hasReopenBadge
+                    ? isEn
+                        ? `Same issue reopened (${issue.reopen_count}x)${latestReopen?.reopened_by ? ` by ${latestReopen.reopened_by}` : ''}${latestReopen?.reason ? ` — Reason: "${latestReopen.reason}"` : ''}`
+                        : `Isu yang sama dibuka lagi (${issue.reopen_count}x)${latestReopen?.reopened_by ? ` oleh ${latestReopen.reopened_by}` : ''}${latestReopen?.reason ? ` — Alasan: "${latestReopen.reason}"` : ''}`
+                    : '';
                 const showCardHeader = Boolean(
                     visibleColumns.id ||
                         visibleColumns.status ||
                         visibleColumns.time ||
+                        hasReopenBadge ||
                         (visibleColumns.actions && currentUser?.is_admin) ||
                         (visibleColumns.accNotif && hasAccOrTransferBadge)
                 );
@@ -151,6 +161,21 @@ export default function IssueCardGrid({
                                                 isDark ? 'text-slate-300' : 'text-slate-700'
                                             }`}>
                                                 #{issue.issue_code || ('LEAN-' + issue.id)}
+                                            </span>
+                                        )}
+
+                                        {/* Reopened Indicator (Persists even after resolved) */}
+                                        {hasReopenBadge && (
+                                            <span
+                                                className={`px-2 py-0.5 rounded-full border text-[10px] font-bold inline-flex items-center gap-1 tabular-nums ${
+                                                    isDark
+                                                        ? 'bg-purple-500/20 text-purple-300 border-purple-500/40'
+                                                        : 'bg-purple-100 text-purple-800 border-purple-300'
+                                                }`}
+                                                title={reopenTooltip}
+                                            >
+                                                <RotateCcw className="w-2.5 h-2.5 shrink-0" />
+                                                <span>{isEn ? `Reopened ${issue.reopen_count}x` : `Dibuka Lagi ${issue.reopen_count}x`}</span>
                                             </span>
                                         )}
 

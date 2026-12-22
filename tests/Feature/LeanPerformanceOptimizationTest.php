@@ -40,6 +40,7 @@ class LeanPerformanceOptimizationTest extends TestCase
             'pending_history'    => [['reason' => 'waiting']],
             'edit_history'       => [['note' => 'edited']],
             'progress_logs'      => [['type' => 'created', 'actor' => 'Budi HK', 'text' => 'Created']],
+            'reopen_count'       => 2,
             'transfer_history'   => [],
             'map_resort'         => 'TPI',
             'map_x'              => 42.5,
@@ -65,6 +66,7 @@ class LeanPerformanceOptimizationTest extends TestCase
                     ->where('issues.0.map_y', 18.2)
                     ->where('issues.0.image_url', "/uploads/nonexistent-test-image.jpg?v={$expectedVersion}")
                     ->has('issues.0.progress_logs', 1)
+                    ->where('issues.0.reopen_count', 2)
                     ->has('issues.0.transfer_history', 0)
                     ->missing('issues.0.department_accs')
                     ->missing('issues.0.pending_history')

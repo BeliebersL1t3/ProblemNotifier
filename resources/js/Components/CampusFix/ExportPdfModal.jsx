@@ -85,6 +85,7 @@ export function ExportPdfModal({
     const [limit, setLimit] = useState('All');
     const [includeKpiSummary, setIncludeKpiSummary] = useState(true);
     const [includePendingTimeline, setIncludePendingTimeline] = useState(true);
+    const [includeReopenTimeline, setIncludeReopenTimeline] = useState(true);
 
     const [previewUrl, setPreviewUrl] = useState(null);
     const [isPreviewLoading, setIsPreviewLoading] = useState(false);
@@ -686,8 +687,20 @@ export function ExportPdfModal({
             if (statusStr === 'IN_PROGRESS') statusStr = 'PROGRESS';
             if (statusStr === 'RESOLVED') statusStr = 'SOLVED';
 
+            // Reopen metadata (keep same ID + add purple badge below ID in PDF)
+            const reopenCount = Number(i.reopen_count || 0);
+            const reopenHistory = Array.isArray(i.reopen_history) ? i.reopen_history : [];
+            const effectiveReopenCount = Math.max(reopenCount, reopenHistory.length);
+            const idCell = effectiveReopenCount > 0
+                ? {
+                    content: `${rawCode}\n \n `,
+                    _idCode: rawCode,
+                    _reopenCount: effectiveReopenCount,
+                }
+                : rawCode;
+
             tableData.push([
-                rawCode,
+                idCell,
                 reportedTime,
                 takenCell,
                 solvedCell,
@@ -777,6 +790,84 @@ export function ExportPdfModal({
                     },
                 ]);
             }
+
+            // Sub-row: Complete Reopen History (persists even after ticket is Resolved again)
+            if (includeReopenTimeline && effectiveReopenCount > 0) {
+                const reopenRichLines = [];
+
+                if (reopenHistory.length > 0) {
+                    reopenHistory.forEach((h, idx) => {
+                        const reopenTs = sanitizePdfText(formatFullDateTimeWib(h?.reopened_at));
+                        const reopenReasonText = sanitizePdfText(String(h?.reason || '-'));
+                        const byName = h?.reopened_by ? sanitizePdfText(String(h.reopened_by)) : '';
+                        const byDept = h?.reopened_by_dept ? sanitizePdfText(formatDepartmentDisplay(h.reopened_by_dept, isEn)) : '';
+                        const byText = byName
+                            ? (isEn ? ` by ${byName}${byDept ? ` (${byDept})` : ''}` : ` oleh ${byName}${byDept ? ` (${byDept})` : ''}`)
+                            : '';
+
+                        const segs = [
+                            { text: isEn ? `Reopen #${idx + 1}` : `Dibuka Lagi #${idx + 1}`, style: 'bold', color: [107, 33, 168] },
+                            { text: '  |  ', style: 'normal', color: [192, 132, 252] },
+                            { text: isEn ? 'Reopened: ' : 'Dibuka: ', style: 'bold', color: [126, 34, 206] },
+                            { text: reopenTs, style: 'bold', color: [51, 65, 85] },
+                            { text: `${byText} ("${reopenReasonText}")`, style: 'normal', color: [30, 41, 59] },
+                        ];
+
+                        if (h?.previous_resolved_at || h?.previous_resolved_by_name || h?.previous_resolution_note) {
+                            const prevTs = h?.previous_resolved_at ? sanitizePdfText(formatFullDateTimeWib(h.previous_resolved_at)) : '';
+                            const prevBy = h?.previous_resolved_by_name ? sanitizePdfText(String(h.previous_resolved_by_name)) : '';
+                            const prevNote = h?.previous_resolution_note ? sanitizePdfText(String(h.previous_resolution_note)) : '';
+                            const prevDetailParts = [];
+                            if (prevBy) prevDetailParts.push(prevBy);
+                            if (prevNote) prevDetailParts.push(`"${prevNote}"`);
+
+                            segs.push(
+                                { text: '  |  ', style: 'normal', color: [192, 132, 252] },
+                                { text: isEn ? 'Prev. Resolved: ' : 'Selesai Sebelumnya: ', style: 'bold', color: [21, 128, 61] }
+                            );
+                            if (prevTs) {
+                                segs.push({ text: prevTs, style: 'bold', color: [51, 65, 85] });
+                            }
+                            if (prevDetailParts.length > 0) {
+                                segs.push({ text: ` (${prevDetailParts.join(' - ')})`, style: 'normal', color: [30, 41, 59] });
+                            }
+                        }
+
+                        reopenRichLines.push(...wrapRichSegments(segs, pendingColInnerWidth, 6.6));
+                    });
+                } else {
+                    const segs = [
+                        {
+                            text: isEn ? `Reopened (${effectiveReopenCount}x)` : `Dibuka Lagi (${effectiveReopenCount}x)`,
+                            style: 'bold',
+                            color: [107, 33, 168],
+                        },
+                        { text: '  |  ', style: 'normal', color: [192, 132, 252] },
+                        {
+                            text: isEn ? 'Same ticket was reopened.' : 'Tiket yang sama dibuka kembali.',
+                            style: 'normal',
+                            color: [30, 41, 59],
+                        },
+                    ];
+                    reopenRichLines.push(...wrapRichSegments(segs, pendingColInnerWidth, 6.6));
+                }
+
+                const reopenPlainLines = reopenRichLines.map((ln) => ln.map((s) => s.text).join(''));
+                tableData.push([
+                    {
+                        content: reopenPlainLines.join('\n'),
+                        colSpan: 10,
+                        _reopenRichLines: reopenRichLines,
+                        styles: {
+                            fillColor: [250, 245, 255],
+                            textColor: [107, 33, 168],
+                            fontSize: 6.6,
+                            fontStyle: 'normal',
+                            cellPadding: { top: 2.2, right: 2.2, bottom: 2.2, left: 4.0 },
+                        },
+                    },
+                ]);
+            }
         });
 
         if (tableData.length === 0) {
@@ -858,8 +949,10 @@ export function ExportPdfModal({
                     data.cell.raw &&
                     typeof data.cell.raw === 'object' &&
                     (
+                        (data.column.index === 0 && Number(data.cell.raw._reopenCount || 0) > 0) ||
                         (data.column.index === 5 && Array.isArray(data.cell.raw._problemSections)) ||
-                        Array.isArray(data.cell.raw._pendingRichLines)
+                        Array.isArray(data.cell.raw._pendingRichLines) ||
+                        Array.isArray(data.cell.raw._reopenRichLines)
                     )
                 ) {
                     data.cell.text = [];
@@ -867,6 +960,85 @@ export function ExportPdfModal({
             },
             didDrawCell: function (data) {
                 if (data.section !== 'body' || !data.cell.raw || typeof data.cell.raw !== 'object') {
+                    return;
+                }
+
+                // Custom ID column badge for Reopened tickets (keeps same ID + purple indicator below)
+                if (data.column.index === 0 && Number(data.cell.raw._reopenCount || 0) > 0) {
+                    if (data.cell.raw._drawnIdReopen) return;
+                    data.cell.raw._drawnIdReopen = true;
+
+                    const cx = data.cell.x + data.cell.width / 2;
+                    const topY = data.cell.y + data.cell.padding('top');
+
+                    doc.setFont('helvetica', 'bold');
+                    doc.setFontSize(7.2);
+                    doc.setTextColor(28, 27, 14);
+                    doc.text(String(data.cell.raw._idCode || ''), cx, topY, { align: 'center', baseline: 'top' });
+
+                    const badgeX = data.cell.x + 1.2;
+                    const badgeY = topY + 3.4;
+                    const badgeW = data.cell.width - 2.4;
+                    const badgeH = 5.2;
+
+                    doc.setFillColor(243, 232, 255);
+                    doc.setDrawColor(192, 132, 252);
+                    doc.setLineWidth(0.15);
+                    doc.roundedRect(badgeX, badgeY, badgeW, badgeH, 0.8, 0.8, 'FD');
+
+                    doc.setFont('helvetica', 'bold');
+                    doc.setFontSize(5.4);
+                    doc.setTextColor(107, 33, 168);
+                    doc.text(isEn ? 'Reopened' : 'Dibuka Lagi', cx, badgeY + 0.9, { align: 'center', baseline: 'top' });
+                    doc.text(`(${data.cell.raw._reopenCount}x)`, cx, badgeY + 2.95, { align: 'center', baseline: 'top' });
+
+                    doc.setFont('helvetica', 'normal');
+                    doc.setFontSize(7.2);
+                    doc.setTextColor(28, 27, 14);
+                    return;
+                }
+
+                // Rich typography sub-row for Reopen History (purple left accent bar + bold labels)
+                if (Array.isArray(data.cell.raw._reopenRichLines)) {
+                    const richLines = data.cell.raw._reopenRichLines;
+                    if (richLines.length === 0) return;
+
+                    // Left purple accent bar (1.2mm)
+                    doc.setFillColor(147, 51, 234);
+                    doc.rect(data.cell.x, data.cell.y, 1.2, data.cell.height, 'F');
+
+                    const padTop = data.cell.padding('top');
+                    const padBottom = data.cell.padding('bottom');
+                    const padLeft = data.cell.padding('left');
+                    const lineH = (6.6 * 1.15) / doc.internal.scaleFactor;
+                    const maxBottom = data.cell.y + data.cell.height - padBottom + 0.1;
+
+                    const startOffset = Number(data.cell.raw._drawnReopenLines || 0);
+                    if (startOffset >= richLines.length) return;
+
+                    doc.setFontSize(6.6);
+                    let cursorY = data.cell.y + padTop;
+                    let consumed = startOffset;
+
+                    for (let i = startOffset; i < richLines.length; i++) {
+                        if (i > startOffset && cursorY + lineH > maxBottom) {
+                            break;
+                        }
+                        let cursorX = data.cell.x + padLeft;
+                        richLines[i].forEach((seg) => {
+                            doc.setFont('helvetica', seg.style || 'normal');
+                            const c = seg.color || [30, 41, 59];
+                            doc.setTextColor(c[0], c[1], c[2]);
+                            doc.text(seg.text, cursorX, cursorY, { baseline: 'top' });
+                            cursorX += doc.getTextWidth(seg.text);
+                        });
+                        cursorY += lineH;
+                        consumed = i + 1;
+                    }
+
+                    data.cell.raw._drawnReopenLines = consumed;
+                    doc.setFont('helvetica', 'normal');
+                    doc.setTextColor(28, 27, 14);
                     return;
                 }
 
@@ -1048,6 +1220,7 @@ export function ExportPdfModal({
         sortOrder,
         includeKpiSummary,
         includePendingTimeline,
+        includeReopenTimeline,
         resolvedPeriod,
         computedStats,
     ]);
@@ -1323,6 +1496,18 @@ export function ExportPdfModal({
                                 />
                                 <span className={isDark ? 'text-slate-200' : 'text-slate-800'}>
                                     {isEn ? 'Include Pending Delay Reason sub-rows' : 'Sertakan Catatan Keterlambatan Pending'}
+                                </span>
+                            </label>
+
+                            <label className="flex items-center gap-2.5 cursor-pointer text-xs font-semibold select-none">
+                                <input
+                                    type="checkbox"
+                                    checked={includeReopenTimeline}
+                                    onChange={(e) => setIncludeReopenTimeline(e.target.checked)}
+                                    className="rounded border-slate-300 text-purple-600 focus:ring-purple-500 w-4 h-4 cursor-pointer"
+                                />
+                                <span className={isDark ? 'text-slate-200' : 'text-slate-800'}>
+                                    {isEn ? 'Include Reopen History sub-rows' : 'Sertakan Riwayat Tiket Dibuka Lagi'}
                                 </span>
                             </label>
                         </div>

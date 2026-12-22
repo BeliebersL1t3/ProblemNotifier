@@ -88,6 +88,24 @@ export default function LeanInteractiveMapView({
         };
     }, [isDark, isEn]);
 
+    const renderReopenPill = useCallback((iss) => {
+        const count = Number(iss?.reopen_count || 0);
+        if (count <= 0) return null;
+        return (
+            <span
+                className={`text-[9.5px] font-bold px-1.5 py-0.5 rounded-full border inline-flex items-center gap-1 tabular-nums shrink-0 ${
+                    isDark
+                        ? 'bg-purple-500/20 text-purple-300 border-purple-500/40'
+                        : 'bg-purple-100 text-purple-800 border-purple-300'
+                }`}
+                title={isEn ? `Same ticket reopened (${count}x)` : `Tiket yang sama dibuka lagi (${count}x)`}
+            >
+                <RotateCcw className="w-2.5 h-2.5 shrink-0" />
+                <span>{isEn ? `Reopened ${count}x` : `Dibuka Lagi ${count}x`}</span>
+            </span>
+        );
+    }, [isDark, isEn]);
+
     // 1. Resort selection: TPI (default) or TBR (persisted in localStorage)
     const [activeResort, setActiveResort] = useState(() => {
         if (typeof window !== 'undefined') {
@@ -2138,11 +2156,14 @@ export default function LeanInteractiveMapView({
                                                         }`}
                                                     >
                                                         <div className="flex items-center justify-between gap-2">
-                                                            <span className="font-mono text-xs font-semibold tabular-nums text-emerald-500">
-                                                                #{iss.issue_code || iss.id}
-                                                            </span>
+                                                            <div className="flex items-center gap-1.5 flex-wrap min-w-0">
+                                                                <span className="font-mono text-xs font-semibold tabular-nums text-emerald-500">
+                                                                    #{iss.issue_code || iss.id}
+                                                                </span>
+                                                                {renderReopenPill(iss)}
+                                                            </div>
                                                             <span
-                                                                className={`inline-flex items-center gap-1.5 text-[10px] px-2 py-0.5 rounded-md font-medium border ${statusMeta.pill}`}
+                                                                className={`inline-flex items-center gap-1.5 text-[10px] px-2 py-0.5 rounded-md font-medium border shrink-0 ${statusMeta.pill}`}
                                                             >
                                                                 <span className={`w-1.5 h-1.5 rounded-full shrink-0 ${statusMeta.dot}`} />
                                                                 {statusMeta.label}
@@ -2233,10 +2254,11 @@ export default function LeanInteractiveMapView({
                                                             }`}
                                                         >
                                                             <div className="min-w-0 flex-1">
-                                                                <div className="flex items-center gap-1.5">
+                                                                <div className="flex items-center gap-1.5 flex-wrap">
                                                                     <span className="font-mono text-[10px] font-bold text-amber-500">
                                                                         #{iss.issue_code || iss.id}
                                                                     </span>
+                                                                    {renderReopenPill(iss)}
                                                                     <span className={`text-xs font-semibold truncate ${
                                                                         isDark ? 'text-white' : 'text-slate-900'
                                                                     }`}>
@@ -2406,11 +2428,14 @@ export default function LeanInteractiveMapView({
                                                         }`}
                                                     >
                                                         <div className="flex items-center justify-between gap-2 mb-1.5">
-                                                            <span className="font-mono text-xs font-semibold tabular-nums text-emerald-500">
-                                                                #{iss.issue_code || iss.id}
-                                                            </span>
+                                                            <div className="flex items-center gap-1.5 flex-wrap min-w-0">
+                                                                <span className="font-mono text-xs font-semibold tabular-nums text-emerald-500">
+                                                                    #{iss.issue_code || iss.id}
+                                                                </span>
+                                                                {renderReopenPill(iss)}
+                                                            </div>
                                                             <span
-                                                                className={`inline-flex items-center gap-1.5 text-[10px] px-2 py-0.5 rounded-md font-medium border ${statusMeta.pill}`}
+                                                                className={`inline-flex items-center gap-1.5 text-[10px] px-2 py-0.5 rounded-md font-medium border shrink-0 ${statusMeta.pill}`}
                                                             >
                                                                 <span className={`w-1.5 h-1.5 rounded-full shrink-0 ${statusMeta.dot}`} />
                                                                 {statusMeta.label}
@@ -2523,10 +2548,11 @@ export default function LeanInteractiveMapView({
                                                         }`}
                                                     >
                                                         <div className="flex items-center justify-between gap-2 mb-1">
-                                                            <div className="flex items-center gap-1.5">
+                                                            <div className="flex items-center gap-1.5 flex-wrap min-w-0">
                                                                 <span className="font-mono text-xs font-semibold tabular-nums text-emerald-500">
                                                                     #{iss.issue_code || iss.id}
                                                                 </span>
+                                                                {renderReopenPill(iss)}
                                                                 <span className="text-[10px] font-mono tabular-nums text-slate-400">
                                                                     ({iss.map_x}%, {iss.map_y}%)
                                                                 </span>

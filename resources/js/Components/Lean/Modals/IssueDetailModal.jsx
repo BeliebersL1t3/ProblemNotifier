@@ -153,11 +153,18 @@ export default function IssueDetailModal({
                                     </span>
                                 )}
                                 {Number(activeDetailIssue.reopen_count || 0) > 0 && (
-                                    <span className={`px-2 py-0.5 rounded-full text-[10px] font-bold border inline-flex items-center gap-1 ${
-                                        isDark ? 'bg-amber-500/15 text-amber-300 border-amber-500/40' : 'bg-amber-50 text-amber-800 border-amber-300'
-                                    }`}>
-                                        <RotateCcw className="w-3 h-3 text-amber-500" />
-                                        {isEn ? `Reopened ${activeDetailIssue.reopen_count}x` : `Dibuka Ulang ${activeDetailIssue.reopen_count}x`}
+                                    <span
+                                        className={`px-2 py-0.5 rounded-full text-[10px] font-bold border inline-flex items-center gap-1 tabular-nums ${
+                                            isDark ? 'bg-purple-500/20 text-purple-300 border-purple-500/40' : 'bg-purple-100 text-purple-800 border-purple-300'
+                                        }`}
+                                        title={
+                                            isEn
+                                                ? `Same ticket reopened ${activeDetailIssue.reopen_count} time(s)`
+                                                : `Tiket yang sama dibuka lagi sebanyak ${activeDetailIssue.reopen_count}x`
+                                        }
+                                    >
+                                        <RotateCcw className="w-3 h-3 text-purple-500" />
+                                        {isEn ? `Reopened ${activeDetailIssue.reopen_count}x` : `Dibuka Lagi ${activeDetailIssue.reopen_count}x`}
                                     </span>
                                 )}
                             </div>
@@ -723,6 +730,84 @@ export default function IssueDetailModal({
                                 </div>
                             </div>
                         )}
+
+                        {/* Riwayat Dibuka Lagi (Reopen History) — Tetap Tampil Meski Status Sudah Selesai */}
+                        {(() => {
+                            const reopenHistory = Array.isArray(activeDetailIssue.reopen_history) ? activeDetailIssue.reopen_history : [];
+                            const reopenCount = Math.max(Number(activeDetailIssue.reopen_count || 0), reopenHistory.length);
+                            if (reopenCount <= 0) return null;
+                            const ticketCode = activeDetailIssue.issue_code || `LEAN-${activeDetailIssue.id}`;
+
+                            return (
+                                <div className={`p-3 rounded-xl border space-y-2 text-xs ${
+                                    isDark ? 'bg-purple-950/25 border-purple-500/35 text-purple-100' : 'bg-purple-50/80 border-purple-200 text-purple-950'
+                                }`}>
+                                    <div className="flex items-center justify-between gap-2 flex-wrap">
+                                        <span className="font-bold flex items-center gap-1.5 text-[11px]">
+                                            <RotateCcw className="w-3.5 h-3.5 text-purple-500" />
+                                            {isEn
+                                                ? `Reopen History (${reopenCount}x)`
+                                                : `Riwayat Dibuka Lagi (${reopenCount}x)`}
+                                        </span>
+                                        <span className={`px-2 py-0.5 rounded-full text-[10px] font-mono font-bold border tabular-nums ${
+                                            isDark ? 'bg-purple-500/20 border-purple-500/40 text-purple-200' : 'bg-white border-purple-300 text-purple-800'
+                                        }`}>
+                                            {isEn ? `Same Ticket ID: #${ticketCode}` : `ID Tiket Sama: #${ticketCode}`}
+                                        </span>
+                                    </div>
+                                    {reopenHistory.length > 0 ? (
+                                        <div className="space-y-1.5">
+                                            {reopenHistory.map((entry, idx) => (
+                                                <div
+                                                    key={`${entry.reopened_at || idx}-${idx}`}
+                                                    className={`p-2 rounded-lg border text-[11px] space-y-1 ${
+                                                        isDark ? 'bg-slate-900/60 border-purple-500/25' : 'bg-white/90 border-purple-200/80'
+                                                    }`}
+                                                >
+                                                    <div className="flex items-center justify-between gap-2 flex-wrap">
+                                                        <span className={`font-bold ${isDark ? 'text-purple-300' : 'text-purple-800'}`}>
+                                                            {isEn ? `Reopen #${idx + 1}` : `Dibuka Lagi #${idx + 1}`}
+                                                        </span>
+                                                        {entry.reopened_at && (
+                                                            <span className={`text-[10px] font-medium ${isDark ? 'text-purple-200/80' : 'text-purple-700/80'}`}>
+                                                                {formatDateTimeId(entry.reopened_at)}
+                                                            </span>
+                                                        )}
+                                                    </div>
+                                                    <p className="leading-snug">
+                                                        <span className="font-semibold">
+                                                            {entry.reopened_by || (isEn ? 'Staff' : 'Staf')}
+                                                            {entry.reopened_by_dept ? ` (${formatDeptDisplay(entry.reopened_by_dept)})` : ''}
+                                                        </span>
+                                                        {entry.reason ? `: "${entry.reason}"` : ''}
+                                                    </p>
+                                                    {(entry.previous_resolved_at || entry.previous_resolved_by_name || entry.previous_resolution_note) && (
+                                                        <p className={`text-[10.5px] leading-snug opacity-85 pt-1 border-t ${
+                                                            isDark ? 'border-purple-500/15 text-slate-300' : 'border-purple-100 text-slate-600'
+                                                        }`}>
+                                                            <span className="font-semibold">
+                                                                {isEn ? 'Previously resolved' : 'Selesai sebelumnya'}:
+                                                            </span>{' '}
+                                                            {entry.previous_resolved_at ? formatDateTimeId(entry.previous_resolved_at) : '-'}
+                                                            {entry.previous_resolved_by_name
+                                                                ? ` • ${entry.previous_resolved_by_name}${entry.previous_resolved_by_dept ? ` (${formatDeptDisplay(entry.previous_resolved_by_dept)})` : ''}`
+                                                                : ''}
+                                                            {entry.previous_resolution_note ? ` — "${entry.previous_resolution_note}"` : ''}
+                                                        </p>
+                                                    )}
+                                                </div>
+                                            ))}
+                                        </div>
+                                    ) : (
+                                        <p className={`text-[11px] opacity-85 ${isDark ? 'text-purple-200' : 'text-purple-900'}`}>
+                                            {isEn
+                                                ? `This same ticket has been reopened ${reopenCount} time(s).`
+                                                : `Tiket yang sama ini telah dibuka kembali sebanyak ${reopenCount}x.`}
+                                        </p>
+                                    )}
+                                </div>
+                            );
+                        })()}
 
                         {/* Grid Informasi Utama */}
                         <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5">

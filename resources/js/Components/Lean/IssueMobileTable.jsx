@@ -7,6 +7,7 @@ import {
     Clock,
     Eye,
     Lock,
+    RotateCcw,
     Trash2,
 } from 'lucide-react';
 import { getEtaBadgeInfo } from '@/Components/CampusFix/EtaPickerField';
@@ -117,6 +118,15 @@ export default function IssueMobileTable({
                             }[issue.status] || 'border-l-slate-400';
 
                             const targetDepts = issue.target_departments || [];
+                            const hasReopenBadge = Number(issue.reopen_count || 0) > 0;
+                            const latestReopen = Array.isArray(issue.reopen_history) && issue.reopen_history.length > 0
+                                ? issue.reopen_history[issue.reopen_history.length - 1]
+                                : null;
+                            const reopenTooltip = hasReopenBadge
+                                ? isEn
+                                    ? `Same issue reopened (${issue.reopen_count}x)${latestReopen?.reopened_by ? ` by ${latestReopen.reopened_by}` : ''}${latestReopen?.reason ? ` — Reason: "${latestReopen.reason}"` : ''}`
+                                    : `Isu yang sama dibuka lagi (${issue.reopen_count}x)${latestReopen?.reopened_by ? ` oleh ${latestReopen.reopened_by}` : ''}${latestReopen?.reason ? ` — Alasan: "${latestReopen.reason}"` : ''}`
+                                : '';
 
                             return (
                                 <React.Fragment key={`m-compact-${issue.id}`}>
@@ -142,6 +152,19 @@ export default function IssueMobileTable({
                                                         isDark ? 'text-amber-300' : 'text-amber-700'
                                                     }`}>
                                                         #{issue.issue_code || ('LEAN-' + issue.id)}
+                                                    </span>
+                                                )}
+                                                {hasReopenBadge && (
+                                                    <span
+                                                        className={`px-1.5 py-0.2 rounded-full text-[9px] font-bold inline-flex items-center gap-0.5 border tabular-nums ${
+                                                            isDark
+                                                                ? 'bg-purple-500/20 text-purple-300 border-purple-500/40'
+                                                                : 'bg-purple-100 text-purple-800 border-purple-300'
+                                                        }`}
+                                                        title={reopenTooltip}
+                                                    >
+                                                        <RotateCcw className="w-2.5 h-2.5 shrink-0" />
+                                                        <span>{isEn ? `Reopened ${issue.reopen_count}x` : `Dibuka Lagi ${issue.reopen_count}x`}</span>
                                                     </span>
                                                 )}
                                                 {visibleColumns.time && (
@@ -470,6 +493,15 @@ export default function IssueMobileTable({
                             <tbody className={`divide-y font-medium ${isDark ? 'divide-slate-700/60' : 'divide-slate-200'}`}>
                                 {filteredIssues.map((issue) => {
                                     const etaBadge = visibleColumns.eta ? getEtaBadgeInfo(issue, nowMs, isEn) : null;
+                                    const hasReopenBadge = Number(issue.reopen_count || 0) > 0;
+                                    const latestReopen = Array.isArray(issue.reopen_history) && issue.reopen_history.length > 0
+                                        ? issue.reopen_history[issue.reopen_history.length - 1]
+                                        : null;
+                                    const reopenTooltip = hasReopenBadge
+                                        ? isEn
+                                            ? `Same issue reopened (${issue.reopen_count}x)${latestReopen?.reopened_by ? ` by ${latestReopen.reopened_by}` : ''}${latestReopen?.reason ? ` — Reason: "${latestReopen.reason}"` : ''}`
+                                            : `Isu yang sama dibuka lagi (${issue.reopen_count}x)${latestReopen?.reopened_by ? ` oleh ${latestReopen.reopened_by}` : ''}${latestReopen?.reason ? ` — Alasan: "${latestReopen.reason}"` : ''}`
+                                        : '';
 
                                     return (
                                         <tr
@@ -485,11 +517,28 @@ export default function IssueMobileTable({
                                             <td className={`sticky left-0 z-10 py-2 px-2.5 min-w-[148px] max-w-[162px] border-r shadow-[4px_0_8px_-4px_rgba(0,0,0,0.16)] ${
                                                 isDark ? 'bg-slate-900 border-slate-700/80' : 'bg-white border-slate-200'
                                             }`}>
-                                                {visibleColumns.id && (
-                                                    <div className={`font-mono font-bold text-[10px] leading-tight ${
-                                                        isDark ? 'text-amber-300' : 'text-amber-700'
-                                                    }`}>
-                                                        #{issue.issue_code || ('LEAN-' + issue.id)}
+                                                {(visibleColumns.id || hasReopenBadge) && (
+                                                    <div className="flex items-center gap-1 flex-wrap">
+                                                        {visibleColumns.id && (
+                                                            <span className={`font-mono font-bold text-[10px] leading-tight ${
+                                                                isDark ? 'text-amber-300' : 'text-amber-700'
+                                                            }`}>
+                                                                #{issue.issue_code || ('LEAN-' + issue.id)}
+                                                            </span>
+                                                        )}
+                                                        {hasReopenBadge && (
+                                                            <span
+                                                                className={`px-1.5 py-0.2 rounded-full text-[9px] font-bold inline-flex items-center gap-0.5 border tabular-nums ${
+                                                                    isDark
+                                                                        ? 'bg-purple-500/20 text-purple-300 border-purple-500/40'
+                                                                        : 'bg-purple-100 text-purple-800 border-purple-300'
+                                                                }`}
+                                                                title={reopenTooltip}
+                                                            >
+                                                                <RotateCcw className="w-2.5 h-2.5 shrink-0" />
+                                                                <span>{isEn ? `Reopened ${issue.reopen_count}x` : `Dibuka Lagi ${issue.reopen_count}x`}</span>
+                                                            </span>
+                                                        )}
                                                     </div>
                                                 )}
                                                 {visibleColumns.title && (
