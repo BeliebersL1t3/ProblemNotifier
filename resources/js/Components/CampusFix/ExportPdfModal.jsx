@@ -833,9 +833,9 @@ export function ExportPdfModal({
                 4: { cellWidth: 17 }, // Time Solve
                 5: { cellWidth: 70 }, // Problem (Judul & Ket - broadened after ETA removal)
                 6: { cellWidth: 30 }, // Location
-                7: { cellWidth: 34 }, // Dept (ACC)
-                8: { cellWidth: 23 }, // Reporter
-                9: { cellWidth: 18, fontStyle: 'bold', halign: 'center' }, // Status
+                7: { cellWidth: 31 }, // Dept Penerima
+                8: { cellWidth: 23 }, // Pelapor
+                9: { cellWidth: 21, fontStyle: 'bold', halign: 'center' }, // Status
             },
             didParseCell: function (data) {
                 // Color code Status column (Index 9)
