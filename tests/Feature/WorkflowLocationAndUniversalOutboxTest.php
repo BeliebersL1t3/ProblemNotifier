@@ -96,12 +96,20 @@ class WorkflowLocationAndUniversalOutboxTest extends TestCase
             ])
             ->assertStatus(422);
 
-        // Pending -> Resume (Claim -> In Progress) succeeds
+        // Pending -> Resume without close_reason/note is blocked (422)
         $this->actingAs($eng)
             ->postJson("/lapangan/issues/{$issue->id}/claim", ['workers' => ['Budi Eng']])
+            ->assertStatus(422);
+
+        // Pending -> Resume (Claim -> In Progress) with required close_reason succeeds
+        $this->actingAs($eng)
+            ->postJson("/lapangan/issues/{$issue->id}/claim", [
+                'workers'      => ['Budi Eng'],
+                'close_reason' => 'Baut stainless sudah tiba di gudang',
+            ])
             ->assertOk();
 
-        // In Progress -> Resolve succeeds and preserves pending history
+        // In Progress -> Resolve succeeds and preserves pending history with close_reason
         $this->actingAs($eng)
             ->postJson("/lapangan/issues/{$issue->id}/resolve", [
                 'note'          => 'Baut terpasang dan pagar kokoh',
@@ -113,6 +121,9 @@ class WorkflowLocationAndUniversalOutboxTest extends TestCase
         $this->assertSame('resolved', $issue->status);
         $this->assertCount(1, $issue->pending_history);
         $this->assertSame('Menunggu baut stainless', $issue->pending_history[0]['reason']);
+        $this->assertSame('Baut stainless sudah tiba di gudang', $issue->pending_history[0]['close_reason']);
+        $this->assertNotEmpty($issue->pending_history[0]['started_at']);
+        $this->assertNotEmpty($issue->pending_history[0]['ended_at']);
     }
 
     public function test_collaborator_from_other_department_cannot_manage_issue(): void

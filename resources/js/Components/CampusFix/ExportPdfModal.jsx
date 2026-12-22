@@ -350,11 +350,87 @@ export function ExportPdfModal({
         }
         if (isNaN(d.getTime())) return String(val);
         return d.toLocaleString('en-GB', {
+            timeZone: 'Asia/Jakarta',
             day: '2-digit',
             month: '2-digit',
             hour: '2-digit',
             minute: '2-digit'
         }).replace(',', '');
+    };
+
+    const formatFullDateTimeWib = (val) => {
+        if (!val) return '-';
+        const d = new Date(val);
+        if (isNaN(d.getTime())) return String(val);
+        const formatted = d.toLocaleString(isEn ? 'en-GB' : 'id-ID', {
+            timeZone: 'Asia/Jakarta',
+            day: '2-digit',
+            month: 'short',
+            year: 'numeric',
+            hour: '2-digit',
+            minute: '2-digit',
+            hour12: false,
+        }).replace(',', '');
+        return `${formatted} WIB`;
+    };
+
+    const formatMinutesCompact = (totalMins) => {
+        if (totalMins === null || totalMins === undefined || Number.isNaN(Number(totalMins))) return '-';
+        const mins = Math.max(0, Math.round(Number(totalMins)));
+        if (mins < 60) return `${mins}m`;
+        const h = Math.floor(mins / 60);
+        const m = mins % 60;
+        if (h < 24) {
+            return isEn
+                ? (m > 0 ? `${h}h ${m}m` : `${h}h`)
+                : (m > 0 ? `${h}j ${m}m` : `${h}j`);
+        }
+        const d = Math.floor(h / 24);
+        const remH = h % 24;
+        const parts = [`${d}${isEn ? 'd' : 'h'}`];
+        if (remH > 0) parts.push(`${remH}${isEn ? 'h' : 'j'}`);
+        if (m > 0 && d < 7) parts.push(`${m}m`);
+        return parts.join(' ');
+    };
+
+    const computeTimeSolveInfo = (issue) => {
+        const isResolved = issue.status === 'resolved' || issue.status === 'solved';
+        const createdMs = issue.created_at || issue.reported_at || issue.reportedAt
+            ? new Date(issue.created_at || issue.reported_at || issue.reportedAt).getTime()
+            : NaN;
+        const resolvedRaw = issue.resolved_at || issue.solved_at || issue.solvedAt;
+        const resolvedMs = resolvedRaw ? new Date(resolvedRaw).getTime() : NaN;
+
+        let solveText = '-';
+        if (isResolved && !isNaN(createdMs) && !isNaN(resolvedMs)) {
+            const elapsedMins = Math.max(0, Math.round((resolvedMs - createdMs) / 60000));
+            solveText = formatMinutesCompact(elapsedMins);
+        } else {
+            const legacy = cleanDuration(issue.duration_label || issue.time_to_solve || issue.durationLabel);
+            if (legacy && legacy !== '-') solveText = legacy;
+        }
+
+        const history = Array.isArray(issue.pending_history) ? issue.pending_history : [];
+        let pendingTotalMins = Number(issue.total_pending_minutes || 0);
+        if (!Number.isFinite(pendingTotalMins) || pendingTotalMins <= 0) {
+            pendingTotalMins = history.reduce((acc, h) => acc + Math.max(0, Number(h?.duration_minutes || 0)), 0);
+        }
+
+        let activePendingMins = 0;
+        if (issue.status === 'pending' && issue.pending_since) {
+            const pStartMs = new Date(issue.pending_since).getTime();
+            if (!isNaN(pStartMs)) {
+                activePendingMins = Math.max(0, Math.round((Date.now() - pStartMs) / 60000));
+                pendingTotalMins += activePendingMins;
+            }
+        }
+
+        return {
+            solveText,
+            pendingTotalMins,
+            activePendingMins,
+            pendingTotalText: pendingTotalMins > 0 ? formatMinutesCompact(pendingTotalMins) : null,
+        };
     };
 
     const cleanDuration = (val) => {
@@ -409,7 +485,7 @@ export function ExportPdfModal({
         doc.setFont('helvetica', 'normal');
         doc.setFontSize(8);
         doc.setTextColor(100, 116, 139);
-        doc.text('PT Island Connections International - Telunas Resorts', 36, 12);
+        doc.text('Island Connections International - Telunas Resorts', 36, 12);
         doc.text('Ruko Imperium Superblok Blok B No 35&36, Jl. Sudirman, Taman Baloi, Batam Kota, Riau Islands 29432', 36, 16);
         doc.text(
             isEn
@@ -468,18 +544,46 @@ export function ExportPdfModal({
         // =========================================================================
         const tableData = [];
 
+        const problemColInnerWidth = 70 - 4.4;
+
         displayIssues.forEach((i) => {
             const rawCode = String(i.issue_code || i.id || '').replace(/^TEL-|^LEAN-/, '');
             const reportedTime = formatDateTime(i.created_at || i.reported_at || i.reportedAt);
+            const isSolved = i.status === 'resolved' || i.status === 'solved';
 
-            // Problem: Title + Description
-            let problemText = '';
-            if (i.title && i.description && i.title.trim().toLowerCase() !== i.description.trim().toLowerCase()) {
-                problemText = `${i.title.trim()}\n${i.description.trim()}`;
-            } else {
-                problemText = i.title || i.description || '-';
-            }
-            const cleanProblem = sanitizePdfText(problemText);
+            // Problem column: distinct Title | Description | Resolved sections separated by divider lines
+            doc.setFontSize(7.2);
+            const titleRaw = sanitizePdfText(String(i.title || '-').trim()) || '-';
+            const descRaw = (i.description && i.description.trim() && i.description.trim().toLowerCase() !== String(i.title || '').trim().toLowerCase())
+                ? sanitizePdfText(i.description.trim())
+                : '';
+            const resRaw = (isSolved && i.resolution_note && String(i.resolution_note).trim())
+                ? sanitizePdfText(String(i.resolution_note).trim())
+                : '';
+
+            doc.setFont('helvetica', 'bold');
+            const titleLines = doc.splitTextToSize(titleRaw, problemColInnerWidth);
+            doc.setFont('helvetica', 'normal');
+            const descLines = descRaw
+                ? doc.splitTextToSize(`${isEn ? 'Description' : 'Deskripsi'}: ${descRaw}`, problemColInnerWidth)
+                : [];
+            const resLines = resRaw
+                ? doc.splitTextToSize(`${isEn ? 'Resolved' : 'Selesai'}: ${resRaw}`, problemColInnerWidth)
+                : [];
+
+            const problemSections = [];
+            if (titleLines.length > 0) problemSections.push({ kind: 'title', lines: titleLines });
+            if (descLines.length > 0) problemSections.push({ kind: 'desc', lines: descLines });
+            if (resLines.length > 0) problemSections.push({ kind: 'resolved', lines: resLines });
+
+            const preWrappedContent = problemSections
+                .map((sec) => sec.lines.join('\n'))
+                .join('\n\n');
+
+            const problemCell = {
+                content: preWrappedContent || '-',
+                _problemSections: problemSections,
+            };
 
             // Taken Cell: date + worker name(s)
             let takenCell = '-';
@@ -509,34 +613,32 @@ export function ExportPdfModal({
 
             if (solvedTime) {
                 solvedCell = shortResolverNames ? `${formatDateTime(solvedTime)}\n[${shortResolverNames}]` : formatDateTime(solvedTime);
-            } else if (i.status === 'resolved' || i.status === 'solved') {
+            } else if (isSolved) {
                 solvedCell = shortResolverNames ? `[SOLVED]\n${shortResolverNames}` : '[SOLVED]';
             }
 
-            // Duration / Time Solve
-            const duration = cleanDuration(i.duration_label || i.time_to_solve || i.durationLabel);
+            // Time Solve (total elapsed from Open to Solved across all statuses + pending summary)
+            const timeSolveInfo = computeTimeSolveInfo(i);
+            let durationCell = timeSolveInfo.solveText;
+            if (timeSolveInfo.pendingTotalText) {
+                durationCell = `${timeSolveInfo.solveText}\n(Pending: ${timeSolveInfo.pendingTotalText})`;
+            }
 
-            // Departments & Tags
+            // Departments (clean, without [Dikerjakan]/[Working] tag)
             const targetDepts = Array.isArray(i.target_departments)
                 ? i.target_departments
                 : (i.department ? [i.department] : []);
-
-            const deptLines = targetDepts.map((dept) => {
-                const isClaimed = i.claimed_by_dept && (i.claimed_by_dept.toLowerCase() === dept.toLowerCase());
-                const isWorking = i.status === 'in_progress' && isClaimed;
-
-                let tag = '';
-                if (isWorking) {
-                    tag = isEn ? ' [Working]' : ' [Dikerjakan]';
-                }
-                return `${formatDepartmentDisplay(dept, isEn)}${tag}`;
-            });
-
+            const deptLines = targetDepts.map((dept) => formatDepartmentDisplay(dept, isEn));
             const taggedDepts = Array.isArray(i.tagged_departments) ? i.tagged_departments : [];
             if (taggedDepts.length > 0) {
                 deptLines.push(`Tag: ${taggedDepts.join(', ')}`);
             }
             const combinedDeptTags = sanitizePdfText(deptLines.join('\n')) || '-';
+
+            // Reporter + Reporter Department
+            const reporterName = sanitizePdfText(i.reporter_name || i.reporter || '-');
+            const reporterDeptLabel = i.reporter_dept ? sanitizePdfText(formatDepartmentDisplay(i.reporter_dept, isEn)) : '';
+            const reporterCell = reporterDeptLabel ? `${reporterName}\n(${reporterDeptLabel})` : reporterName;
 
             // Status string
             let statusStr = (i.status || 'OPEN').toUpperCase();
@@ -548,25 +650,59 @@ export function ExportPdfModal({
                 reportedTime,
                 takenCell,
                 solvedCell,
-                duration,
-                cleanProblem,
+                durationCell,
+                problemCell,
                 sanitizePdfText(i.location || '-'),
                 combinedDeptTags,
-                sanitizePdfText(i.reporter_name || i.reporter || '-'),
+                reporterCell,
                 statusStr,
             ]);
 
-            // Sub-row: Pending Reason / Delay Timeline
-            if (includePendingTimeline && (i.status === 'pending' || i.pending_reason)) {
-                const reason = i.pending_reason || (i.pendingTimeline?.[0]?.reason) || 'Tertunda pengerjaan';
+            // Sub-row: Complete Pending History (persists even after ticket is Resolved)
+            const pendingHistory = Array.isArray(i.pending_history) ? i.pending_history : [];
+            const hasActivePending = i.status === 'pending' || Boolean(i.pending_reason);
+            if (includePendingTimeline && (pendingHistory.length > 0 || hasActivePending)) {
+                const pLines = [];
+                pendingHistory.forEach((h, idx) => {
+                    const openTs = sanitizePdfText(formatFullDateTimeWib(h?.started_at));
+                    const closeTs = sanitizePdfText(formatFullDateTimeWib(h?.ended_at));
+                    const openReason = sanitizePdfText(String(h?.reason || 'Tertunda pengerjaan'));
+                    const closeReason = h?.close_reason
+                        ? sanitizePdfText(String(h.close_reason))
+                        : (h?.ended_by
+                            ? sanitizePdfText(isEn ? `Closed by ${h.ended_by}` : `Ditutup oleh ${h.ended_by}`)
+                            : '-');
+                    const durText = sanitizePdfText(formatMinutesCompact(h?.duration_minutes ?? 0));
+                    pLines.push(
+                        `Pending ${idx + 1} | Open: ${openTs} ("${openReason}") -> Close: ${closeTs} ("${closeReason}") | ${isEn ? 'Duration' : 'Durasi'}: ${durText}`
+                    );
+                });
+
+                if (hasActivePending) {
+                    const activeNum = pendingHistory.length + 1;
+                    const activeOpenTs = sanitizePdfText(formatFullDateTimeWib(i.pending_since || i.updated_at));
+                    const activeReason = sanitizePdfText(String(i.pending_reason || 'Tertunda pengerjaan'));
+                    const activeDurText = sanitizePdfText(formatMinutesCompact(timeSolveInfo.activePendingMins));
+                    pLines.push(
+                        `Pending ${activeNum} (${isEn ? 'Active' : 'Aktif'}) | Open: ${activeOpenTs} ("${activeReason}") -> Close: ${isEn ? 'Still Pending' : 'Masih Pending'} | ${isEn ? 'Duration' : 'Durasi'}: ${activeDurText}`
+                    );
+                }
+
+                if (timeSolveInfo.pendingTotalText && (pendingHistory.length > 1 || (pendingHistory.length === 1 && hasActivePending))) {
+                    pLines.push(
+                        `${isEn ? 'Total Pending Duration' : 'Total Durasi Pending'}: ${sanitizePdfText(timeSolveInfo.pendingTotalText)}`
+                    );
+                }
+
                 tableData.push([
                     {
-                        content: `Pending Reason: ${sanitizePdfText(reason)}`,
+                        content: pLines.join('\n'),
                         colSpan: 10,
                         styles: {
                             fillColor: [255, 247, 237],
-                            textColor: [194, 65, 12],
-                            fontStyle: 'italic',
+                            textColor: [154, 52, 18],
+                            fontSize: 6.6,
+                            fontStyle: 'normal',
                             cellPadding: 2.2,
                         },
                     },
@@ -596,10 +732,10 @@ export function ExportPdfModal({
                 'Taken / Petugas\n(Tgl & Waktu)',
                 'Solved / Penyelesai\n(Tgl & Waktu)',
                 'Time Solve',
-                'Problem\n(Judul & Ket)',
+                isEn ? 'Title / Description / Resolved' : 'Judul / Deskripsi / Selesai',
                 'Location',
-                'Dept (ACC)',
-                'Reporter',
+                isEn ? 'Assigned Dept' : 'Dept Penerima',
+                isEn ? 'Reporter' : 'Pelapor',
                 'Status',
             ]],
             body: tableData,
@@ -645,6 +781,71 @@ export function ExportPdfModal({
                         data.cell.styles.textColor = [220, 38, 38]; // Red
                     }
                 }
+            },
+            willDrawCell: function (data) {
+                if (
+                    data.section === 'body' &&
+                    data.column.index === 5 &&
+                    data.cell.raw &&
+                    typeof data.cell.raw === 'object' &&
+                    Array.isArray(data.cell.raw._problemSections)
+                ) {
+                    data.cell.text = [];
+                }
+            },
+            didDrawCell: function (data) {
+                if (
+                    data.section !== 'body' ||
+                    data.column.index !== 5 ||
+                    !data.cell.raw ||
+                    typeof data.cell.raw !== 'object' ||
+                    !Array.isArray(data.cell.raw._problemSections)
+                ) {
+                    return;
+                }
+                const sections = data.cell.raw._problemSections;
+                if (sections.length === 0) return;
+
+                const padTop = data.cell.padding('top');
+                const padBottom = data.cell.padding('bottom');
+                const padLeft = data.cell.padding('left');
+                const padRight = data.cell.padding('right');
+                const x = data.cell.x + padLeft;
+                const availH = Math.max(1, data.cell.height - padTop - padBottom);
+                const totalLines = sections.reduce((sum, s) => sum + s.lines.length, 0) + Math.max(0, sections.length - 1);
+                const lineH = totalLines > 0 ? availH / totalLines : 2.8;
+
+                doc.setFontSize(7.2);
+                let cursorY = data.cell.y + padTop;
+
+                sections.forEach((sec, idx) => {
+                    if (sec.kind === 'title') {
+                        doc.setFont('helvetica', 'bold');
+                        doc.setTextColor(28, 27, 14);
+                    } else if (sec.kind === 'resolved') {
+                        doc.setFont('helvetica', 'normal');
+                        doc.setTextColor(21, 128, 61);
+                    } else {
+                        doc.setFont('helvetica', 'normal');
+                        doc.setTextColor(51, 65, 85);
+                    }
+
+                    sec.lines.forEach((line) => {
+                        doc.text(String(line), x, cursorY, { baseline: 'top' });
+                        cursorY += lineH;
+                    });
+
+                    if (idx < sections.length - 1) {
+                        const divY = cursorY + lineH * 0.42;
+                        doc.setDrawColor(205, 196, 178);
+                        doc.setLineWidth(0.2);
+                        doc.line(x, divY, data.cell.x + data.cell.width - padRight, divY);
+                        cursorY += lineH;
+                    }
+                });
+
+                doc.setFont('helvetica', 'normal');
+                doc.setTextColor(28, 27, 14);
             },
             didDrawPage: function (data) {
                 const pageSize = doc.internal.pageSize;

@@ -239,7 +239,8 @@ class LeanDashboardWorkflowTest extends TestCase
         $this->actingAs($engUser)
             ->withServerVariables(['REMOTE_ADDR' => '127.0.0.1'])
             ->postJson("/lapangan/issues/{$issue->id}/claim", [
-                'workers' => ['Budi', 'Citra'],
+                'workers'      => ['Budi', 'Citra'],
+                'close_reason' => 'Seal pengganti tiba dari Batam',
             ])
             ->assertStatus(200);
 
@@ -314,7 +315,8 @@ class LeanDashboardWorkflowTest extends TestCase
         $this->actingAs($engUser)
             ->withServerVariables(['REMOTE_ADDR' => '127.0.0.1'])
             ->postJson("/lapangan/issues/{$issue->id}/claim", [
-                'workers' => ['Hendra'],
+                'workers'      => ['Hendra'],
+                'close_reason' => 'Lokasi kamar tamu sudah dikonfirmasi',
             ])
             ->assertStatus(200);
 
@@ -508,7 +510,8 @@ class LeanDashboardWorkflowTest extends TestCase
         $this->actingAs($engUser)
             ->withServerVariables(['REMOTE_ADDR' => '127.0.0.1'])
             ->postJson("/lapangan/issues/{$issue->id}/claim", [
-                'workers' => ['Budi', 'Citra', 'Doni'],
+                'workers'      => ['Budi', 'Citra', 'Doni'],
+                'close_reason' => 'Freon R32 tersedia di lokasi',
             ])
             ->assertStatus(200);
 
@@ -808,11 +811,19 @@ class LeanDashboardWorkflowTest extends TestCase
             'claimed_by_dept' => 'Engineer',
         ]);
 
-        // 1. Resume from Pending (default notify_reporter = true, empty note -> Progress label & WA sent)
-        $res1 = $this->actingAs($engUser)
+        // 1. Resume from Pending requires close_reason (blocked when empty, succeeds when provided)
+        $this->actingAs($engUser)
             ->withServerVariables(['REMOTE_ADDR' => '127.0.0.1'])
             ->postJson("/lapangan/issues/{$issue->id}/claim", [
                 'workers' => ['Andi Eng', 'Citra Eng'],
+            ])
+            ->assertStatus(422);
+
+        $res1 = $this->actingAs($engUser)
+            ->withServerVariables(['REMOTE_ADDR' => '127.0.0.1'])
+            ->postJson("/lapangan/issues/{$issue->id}/claim", [
+                'workers'      => ['Andi Eng', 'Citra Eng'],
+                'close_reason' => 'Sparepart sudah tiba, lanjut pengerjaan',
             ]);
 
         $res1->assertStatus(200)
@@ -821,7 +832,7 @@ class LeanDashboardWorkflowTest extends TestCase
         $issue->refresh();
         $this->assertEquals('in_progress', $issue->status);
         $this->assertEquals('progress', $issue->progress_logs[0]['type']);
-        $this->assertEquals('Melanjutkan kembali ke tahap Progress.', $issue->progress_logs[0]['message']);
+        $this->assertStringContainsString('Close Pending: Sparepart sudah tiba, lanjut pengerjaan', $issue->progress_logs[0]['message']);
         $this->assertTrue($issue->progress_logs[0]['notified_wa']);
 
         Http::assertSent(fn ($req) => str_ends_with($req->url(), '/notify-direct')
@@ -860,7 +871,7 @@ class LeanDashboardWorkflowTest extends TestCase
         $issue->refresh();
         $latestLog = $issue->progress_logs[count($issue->progress_logs) - 1];
         $this->assertEquals('progress', $latestLog['type']);
-        $this->assertEquals('Tekanan normal, lanjut pasang valve baru', $latestLog['message']);
+        $this->assertEquals('Close Pending: Tekanan normal, lanjut pasang valve baru', $latestLog['message']);
         $this->assertFalse($latestLog['notified_wa']);
 
         Http::assertNotSent(fn ($req) => str_ends_with($req->url(), '/notify-direct'));

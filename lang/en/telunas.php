@@ -65,6 +65,7 @@ return [
     'lean_dashboard_auth'          => 'Please sign in first to access the field tracker dashboard.',
     'lean_store_success'           => 'Issue report submitted successfully!',
     'lean_claim_resolved_err'      => 'An already resolved issue cannot be claimed again.',
+    'lean_claim_resume_reason_req' => 'Please provide a description of why the pending state is closed before resuming progress.',
     'lean_workers_min_err'         => 'Select at least 1 assigned worker.',
     'lean_claim_resumed_ok'        => 'Issue resumed to In Progress by :workers (:dept).',
     'lean_claim_started_ok'        => 'Issue claimed and started by :workers (:dept).',

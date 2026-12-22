@@ -1313,6 +1313,7 @@ class LeanController extends Controller
             'staff_name'              => 'nullable|string|max:255',
             'dept'                    => 'nullable|string|max:50',
             'note'                    => 'nullable|string|max:1000',
+            'close_reason'            => 'nullable|string|max:1000',
             'notify_reporter'         => 'nullable',
         ], [
             'workers.min' => __('telunas.lean_workers_min_err'),
@@ -1323,6 +1324,12 @@ class LeanController extends Controller
 
         $actorName = $user->staff_name ?: $user->name;
         $note = trim((string) $request->input('note', ''));
+        $closeReason = trim((string) ($request->input('close_reason') ?: $note));
+        if ($issue->status === 'pending' && $closeReason === '') {
+            return $this->actionErrorResponse($request, __('telunas.lean_claim_resume_reason_req'), 422, [
+                'close_reason' => [__('telunas.lean_claim_resume_reason_req')],
+            ]);
+        }
         $notifyReporter = $request->has('notify_reporter')
             ? filter_var($request->input('notify_reporter'), FILTER_VALIDATE_BOOLEAN)
             : true;
@@ -1332,12 +1339,19 @@ class LeanController extends Controller
         $workersStr = '';
         $dept = '';
         $claimLogId = null;
+        $effectiveNote = $note;
 
-        $issue = DB::transaction(function () use ($request, $issue, $user, $actorName, $note, &$errorResp, &$wasPending, &$workersStr, &$dept, &$claimLogId) {
+        $issue = DB::transaction(function () use ($request, $issue, $user, $actorName, $note, $closeReason, &$errorResp, &$wasPending, &$workersStr, &$dept, &$claimLogId, &$effectiveNote) {
             $locked = LeanIssue::whereKey($issue->id)->lockForUpdate()->firstOrFail();
 
             if ($locked->status === 'resolved') {
                 $errorResp = $this->actionErrorResponse($request, __('telunas.lean_claim_resolved_err'), 422);
+                return $locked;
+            }
+            if ($locked->status === 'pending' && $closeReason === '') {
+                $errorResp = $this->actionErrorResponse($request, __('telunas.lean_claim_resume_reason_req'), 422, [
+                    'close_reason' => [__('telunas.lean_claim_resume_reason_req')],
+                ]);
                 return $locked;
             }
 
@@ -1405,7 +1419,7 @@ class LeanController extends Controller
             ];
             $locked->department_accs = $accs;
 
-            $locked->closeActivePendingWindow($actorName, 'resume');
+            $closedPendingMins = $locked->closeActivePendingWindow($actorName, 'resume', null, $wasPending ? $closeReason : null);
             $locked->status = 'in_progress';
             $locked->claimed_by_name = $workersStr;
             $locked->claimed_by_dept = $dept;
@@ -1420,19 +1434,22 @@ class LeanController extends Controller
             $locked->estimated_completion_at = null;
             $locked->resetProgressTimer();
 
+            $effectiveNote = ($wasPending && $closeReason !== '') ? $closeReason : $note;
             $logType = $wasPending ? 'progress' : 'claim';
-            $baseMsg = $note !== ''
-                ? $note
+            $baseMsg = $effectiveNote !== ''
+                ? ($wasPending ? "Close Pending: {$effectiveNote}" : $effectiveNote)
                 : ($wasPending ? 'Melanjutkan kembali ke tahap Progress.' : 'Mulai dikerjakan.');
-            $logMsg = (!$wasPending || $note !== '') && $diffText !== '' ? "{$baseMsg} ({$diffText})" : $baseMsg;
+            $logMsg = (!$wasPending || $effectiveNote !== '') && $diffText !== '' ? "{$baseMsg} ({$diffText})" : $baseMsg;
 
             $logMeta = [
-                'workers'         => $workersList,
-                'active_workers'  => $workersList,
-                'added_workers'   => $addedWorkers,
-                'removed_workers' => $removedWorkers,
-                'timestamp'       => $tsStr,
-                'notified_wa'     => false,
+                'workers'                  => $workersList,
+                'active_workers'           => $workersList,
+                'added_workers'            => $addedWorkers,
+                'removed_workers'          => $removedWorkers,
+                'timestamp'                => $tsStr,
+                'notified_wa'              => false,
+                'pending_close_reason'     => $wasPending ? $closeReason : null,
+                'pending_duration_minutes' => $wasPending ? $closedPendingMins : null,
             ];
 
             $claimLogId = $locked->addProgressLog($logType, $actorName, $dept, $logMsg, $logMeta);
@@ -1446,11 +1463,11 @@ class LeanController extends Controller
         }
 
         if (!$wasPending || $notifyReporter) {
-            $this->notifyReporterClaimed($issue, $workersStr, $dept, $wasPending, $note, $claimLogId);
+            $this->notifyReporterClaimed($issue, $workersStr, $dept, $wasPending, $effectiveNote, $claimLogId);
             $issue->refresh();
         }
 
-        $this->notifyGroupsClaimed($issue, $workersStr, $dept, $wasPending, $note);
+        $this->notifyGroupsClaimed($issue, $workersStr, $dept, $wasPending, $effectiveNote);
         $this->syncIssueToSheets($issue, 'claim');
 
         $successText = $wasPending

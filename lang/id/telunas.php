@@ -65,6 +65,7 @@ return [
     'lean_dashboard_auth'          => 'Silakan login terlebih dahulu untuk mengakses dashboard lapangan.',
     'lean_store_success'           => 'Laporan berhasil dibuat!',
     'lean_claim_resolved_err'      => 'Isu yang sudah selesai tidak dapat diambil ulang.',
+    'lean_claim_resume_reason_req' => 'Deskripsi alasan pending selesai (close pending) wajib diisi sebelum melanjutkan pengerjaan.',
     'lean_workers_min_err'         => 'Pilih minimal 1 pekerja yang mengerjakan.',
     'lean_claim_resumed_ok'        => 'Isu dilanjutkan ke tahap Progress oleh :workers (:dept).',
     'lean_claim_started_ok'        => 'Isu mulai dikerjakan oleh :workers (:dept).',

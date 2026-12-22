@@ -672,6 +672,58 @@ export default function IssueDetailModal({
                             </div>
                         )}
 
+                        {/* Riwayat Pending Lengkap (Tetap Tampil Meski Status Sudah Selesai) */}
+                        {Array.isArray(activeDetailIssue.pending_history) && activeDetailIssue.pending_history.length > 0 && (
+                            <div className={`p-3 rounded-xl border space-y-2 text-xs ${
+                                isDark ? 'bg-orange-950/25 border-orange-500/30 text-orange-100' : 'bg-orange-50/70 border-orange-200 text-orange-950'
+                            }`}>
+                                <div className="flex items-center justify-between gap-2 flex-wrap">
+                                    <span className="font-bold flex items-center gap-1.5 text-[11px]">
+                                        <PauseCircle className="w-3.5 h-3.5 text-orange-500" />
+                                        {isEn
+                                            ? `Pending History (${activeDetailIssue.pending_history.length})`
+                                            : `Riwayat Pending (${activeDetailIssue.pending_history.length})`}
+                                    </span>
+                                    {Number(activeDetailIssue.total_pending_minutes || 0) > 0 && (
+                                        <span className={`px-2 py-0.5 rounded-full text-[10px] font-bold border ${
+                                            isDark ? 'bg-orange-500/20 border-orange-500/40 text-orange-200' : 'bg-white border-orange-300 text-orange-800'
+                                        }`}>
+                                            {isEn ? 'Total:' : 'Total:'} {formatHeldMinutes(activeDetailIssue.total_pending_minutes)}
+                                        </span>
+                                    )}
+                                </div>
+                                <div className="space-y-1.5">
+                                    {activeDetailIssue.pending_history.map((entry, idx) => (
+                                        <div
+                                            key={`${entry.started_at || idx}-${idx}`}
+                                            className={`p-2 rounded-lg border text-[11px] space-y-1 ${
+                                                isDark ? 'bg-slate-900/60 border-orange-500/20' : 'bg-white/90 border-orange-200/80'
+                                            }`}
+                                        >
+                                            <div className="flex items-center justify-between gap-2 font-bold">
+                                                <span className={isDark ? 'text-orange-300' : 'text-orange-800'}>
+                                                    Pending {idx + 1}
+                                                </span>
+                                                <span className={`px-1.5 py-0.5 rounded text-[10px] font-semibold ${
+                                                    isDark ? 'bg-orange-500/15 text-orange-200' : 'bg-orange-100 text-orange-800'
+                                                }`}>
+                                                    {formatHeldMinutes(entry.duration_minutes ?? 0) || '0m'}
+                                                </span>
+                                            </div>
+                                            <p className="leading-snug">
+                                                <span className="font-semibold opacity-80">Open ({formatDateTimeId(entry.started_at)}):</span>{' '}
+                                                {entry.reason || '-'}
+                                            </p>
+                                            <p className="leading-snug">
+                                                <span className="font-semibold opacity-80">Close ({formatDateTimeId(entry.ended_at)}):</span>{' '}
+                                                {entry.close_reason || (entry.ended_by ? (isEn ? `Closed by ${entry.ended_by}` : `Ditutup oleh ${entry.ended_by}`) : '-')}
+                                            </p>
+                                        </div>
+                                    ))}
+                                </div>
+                            </div>
+                        )}
+
                         {/* Grid Informasi Utama */}
                         <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
                             {visibleColumns.location && (() => {

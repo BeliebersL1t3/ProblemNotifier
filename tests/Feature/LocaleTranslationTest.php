@@ -365,7 +365,10 @@ class LocaleTranslationTest extends TestCase
         // Resume from Pending back to In Progress before Resolve
         $this->actingAs($engUser)
             ->withHeaders(['X-Telunas-Locale' => 'en'])
-            ->postJson("/lapangan/issues/{$issue->id}/claim", ['workers' => ['Andi']])
+            ->postJson("/lapangan/issues/{$issue->id}/claim", [
+                'workers'      => ['Andi'],
+                'close_reason' => 'Valve delivery arrived on site',
+            ])
             ->assertStatus(200);
 
         // Transfer & Resolve in English

@@ -3055,6 +3055,12 @@ export default function LeanIndex({
             return;
         }
         const isResuming = showClaimModal.status === 'pending';
+        if (isResuming && !claimNote.trim()) {
+            alert(isEn
+                ? 'Please explain why the pending status is closed before resuming progress.'
+                : 'Mohon isi deskripsi alasan pending selesai (close pending) sebelum melanjutkan progress.');
+            return;
+        }
         const notifyOnResume = claimNotifyReporter;
         setIsSubmitting(true);
         setActionBuffer({
@@ -3070,6 +3076,7 @@ export default function LeanIndex({
         router.post(`/lapangan/issues/${showClaimModal.id}/claim`, {
             workers: claimWorkers,
             note: claimNote.trim(),
+            ...(isResuming ? { close_reason: claimNote.trim() } : {}),
             dept: hasOperationalDept ? myDept : (showClaimModal.target_departments?.[0] || ''),
             notify_reporter: isResuming ? notifyOnResume : true,
         }, makeSafeInertiaHandlers({

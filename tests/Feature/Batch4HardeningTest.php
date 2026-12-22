@@ -554,7 +554,10 @@ class Batch4HardeningTest extends TestCase
         // Resume 20 minutes later (+20m pending accumulated)
         \Illuminate\Support\Carbon::setTestNow(now()->addMinutes(20));
         $this->actingAs($engStaff)
-            ->postJson("/lapangan/issues/{$issue->id}/claim", ['workers' => ['Budi Eng']])
+            ->postJson("/lapangan/issues/{$issue->id}/claim", [
+                'workers'      => ['Budi Eng'],
+                'close_reason' => 'Kompresor tiba dari Batam',
+            ])
             ->assertOk();
 
         // Second Pending window of 10 minutes
@@ -565,7 +568,10 @@ class Batch4HardeningTest extends TestCase
         // Resume from second Pending back to In Progress before Resolve
         \Illuminate\Support\Carbon::setTestNow(now()->addMinutes(10));
         $this->actingAs($engStaff)
-            ->postJson("/lapangan/issues/{$issue->id}/claim", ['workers' => ['Budi Eng']])
+            ->postJson("/lapangan/issues/{$issue->id}/claim", [
+                'workers'      => ['Budi Eng'],
+                'close_reason' => 'Freon cadangan tersedia',
+            ])
             ->assertOk();
 
         $this->actingAs($engStaff)

@@ -256,7 +256,7 @@ class LeanIssue extends Model
      * Close the active pending window (if currently pending with pending_since) and
      * accumulate paused minutes into total_pending_minutes & pending_history.
      */
-    public function closeActivePendingWindow(string $endedBy, string $endedVia, ?\Illuminate\Support\Carbon $at = null): int
+    public function closeActivePendingWindow(string $endedBy, string $endedVia, ?\Illuminate\Support\Carbon $at = null, ?string $closeReason = null): int
     {
         if ($this->status !== 'pending' || !$this->pending_since) {
             return 0;
@@ -269,9 +269,12 @@ class LeanIssue extends Model
 
         $this->total_pending_minutes = (int) ($this->total_pending_minutes ?? 0) + $mins;
 
+        $cleanCloseReason = ($closeReason !== null && trim($closeReason) !== '') ? trim($closeReason) : null;
+
         $history = is_array($this->pending_history) ? $this->pending_history : [];
         $history[] = [
             'reason'           => (string) ($this->pending_reason ?: 'Tertunda'),
+            'close_reason'     => $cleanCloseReason,
             'started_at'       => $start->copy()->setTimezone('Asia/Jakarta')->toIso8601String(),
             'ended_at'         => $end->copy()->setTimezone('Asia/Jakarta')->toIso8601String(),
             'duration_minutes' => $mins,

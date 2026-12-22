@@ -121,16 +121,25 @@ export default function WorkflowActionModals({
                                 </div>
 
                                 <div>
+                                    {isResuming && showClaimModal.pending_reason && (
+                                        <div className="mb-2 p-2.5 rounded-lg bg-orange-950/40 border border-orange-500/40 text-[11px] text-orange-200">
+                                            <span className="font-bold block text-orange-300">
+                                                {isEn ? 'Active Pending Reason:' : 'Alasan Pending Saat Ini:'}
+                                            </span>
+                                            <span>{showClaimModal.pending_reason}</span>
+                                        </div>
+                                    )}
                                     <label className="block text-xs font-bold text-slate-300 mb-1">
                                         {isResuming
-                                            ? (isEn ? 'Resume Progress Note (Optional)' : 'Catatan Lanjut Progress (Opsional)')
+                                            ? (isEn ? 'Reason Pending Closed (Close Pending) *' : 'Alasan Pending Selesai (Close Pending) *')
                                             : (isEn ? 'Initial Work Note (Optional)' : 'Catatan Awal Pengerjaan (Opsional)')}
                                     </label>
                                     <textarea
                                         value={claimNote}
                                         onChange={(e) => setClaimNote(e.target.value)}
+                                        required={isResuming}
                                         placeholder={isResuming
-                                            ? (isEn ? 'Example: Spare parts have arrived, resuming on-site installation' : 'Contoh: Material sparepart sudah tiba, lanjut pemasangan di lokasi')
+                                            ? (isEn ? 'Example: Spare parts arrived from Batam, ready to install' : 'Contoh: Sparepart sudah tiba dari Batam, siap dipasang di lokasi')
                                             : (isEn ? 'Example: Team bringing tools to the location now' : 'Contoh: Tim membawa peralatan menuju lokasi sekarang')}
                                         rows={2}
                                         className={`w-full text-xs bg-slate-800 border border-slate-700 rounded-lg px-3 py-2 text-white placeholder-slate-500 focus:outline-none ${isResuming ? 'focus:border-sky-500' : 'focus:border-amber-500'}`}
@@ -172,7 +181,7 @@ export default function WorkflowActionModals({
                                     </button>
                                     <button
                                         type="submit"
-                                        disabled={isSubmitting || claimWorkers.length === 0}
+                                        disabled={isSubmitting || claimWorkers.length === 0 || (isResuming && !claimNote.trim())}
                                         className={`flex-1 py-2 rounded-lg ${
                                             isResuming
                                                 ? 'bg-sky-600 hover:bg-sky-500'
