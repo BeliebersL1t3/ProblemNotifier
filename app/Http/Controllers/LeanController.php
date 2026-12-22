@@ -1927,14 +1927,18 @@ class LeanController extends Controller
             $nowWib = Carbon::now('Asia/Jakarta');
             $reopenHistory = is_array($locked->reopen_history) ? $locked->reopen_history : [];
             $reopenHistory[] = [
-                'previous_resolved_at'      => $locked->resolved_at ? $locked->resolved_at->copy()->timezone('Asia/Jakarta')->toIso8601String() : null,
-                'previous_resolved_by_name' => $locked->resolved_by_name,
-                'previous_resolved_by_dept' => $locked->resolved_by_dept,
-                'previous_resolution_note'  => $locked->resolution_note,
-                'reopened_by'               => $actorName,
-                'reopened_by_dept'          => $actorDept,
-                'reopened_at'               => $nowWib->toIso8601String(),
-                'reason'                    => $reason,
+                'previous_resolved_at'          => $locked->resolved_at ? $locked->resolved_at->copy()->timezone('Asia/Jakarta')->toIso8601String() : null,
+                'previous_resolved_by_name'     => $locked->resolved_by_name,
+                'previous_resolved_by_dept'     => $locked->resolved_by_dept,
+                'previous_resolution_note'      => $locked->resolution_note,
+                'previous_resolution_image_url' => $locked->resolution_image_url,
+                'previous_workers'              => !empty($locked->active_workers)
+                    ? $locked->active_workers
+                    : ($locked->claimed_by_name ? LeanIssue::normalizeWorkerList($locked->claimed_by_name) : []),
+                'reopened_by'                   => $actorName,
+                'reopened_by_dept'              => $actorDept,
+                'reopened_at'                   => $nowWib->toIso8601String(),
+                'reason'                        => $reason,
             ];
 
             $newCount = (int) ($locked->reopen_count ?? 0) + 1;

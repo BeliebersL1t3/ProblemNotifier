@@ -630,9 +630,11 @@ class Batch4HardeningTest extends TestCase
             'reporter_name'      => 'Siti',
             'status'             => 'resolved',
             'resolved_by_name'   => 'Staf Biasa',
-            'resolved_by_dept'   => 'Engineer',
-            'resolved_at'        => now()->subMinutes(10),
-            'resolution_note'    => 'Bohlam diganti',
+            'resolved_by_dept'     => 'Engineer',
+            'resolved_at'          => now()->subMinutes(10),
+            'resolution_note'      => 'Bohlam diganti',
+            'resolution_image_url' => '/uploads/res-proof-cycle0.jpg',
+            'active_workers'       => ['Staf Biasa', 'Teknisi 2'],
         ]);
 
         // Regular staff & other-dept HOD are forbidden (403)
@@ -658,8 +660,11 @@ class Batch4HardeningTest extends TestCase
         $this->assertSame(1, $issue->reopen_count);
         $this->assertNull($issue->resolved_at);
         $this->assertNull($issue->resolution_note);
+        $this->assertNull($issue->resolution_image_url);
         $this->assertCount(1, $issue->reopen_history);
         $this->assertSame('Staf Biasa', $issue->reopen_history[0]['previous_resolved_by_name']);
+        $this->assertSame('/uploads/res-proof-cycle0.jpg', $issue->reopen_history[0]['previous_resolution_image_url']);
+        $this->assertSame(['Staf Biasa', 'Teknisi 2'], $issue->reopen_history[0]['previous_workers']);
         $this->assertSame('HOD Engineer', $issue->reopen_history[0]['reopened_by']);
         $this->assertSame('Lampu kembali padam saat malam hari', $issue->reopen_history[0]['reason']);
 

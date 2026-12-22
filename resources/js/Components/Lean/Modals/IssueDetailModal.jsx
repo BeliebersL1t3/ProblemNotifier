@@ -1,4 +1,4 @@
-import React from 'react';
+import React, { useEffect, useMemo, useState } from 'react';
 import {
     ArrowRightLeft,
     Award,
@@ -84,6 +84,118 @@ export default function IssueDetailModal({
     setShowColumnModal,
     setShowRequestDeleteModal,
 }) {
+    const [selectedCycleIndex, setSelectedCycleIndex] = useState(0);
+    const [showAllCycleLogs, setShowAllCycleLogs] = useState(false);
+
+    useEffect(() => {
+        setSelectedCycleIndex(0);
+        setShowAllCycleLogs(false);
+    }, [activeDetailIssue?.id]);
+
+    const cycleView = useMemo(() => {
+        if (!activeDetailIssue) return null;
+
+        const reopenHistory = Array.isArray(activeDetailIssue.reopen_history) ? activeDetailIssue.reopen_history : [];
+        const reopenCount = Math.max(Number(activeDetailIssue.reopen_count || 0), reopenHistory.length);
+        const hasCycleSwitcher = reopenHistory.length > 0;
+        const latestCycleIndex = reopenHistory.length;
+        const safeCycleIndex = hasCycleSwitcher ? Math.min(selectedCycleIndex, latestCycleIndex) : 0;
+        const isInitialCycle = safeCycleIndex === 0;
+        const isLatestCycle = !hasCycleSwitcher || safeCycleIndex === latestCycleIndex;
+        const isHistoricalCycle = hasCycleSwitcher && !isLatestCycle;
+        const currentReopenEntry = safeCycleIndex > 0 ? reopenHistory[safeCycleIndex - 1] : null;
+        const archivedResolutionEntry = isHistoricalCycle ? reopenHistory[safeCycleIndex] : null;
+
+        const rawLogs = Array.isArray(activeDetailIssue.progress_logs) ? activeDetailIssue.progress_logs : [];
+        const rawTransfers = Array.isArray(activeDetailIssue.transfer_history) ? activeDetailIssue.transfer_history : [];
+
+        let cycleLogs = rawLogs;
+        let cycleTransfers = rawTransfers;
+
+        if (hasCycleSwitcher && !showAllCycleLogs) {
+            const reopenLogIndices = [];
+            rawLogs.forEach((log, i) => {
+                if (log?.type === 'reopen') {
+                    reopenLogIndices.push(i);
+                }
+            });
+
+            const startMsRaw = safeCycleIndex === 0 ? -Infinity : Date.parse(reopenHistory[safeCycleIndex - 1]?.reopened_at || '');
+            const endMsRaw = safeCycleIndex < reopenHistory.length ? Date.parse(reopenHistory[safeCycleIndex]?.reopened_at || '') : Infinity;
+            const cycleStartMs = Number.isFinite(startMsRaw) ? startMsRaw : -Infinity;
+            const cycleEndMs = Number.isFinite(endMsRaw) ? endMsRaw : Infinity;
+
+            if (reopenLogIndices.length === reopenHistory.length) {
+                cycleLogs = safeCycleIndex === 0
+                    ? rawLogs.slice(0, reopenLogIndices[0])
+                    : rawLogs.slice(
+                        reopenLogIndices[safeCycleIndex - 1],
+                        safeCycleIndex < reopenLogIndices.length ? reopenLogIndices[safeCycleIndex] : undefined
+                    );
+            } else {
+                cycleLogs = rawLogs.filter((log) => {
+                    const ts = Date.parse(log?.created_at || '');
+                    if (!Number.isFinite(ts)) return isInitialCycle;
+                    return ts >= cycleStartMs && ts < cycleEndMs;
+                });
+            }
+
+            cycleTransfers = rawTransfers.filter((tr) => {
+                const ts = Date.parse(tr?.decided_at || tr?.transferred_at || '');
+                if (!Number.isFinite(ts)) return isInitialCycle;
+                return ts >= cycleStartMs && ts < cycleEndMs;
+            });
+        }
+
+        const timelineIssue = (!hasCycleSwitcher || showAllCycleLogs)
+            ? activeDetailIssue
+            : {
+                ...activeDetailIssue,
+                progress_logs: cycleLogs,
+                transfer_history: cycleTransfers,
+            };
+
+        return {
+            reopenHistory,
+            reopenCount,
+            hasCycleSwitcher,
+            latestCycleIndex,
+            safeCycleIndex,
+            isInitialCycle,
+            isLatestCycle,
+            isHistoricalCycle,
+            currentReopenEntry,
+            archivedResolutionEntry,
+            cycleTitle: isInitialCycle
+                ? (isEn ? 'Initial Report' : 'Laporan Awal')
+                : (isEn ? `Reopen #${safeCycleIndex}` : `Pengulangan #${safeCycleIndex}`),
+            reporterLabel: isInitialCycle
+                ? (isEn ? 'Reporter' : 'Pelapor')
+                : (isEn ? `Reporter (Reopen #${safeCycleIndex})` : `Pelapor (Pengulangan #${safeCycleIndex})`),
+            reporterName: isInitialCycle
+                ? activeDetailIssue.reporter_name
+                : (currentReopenEntry?.reopened_by || activeDetailIssue.reporter_name),
+            reporterDept: isInitialCycle
+                ? activeDetailIssue.reporter_dept
+                : (currentReopenEntry?.reopened_by_dept || null),
+            timeLabel: isInitialCycle
+                ? (isEn ? 'Reported Time' : 'Waktu Pelaporan')
+                : (isEn ? `Reopened Time (#${safeCycleIndex})` : `Waktu Dibuka Lagi (#${safeCycleIndex})`),
+            reportedAt: isInitialCycle
+                ? activeDetailIssue.created_at
+                : (currentReopenEntry?.reopened_at || activeDetailIssue.created_at),
+            reportedAtHuman: isInitialCycle ? activeDetailIssue.created_at_human : null,
+            descLabel: isInitialCycle
+                ? (isEn ? 'Issue Description' : 'Deskripsi Masalah')
+                : (isEn ? `Reopen Reason (#${safeCycleIndex})` : `Alasan Dibuka Lagi (#${safeCycleIndex})`),
+            description: isInitialCycle
+                ? (activeDetailIssue.description || '')
+                : (currentReopenEntry?.reason || ''),
+            originalDescReference: !isInitialCycle && activeDetailIssue.description ? activeDetailIssue.description : null,
+            timelineIssue,
+        };
+    }, [activeDetailIssue, selectedCycleIndex, showAllCycleLogs, isEn]);
+
     return (
         <TravelingIssueModal
             isOpen={Boolean(activeDetailIssue)}
@@ -304,7 +416,7 @@ export default function IssueDetailModal({
                                 <div className={`p-3 rounded-xl border space-y-2 ${
                                     isDark ? 'bg-slate-800/70 border-emerald-500/30' : 'bg-emerald-50/60 border-emerald-200'
                                 }`}>
-                                    <div className="flex items-center justify-between gap-2">
+                                    <div className="flex items-center justify-between gap-2 flex-wrap">
                                         <span className={`text-[11px] font-bold flex items-center gap-1.5 ${
                                             isDark ? 'text-emerald-300' : 'text-emerald-800'
                                         }`}>
@@ -317,6 +429,37 @@ export default function IssueDetailModal({
                                             {currentUser?.is_admin ? (isEn ? 'Admin Access' : 'Akses Admin') : `Dept: ${formatDeptDisplay(myDept)}`}
                                         </span>
                                     </div>
+                                    {cycleView?.hasCycleSwitcher && (
+                                        <div className={`px-2.5 py-1.5 rounded-lg border flex items-center justify-between gap-2 flex-wrap text-[10.5px] ${
+                                            isDark
+                                                ? 'bg-purple-950/35 border-purple-500/35 text-purple-200'
+                                                : 'bg-purple-50 border-purple-200 text-purple-800'
+                                        }`}>
+                                            <span className="inline-flex items-center gap-1 font-semibold">
+                                                <RotateCcw className="w-3 h-3 text-purple-500 shrink-0" />
+                                                {cycleView.isHistoricalCycle
+                                                    ? (isEn
+                                                        ? `Actions apply to active Reopen #${cycleView.latestCycleIndex}`
+                                                        : `Aksi berlaku untuk Pengulangan #${cycleView.latestCycleIndex} (Aktif)`)
+                                                    : (isEn
+                                                        ? `Active Cycle: Reopen #${cycleView.latestCycleIndex}`
+                                                        : `Siklus Aktif: Pengulangan #${cycleView.latestCycleIndex}`)}
+                                            </span>
+                                            {cycleView.isHistoricalCycle && (
+                                                <button
+                                                    type="button"
+                                                    onClick={() => setSelectedCycleIndex(cycleView.latestCycleIndex)}
+                                                    className={`font-bold underline cursor-pointer ${
+                                                        isDark ? 'text-purple-300 hover:text-purple-100' : 'text-purple-700 hover:text-purple-900'
+                                                    }`}
+                                                >
+                                                    {isEn
+                                                        ? `View Reopen #${cycleView.latestCycleIndex} →`
+                                                        : `Lihat Pengulangan #${cycleView.latestCycleIndex} →`}
+                                                </button>
+                                            )}
+                                        </div>
+                                    )}
                                     <div className={`grid gap-2 ${
                                         activeDetailIssue.status === 'open'
                                             ? 'grid-cols-2'
@@ -658,7 +801,7 @@ export default function IssueDetailModal({
                         )}
 
                         {/* Callout Alasan Pending Aktif */}
-                        {activeDetailIssue.status === 'pending' && activeDetailIssue.pending_reason && (
+                        {(!cycleView || cycleView.isLatestCycle) && activeDetailIssue.status === 'pending' && activeDetailIssue.pending_reason && (
                             <div className={`p-3 rounded-xl border space-y-1 text-xs ${
                                 isDark ? 'bg-orange-950/40 border-orange-500/40 text-orange-200' : 'bg-orange-50 border-orange-300 text-orange-900'
                             }`}>
@@ -731,11 +874,9 @@ export default function IssueDetailModal({
                             </div>
                         )}
 
-                        {/* Riwayat Dibuka Lagi (Reopen History) — Tetap Tampil Meski Status Sudah Selesai */}
-                        {(() => {
-                            const reopenHistory = Array.isArray(activeDetailIssue.reopen_history) ? activeDetailIssue.reopen_history : [];
-                            const reopenCount = Math.max(Number(activeDetailIssue.reopen_count || 0), reopenHistory.length);
-                            if (reopenCount <= 0) return null;
+                        {/* Riwayat Dibuka Lagi (Interactive Cycle Switcher) — Default: Laporan Awal */}
+                        {cycleView && cycleView.reopenCount > 0 && (() => {
+                            const { reopenHistory, reopenCount, hasCycleSwitcher, latestCycleIndex, safeCycleIndex } = cycleView;
                             const ticketCode = activeDetailIssue.issue_code || `LEAN-${activeDetailIssue.id}`;
 
                             return (
@@ -743,60 +884,147 @@ export default function IssueDetailModal({
                                     isDark ? 'bg-purple-950/25 border-purple-500/35 text-purple-100' : 'bg-purple-50/80 border-purple-200 text-purple-950'
                                 }`}>
                                     <div className="flex items-center justify-between gap-2 flex-wrap">
-                                        <span className="font-bold flex items-center gap-1.5 text-[11px]">
-                                            <RotateCcw className="w-3.5 h-3.5 text-purple-500" />
-                                            {isEn
-                                                ? `Reopen History (${reopenCount}x)`
-                                                : `Riwayat Dibuka Lagi (${reopenCount}x)`}
-                                        </span>
+                                        <div className="space-y-0.5">
+                                            <span className="font-bold flex items-center gap-1.5 text-[11px]">
+                                                <RotateCcw className="w-3.5 h-3.5 text-purple-500" />
+                                                {isEn
+                                                    ? `Reopen History (${reopenCount}x)`
+                                                    : `Riwayat Dibuka Lagi (${reopenCount}x)`}
+                                            </span>
+                                            {hasCycleSwitcher && (
+                                                <p className={`text-[10px] ${isDark ? 'text-purple-300/75' : 'text-purple-700/80'}`}>
+                                                    {isEn
+                                                        ? 'Click a cycle to view its reporter & details'
+                                                        : 'Klik siklus untuk melihat pelapor & detailnya'}
+                                                </p>
+                                            )}
+                                        </div>
                                         <span className={`px-2 py-0.5 rounded-full text-[10px] font-mono font-bold border tabular-nums ${
                                             isDark ? 'bg-purple-500/20 border-purple-500/40 text-purple-200' : 'bg-white border-purple-300 text-purple-800'
                                         }`}>
                                             {isEn ? `Same Ticket ID: #${ticketCode}` : `ID Tiket Sama: #${ticketCode}`}
                                         </span>
                                     </div>
-                                    {reopenHistory.length > 0 ? (
+                                    {hasCycleSwitcher ? (
                                         <div className="space-y-1.5">
-                                            {reopenHistory.map((entry, idx) => (
-                                                <div
-                                                    key={`${entry.reopened_at || idx}-${idx}`}
-                                                    className={`p-2 rounded-lg border text-[11px] space-y-1 ${
-                                                        isDark ? 'bg-slate-900/60 border-purple-500/25' : 'bg-white/90 border-purple-200/80'
-                                                    }`}
-                                                >
-                                                    <div className="flex items-center justify-between gap-2 flex-wrap">
-                                                        <span className={`font-bold ${isDark ? 'text-purple-300' : 'text-purple-800'}`}>
-                                                            {isEn ? `Reopen #${idx + 1}` : `Dibuka Lagi #${idx + 1}`}
-                                                        </span>
-                                                        {entry.reopened_at && (
-                                                            <span className={`text-[10px] font-medium ${isDark ? 'text-purple-200/80' : 'text-purple-700/80'}`}>
-                                                                {formatDateTimeId(entry.reopened_at)}
-                                                            </span>
-                                                        )}
-                                                    </div>
-                                                    <p className="leading-snug">
-                                                        <span className="font-semibold">
-                                                            {entry.reopened_by || (isEn ? 'Staff' : 'Staf')}
-                                                            {entry.reopened_by_dept ? ` (${formatDeptDisplay(entry.reopened_by_dept)})` : ''}
-                                                        </span>
-                                                        {entry.reason ? `: "${entry.reason}"` : ''}
-                                                    </p>
-                                                    {(entry.previous_resolved_at || entry.previous_resolved_by_name || entry.previous_resolution_note) && (
-                                                        <p className={`text-[10.5px] leading-snug opacity-85 pt-1 border-t ${
-                                                            isDark ? 'border-purple-500/15 text-slate-300' : 'border-purple-100 text-slate-600'
-                                                        }`}>
+                                            {/* Cycle 0: Laporan Awal (Default) */}
+                                            {(() => {
+                                                const isSelected = safeCycleIndex === 0;
+                                                return (
+                                                    <button
+                                                        type="button"
+                                                        onClick={() => setSelectedCycleIndex(0)}
+                                                        aria-pressed={isSelected}
+                                                        className={`w-full text-left p-2.5 rounded-lg border text-[11px] space-y-1 transition-all cursor-pointer ${
+                                                            isSelected
+                                                                ? isDark
+                                                                    ? 'ring-2 ring-purple-500/60 border-purple-500 bg-purple-500/15'
+                                                                    : 'ring-2 ring-purple-400/70 border-purple-500 bg-white shadow-xs'
+                                                                : isDark
+                                                                    ? 'bg-slate-900/50 border-purple-500/20 hover:border-purple-400/50 hover:bg-slate-900/75'
+                                                                    : 'bg-white/70 border-purple-200/70 hover:border-purple-400 hover:bg-white'
+                                                        }`}
+                                                    >
+                                                        <div className="flex items-center justify-between gap-2 flex-wrap">
+                                                            <div className="flex items-center gap-1.5 flex-wrap">
+                                                                <span className={`font-bold ${isDark ? 'text-purple-200' : 'text-purple-900'}`}>
+                                                                    {isEn ? 'Initial Report' : 'Laporan Awal'}
+                                                                </span>
+                                                                <span className={`px-1.5 py-0.2 rounded text-[9.5px] font-bold border ${
+                                                                    isDark
+                                                                        ? 'bg-emerald-500/15 border-emerald-500/35 text-emerald-300'
+                                                                        : 'bg-emerald-50 border-emerald-200 text-emerald-700'
+                                                                }`}>
+                                                                    {isEn ? 'Archived' : 'Arsip Selesai'}
+                                                                </span>
+                                                                {isSelected && (
+                                                                    <span className={`px-1.5 py-0.2 rounded text-[9.5px] font-bold border ${
+                                                                        isDark
+                                                                            ? 'bg-purple-500/25 border-purple-400/50 text-purple-200'
+                                                                            : 'bg-purple-100 border-purple-300 text-purple-800'
+                                                                    }`}>
+                                                                        {isEn ? 'Viewing' : 'Sedang Dilihat'}
+                                                                    </span>
+                                                                )}
+                                                            </div>
+                                                            {activeDetailIssue.created_at && (
+                                                                <span className={`text-[10px] font-medium ${isDark ? 'text-purple-200/80' : 'text-purple-700/80'}`}>
+                                                                    {formatDateTimeId(activeDetailIssue.created_at)}
+                                                                </span>
+                                                            )}
+                                                        </div>
+                                                        <p className="leading-snug truncate opacity-90">
                                                             <span className="font-semibold">
-                                                                {isEn ? 'Previously resolved' : 'Selesai sebelumnya'}:
-                                                            </span>{' '}
-                                                            {entry.previous_resolved_at ? formatDateTimeId(entry.previous_resolved_at) : '-'}
-                                                            {entry.previous_resolved_by_name
-                                                                ? ` • ${entry.previous_resolved_by_name}${entry.previous_resolved_by_dept ? ` (${formatDeptDisplay(entry.previous_resolved_by_dept)})` : ''}`
-                                                                : ''}
-                                                            {entry.previous_resolution_note ? ` — "${entry.previous_resolution_note}"` : ''}
+                                                                {activeDetailIssue.reporter_name}
+                                                                {activeDetailIssue.reporter_dept ? ` (${formatDeptDisplay(activeDetailIssue.reporter_dept)})` : ''}
+                                                            </span>
+                                                            {activeDetailIssue.description ? `: "${activeDetailIssue.description}"` : ''}
                                                         </p>
-                                                    )}
-                                                </div>
-                                            ))}
+                                                    </button>
+                                                );
+                                            })()}
+
+                                            {/* Cycles 1..N: Pengulangan #idx+1 */}
+                                            {reopenHistory.map((entry, idx) => {
+                                                const cycleIdx = idx + 1;
+                                                const isSelected = safeCycleIndex === cycleIdx;
+                                                const isCycleActive = cycleIdx === latestCycleIndex && activeDetailIssue.status !== 'resolved';
+                                                return (
+                                                    <button
+                                                        type="button"
+                                                        key={`${entry.reopened_at || idx}-${idx}`}
+                                                        onClick={() => setSelectedCycleIndex(cycleIdx)}
+                                                        aria-pressed={isSelected}
+                                                        className={`w-full text-left p-2.5 rounded-lg border text-[11px] space-y-1 transition-all cursor-pointer ${
+                                                            isSelected
+                                                                ? isDark
+                                                                    ? 'ring-2 ring-purple-500/60 border-purple-500 bg-purple-500/15'
+                                                                    : 'ring-2 ring-purple-400/70 border-purple-500 bg-white shadow-xs'
+                                                                : isDark
+                                                                    ? 'bg-slate-900/50 border-purple-500/20 hover:border-purple-400/50 hover:bg-slate-900/75'
+                                                                    : 'bg-white/70 border-purple-200/70 hover:border-purple-400 hover:bg-white'
+                                                        }`}
+                                                    >
+                                                        <div className="flex items-center justify-between gap-2 flex-wrap">
+                                                            <div className="flex items-center gap-1.5 flex-wrap">
+                                                                <span className={`font-bold ${isDark ? 'text-purple-300' : 'text-purple-800'}`}>
+                                                                    {isEn ? `Reopen #${cycleIdx}` : `Pengulangan #${cycleIdx}`}
+                                                                </span>
+                                                                <span className={`px-1.5 py-0.2 rounded text-[9.5px] font-bold border ${
+                                                                    isCycleActive
+                                                                        ? (isDark ? 'bg-amber-500/20 border-amber-500/40 text-amber-300' : 'bg-amber-100 border-amber-300 text-amber-800')
+                                                                        : (isDark ? 'bg-emerald-500/15 border-emerald-500/35 text-emerald-300' : 'bg-emerald-50 border-emerald-200 text-emerald-700')
+                                                                }`}>
+                                                                    {isCycleActive
+                                                                        ? (isEn ? 'Active' : 'Aktif')
+                                                                        : (isEn ? 'Resolved' : 'Selesai')}
+                                                                </span>
+                                                                {isSelected && (
+                                                                    <span className={`px-1.5 py-0.2 rounded text-[9.5px] font-bold border ${
+                                                                        isDark
+                                                                            ? 'bg-purple-500/25 border-purple-400/50 text-purple-200'
+                                                                            : 'bg-purple-100 border-purple-300 text-purple-800'
+                                                                    }`}>
+                                                                        {isEn ? 'Viewing' : 'Sedang Dilihat'}
+                                                                    </span>
+                                                                )}
+                                                            </div>
+                                                            {entry.reopened_at && (
+                                                                <span className={`text-[10px] font-medium ${isDark ? 'text-purple-200/80' : 'text-purple-700/80'}`}>
+                                                                    {formatDateTimeId(entry.reopened_at)}
+                                                                </span>
+                                                            )}
+                                                        </div>
+                                                        <p className="leading-snug truncate opacity-90">
+                                                            <span className="font-semibold">
+                                                                {entry.reopened_by || (isEn ? 'Staff' : 'Staf')}
+                                                                {entry.reopened_by_dept ? ` (${formatDeptDisplay(entry.reopened_by_dept)})` : ''}
+                                                            </span>
+                                                            {entry.reason ? `: "${entry.reason}"` : ''}
+                                                        </p>
+                                                    </button>
+                                                );
+                                            })}
                                         </div>
                                     ) : (
                                         <p className={`text-[11px] opacity-85 ${isDark ? 'text-purple-200' : 'text-purple-900'}`}>
@@ -922,60 +1150,102 @@ export default function IssueDetailModal({
                                 );
                             })()}
 
-                            {visibleColumns.time && (
+                            {visibleColumns.time && cycleView && (
                                 <div className={`p-2.5 sm:p-3 rounded-xl border flex items-start gap-3 ${
                                     isDark ? 'bg-slate-800/80 border-slate-700/80' : 'bg-slate-50 border-slate-200'
                                 }`}>
                                     <div className={`w-9 h-9 rounded-xl flex items-center justify-center shrink-0 shadow-xs border ${
-                                        isDark ? 'bg-sky-500/15 border-sky-500/30 text-sky-400' : 'bg-sky-100 border-sky-200 text-sky-700'
+                                        cycleView.isInitialCycle
+                                            ? (isDark ? 'bg-sky-500/15 border-sky-500/30 text-sky-400' : 'bg-sky-100 border-sky-200 text-sky-700')
+                                            : (isDark ? 'bg-purple-500/15 border-purple-500/35 text-purple-400' : 'bg-purple-100 border-purple-200 text-purple-700')
                                     }`}>
                                         <Clock className="w-4 h-4 sm:w-[18px] sm:h-[18px]" />
                                     </div>
                                     <div className="min-w-0 flex-1">
                                         <span className={`text-[10px] font-medium block ${isDark ? 'text-slate-400' : 'text-slate-500'}`}>
-                                            {isEn ? 'Reported Time' : 'Waktu Pelaporan'}
+                                            {cycleView.timeLabel}
                                         </span>
                                         <span className={`text-xs font-bold block mt-0.5 ${isDark ? 'text-white' : 'text-slate-900'}`}>
-                                            {formatRelativeTime(activeDetailIssue.created_at, activeDetailIssue.created_at_human) || activeDetailIssue.created_at}
+                                            {formatRelativeTime(cycleView.reportedAt, cycleView.reportedAtHuman) || cycleView.reportedAt}
                                         </span>
-                                        {activeDetailIssue.created_at && (
+                                        {cycleView.reportedAt && (
                                             <span className={`text-[10.5px] block mt-0.5 ${isDark ? 'text-slate-400' : 'text-slate-500'}`}>
-                                                {formatDateTimeId(activeDetailIssue.created_at, true)} WIB
+                                                {formatDateTimeId(cycleView.reportedAt, true)} WIB
                                             </span>
                                         )}
                                     </div>
                                 </div>
                             )}
 
-                            {visibleColumns.reporter && (
+                            {visibleColumns.reporter && cycleView && (
                                 <div className={`p-2.5 sm:p-3 rounded-xl border flex items-start gap-3 ${
                                     isDark ? 'bg-slate-800/80 border-slate-700/80' : 'bg-slate-50 border-slate-200'
                                 }`}>
                                     <div className={`w-9 h-9 rounded-full flex items-center justify-center shrink-0 shadow-xs border ${
-                                        isDark ? 'bg-emerald-500/15 border-emerald-500/35 text-emerald-400' : 'bg-emerald-100 border-emerald-300 text-emerald-700'
+                                        cycleView.isInitialCycle
+                                            ? (isDark ? 'bg-emerald-500/15 border-emerald-500/35 text-emerald-400' : 'bg-emerald-100 border-emerald-300 text-emerald-700')
+                                            : (isDark ? 'bg-purple-500/15 border-purple-500/35 text-purple-400' : 'bg-purple-100 border-purple-300 text-purple-700')
                                     }`}>
                                         <User className="w-4 h-4 sm:w-[18px] sm:h-[18px]" />
                                     </div>
                                     <div className="min-w-0 flex-1">
                                         <span className={`text-[10px] font-medium block ${isDark ? 'text-slate-400' : 'text-slate-500'}`}>
-                                            {isEn ? 'Reporter' : 'Pelapor'}
+                                            {cycleView.reporterLabel}
                                         </span>
                                         <span className={`text-xs font-bold block mt-0.5 truncate ${isDark ? 'text-white' : 'text-slate-900'}`}>
-                                            {activeDetailIssue.reporter_name}
+                                            {cycleView.reporterName}
                                         </span>
-                                        {activeDetailIssue.reporter_dept && (
+                                        {cycleView.reporterDept && (
                                             <span className={`inline-flex items-center gap-1 mt-1 px-1.5 py-0.5 rounded-md text-[10px] font-semibold border ${
                                                 isDark ? 'bg-slate-900/70 border-slate-700 text-slate-300' : 'bg-white border-slate-200 text-slate-600'
                                             }`}>
                                                 <Building2 className="w-2.5 h-2.5 opacity-80 shrink-0" />
-                                                <span>{formatDeptDisplay(activeDetailIssue.reporter_dept)}</span>
+                                                <span>{formatDeptDisplay(cycleView.reporterDept)}</span>
                                             </span>
                                         )}
                                     </div>
                                 </div>
                             )}
 
-                            {visibleColumns.eta && (() => {
+                            {visibleColumns.eta && cycleView && (() => {
+                                if (cycleView.isHistoricalCycle) {
+                                    const nextCycleIdx = cycleView.safeCycleIndex + 1;
+                                    return (
+                                        <div className={`p-2.5 sm:p-3 rounded-xl border flex items-start gap-3 ${
+                                            isDark ? 'bg-slate-800/80 border-slate-700/80' : 'bg-slate-50 border-slate-200'
+                                        }`}>
+                                            <div className={`w-9 h-9 rounded-xl flex items-center justify-center shrink-0 shadow-xs border ${
+                                                isDark ? 'bg-emerald-500/15 border-emerald-500/35 text-emerald-400' : 'bg-emerald-100 border-emerald-200 text-emerald-700'
+                                            }`}>
+                                                <CheckCircle2 className="w-4 h-4 sm:w-[18px] sm:h-[18px]" />
+                                            </div>
+                                            <div className="min-w-0 flex-1">
+                                                <span className={`text-[10px] font-medium block ${isDark ? 'text-slate-400' : 'text-slate-500'}`}>
+                                                    Notify Timer
+                                                </span>
+                                                <span className={`text-xs font-bold block mt-0.5 leading-snug ${isDark ? 'text-white' : 'text-slate-900'}`}>
+                                                    {isEn
+                                                        ? (cycleView.isInitialCycle ? 'Initial Cycle Resolved' : `Cycle #${cycleView.safeCycleIndex} Resolved`)
+                                                        : (cycleView.isInitialCycle ? 'Siklus Awal Selesai' : `Siklus #${cycleView.safeCycleIndex} Selesai`)}
+                                                </span>
+                                                <button
+                                                    type="button"
+                                                    onClick={() => setSelectedCycleIndex(nextCycleIdx)}
+                                                    className={`mt-1 inline-flex items-center gap-1 px-2 py-0.5 rounded-md text-[10px] font-bold border cursor-pointer transition-colors ${
+                                                        isDark
+                                                            ? 'bg-purple-500/20 hover:bg-purple-500/30 border-purple-500/40 text-purple-200'
+                                                            : 'bg-purple-100 hover:bg-purple-200 border-purple-300 text-purple-800'
+                                                    }`}
+                                                >
+                                                    {isEn
+                                                        ? `Continued in Reopen #${nextCycleIdx} →`
+                                                        : `Dilanjutkan ke Pengulangan #${nextCycleIdx} →`}
+                                                </button>
+                                            </div>
+                                        </div>
+                                    );
+                                }
+
                                 const etaBadge = getEtaBadgeInfo(activeDetailIssue, nowMs, isEn);
                                 const badgeState = etaBadge?.state;
                                 const isEscalatedOrWarn = badgeState === 'group_escalated'
@@ -1056,10 +1326,10 @@ export default function IssueDetailModal({
                         </div>
 
                         {/* Departemen Penangan & Deskripsi Masalah (Adaptive Logofied Layout) */}
-                        {(visibleColumns.dept || visibleColumns.desc) && (() => {
-                            const descText = String(activeDetailIssue.description || '').trim();
+                        {(visibleColumns.dept || visibleColumns.desc) && cycleView && (() => {
+                            const descText = String(cycleView.description || '').trim();
                             const isShortDesc = !descText || (descText.length < 80 && !descText.includes('\n'));
-                            const useTwoColPair = Boolean(visibleColumns.dept && visibleColumns.desc && isShortDesc);
+                            const useTwoColPair = Boolean(visibleColumns.dept && visibleColumns.desc && isShortDesc && !cycleView.originalDescReference);
                             const rawWorkers = Array.isArray(activeDetailIssue.active_workers) && activeDetailIssue.active_workers.length > 0
                                 ? activeDetailIssue.active_workers
                                 : (activeDetailIssue.claimed_by_name ? activeDetailIssue.claimed_by_name.split(',').map((s) => s.trim()).filter(Boolean) : []);
@@ -1116,24 +1386,32 @@ export default function IssueDetailModal({
 
                                     {visibleColumns.desc && (
                                         <div className={`p-2.5 sm:p-3 rounded-xl border border-l-4 flex items-start gap-3 ${
-                                            isDark
-                                                ? 'bg-slate-800/80 border-slate-700/80 border-l-sky-500'
-                                                : 'bg-white border-slate-200 border-l-sky-500 shadow-2xs'
+                                            cycleView.isInitialCycle
+                                                ? isDark
+                                                    ? 'bg-slate-800/80 border-slate-700/80 border-l-sky-500'
+                                                    : 'bg-white border-slate-200 border-l-sky-500 shadow-2xs'
+                                                : isDark
+                                                    ? 'bg-purple-950/20 border-purple-500/30 border-l-purple-500'
+                                                    : 'bg-purple-50/40 border-purple-200 border-l-purple-500 shadow-2xs'
                                         }`}>
                                             <div className={`w-9 h-9 rounded-xl flex items-center justify-center shrink-0 shadow-xs border ${
-                                                isDark ? 'bg-sky-500/15 border-sky-500/30 text-sky-400' : 'bg-sky-50 border-sky-200 text-sky-700'
+                                                cycleView.isInitialCycle
+                                                    ? (isDark ? 'bg-sky-500/15 border-sky-500/30 text-sky-400' : 'bg-sky-50 border-sky-200 text-sky-700')
+                                                    : (isDark ? 'bg-purple-500/15 border-purple-500/35 text-purple-400' : 'bg-purple-100 border-purple-200 text-purple-700')
                                             }`}>
                                                 <FileText className="w-4 h-4 sm:w-[18px] sm:h-[18px]" />
                                             </div>
                                             <div className="min-w-0 flex-1">
                                                 <div className="flex items-center justify-between gap-2">
                                                     <span className={`text-[10px] font-medium block truncate ${isDark ? 'text-slate-400' : 'text-slate-500'}`}>
-                                                        {isEn ? 'Issue Description' : 'Deskripsi Masalah'}
+                                                        {cycleView.descLabel}
                                                     </span>
                                                     <span className={`text-[9.5px] font-semibold px-1.5 py-0.5 rounded border shrink-0 ${
                                                         isDark ? 'bg-slate-900/60 border-slate-700 text-slate-400' : 'bg-slate-50 border-slate-200 text-slate-500'
                                                     }`}>
-                                                        {descText
+                                                        {!cycleView.isInitialCycle
+                                                            ? (isEn ? `Reopen #${cycleView.safeCycleIndex}` : `Pengulangan #${cycleView.safeCycleIndex}`)
+                                                            : descText
                                                             ? (isShortDesc ? (isEn ? 'Field Note' : 'Catatan') : (isEn ? 'Detailed' : 'Detail'))
                                                             : (isEn ? 'Empty' : 'Kosong')}
                                                     </span>
@@ -1145,12 +1423,20 @@ export default function IssueDetailModal({
                                                         </p>
                                                     ) : (
                                                         <p className={`text-xs leading-relaxed whitespace-pre-line break-words mt-1 ${isDark ? 'text-slate-200' : 'text-slate-800'}`}>
-                                                            {activeDetailIssue.description}
+                                                            {descText}
                                                         </p>
                                                     )
                                                 ) : (
                                                     <p className={`text-xs italic mt-1 ${isDark ? 'text-slate-500' : 'text-slate-400'}`}>
                                                         {isEn ? 'No additional description attached.' : 'Tidak ada deskripsi tambahan yang dilampirkan.'}
+                                                    </p>
+                                                )}
+                                                {cycleView.originalDescReference && (
+                                                    <p className={`text-[10.5px] mt-1.5 pt-1.5 border-t leading-snug break-words ${
+                                                        isDark ? 'border-purple-500/20 text-slate-400' : 'border-purple-200/70 text-slate-600'
+                                                    }`}>
+                                                        <span className="font-semibold">{isEn ? 'Initial report:' : 'Laporan awal:'}</span>{' '}
+                                                        "{cycleView.originalDescReference}"
                                                     </p>
                                                 )}
                                             </div>
@@ -1190,8 +1476,98 @@ export default function IssueDetailModal({
                             </div>
                         )}
 
-                        {/* Status Penugasan, Kontributor & Penyelesaian */}
-                        {visibleColumns.status && (
+                        {/* Arsip Penyelesaian Siklus Sebelumnya (saat melihat Laporan Awal atau Pengulangan lama) */}
+                        {visibleColumns.status && cycleView?.isHistoricalCycle && cycleView.archivedResolutionEntry && (() => {
+                            const arch = cycleView.archivedResolutionEntry;
+                            const prevWorkers = Array.isArray(arch.previous_workers) ? arch.previous_workers.filter(Boolean) : [];
+                            const hasAnyArchive = Boolean(
+                                arch.previous_resolved_by_name ||
+                                arch.previous_resolved_at ||
+                                arch.previous_resolution_note ||
+                                arch.previous_resolution_image_url ||
+                                prevWorkers.length > 0
+                            );
+                            if (!hasAnyArchive) return null;
+
+                            return (
+                                <div className={`p-3 rounded-xl border text-xs flex items-start gap-3 ${
+                                    isDark ? 'bg-emerald-950/25 border-emerald-500/35 text-emerald-100' : 'bg-emerald-50/75 border-emerald-200 text-emerald-950'
+                                }`}>
+                                    <div className={`w-9 h-9 rounded-xl flex items-center justify-center shrink-0 shadow-xs border ${
+                                        isDark ? 'bg-emerald-500/15 border-emerald-500/35 text-emerald-400' : 'bg-emerald-100 border-emerald-200 text-emerald-700'
+                                    }`}>
+                                        <Award className="w-4 h-4 sm:w-[18px] sm:h-[18px]" />
+                                    </div>
+                                    <div className="min-w-0 flex-1 space-y-2">
+                                        <div className="flex items-center justify-between gap-2 flex-wrap">
+                                            <span className="font-bold text-xs">
+                                                {isEn ? `Archived Resolution (${cycleView.cycleTitle})` : `Arsip Penyelesaian (${cycleView.cycleTitle})`}
+                                            </span>
+                                            {arch.previous_resolved_at && (
+                                                <span className={`text-[10px] font-semibold px-2 py-0.5 rounded-full border ${
+                                                    isDark ? 'bg-emerald-900/50 border-emerald-700/60 text-emerald-300' : 'bg-white border-emerald-200 text-emerald-700'
+                                                }`}>
+                                                    {formatDateTimeId(arch.previous_resolved_at)}
+                                                </span>
+                                            )}
+                                        </div>
+
+                                        {prevWorkers.length > 0 && (
+                                            <div className="flex flex-wrap items-center gap-1.5">
+                                                <span className={`text-[10.5px] font-semibold ${isDark ? 'text-emerald-300/80' : 'text-emerald-800/80'}`}>
+                                                    {isEn ? 'Team:' : 'Tim:'}
+                                                </span>
+                                                {prevWorkers.map((w) => (
+                                                    <span
+                                                        key={w}
+                                                        className={`px-2 py-0.5 rounded-lg text-[10.5px] font-bold border inline-flex items-center gap-1 ${
+                                                            isDark ? 'bg-emerald-950/60 border-emerald-700/60 text-emerald-200' : 'bg-white border-emerald-300 text-emerald-900'
+                                                        }`}
+                                                    >
+                                                        <User className="w-2.5 h-2.5 shrink-0 opacity-80" />
+                                                        <span>{w}</span>
+                                                    </span>
+                                                ))}
+                                            </div>
+                                        )}
+
+                                        {(arch.previous_resolved_by_name || arch.previous_resolution_note) && (
+                                            <div className="space-y-1 text-[11px]">
+                                                {arch.previous_resolved_by_name && (
+                                                    <p>
+                                                        {isEn ? 'Resolved by:' : 'Diselesaikan oleh:'}{' '}
+                                                        <strong>{arch.previous_resolved_by_name}</strong>
+                                                        {arch.previous_resolved_by_dept ? ` (${formatDeptDisplay(arch.previous_resolved_by_dept)})` : ''}
+                                                    </p>
+                                                )}
+                                                {arch.previous_resolution_note && (
+                                                    <p className="italic opacity-90">"{arch.previous_resolution_note}"</p>
+                                                )}
+                                            </div>
+                                        )}
+
+                                        {arch.previous_resolution_image_url && (
+                                            <div
+                                                onClick={() => setLightboxImage(arch.previous_resolution_image_url)}
+                                                className="relative rounded-lg overflow-hidden border border-emerald-500/30 cursor-pointer max-h-40 flex items-center justify-center bg-black/40"
+                                                title={isEn ? 'Click to enlarge archived resolution photo' : 'Klik untuk perbesar foto bukti selesai arsip'}
+                                            >
+                                                <ImageWithSkeleton
+                                                    src={arch.previous_resolution_image_url}
+                                                    alt={isEn ? 'Archived resolution proof' : 'Bukti Penyelesaian Arsip'}
+                                                    isDark={isDark}
+                                                    containerClassName="w-full"
+                                                    className="max-h-40 w-full object-cover"
+                                                />
+                                            </div>
+                                        )}
+                                    </div>
+                                </div>
+                            );
+                        })()}
+
+                        {/* Status Penugasan, Kontributor & Penyelesaian (Live Cycle) */}
+                        {visibleColumns.status && (!cycleView || cycleView.isLatestCycle) && (
                             activeDetailIssue.claimed_by_name ||
                             activeDetailIssue.resolved_by_name ||
                             (activeDetailIssue.active_workers && activeDetailIssue.active_workers.length > 0) ||
@@ -1346,9 +1722,33 @@ export default function IssueDetailModal({
                             );
                         })()}
 
-                        {/* Timeline Komentar Progress & Aktivitas (Per-Fase Departemen jika pernah dialihkan) */}
+                        {/* Timeline Komentar Progress & Aktivitas (Difilter per Siklus bila ada Reopen) */}
+                        {cycleView?.hasCycleSwitcher && (
+                            <div className={`px-3 py-1.5 rounded-xl border flex items-center justify-between gap-2 flex-wrap text-[11px] ${
+                                isDark ? 'bg-purple-950/25 border-purple-500/30 text-purple-200' : 'bg-purple-50/70 border-purple-200 text-purple-900'
+                            }`}>
+                                <span className="font-semibold">
+                                    {showAllCycleLogs
+                                        ? (isEn ? 'Timeline filter: All Cycles' : 'Filter timeline: Semua Siklus')
+                                        : (isEn ? `Timeline filter: ${cycleView.cycleTitle}` : `Filter timeline: ${cycleView.cycleTitle}`)}
+                                </span>
+                                <button
+                                    type="button"
+                                    onClick={() => setShowAllCycleLogs((prev) => !prev)}
+                                    className={`px-2 py-0.5 rounded-md border text-[10.5px] font-bold cursor-pointer transition-colors ${
+                                        isDark
+                                            ? 'bg-purple-500/20 hover:bg-purple-500/30 border-purple-400/40 text-purple-200'
+                                            : 'bg-white hover:bg-purple-100 border-purple-300 text-purple-800'
+                                    }`}
+                                >
+                                    {showAllCycleLogs
+                                        ? (isEn ? 'Focus This Cycle' : 'Fokus Siklus Ini')
+                                        : (isEn ? 'Show All Cycles' : 'Tampilkan Semua Siklus')}
+                                </button>
+                            </div>
+                        )}
                         <IssueActivityTimeline
-                            issue={activeDetailIssue}
+                            issue={cycleView ? cycleView.timelineIssue : activeDetailIssue}
                             isDark={isDark}
                             isEn={isEn}
                             formatDateTimeId={formatDateTimeId}
