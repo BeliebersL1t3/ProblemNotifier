@@ -20,6 +20,8 @@ export default function ColumnCustomizerModal({
     setShowColumnModal,
     photoDisplayMode,
     setPhotoDisplayMode,
+    showCollabDepts,
+    setShowCollabDepts,
 }) {
     return (
         <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/80 backdrop-blur-sm animate-in fade-in">
@@ -139,6 +141,53 @@ export default function ColumnCustomizerModal({
                                                 }`}
                                             >
                                                 {isEn ? 'Original' : 'Ukuran Asli'}
+                                            </button>
+                                        </div>
+                                    </div>
+                                )}
+                                {col.id === 'dept' && isVisible && (
+                                    <div
+                                        className={`ml-3 pl-3 border-l-2 flex items-center justify-between gap-2 py-1 ${
+                                            isDark ? 'border-emerald-500/40' : 'border-emerald-300'
+                                        }`}
+                                    >
+                                        <span className={`text-[11px] font-semibold ${isDark ? 'text-slate-300' : 'text-slate-600'}`}>
+                                            {isEn ? 'Supporting Dept (+)' : 'Dept Pembantu (+)'}
+                                        </span>
+                                        <div
+                                            role="group"
+                                            aria-label={isEn ? 'Supporting department visibility' : 'Tampilkan departemen pembantu'}
+                                            className={`inline-flex items-center p-0.5 rounded-lg border text-[11px] font-bold ${
+                                                isDark ? 'bg-slate-900 border-slate-700/80' : 'bg-slate-100 border-slate-300/80'
+                                            }`}
+                                        >
+                                            <button
+                                                type="button"
+                                                onClick={() => setShowCollabDepts(true)}
+                                                aria-pressed={showCollabDepts}
+                                                className={`px-2 py-1 rounded-md transition-all cursor-pointer ${
+                                                    showCollabDepts
+                                                        ? 'bg-emerald-600 text-white keep-white shadow-xs'
+                                                        : isDark
+                                                        ? 'text-slate-400 hover:text-white'
+                                                        : 'text-slate-600 hover:text-slate-900'
+                                                }`}
+                                            >
+                                                {isEn ? 'Show' : 'Tampil'}
+                                            </button>
+                                            <button
+                                                type="button"
+                                                onClick={() => setShowCollabDepts(false)}
+                                                aria-pressed={!showCollabDepts}
+                                                className={`px-2 py-1 rounded-md transition-all cursor-pointer ${
+                                                    !showCollabDepts
+                                                        ? 'bg-emerald-600 text-white keep-white shadow-xs'
+                                                        : isDark
+                                                        ? 'text-slate-400 hover:text-white'
+                                                        : 'text-slate-600 hover:text-slate-900'
+                                                }`}
+                                            >
+                                                {isEn ? 'Hide' : 'Sembunyi'}
                                             </button>
                                         </div>
                                     </div>

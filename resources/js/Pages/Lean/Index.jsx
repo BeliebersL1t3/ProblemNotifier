@@ -381,6 +381,25 @@ export default function LeanIndex({
 
     const isOriginalPhotoMode = photoDisplayMode === 'original';
 
+    // Show/hide supporting collaborator department (+ Dept) badges, persisted in localStorage
+    const [showCollabDepts, setShowCollabDepts] = useState(() => {
+        try {
+            const saved = localStorage.getItem('lean_show_collab_depts');
+            if (saved === 'false') return false;
+        } catch (err) {
+            console.warn('[LeanIndex] Failed reading lean_show_collab_depts:', err);
+        }
+        return true;
+    });
+
+    useEffect(() => {
+        try {
+            localStorage.setItem('lean_show_collab_depts', String(showCollabDepts));
+        } catch (err) {
+            console.warn('[LeanIndex] Failed saving lean_show_collab_depts:', err);
+        }
+    }, [showCollabDepts]);
+
     // Mobile Table View Mode ('compact' | 'spreadsheet'), persisted in localStorage
     const [mobileTableMode, setMobileTableMode] = useState(() => {
         try {
@@ -533,6 +552,7 @@ export default function LeanIndex({
     const resetColumns = () => {
         setVisibleColumns(DEFAULT_COLUMNS);
         setPhotoDisplayMode('compact');
+        setShowCollabDepts(true);
     };
 
     const toggleStatus = (statusKey) => {
@@ -1763,7 +1783,7 @@ export default function LeanIndex({
 
     // Derive collaborator departments from workers outside target_departments (display-only; management stays with target_departments)
     const getCollaboratorDeptsForIssue = (issue) => {
-        if (!issue) return [];
+        if (!showCollabDepts || !issue) return [];
         const targetSet = new Set(
             (Array.isArray(issue.target_departments) ? issue.target_departments : [])
                 .map((d) => normalizeDepartment(String(d || '')).toLowerCase())
@@ -4627,6 +4647,8 @@ export default function LeanIndex({
                         setShowColumnModal={setShowColumnModal}
                         photoDisplayMode={photoDisplayMode}
                         setPhotoDisplayMode={setPhotoDisplayMode}
+                        showCollabDepts={showCollabDepts}
+                        setShowCollabDepts={setShowCollabDepts}
                     />
                 )}
 
