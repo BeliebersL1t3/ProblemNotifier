@@ -633,6 +633,10 @@ export function ExportPdfModal({
         return parts.join(' ');
     };
 
+    const resolveActivePendingSince = (issue) => (
+        issue?.pending_since || issue?.last_progress_at || issue?.updated_at || issue?.claimed_at || issue?.created_at || null
+    );
+
     const computeTimeSolveInfo = (issue) => {
         const isResolved = issue.status === 'resolved' || issue.status === 'solved';
         const createdMs = issue.created_at || issue.reported_at || issue.reportedAt
@@ -657,8 +661,9 @@ export function ExportPdfModal({
         }
 
         let activePendingMins = 0;
-        if (issue.status === 'pending' && issue.pending_since) {
-            const pStartMs = new Date(issue.pending_since).getTime();
+        const activePendingStart = issue.status === 'pending' ? resolveActivePendingSince(issue) : null;
+        if (activePendingStart) {
+            const pStartMs = new Date(activePendingStart).getTime();
             if (!isNaN(pStartMs)) {
                 activePendingMins = Math.max(0, Math.round((Date.now() - pStartMs) / 60000));
                 pendingTotalMins += activePendingMins;
@@ -1048,7 +1053,7 @@ export function ExportPdfModal({
 
                 if (hasActivePending) {
                     const activeNum = pendingHistory.length + 1;
-                    const activeOpenTs = sanitizePdfText(formatFullDateTimeWib(i.pending_since || i.updated_at));
+                    const activeOpenTs = sanitizePdfText(formatFullDateTimeWib(resolveActivePendingSince(i)));
                     const activeReason = sanitizePdfText(String(i.pending_reason || 'Tertunda pengerjaan'));
                     const activeDurText = sanitizePdfText(formatMinutesCompact(timeSolveInfo.activePendingMins));
 
