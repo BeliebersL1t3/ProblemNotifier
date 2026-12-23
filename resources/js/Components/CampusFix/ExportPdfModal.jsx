@@ -19,11 +19,17 @@ import {
     Loader2, Download, FileText, Filter, RefreshCw, CheckCircle2,
     Clock, AlertTriangle, Layers, Building2, SlidersHorizontal, Check, X,
     ExternalLink, ZoomIn, ZoomOut, Maximize2, Minimize2, PanelLeftClose,
-    PanelLeftOpen, RotateCcw, Calendar
+    PanelLeftOpen, RotateCcw, Calendar, ChevronDown
 } from 'lucide-react';
 import { useLanguage } from '@/context/LanguageContext';
 import { useLeanTheme } from '@/hooks/useLeanTheme';
 import { formatDepartmentDisplay } from '@/constants/staff';
+import {
+    MONTH_OPTIONS_TIME_FILTER,
+    getWibDateKey,
+    shiftDateKeyDays,
+    formatShortDateKey,
+} from '@/constants/leanDashboard';
 import jsPDF from 'jspdf';
 import autoTable from 'jspdf-autotable';
 
@@ -37,24 +43,72 @@ const STATUS_OPTIONS = [
 const LIMIT_OPTIONS = [15, 30, 50, 100, 200, 'All'];
 const ZOOM_LEVELS = [75, 100, 125, 150, 175, 200];
 
-const TIME_RANGE_OPTIONS = [
-    { id: 'all', labelId: 'Semua Bulan (Semua Tab)', labelEn: 'All Months (All Tabs)' },
-    { id: 'today', labelId: 'Hari Ini', labelEn: 'Today' },
-    { id: '7d', labelId: '7 Hari Terakhir', labelEn: 'Last 7 Days' },
-    { id: '30d', labelId: '30 Hari Terakhir', labelEn: 'Last 30 Days' },
-    { id: 'month_1', labelId: 'Bulan Januari', labelEn: 'January' },
-    { id: 'month_2', labelId: 'Bulan Februari', labelEn: 'February' },
-    { id: 'month_3', labelId: 'Bulan Maret', labelEn: 'March' },
-    { id: 'month_4', labelId: 'Bulan April', labelEn: 'April' },
-    { id: 'month_5', labelId: 'Bulan Mei', labelEn: 'May' },
-    { id: 'month_6', labelId: 'Bulan Juni', labelEn: 'June' },
-    { id: 'month_7', labelId: 'Bulan Juli', labelEn: 'July' },
-    { id: 'month_8', labelId: 'Bulan Agustus', labelEn: 'August' },
-    { id: 'month_9', labelId: 'Bulan September', labelEn: 'September' },
-    { id: 'month_10', labelId: 'Bulan Oktober', labelEn: 'October' },
-    { id: 'month_11', labelId: 'Bulan November', labelEn: 'November' },
-    { id: 'month_12', labelId: 'Bulan Desember', labelEn: 'December' },
+const QUICK_TIME_OPTIONS = [
+    { id: 'all', shortId: 'Semua Bulan', shortEn: 'All Months', labelId: 'Semua Bulan', labelEn: 'All Months' },
+    { id: 'today', shortId: 'Hari Ini', shortEn: 'Today', labelId: 'Hari Ini', labelEn: 'Today' },
+    { id: '1w', shortId: '1 Minggu', shortEn: '1 Week', labelId: '1 Minggu Terakhir', labelEn: 'Last 1 Week' },
+    { id: '2w', shortId: '2 Minggu', shortEn: '2 Weeks', labelId: '2 Minggu Terakhir', labelEn: 'Last 2 Weeks' },
+    { id: '3w', shortId: '3 Minggu', shortEn: '3 Weeks', labelId: '3 Minggu Terakhir', labelEn: 'Last 3 Weeks' },
+    { id: '4w', shortId: '4 Minggu', shortEn: '4 Weeks', labelId: '4 Minggu Terakhir', labelEn: 'Last 4 Weeks' },
 ];
+
+const getCurrentWibYearStr = () => getWibDateKey(new Date())?.slice(0, 4) || String(new Date().getFullYear());
+
+const getCurrentWibMonthStr = () => {
+    const key = getWibDateKey(new Date());
+    if (!key) return String(new Date().getMonth() + 1);
+    return String(parseInt(key.slice(5, 7), 10));
+};
+
+const getDaysInMonth = (yearNum, monthNum) => {
+    const y = Number(yearNum);
+    const m = Number(monthNum);
+    if (!Number.isInteger(y) || !Number.isInteger(m) || m < 1 || m > 12) return 31;
+    return new Date(Date.UTC(y, m, 0)).getUTCDate();
+};
+
+const normalizeInitialTimeRange = (val) => {
+    if (!val || typeof val !== 'string') return 'all';
+    if (val === '7d') return '1w';
+    if (val === '30d') return '4w';
+    if (val === 'all' || val === 'today' || val === 'custom_date') return val;
+    if (/^[1-4]w$/.test(val)) return val;
+    if (/^month_([1-9]|1[0-2])$/.test(val)) return val;
+    return 'all';
+};
+
+const buildYearMonthDayKey = (yearStr, monthStr, dayStr) => {
+    const y = parseInt(yearStr, 10);
+    const m = parseInt(monthStr, 10);
+    const d = parseInt(dayStr, 10);
+    if (!Number.isInteger(y) || y < 1970 || !Number.isInteger(m) || m < 1 || m > 12 || !Number.isInteger(d) || d < 1) {
+        return null;
+    }
+    const maxDay = getDaysInMonth(y, m);
+    const clampedDay = Math.min(d, maxDay);
+    return `${String(y).padStart(4, '0')}-${String(m).padStart(2, '0')}-${String(clampedDay).padStart(2, '0')}`;
+};
+
+const resolveConcreteYear = (candidate, availYears, issueList) => {
+    const candStr = String(candidate || '');
+    if (/^\d{4}$/.test(candStr)) {
+        return candStr;
+    }
+    const yearSet = new Set();
+    (availYears || []).forEach((yr) => {
+        const num = parseInt(yr, 10);
+        if (!isNaN(num) && num >= 1970) yearSet.add(num);
+    });
+    (issueList || []).forEach((iss) => {
+        const rawDate = iss?.created_at || iss?.reported_at || iss?.reportedAt;
+        const dk = getWibDateKey(rawDate);
+        if (dk) yearSet.add(parseInt(dk.slice(0, 4), 10));
+    });
+    if (yearSet.size > 0) {
+        return String(Math.max(...Array.from(yearSet)));
+    }
+    return getCurrentWibYearStr();
+};
 
 export function ExportPdfModal({
     open,
@@ -76,8 +130,18 @@ export function ExportPdfModal({
 
     const sourceIssues = Array.isArray(allIssues) ? allIssues : issues;
 
-    const [selectedYear, setSelectedYear] = useState(String(initialYear || 'all'));
-    const [selectedTimeRange, setSelectedTimeRange] = useState(initialTimeRange || 'all');
+    const [selectedYear, setSelectedYear] = useState(() =>
+        resolveConcreteYear(initialYear, availableYears, sourceIssues)
+    );
+    const [selectedTimeRange, setSelectedTimeRange] = useState(() =>
+        normalizeInitialTimeRange(initialTimeRange)
+    );
+    const [showPeriodMenu, setShowPeriodMenu] = useState(false);
+    const periodMenuRef = useRef(null);
+    const [customStartMonth, setCustomStartMonth] = useState('');
+    const [customStartDay, setCustomStartDay] = useState('');
+    const [customEndMonth, setCustomEndMonth] = useState('');
+    const [customEndDay, setCustomEndDay] = useState('');
     const [selectedStatuses, setSelectedStatuses] = useState(['open', 'in_progress', 'pending', 'resolved']);
     const [selectedDept, setSelectedDept] = useState('all');
     const [selectedLocation, setSelectedLocation] = useState('all');
@@ -126,68 +190,219 @@ export function ExportPdfModal({
     useEffect(() => {
         if (open && !prevOpenRef.current) {
             setModalIssues(sourceIssues);
-            setSelectedYear(String(initialYear || 'all'));
-            setSelectedTimeRange(initialTimeRange || 'all');
+            setSelectedYear(resolveConcreteYear(initialYear, availableYears, sourceIssues));
+            setSelectedTimeRange(normalizeInitialTimeRange(initialTimeRange));
+            setShowPeriodMenu(false);
+            setCustomStartMonth('');
+            setCustomStartDay('');
+            setCustomEndMonth('');
+            setCustomEndDay('');
             setIsFullscreen(false);
             setIsSidebarOpen(true);
             setPreviewZoom('fit');
         }
         prevOpenRef.current = open;
-    }, [open, sourceIssues, initialYear, initialTimeRange]);
+    }, [open, sourceIssues, initialYear, initialTimeRange, availableYears]);
 
-    // Derive sorted year options from availableYears prop + modalIssues
+    // Close period popover on outside click or Escape (without dismissing parent dialog)
+    useEffect(() => {
+        if (!showPeriodMenu) return undefined;
+
+        const handleMouseDown = (event) => {
+            if (!periodMenuRef.current?.contains(event.target)) {
+                setShowPeriodMenu(false);
+            }
+        };
+
+        const handleKeyDown = (event) => {
+            if (event.key === 'Escape') {
+                event.stopPropagation();
+                setShowPeriodMenu(false);
+            }
+        };
+
+        document.addEventListener('mousedown', handleMouseDown);
+        document.addEventListener('keydown', handleKeyDown, true);
+        return () => {
+            document.removeEventListener('mousedown', handleMouseDown);
+            document.removeEventListener('keydown', handleKeyDown, true);
+        };
+    }, [showPeriodMenu]);
+
+    // Clamp custom days when year/month changes (e.g. Feb 29 -> Feb 28 in non-leap years)
+    useEffect(() => {
+        const yrNum = parseInt(selectedYear, 10);
+        if (customStartMonth && customStartDay) {
+            const maxD = getDaysInMonth(yrNum, parseInt(customStartMonth, 10));
+            if (parseInt(customStartDay, 10) > maxD) {
+                setCustomStartDay(String(maxD));
+            }
+        }
+        if (customEndMonth && customEndDay) {
+            const maxD = getDaysInMonth(yrNum, parseInt(customEndMonth, 10));
+            if (parseInt(customEndDay, 10) > maxD) {
+                setCustomEndDay(String(maxD));
+            }
+        }
+    }, [selectedYear, customStartMonth, customStartDay, customEndMonth, customEndDay]);
+
+    const handleStartMonthChange = (m) => {
+        setCustomStartMonth(m);
+        if (!m) {
+            setCustomStartDay('');
+            return;
+        }
+        const maxD = getDaysInMonth(parseInt(selectedYear, 10), parseInt(m, 10));
+        if (!customStartDay) {
+            setCustomStartDay('1');
+        } else if (parseInt(customStartDay, 10) > maxD) {
+            setCustomStartDay(String(maxD));
+        }
+    };
+
+    const handleStartDayChange = (d) => {
+        setCustomStartDay(d);
+        if (d && !customStartMonth) {
+            const fallbackMonth = getCurrentWibMonthStr();
+            setCustomStartMonth(fallbackMonth);
+            const maxD = getDaysInMonth(parseInt(selectedYear, 10), parseInt(fallbackMonth, 10));
+            if (parseInt(d, 10) > maxD) {
+                setCustomStartDay(String(maxD));
+            }
+        }
+    };
+
+    const handleEndMonthChange = (m) => {
+        setCustomEndMonth(m);
+        if (!m) {
+            setCustomEndDay('');
+            return;
+        }
+        const maxD = getDaysInMonth(parseInt(selectedYear, 10), parseInt(m, 10));
+        if (!customEndDay) {
+            const defaultDay = customStartMonth === m && customStartDay ? customStartDay : '1';
+            setCustomEndDay(String(Math.min(parseInt(defaultDay, 10) || 1, maxD)));
+        } else if (parseInt(customEndDay, 10) > maxD) {
+            setCustomEndDay(String(maxD));
+        }
+    };
+
+    const handleEndDayChange = (d) => {
+        setCustomEndDay(d);
+        if (d && !customEndMonth) {
+            const fallbackMonth = customStartMonth || getCurrentWibMonthStr();
+            setCustomEndMonth(fallbackMonth);
+            const maxD = getDaysInMonth(parseInt(selectedYear, 10), parseInt(fallbackMonth, 10));
+            if (parseInt(d, 10) > maxD) {
+                setCustomEndDay(String(maxD));
+            }
+        }
+    };
+
+    const clearCustomDates = () => {
+        setCustomStartMonth('');
+        setCustomStartDay('');
+        setCustomEndMonth('');
+        setCustomEndDay('');
+        if (selectedTimeRange === 'custom_date') {
+            setSelectedTimeRange('all');
+        }
+    };
+
+    const customStartKey = useMemo(
+        () => buildYearMonthDayKey(selectedYear, customStartMonth, customStartDay),
+        [selectedYear, customStartMonth, customStartDay]
+    );
+    const customEndKey = useMemo(
+        () => buildYearMonthDayKey(selectedYear, customEndMonth, customEndDay),
+        [selectedYear, customEndMonth, customEndDay]
+    );
+
+    const startDayOptions = useMemo(() => {
+        const count = customStartMonth
+            ? getDaysInMonth(parseInt(selectedYear, 10), parseInt(customStartMonth, 10))
+            : 31;
+        return Array.from({ length: count }, (_, idx) => String(idx + 1));
+    }, [selectedYear, customStartMonth]);
+
+    const endDayOptions = useMemo(() => {
+        const count = customEndMonth
+            ? getDaysInMonth(parseInt(selectedYear, 10), parseInt(customEndMonth, 10))
+            : 31;
+        return Array.from({ length: count }, (_, idx) => String(idx + 1));
+    }, [selectedYear, customEndMonth]);
+
+    // Derive sorted concrete year options from availableYears prop + modalIssues (WIB) + current WIB year
     const yearOptions = useMemo(() => {
         const yearSet = new Set();
         (availableYears || []).forEach((yr) => {
             const num = parseInt(yr, 10);
-            if (!isNaN(num)) yearSet.add(num);
+            if (!isNaN(num) && num >= 1970) yearSet.add(num);
         });
         (modalIssues || []).forEach((iss) => {
             const rawDate = iss?.created_at || iss?.reported_at || iss?.reportedAt;
-            if (rawDate) {
-                const yr = new Date(rawDate).getFullYear();
-                if (!isNaN(yr)) yearSet.add(yr);
-            }
+            const dk = getWibDateKey(rawDate);
+            if (dk) yearSet.add(parseInt(dk.slice(0, 4), 10));
         });
-        if (selectedYear !== 'all') {
-            const num = parseInt(selectedYear, 10);
-            if (!isNaN(num)) yearSet.add(num);
-        }
+        const currYr = parseInt(getCurrentWibYearStr(), 10);
+        if (!isNaN(currYr)) yearSet.add(currYr);
+        const selYr = parseInt(selectedYear, 10);
+        if (!isNaN(selYr)) yearSet.add(selYr);
         return Array.from(yearSet).sort((a, b) => b - a);
     }, [availableYears, modalIssues, selectedYear]);
 
-    // Filter modalIssues by selectedYear and selectedTimeRange
+    // Filter modalIssues strictly by fixed selectedYear + selectedTimeRange in WIB (Asia/Jakarta)
     const periodFilteredIssues = useMemo(() => {
-        const now = new Date();
+        const todayWibKey = getWibDateKey(new Date());
+        const rollingDaysMap = {
+            '1w': 7,
+            '2w': 14,
+            '3w': 21,
+            '4w': 28,
+            '7d': 7,
+            '30d': 30,
+        };
+
         return (modalIssues || []).filter((issue) => {
             const rawDate = issue.created_at || issue.reported_at || issue.reportedAt;
-            if (!rawDate) return true;
-            const issueDate = new Date(rawDate);
-            if (isNaN(issueDate.getTime())) return true;
+            const issueDateKey = getWibDateKey(rawDate);
+            if (!issueDateKey) return true;
 
-            if (selectedYear !== 'all') {
-                if (issueDate.getFullYear() !== parseInt(selectedYear, 10)) {
-                    return false;
-                }
+            // Year is always fixed to selectedYear
+            if (issueDateKey.slice(0, 4) !== selectedYear) {
+                return false;
             }
 
             if (selectedTimeRange === 'all') return true;
             if (selectedTimeRange === 'today') {
-                return issueDate.toDateString() === now.toDateString();
+                return Boolean(todayWibKey && issueDateKey === todayWibKey);
             }
-            if (selectedTimeRange === '7d') {
-                return now.getTime() - issueDate.getTime() <= 7 * 24 * 60 * 60 * 1000;
-            }
-            if (selectedTimeRange === '30d') {
-                return now.getTime() - issueDate.getTime() <= 30 * 24 * 60 * 60 * 1000;
+            if (rollingDaysMap[selectedTimeRange]) {
+                if (!todayWibKey) return true;
+                const days = rollingDaysMap[selectedTimeRange];
+                const startKey = shiftDateKeyDays(todayWibKey, -(days - 1));
+                if (!startKey) return true;
+                return issueDateKey >= startKey && issueDateKey <= todayWibKey;
             }
             if (selectedTimeRange.startsWith('month_')) {
                 const mNum = parseInt(selectedTimeRange.replace('month_', ''), 10);
-                return issueDate.getMonth() + 1 === mNum;
+                return parseInt(issueDateKey.slice(5, 7), 10) === mNum;
+            }
+            if (selectedTimeRange === 'custom_date') {
+                if (customStartKey && customEndKey) {
+                    const minK = customStartKey <= customEndKey ? customStartKey : customEndKey;
+                    const maxK = customStartKey <= customEndKey ? customEndKey : customStartKey;
+                    return issueDateKey >= minK && issueDateKey <= maxK;
+                }
+                const singleKey = customStartKey || customEndKey;
+                if (singleKey) {
+                    return issueDateKey === singleKey;
+                }
+                return true;
             }
             return true;
         });
-    }, [modalIssues, selectedYear, selectedTimeRange]);
+    }, [modalIssues, selectedYear, selectedTimeRange, customStartKey, customEndKey]);
 
     // Extract unique locations from periodFilteredIssues
     const availableLocations = useMemo(() => {
@@ -281,17 +496,41 @@ export function ExportPdfModal({
         return isNaN(num) ? filteredIssues : filteredIssues.slice(0, num);
     }, [filteredIssues, limit]);
 
-    // Dynamic period label derived from modal's selectedYear & selectedTimeRange
+    // Dynamic period label derived from modal's fixed selectedYear & selectedTimeRange (ASCII-safe for jsPDF Helvetica)
+    const periodRangeLabel = useMemo(() => {
+        const quickOpt = QUICK_TIME_OPTIONS.find((o) => o.id === selectedTimeRange);
+        if (quickOpt) {
+            return isEn ? quickOpt.labelEn : quickOpt.labelId;
+        }
+        if (selectedTimeRange.startsWith('month_')) {
+            const mVal = selectedTimeRange.replace('month_', '');
+            const mOpt = MONTH_OPTIONS_TIME_FILTER.find((m) => m.value === mVal);
+            if (mOpt) {
+                return isEn ? mOpt.fullEn : `Bulan ${mOpt.fullId}`;
+            }
+        }
+        if (selectedTimeRange === 'custom_date') {
+            if (customStartKey && customEndKey) {
+                const minK = customStartKey <= customEndKey ? customStartKey : customEndKey;
+                const maxK = customStartKey <= customEndKey ? customEndKey : customStartKey;
+                if (minK === maxK) {
+                    return formatShortDateKey(minK, isEn);
+                }
+                return `${formatShortDateKey(minK, isEn)} - ${formatShortDateKey(maxK, isEn)}`;
+            }
+            const singleKey = customStartKey || customEndKey;
+            if (singleKey) {
+                return formatShortDateKey(singleKey, isEn);
+            }
+            return isEn ? 'Custom Date' : 'Tanggal Khusus';
+        }
+        return timeLabel || (isEn ? 'All Months' : 'Semua Bulan');
+    }, [selectedTimeRange, customStartKey, customEndKey, isEn, timeLabel]);
+
     const resolvedPeriod = useMemo(() => {
-        const yrText = selectedYear === 'all'
-            ? (isEn ? 'All Years' : 'Semua Tahun')
-            : (isEn ? `Year ${selectedYear}` : `Tahun ${selectedYear}`);
-        const trOpt = TIME_RANGE_OPTIONS.find((o) => o.id === selectedTimeRange);
-        const trText = trOpt
-            ? (isEn ? trOpt.labelEn : trOpt.labelId)
-            : (timeLabel || (isEn ? 'All Months' : 'Semua Bulan'));
-        return `${yrText} • ${trText}`;
-    }, [selectedYear, selectedTimeRange, isEn, timeLabel]);
+        const yrText = isEn ? `Year ${selectedYear}` : `Tahun ${selectedYear}`;
+        return `${yrText} | ${periodRangeLabel}`;
+    }, [selectedYear, periodRangeLabel, isEn]);
 
     // Dynamic KPI summary stats recomputed from filteredIssues inside the modal
     const computedStats = useMemo(() => {
@@ -1214,6 +1453,10 @@ export function ExportPdfModal({
         displayIssues,
         selectedYear,
         selectedTimeRange,
+        customStartMonth,
+        customStartDay,
+        customEndMonth,
+        customEndDay,
         selectedStatuses,
         selectedDept,
         selectedLocation,
@@ -1260,6 +1503,11 @@ export function ExportPdfModal({
     const selectItemClass = isDark
         ? 'text-xs focus:bg-slate-800 focus:text-white'
         : 'text-xs focus:bg-emerald-50 focus:text-emerald-900';
+    const compactNativeSelectClass = `w-full rounded-lg border px-2 py-1.5 text-[11px] font-semibold focus:outline-none focus:ring-1 focus:ring-emerald-500 cursor-pointer ${
+        isDark
+            ? 'bg-slate-950/80 border-white/15 text-slate-100'
+            : 'bg-slate-50 border-slate-200 text-slate-800'
+    }`;
 
     const iframeZoomFragment = previewZoom === 'fit' ? 'view=FitH' : `zoom=${previewZoom}`;
 
@@ -1277,7 +1525,7 @@ export function ExportPdfModal({
                 }`}
             >
                 {/* Header */}
-                <DialogHeader className={`px-6 pr-12 py-3.5 border-b flex-shrink-0 ${isDark ? 'border-slate-800' : 'border-slate-200'}`}>
+                <DialogHeader className={`relative z-30 px-6 pr-12 py-3.5 border-b flex-shrink-0 ${isDark ? 'border-slate-800' : 'border-slate-200'}`}>
                     <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
                         <div className="flex items-center gap-3 min-w-0">
                             <div
@@ -1301,9 +1549,9 @@ export function ExportPdfModal({
                             </div>
                         </div>
 
-                        {/* Interactive Year + Period Pill Selectors */}
+                        {/* Interactive Fixed Year + Custom Month/Day Period Popover */}
                         <div className="flex items-center gap-2 flex-wrap sm:justify-end shrink-0">
-                            {/* Year Selector */}
+                            {/* Year Selector (Fixed per year — no "All Years") */}
                             <Select value={selectedYear} onValueChange={setSelectedYear}>
                                 <SelectTrigger
                                     className={`${headerPillTriggerClass} min-w-[126px]`}
@@ -1315,9 +1563,6 @@ export function ExportPdfModal({
                                     </span>
                                 </SelectTrigger>
                                 <SelectContent className={selectContentClass}>
-                                    <SelectItem value="all" className={selectItemClass}>
-                                        {isEn ? 'All Years' : 'Semua Tahun'}
-                                    </SelectItem>
                                     {yearOptions.map((yr) => (
                                         <SelectItem key={yr} value={String(yr)} className={selectItemClass}>
                                             {isEn ? `Year ${yr}` : `Tahun ${yr}`}
@@ -1326,25 +1571,252 @@ export function ExportPdfModal({
                                 </SelectContent>
                             </Select>
 
-                            {/* Month / Period Selector */}
-                            <Select value={selectedTimeRange} onValueChange={setSelectedTimeRange}>
-                                <SelectTrigger
-                                    className={`${headerPillTriggerClass} min-w-[170px]`}
-                                    title={isEn ? 'Select report month or period' : 'Pilih bulan atau periode laporan'}
+                            {/* Custom Period / Month & Day Popover */}
+                            <div className="relative" ref={periodMenuRef}>
+                                <button
+                                    type="button"
+                                    onClick={() => setShowPeriodMenu((prev) => !prev)}
+                                    aria-expanded={showPeriodMenu}
+                                    aria-haspopup="dialog"
+                                    title={isEn ? 'Filter by Quick Range, Month & Day, or Month' : 'Filter Cepat, Tanggal/Bulan, atau Per Bulan'}
+                                    className={`${headerPillTriggerClass} inline-flex items-center min-w-[155px] max-w-[260px] cursor-pointer ${
+                                        selectedTimeRange !== 'all' ? 'ring-1 ring-amber-500/40' : ''
+                                    }`}
                                 >
-                                    <span className="inline-flex items-center gap-1.5">
-                                        <Clock className="w-3.5 h-3.5 shrink-0 opacity-80" />
-                                        <SelectValue placeholder={isEn ? 'All Months' : 'Semua Bulan'} />
-                                    </span>
-                                </SelectTrigger>
-                                <SelectContent className={selectContentClass}>
-                                    {TIME_RANGE_OPTIONS.map((opt) => (
-                                        <SelectItem key={opt.id} value={opt.id} className={selectItemClass}>
-                                            {isEn ? opt.labelEn : opt.labelId}
-                                        </SelectItem>
-                                    ))}
-                                </SelectContent>
-                            </Select>
+                                    <Clock className="w-3.5 h-3.5 shrink-0 opacity-80" />
+                                    <span className="truncate flex-1 text-left">{periodRangeLabel}</span>
+                                    <ChevronDown
+                                        className={`w-3.5 h-3.5 shrink-0 opacity-75 transition-transform duration-150 ${
+                                            showPeriodMenu ? 'rotate-180' : ''
+                                        }`}
+                                    />
+                                </button>
+
+                                {showPeriodMenu && (
+                                    <div
+                                        role="dialog"
+                                        aria-label={isEn ? 'Report Period Filter' : 'Filter Periode Laporan'}
+                                        className={`absolute top-full left-0 sm:left-auto sm:right-0 mt-2 z-50 w-[300px] sm:w-[340px] max-h-[72vh] overflow-y-auto rounded-2xl border p-3.5 backdrop-blur-xl shadow-2xl text-left ${
+                                            isDark
+                                                ? 'bg-slate-900/95 border-white/15 text-slate-200'
+                                                : 'bg-white/95 border-slate-200/90 text-slate-800 shadow-[0_18px_44px_rgba(15,23,42,0.22)]'
+                                        }`}
+                                    >
+                                        <div className="flex items-center justify-between gap-2 mb-2.5">
+                                            <span className="text-[11px] font-bold uppercase tracking-wider flex items-center gap-1.5">
+                                                <Calendar className="w-3.5 h-3.5 text-emerald-500" />
+                                                <span>
+                                                    {isEn
+                                                        ? `Period (Year ${selectedYear})`
+                                                        : `Periode (Tahun ${selectedYear})`}
+                                                </span>
+                                            </span>
+                                            {selectedTimeRange !== 'all' && (
+                                                <button
+                                                    type="button"
+                                                    onClick={() => {
+                                                        setSelectedTimeRange('all');
+                                                        setCustomStartMonth('');
+                                                        setCustomStartDay('');
+                                                        setCustomEndMonth('');
+                                                        setCustomEndDay('');
+                                                    }}
+                                                    className={`px-2 py-0.5 rounded-lg text-[10.5px] font-semibold transition-colors cursor-pointer ${
+                                                        isDark
+                                                            ? 'bg-white/10 hover:bg-white/15 text-slate-300'
+                                                            : 'bg-slate-100 hover:bg-slate-200 text-slate-700'
+                                                    }`}
+                                                >
+                                                    Reset
+                                                </button>
+                                            )}
+                                        </div>
+
+                                        {/* Section 1: Quick Range */}
+                                        <div className="mb-2.5">
+                                            <div className={`text-[10px] font-bold uppercase tracking-wider mb-1.5 ${isDark ? 'text-slate-400' : 'text-slate-500'}`}>
+                                                {isEn ? 'Quick Range' : 'Cepat'}
+                                            </div>
+                                            <div className="grid grid-cols-3 gap-1.5">
+                                                {QUICK_TIME_OPTIONS.map((opt) => {
+                                                    const isActive = selectedTimeRange === opt.id;
+                                                    return (
+                                                        <button
+                                                            key={opt.id}
+                                                            type="button"
+                                                            onClick={() => {
+                                                                setSelectedTimeRange(opt.id);
+                                                                setShowPeriodMenu(false);
+                                                            }}
+                                                            className={`px-2 py-1.5 rounded-xl border text-[11px] font-semibold text-center transition-colors cursor-pointer ${
+                                                                isActive
+                                                                    ? 'bg-emerald-600 border-emerald-500 text-white keep-white'
+                                                                    : isDark
+                                                                    ? 'bg-white/5 border-white/10 hover:bg-white/10 text-slate-200'
+                                                                    : 'bg-slate-50 border-slate-200 hover:bg-slate-100 text-slate-700'
+                                                            }`}
+                                                        >
+                                                            {isEn ? opt.shortEn : opt.shortId}
+                                                        </button>
+                                                    );
+                                                })}
+                                            </div>
+                                        </div>
+
+                                        <div className={`my-2.5 h-px ${isDark ? 'bg-white/10' : 'bg-slate-200'}`} />
+
+                                        {/* Section 2: Specific Month & Day / Range (Year fixed to selectedYear) */}
+                                        <div className="mb-2.5 space-y-2">
+                                            <div>
+                                                <div className={`text-[10px] font-bold uppercase tracking-wider ${isDark ? 'text-slate-400' : 'text-slate-500'}`}>
+                                                    {isEn
+                                                        ? 'Specific Date / Range (Month & Day)'
+                                                        : 'Tanggal Spesifik / Rentang (Bulan & Tgl)'}
+                                                </div>
+                                                <p className={`text-[10px] mt-0.5 leading-snug ${isDark ? 'text-slate-400' : 'text-slate-500'}`}>
+                                                    {isEn
+                                                        ? `Pick 1 date or a From-To range inside ${selectedYear} (WIB).`
+                                                        : `Isi 1 tanggal atau rentang Dari-Sampai di tahun ${selectedYear} (WIB).`}
+                                                </p>
+                                            </div>
+
+                                            {/* Start Date (Month + Day only) */}
+                                            <div className="space-y-1">
+                                                <span className={`block text-[10px] font-semibold ${isDark ? 'text-slate-300' : 'text-slate-600'}`}>
+                                                    {isEn ? 'Date / From' : 'Tanggal / Dari'}
+                                                </span>
+                                                <div className="grid grid-cols-2 gap-1.5">
+                                                    <select
+                                                        value={customStartMonth}
+                                                        onChange={(e) => handleStartMonthChange(e.target.value)}
+                                                        aria-label={isEn ? 'Start month' : 'Bulan awal'}
+                                                        style={{ colorScheme: isDark ? 'dark' : 'light' }}
+                                                        className={compactNativeSelectClass}
+                                                    >
+                                                        <option value="">{isEn ? '— Month —' : '— Bulan —'}</option>
+                                                        {MONTH_OPTIONS_TIME_FILTER.map((m) => (
+                                                            <option key={`pdf-sm-${m.value}`} value={m.value}>
+                                                                {isEn ? m.fullEn : m.fullId}
+                                                            </option>
+                                                        ))}
+                                                    </select>
+                                                    <select
+                                                        value={customStartDay}
+                                                        onChange={(e) => handleStartDayChange(e.target.value)}
+                                                        aria-label={isEn ? 'Start day' : 'Tanggal awal'}
+                                                        style={{ colorScheme: isDark ? 'dark' : 'light' }}
+                                                        className={compactNativeSelectClass}
+                                                    >
+                                                        <option value="">{isEn ? '— Day —' : '— Tgl —'}</option>
+                                                        {startDayOptions.map((d) => (
+                                                            <option key={`pdf-sd-${d}`} value={d}>
+                                                                {String(d).padStart(2, '0')}
+                                                            </option>
+                                                        ))}
+                                                    </select>
+                                                </div>
+                                            </div>
+
+                                            {/* End Date (Month + Day only, optional) */}
+                                            <div className="space-y-1">
+                                                <span className={`block text-[10px] font-semibold ${isDark ? 'text-slate-300' : 'text-slate-600'}`}>
+                                                    {isEn ? 'To (Optional)' : 'Sampai (Opsional)'}
+                                                </span>
+                                                <div className="grid grid-cols-2 gap-1.5">
+                                                    <select
+                                                        value={customEndMonth}
+                                                        onChange={(e) => handleEndMonthChange(e.target.value)}
+                                                        aria-label={isEn ? 'End month' : 'Bulan akhir'}
+                                                        style={{ colorScheme: isDark ? 'dark' : 'light' }}
+                                                        className={compactNativeSelectClass}
+                                                    >
+                                                        <option value="">{isEn ? '— Month —' : '— Bulan —'}</option>
+                                                        {MONTH_OPTIONS_TIME_FILTER.map((m) => (
+                                                            <option key={`pdf-em-${m.value}`} value={m.value}>
+                                                                {isEn ? m.fullEn : m.fullId}
+                                                            </option>
+                                                        ))}
+                                                    </select>
+                                                    <select
+                                                        value={customEndDay}
+                                                        onChange={(e) => handleEndDayChange(e.target.value)}
+                                                        aria-label={isEn ? 'End day' : 'Tanggal akhir'}
+                                                        style={{ colorScheme: isDark ? 'dark' : 'light' }}
+                                                        className={compactNativeSelectClass}
+                                                    >
+                                                        <option value="">{isEn ? '— Day —' : '— Tgl —'}</option>
+                                                        {endDayOptions.map((d) => (
+                                                            <option key={`pdf-ed-${d}`} value={d}>
+                                                                {String(d).padStart(2, '0')}
+                                                            </option>
+                                                        ))}
+                                                    </select>
+                                                </div>
+                                            </div>
+
+                                            {(customStartKey || customEndKey) && (
+                                                <div className="flex items-center justify-end gap-1.5 pt-0.5">
+                                                    <button
+                                                        type="button"
+                                                        onClick={clearCustomDates}
+                                                        className={`px-2.5 py-1 rounded-lg text-[10.5px] font-semibold transition-colors cursor-pointer ${
+                                                            isDark
+                                                                ? 'bg-white/10 hover:bg-white/15 text-slate-300'
+                                                                : 'bg-slate-100 hover:bg-slate-200 text-slate-700'
+                                                        }`}
+                                                    >
+                                                        {isEn ? 'Clear Dates' : 'Hapus Tanggal'}
+                                                    </button>
+                                                    <button
+                                                        type="button"
+                                                        onClick={() => {
+                                                            setSelectedTimeRange('custom_date');
+                                                            setShowPeriodMenu(false);
+                                                        }}
+                                                        className="px-2.5 py-1 rounded-lg bg-emerald-600 hover:bg-emerald-500 text-white keep-white text-[10.5px] font-semibold transition-colors cursor-pointer"
+                                                    >
+                                                        {isEn ? 'Apply' : 'Terapkan'}
+                                                    </button>
+                                                </div>
+                                            )}
+                                        </div>
+
+                                        <div className={`my-2.5 h-px ${isDark ? 'bg-white/10' : 'bg-slate-200'}`} />
+
+                                        {/* Section 3: Per Calendar Month (3x4 Grid) */}
+                                        <div>
+                                            <div className={`text-[10px] font-bold uppercase tracking-wider mb-1.5 ${isDark ? 'text-slate-400' : 'text-slate-500'}`}>
+                                                {isEn ? 'By Month' : 'Per Bulan'}
+                                            </div>
+                                            <div className="grid grid-cols-4 gap-1.5">
+                                                {MONTH_OPTIONS_TIME_FILTER.map((m) => {
+                                                    const mKey = `month_${m.value}`;
+                                                    const isActive = selectedTimeRange === mKey;
+                                                    return (
+                                                        <button
+                                                            key={mKey}
+                                                            type="button"
+                                                            onClick={() => {
+                                                                setSelectedTimeRange(mKey);
+                                                                setShowPeriodMenu(false);
+                                                            }}
+                                                            className={`px-2 py-1.5 rounded-xl border text-[11px] font-semibold text-center transition-colors cursor-pointer ${
+                                                                isActive
+                                                                    ? 'bg-emerald-600 border-emerald-500 text-white keep-white'
+                                                                    : isDark
+                                                                    ? 'bg-white/5 border-white/10 hover:bg-white/10 text-slate-200'
+                                                                    : 'bg-slate-50 border-slate-200 hover:bg-slate-100 text-slate-700'
+                                                            }`}
+                                                        >
+                                                            {isEn ? m.labelEn : m.labelId}
+                                                        </button>
+                                                    );
+                                                })}
+                                            </div>
+                                        </div>
+                                    </div>
+                                )}
+                            </div>
                         </div>
                     </div>
                 </DialogHeader>
