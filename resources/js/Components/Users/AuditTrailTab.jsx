@@ -4,7 +4,7 @@ import {
     Shield, Clock, User, AlertCircle, RefreshCw, ChevronDown, ChevronRight, 
     Activity, FileSpreadsheet, ExternalLink, CheckCircle2, Search, Filter, 
     Calendar, KeyRound, ShieldAlert, Sliders, ArrowUpRight, ArrowDownRight,
-    Database, Layers
+    Database, Layers, MessageSquare, Building2, Tag
 } from 'lucide-react';
 import { AuditDiffViewer, extractDifferences } from './AuditDiffViewer';
 import { useLanguage } from '@/context/LanguageContext';
@@ -153,6 +153,7 @@ export function AuditTrailTab() {
                 if (actionFilter === 'restore' && !['USER_RESTORED', 'BATCH_USERS_RESTORED'].includes(log.action)) return false;
                 if (actionFilter === 'sheet_sync' && !['PASSWORD_UPDATED_VIA_SHEET_SYNC', 'USER_UPDATED_VIA_SHEET_SYNC', 'USER_CREATED_VIA_SHEET_SYNC', 'BATCH_USERS_SYNCED_FROM_SHEET', 'EMPLOYEES_EXPORTED_TO_SHEET'].includes(log.action)) return false;
                 if (actionFilter === 'operations' && !['ISSUE_DELETED', 'ISSUE_REOPENED', 'SPREADSHEET_CONNECTED', 'SHEETS_FULL_SYNC'].includes(log.action)) return false;
+                if (actionFilter === 'config' && !['wa_template_updated', 'wa_template_toggled', 'wa_template_reset', 'wa_templates_reset_all', 'department_created', 'department_updated', 'department_deleted', 'subdivision_added', 'subdivision_renamed', 'subdivision_removed'].includes(log.action)) return false;
             }
 
             // Search query
@@ -371,6 +372,97 @@ export function AuditTrailTab() {
                     <span className={`px-1.5 py-0.5 rounded text-[10px] font-semibold border ${isDark ? 'bg-teal-500/15 text-teal-300 border-teal-500/30' : 'bg-teal-50 text-teal-700 border-teal-200'}`}>
                         {c.total_issues !== undefined && c.total_issues !== null ? `${c.total_issues} tiket disinkronkan` : 'Sinkronisasi Penuh'}
                     </span>
+                </div>
+            );
+        }
+
+        if (log.action === 'wa_template_toggled') {
+            const t = log.changes?.is_enabled;
+            if (t && typeof t === 'object') {
+                return (
+                    <div className="flex flex-wrap items-center gap-1 mt-1">
+                        <span className={`px-1.5 py-0.5 rounded text-[10px] font-semibold border ${isDark ? 'bg-emerald-500/15 text-emerald-300 border-emerald-500/30' : 'bg-emerald-50 text-emerald-700 border-emerald-200'}`}>
+                            {t.from} → {t.to}
+                        </span>
+                    </div>
+                );
+            }
+        }
+
+        if (log.action === 'wa_templates_reset_all') {
+            const cnt = log.changes?.reset_count;
+            return (
+                <div className="flex flex-wrap items-center gap-1 mt-1">
+                    <span className={`px-1.5 py-0.5 rounded text-[10px] font-semibold border ${isDark ? 'bg-amber-500/15 text-amber-300 border-amber-500/30' : 'bg-amber-50 text-amber-700 border-amber-200'}`}>
+                        {cnt !== undefined ? `${cnt} template direset` : 'Reset ke bawaan'}
+                    </span>
+                </div>
+            );
+        }
+
+        if (log.action === 'department_created') {
+            const c = log.changes || {};
+            const subCount = Array.isArray(c.subdivisions) ? c.subdivisions.length : 0;
+            return (
+                <div className="flex flex-wrap items-center gap-1 mt-1">
+                    {c.short_code && (
+                        <span className={`px-1.5 py-0.5 rounded text-[10px] font-semibold border font-mono ${isDark ? 'bg-emerald-500/15 text-emerald-300 border-emerald-500/30' : 'bg-emerald-50 text-emerald-700 border-emerald-200'}`}>
+                            Kode: {c.short_code}
+                        </span>
+                    )}
+                    <span className={`px-1.5 py-0.5 rounded text-[10px] font-medium border ${isDark ? 'bg-slate-800/80 text-slate-300 border-slate-700' : 'bg-slate-100 text-slate-700 border-slate-200'}`}>
+                        {subCount} subdivisi
+                    </span>
+                </div>
+            );
+        }
+
+        if (log.action === 'department_updated') {
+            const c = log.changes || {};
+            return (
+                <div className="flex flex-wrap items-center gap-1 mt-1">
+                    {c.after?.display_label && (
+                        <span className={`px-1.5 py-0.5 rounded text-[10px] font-semibold border ${isDark ? 'bg-sky-500/15 text-sky-300 border-sky-500/30' : 'bg-sky-50 text-sky-700 border-sky-200'}`}>
+                            {c.after.display_label}
+                        </span>
+                    )}
+                    {Number(c.synced_users || 0) > 0 && (
+                        <span className={`px-1.5 py-0.5 rounded text-[10px] font-semibold border ${isDark ? 'bg-emerald-500/15 text-emerald-300 border-emerald-500/30' : 'bg-emerald-50 text-emerald-700 border-emerald-200'}`}>
+                            {c.synced_users} staf disinkronkan
+                        </span>
+                    )}
+                </div>
+            );
+        }
+
+        if (log.action === 'subdivision_added' || log.action === 'subdivision_removed') {
+            const c = log.changes || {};
+            return (
+                <div className="flex flex-wrap items-center gap-1 mt-1">
+                    <span className={`px-1.5 py-0.5 rounded text-[10px] font-semibold border ${isDark ? 'bg-slate-800/80 text-slate-200 border-slate-700' : 'bg-slate-100 text-slate-800 border-slate-200'}`}>
+                        {c.department || '-'} / {c.subdivision || '-'}
+                    </span>
+                    {log.action === 'subdivision_removed' && Number(c.affected_users || 0) > 0 && (
+                        <span className={`px-1.5 py-0.5 rounded text-[10px] font-medium border ${isDark ? 'bg-amber-500/15 text-amber-300 border-amber-500/30' : 'bg-amber-50 text-amber-700 border-amber-200'}`}>
+                            {c.affected_users} staf terdampak
+                        </span>
+                    )}
+                </div>
+            );
+        }
+
+        if (log.action === 'subdivision_renamed') {
+            const c = log.changes || {};
+            return (
+                <div className="flex flex-wrap items-center gap-1 mt-1">
+                    <span className={`px-1.5 py-0.5 rounded text-[10px] font-semibold border ${isDark ? 'bg-sky-500/15 text-sky-300 border-sky-500/30' : 'bg-sky-50 text-sky-700 border-sky-200'}`}>
+                        {c.from || '-'} → {c.to || '-'}
+                    </span>
+                    {Number(c.synced_users || 0) > 0 && (
+                        <span className={`px-1.5 py-0.5 rounded text-[10px] font-semibold border ${isDark ? 'bg-emerald-500/15 text-emerald-300 border-emerald-500/30' : 'bg-emerald-50 text-emerald-700 border-emerald-200'}`}>
+                            {c.synced_users} staf disinkronkan
+                        </span>
+                    )}
                 </div>
             );
         }
@@ -650,6 +742,76 @@ export function AuditTrailTab() {
                         <span>Sync Penuh Sheet</span>
                     </span>
                 );
+            case 'wa_template_updated':
+                return (
+                    <span className={`px-2.5 py-0.5 rounded-md text-[11px] font-bold border inline-flex items-center gap-1.5 ${isDark ? 'bg-emerald-500/20 text-emerald-300 border-emerald-500/40' : 'bg-emerald-100 text-emerald-800 border-emerald-200'}`}>
+                        <MessageSquare className="h-3 w-3 text-emerald-500" />
+                        <span>Template WA Diubah</span>
+                    </span>
+                );
+            case 'wa_template_toggled':
+                return (
+                    <span className={`px-2.5 py-0.5 rounded-md text-[11px] font-bold border inline-flex items-center gap-1.5 ${isDark ? 'bg-sky-500/20 text-sky-300 border-sky-500/40' : 'bg-sky-100 text-sky-800 border-sky-200'}`}>
+                        <MessageSquare className="h-3 w-3 text-sky-500" />
+                        <span>Toggle Template WA</span>
+                    </span>
+                );
+            case 'wa_template_reset':
+                return (
+                    <span className={`px-2.5 py-0.5 rounded-md text-[11px] font-bold border inline-flex items-center gap-1.5 ${isDark ? 'bg-amber-500/20 text-amber-300 border-amber-500/40' : 'bg-amber-100 text-amber-800 border-amber-200'}`}>
+                        <MessageSquare className="h-3 w-3 text-amber-500" />
+                        <span>Template WA Direset</span>
+                    </span>
+                );
+            case 'wa_templates_reset_all':
+                return (
+                    <span className={`px-2.5 py-0.5 rounded-md text-[11px] font-bold border inline-flex items-center gap-1.5 ${isDark ? 'bg-amber-500/20 text-amber-300 border-amber-500/40' : 'bg-amber-100 text-amber-800 border-amber-200'}`}>
+                        <RefreshCw className="h-3 w-3 text-amber-500" />
+                        <span>Reset Semua Template WA</span>
+                    </span>
+                );
+            case 'department_created':
+                return (
+                    <span className={`px-2.5 py-0.5 rounded-md text-[11px] font-bold border inline-flex items-center gap-1.5 ${isDark ? 'bg-emerald-500/20 text-emerald-300 border-emerald-500/40' : 'bg-emerald-100 text-emerald-800 border-emerald-200'}`}>
+                        <Building2 className="h-3 w-3 text-emerald-500" />
+                        <span>Departemen Dibuat</span>
+                    </span>
+                );
+            case 'department_updated':
+                return (
+                    <span className={`px-2.5 py-0.5 rounded-md text-[11px] font-bold border inline-flex items-center gap-1.5 ${isDark ? 'bg-sky-500/20 text-sky-300 border-sky-500/40' : 'bg-sky-100 text-sky-800 border-sky-200'}`}>
+                        <Building2 className="h-3 w-3 text-sky-500" />
+                        <span>Departemen Diubah</span>
+                    </span>
+                );
+            case 'department_deleted':
+                return (
+                    <span className={`px-2.5 py-0.5 rounded-md text-[11px] font-bold border inline-flex items-center gap-1.5 ${isDark ? 'bg-rose-500/20 text-rose-300 border-rose-500/40' : 'bg-rose-100 text-rose-800 border-rose-200'}`}>
+                        <Building2 className="h-3 w-3 text-rose-500" />
+                        <span>Departemen Dihapus</span>
+                    </span>
+                );
+            case 'subdivision_added':
+                return (
+                    <span className={`px-2.5 py-0.5 rounded-md text-[11px] font-bold border inline-flex items-center gap-1.5 ${isDark ? 'bg-emerald-500/20 text-emerald-300 border-emerald-500/40' : 'bg-emerald-100 text-emerald-800 border-emerald-200'}`}>
+                        <Tag className="h-3 w-3 text-emerald-500" />
+                        <span>Subdivisi Ditambah</span>
+                    </span>
+                );
+            case 'subdivision_renamed':
+                return (
+                    <span className={`px-2.5 py-0.5 rounded-md text-[11px] font-bold border inline-flex items-center gap-1.5 ${isDark ? 'bg-sky-500/20 text-sky-300 border-sky-500/40' : 'bg-sky-100 text-sky-800 border-sky-200'}`}>
+                        <Tag className="h-3 w-3 text-sky-500" />
+                        <span>Subdivisi Diubah</span>
+                    </span>
+                );
+            case 'subdivision_removed':
+                return (
+                    <span className={`px-2.5 py-0.5 rounded-md text-[11px] font-bold border inline-flex items-center gap-1.5 ${isDark ? 'bg-rose-500/20 text-rose-300 border-rose-500/40' : 'bg-rose-100 text-rose-800 border-rose-200'}`}>
+                        <Tag className="h-3 w-3 text-rose-500" />
+                        <span>Subdivisi Dihapus</span>
+                    </span>
+                );
             default:
                 return <span className={`px-2.5 py-0.5 rounded-md text-[11px] font-bold border ${isDark ? 'bg-slate-700/60 text-slate-300 border-slate-600' : 'bg-slate-100 text-slate-700 border-slate-300'}`}>{action}</span>;
         }
@@ -878,6 +1040,7 @@ export function AuditTrailTab() {
                             <option value="restore">Dipulihkan</option>
                             <option value="sheet_sync">Sinkronisasi Spreadsheet</option>
                             <option value="operations">Operasional (Tiket &amp; Sheet)</option>
+                            <option value="config">Konfigurasi (WA &amp; Dept)</option>
                         </select>
 
                         <button

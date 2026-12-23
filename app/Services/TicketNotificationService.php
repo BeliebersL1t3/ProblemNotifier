@@ -727,8 +727,12 @@ class TicketNotificationService
         $tailscaleLink = self::getTailscaleAppUrl("/lapangan?focus={$issueCode}");
         $location = $issue->location ?: '-';
         $pendingReason = $issue->pending_reason ?: '-';
-        $pendingSinceWib = $issue->pending_since
-            ? $issue->pending_since->copy()->setTimezone('Asia/Jakarta')->format('d M Y, H:i') . ' WIB'
+        $pendingAnchor = $issue->pending_since
+            ?: ($issue->last_progress_at
+                ?: ($issue->updated_at
+                    ?: ($issue->claimed_at ?: $issue->created_at)));
+        $pendingSinceWib = $pendingAnchor
+            ? $pendingAnchor->copy()->setTimezone('Asia/Jakarta')->format('d M Y, H:i') . ' WIB'
             : '-';
 
         $notifiedUserIds = [];
