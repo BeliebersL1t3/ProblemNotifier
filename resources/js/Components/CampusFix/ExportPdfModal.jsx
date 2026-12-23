@@ -784,8 +784,67 @@ export function ExportPdfModal({
         // =========================================================================
         const tableData = [];
 
+        const idColWidth = 19;
+        const idColInnerWidth = idColWidth - 3.0;
+        const idFontSize = 6.8;
         const problemColInnerWidth = 70 - 4.4;
         const pendingColInnerWidth = 277 - 4.4 - 1.8;
+
+        const wrapIdCode = (rawText, maxWidth, fontSize) => {
+            const text = sanitizePdfText(String(rawText || '-').trim()) || '-';
+            doc.setFont('helvetica', 'bold');
+            doc.setFontSize(fontSize);
+
+            if (doc.getTextWidth(text) <= maxWidth) {
+                doc.setFont('helvetica', 'normal');
+                doc.setFontSize(7.2);
+                return [text];
+            }
+
+            const parts = text.split(/(?<=-)/).filter(Boolean);
+            const lines = [];
+            let current = '';
+
+            parts.forEach((part) => {
+                const candidate = current + part;
+                if (!current) {
+                    if (doc.getTextWidth(part) <= maxWidth) {
+                        current = part;
+                    } else {
+                        const splitPart = doc.splitTextToSize(part, maxWidth);
+                        if (splitPart.length > 1) {
+                            lines.push(...splitPart.slice(0, -1));
+                            current = splitPart[splitPart.length - 1];
+                        } else {
+                            current = part;
+                        }
+                    }
+                } else if (doc.getTextWidth(candidate) <= maxWidth) {
+                    current = candidate;
+                } else {
+                    lines.push(current);
+                    if (doc.getTextWidth(part) <= maxWidth) {
+                        current = part;
+                    } else {
+                        const splitPart = doc.splitTextToSize(part, maxWidth);
+                        if (splitPart.length > 1) {
+                            lines.push(...splitPart.slice(0, -1));
+                            current = splitPart[splitPart.length - 1];
+                        } else {
+                            current = part;
+                        }
+                    }
+                }
+            });
+
+            if (current) {
+                lines.push(current);
+            }
+
+            doc.setFont('helvetica', 'normal');
+            doc.setFontSize(7.2);
+            return lines.length > 0 ? lines : [text];
+        };
 
         const wrapRichSegments = (segments, maxWidth, fontSize) => {
             doc.setFontSize(fontSize);
@@ -930,13 +989,15 @@ export function ExportPdfModal({
             const reopenCount = Number(i.reopen_count || 0);
             const reopenHistory = Array.isArray(i.reopen_history) ? i.reopen_history : [];
             const effectiveReopenCount = Math.max(reopenCount, reopenHistory.length);
+            const idLines = wrapIdCode(rawCode, idColInnerWidth, idFontSize);
             const idCell = effectiveReopenCount > 0
                 ? {
-                    content: `${rawCode}\n \n `,
+                    content: [...idLines, ' ', ' ', ' '].join('\n'),
                     _idCode: rawCode,
+                    _idLines: idLines,
                     _reopenCount: effectiveReopenCount,
                 }
-                : rawCode;
+                : idLines.join('\n');
 
             tableData.push([
                 idCell,
@@ -1156,14 +1217,14 @@ export function ExportPdfModal({
                 fillColor: [250, 248, 242], // Warm cream
             },
             columnStyles: {
-                0: { cellWidth: 16, halign: 'center', fontStyle: 'bold' }, // ID
+                0: { cellWidth: 19, halign: 'center', fontStyle: 'bold', fontSize: 6.8, cellPadding: { top: 2.2, right: 1.4, bottom: 2.2, left: 1.4 } }, // ID
                 1: { cellWidth: 23 }, // Submitted
                 2: { cellWidth: 23 }, // Taken / Petugas
                 3: { cellWidth: 23 }, // Solved / Penyelesai
                 4: { cellWidth: 17 }, // Time Solve
                 5: { cellWidth: 70 }, // Problem (Judul & Ket - broadened after ETA removal)
-                6: { cellWidth: 30 }, // Location
-                7: { cellWidth: 31 }, // Dept Penerima
+                6: { cellWidth: 28 }, // Location
+                7: { cellWidth: 30 }, // Dept Penerima
                 8: { cellWidth: 23 }, // Pelapor
                 9: { cellWidth: 21, fontStyle: 'bold', halign: 'center' }, // Status
             },
@@ -1208,16 +1269,23 @@ export function ExportPdfModal({
                     data.cell.raw._drawnIdReopen = true;
 
                     const cx = data.cell.x + data.cell.width / 2;
-                    const topY = data.cell.y + data.cell.padding('top');
+                    let cursorY = data.cell.y + data.cell.padding('top');
+                    const idLineH = (idFontSize * 1.15) / doc.internal.scaleFactor;
+                    const idLines = Array.isArray(data.cell.raw._idLines) && data.cell.raw._idLines.length > 0
+                        ? data.cell.raw._idLines
+                        : [String(data.cell.raw._idCode || '-')];
 
                     doc.setFont('helvetica', 'bold');
-                    doc.setFontSize(7.2);
+                    doc.setFontSize(idFontSize);
                     doc.setTextColor(28, 27, 14);
-                    doc.text(String(data.cell.raw._idCode || ''), cx, topY, { align: 'center', baseline: 'top' });
+                    idLines.forEach((line) => {
+                        doc.text(String(line), cx, cursorY, { align: 'center', baseline: 'top' });
+                        cursorY += idLineH;
+                    });
 
-                    const badgeX = data.cell.x + 1.2;
-                    const badgeY = topY + 3.4;
-                    const badgeW = data.cell.width - 2.4;
+                    const badgeX = data.cell.x + 1.4;
+                    const badgeY = cursorY + 0.9;
+                    const badgeW = data.cell.width - 2.8;
                     const badgeH = 5.2;
 
                     doc.setFillColor(243, 232, 255);
