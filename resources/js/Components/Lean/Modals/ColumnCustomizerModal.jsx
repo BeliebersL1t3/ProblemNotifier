@@ -4,10 +4,8 @@ import {
     EyeOff,
     RotateCcw,
     SlidersHorizontal,
-    Sparkles,
     X,
 } from 'lucide-react';
-import { DEPARTMENT_CARD_PALETTE } from '@/constants/leanDashboard';
 
 export default function ColumnCustomizerModal({
     isDark,
@@ -20,11 +18,8 @@ export default function ColumnCustomizerModal({
     allColumnsSelected,
     resetColumns,
     setShowColumnModal,
-    cardColorMode,
-    setCardColorMode,
     photoDisplayMode,
     setPhotoDisplayMode,
-    formatDeptDisplay,
 }) {
     return (
         <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/80 backdrop-blur-sm animate-in fade-in">
@@ -56,84 +51,8 @@ export default function ColumnCustomizerModal({
                     </button>
                 </div>
 
-                {/* Column Toggles & Card Color Mode */}
+                {/* Column Toggles */}
                 <div className="p-4 space-y-2 max-h-[60vh] overflow-y-auto">
-                    {/* Card Accent Color Mode Selector */}
-                    <div
-                        className={`p-2.5 rounded-xl border space-y-2 mb-1 ${
-                            isDark
-                                ? 'bg-slate-800/75 border-slate-700/80'
-                                : 'bg-slate-50/90 border-slate-200'
-                        }`}
-                    >
-                        <div className="flex items-center justify-between gap-2 flex-wrap">
-                            <div className="flex items-center gap-2">
-                                <Sparkles className="w-4 h-4 text-emerald-400 shrink-0" />
-                                <span className={`text-xs font-semibold ${isDark ? 'text-white' : 'text-slate-900'}`}>
-                                    {isEn ? 'Card Accent Color' : 'Warna Kartu Isu'}
-                                </span>
-                            </div>
-                            <div
-                                role="group"
-                                aria-label={isEn ? 'Card accent color' : 'Warna kartu isu'}
-                                className={`inline-flex items-center p-0.5 rounded-lg border text-[11px] font-bold ${
-                                    isDark ? 'bg-slate-900 border-slate-700/80' : 'bg-slate-100 border-slate-300/80'
-                                }`}
-                            >
-                                <button
-                                    type="button"
-                                    onClick={() => setCardColorMode('status')}
-                                    aria-pressed={cardColorMode === 'status'}
-                                    className={`px-2 py-1 rounded-md transition-all cursor-pointer ${
-                                        cardColorMode === 'status'
-                                            ? 'bg-emerald-600 text-white keep-white shadow-xs'
-                                            : isDark
-                                            ? 'text-slate-400 hover:text-white'
-                                            : 'text-slate-600 hover:text-slate-900'
-                                    }`}
-                                >
-                                    {isEn ? 'Issue Status' : 'Status Isu'}
-                                </button>
-                                <button
-                                    type="button"
-                                    onClick={() => setCardColorMode('department')}
-                                    aria-pressed={cardColorMode === 'department'}
-                                    className={`px-2 py-1 rounded-md transition-all cursor-pointer ${
-                                        cardColorMode === 'department'
-                                            ? 'bg-emerald-600 text-white keep-white shadow-xs'
-                                            : isDark
-                                            ? 'text-slate-400 hover:text-white'
-                                            : 'text-slate-600 hover:text-slate-900'
-                                    }`}
-                                >
-                                    {isEn ? 'Department' : 'Departemen'}
-                                </button>
-                            </div>
-                        </div>
-
-                        {cardColorMode === 'department' && (
-                            <div
-                                className={`pt-2 border-t flex flex-wrap gap-1.5 ${
-                                    isDark ? 'border-slate-700/70' : 'border-slate-200/80'
-                                }`}
-                            >
-                                {DEPARTMENT_CARD_PALETTE.map((item) => (
-                                    <span
-                                        key={item.dept}
-                                        className={`inline-flex items-center gap-1.5 px-2 py-0.5 rounded-md border text-[10px] font-semibold ${
-                                            isDark
-                                                ? 'bg-slate-900/80 border-slate-700/80 text-slate-200'
-                                                : 'bg-white border-slate-200 text-slate-700'
-                                        }`}
-                                    >
-                                        <span className={`w-2 h-2 rounded-full shrink-0 ${item.swatch}`} />
-                                        <span>{formatDeptDisplay(item.dept)}</span>
-                                    </span>
-                                ))}
-                            </div>
-                        )}
-                    </div>
-
                     {columnDefs.map((col) => {
                         const isVisible = !!visibleColumns[col.id];
                         return (
@@ -248,7 +167,7 @@ export default function ColumnCustomizerModal({
                         <button
                             type="button"
                             onClick={resetColumns}
-                            title={isEn ? 'Reset fields, photo size & card colors to default' : 'Kembalikan kolom, ukuran foto & warna kartu ke bawaan'}
+                            title={isEn ? 'Reset fields & photo size to default' : 'Kembalikan kolom & ukuran foto ke bawaan'}
                             className={`px-2.5 py-1.5 text-[11px] rounded-lg transition-colors flex items-center gap-1 cursor-pointer ${
                                 isDark ? 'text-slate-400 hover:text-slate-200 bg-slate-800/60 hover:bg-slate-800' : 'text-slate-600 hover:text-slate-800 bg-slate-200 hover:bg-slate-300'
                             }`}

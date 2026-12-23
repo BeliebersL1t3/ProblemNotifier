@@ -381,25 +381,6 @@ export default function LeanIndex({
 
     const isOriginalPhotoMode = photoDisplayMode === 'original';
 
-    // Card Accent Color Mode ('status' | 'department'), persisted in localStorage
-    const [cardColorMode, setCardColorMode] = useState(() => {
-        try {
-            const saved = localStorage.getItem('lean_erp_card_color_mode');
-            if (saved === 'status' || saved === 'department') return saved;
-        } catch (err) {
-            console.warn('[LeanIndex] Failed reading lean_erp_card_color_mode:', err);
-        }
-        return 'status';
-    });
-
-    useEffect(() => {
-        try {
-            localStorage.setItem('lean_erp_card_color_mode', cardColorMode);
-        } catch (err) {
-            console.warn('[LeanIndex] Failed saving lean_erp_card_color_mode:', err);
-        }
-    }, [cardColorMode]);
-
     // Mobile Table View Mode ('compact' | 'spreadsheet'), persisted in localStorage
     const [mobileTableMode, setMobileTableMode] = useState(() => {
         try {
@@ -552,7 +533,6 @@ export default function LeanIndex({
     const resetColumns = () => {
         setVisibleColumns(DEFAULT_COLUMNS);
         setPhotoDisplayMode('compact');
-        setCardColorMode('status');
     };
 
     const toggleStatus = (statusKey) => {
@@ -4298,7 +4278,6 @@ export default function LeanIndex({
                 ) : (
                     /* --- VIEW 2: VISUAL CARD VIEW (MODERN RESPONSIVE GRID - OPTION 1 & 2) --- */
                     <IssueCardGrid
-                        cardColorMode={cardColorMode}
                         cardGridCols={cardGridCols}
                         currentUser={currentUser}
                         filteredIssues={filteredIssues}
@@ -4646,11 +4625,8 @@ export default function LeanIndex({
                         allColumnsSelected={allColumnsSelected}
                         resetColumns={resetColumns}
                         setShowColumnModal={setShowColumnModal}
-                        cardColorMode={cardColorMode}
-                        setCardColorMode={setCardColorMode}
                         photoDisplayMode={photoDisplayMode}
                         setPhotoDisplayMode={setPhotoDisplayMode}
-                        formatDeptDisplay={formatDeptDisplay}
                     />
                 )}
 

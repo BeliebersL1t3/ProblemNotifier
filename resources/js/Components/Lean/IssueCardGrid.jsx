@@ -12,7 +12,6 @@ import {
 } from 'lucide-react';
 import { ImageWithSkeleton } from '@/Components/CampusFix/SkeletonUI';
 import { getEtaBadgeInfo } from '@/Components/CampusFix/EtaPickerField';
-import { getDepartmentCardAccent } from '@/constants/leanDashboard';
 
 const CARD_GRID_CLASSES = {
     1: 'grid-cols-1 gap-4',
@@ -22,7 +21,6 @@ const CARD_GRID_CLASSES = {
 };
 
 export default function IssueCardGrid({
-    cardColorMode,
     cardGridCols,
     currentUser,
     filteredIssues,
@@ -90,14 +88,6 @@ export default function IssueCardGrid({
                 };
 
                 const isResolved = issue.status === 'resolved';
-                const primaryHandlingDept =
-                    (Array.isArray(issue.target_departments) && issue.target_departments[0]) ||
-                    issue.department ||
-                    '';
-                const cardAccent =
-                    cardColorMode === 'department'
-                        ? getDepartmentCardAccent(primaryHandlingDept, isDark)
-                        : statusMeta;
                 const hasAccOrTransferBadge = Boolean(
                     isTransferredOutForCurrentView(issue) ||
                         (issue.transfer_history && issue.transfer_history.length > 0) ||
@@ -137,20 +127,20 @@ export default function IssueCardGrid({
                         onClick={(e) => openDetailIssue(issue, e)}
                         className={`relative border-2 transition-[border-color,background-color,opacity,transform] duration-150 cursor-pointer flex flex-col overflow-hidden group liquid-glass-card liquid-glass-interactive ${
                             isCompactCard ? 'rounded-xl border-l-[5px]' : 'rounded-2xl border-l-[6px]'
-                        } ${cardAccent.borderLeft} ${
+                        } ${statusMeta.borderLeft} ${
                             selectedDetailIssue?.id === issue.id && !isDetailModalClosing
                                 ? 'opacity-35 scale-[0.98] pointer-events-none'
                                 : ''
                         }`}
                         title={isEn ? 'Click card to view full issue details' : 'Klik kartu untuk melihat rincian lengkap isu'}
                     >
-                        {/* Top Status / Department Accent Bar */}
-                        <div className={`${isCompactCard ? 'h-1' : 'h-1.5'} w-full shrink-0 ${cardAccent.topBar}`} />
+                        {/* Top Status Accent Bar */}
+                        <div className={`${isCompactCard ? 'h-1' : 'h-1.5'} w-full shrink-0 ${statusMeta.topBar}`} />
 
                         <div className="flex-1 flex flex-col">
                             {/* Signature Card Header Plate: Monospace Ticket ID + Tinted Status Pill */}
                             {showCardHeader && (
-                            <div className={`${isCompactCard ? 'px-3 py-2.5' : 'px-4 py-3'} border-b transition-colors ${cardAccent.headerBg} ${
+                            <div className={`${isCompactCard ? 'px-3 py-2.5' : 'px-4 py-3'} border-b transition-colors ${statusMeta.headerBg} ${
                                 isDark ? 'border-white/10' : 'border-slate-200/80'
                             }`}>
                                 <div className="flex items-start justify-between gap-2">
