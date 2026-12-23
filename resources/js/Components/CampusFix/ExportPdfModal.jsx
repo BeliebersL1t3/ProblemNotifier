@@ -23,6 +23,7 @@ import {
 } from 'lucide-react';
 import { useLanguage } from '@/context/LanguageContext';
 import { useLeanTheme } from '@/hooks/useLeanTheme';
+import { useAuth } from '@/hooks/useAuth';
 import { formatDepartmentDisplay } from '@/constants/staff';
 import {
     MONTH_OPTIONS_TIME_FILTER,
@@ -127,6 +128,7 @@ export function ExportPdfModal({
     const { lang } = useLanguage();
     const isEn = lang === 'en';
     const { isDark } = useLeanTheme();
+    const { canExportReports } = useAuth();
 
     const sourceIssues = Array.isArray(allIssues) ? allIssues : issues;
 
@@ -1548,6 +1550,7 @@ export function ExportPdfModal({
 
     // Handle Download Action
     const handleDownload = () => {
+        if (!canExportReports) return;
         setIsExporting(true);
         try {
             const doc = buildPdfDocument();
@@ -1588,6 +1591,8 @@ export function ExportPdfModal({
     }`;
 
     const iframeZoomFragment = previewZoom === 'fit' ? 'view=FitH' : `zoom=${previewZoom}`;
+
+    if (!canExportReports) return null;
 
     return (
         <Dialog open={open} onOpenChange={onOpenChange}>

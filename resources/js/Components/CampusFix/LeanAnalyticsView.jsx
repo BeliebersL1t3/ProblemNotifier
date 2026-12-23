@@ -563,7 +563,7 @@ export function LeanAnalyticsView({
     unconnectedYearAlerts = {},
 }) {
     const { lang } = useLanguage();
-    const { isAdmin } = useAuth();
+    const { isAdmin, canExportReports } = useAuth();
     const isEn = lang === 'en';
     const isDark = theme === 'dark';
 
@@ -1886,6 +1886,7 @@ export function LeanAnalyticsView({
 
     // Handle Download PDF: Open official landscape export modal with interactive preview
     const handleDownloadPdf = () => {
+        if (!canExportReports) return;
         setIsExportPdfModalOpen(true);
     };
 
@@ -2150,67 +2151,71 @@ export function LeanAnalyticsView({
                     </div>
 
                     {/* Quick Actions Bar: Ke Sheet Utama, Kelola Sheet (Hanya Admin) & Download PDF */}
-                    <div className="grid grid-cols-2 gap-2 lg:flex lg:items-center lg:gap-2 lg:flex-wrap lg:justify-end">
-                        {isAdmin && (
-                            <>
-                                {/* Tombol Ke Sheet Utama (Dinamis per Tab Bulan & Tahun - Khusus Admin) */}
-                                {dynamicSheetUrl && (
-                                    <a
-                                        href={dynamicSheetUrl}
-                                        target="_blank"
-                                        rel="noopener noreferrer"
-                                        className="col-span-2 lg:col-span-1 w-full lg:w-auto inline-flex items-center justify-center gap-1.5 px-3.5 py-2.5 lg:py-2 rounded-xl text-xs font-semibold bg-emerald-600 hover:bg-emerald-500 text-white keep-white shadow-sm transition-colors duration-150 cursor-pointer group"
-                                        title={
-                                            isEn
-                                                ? `Open Google Sheet: ${activeMonthDisplayName} Tab (${selectedYear !== 'all' ? selectedYear : '2026'})`
-                                                : `Buka Google Sheet: Tab ${activeMonthName} (${selectedYear !== 'all' ? selectedYear : '2026'})`
-                                        }
-                                    >
-                                        <FileSpreadsheet className="w-4 h-4 shrink-0 text-white" />
-                                        <span className="text-white truncate">
-                                            {isEn
-                                                ? `Open Sheet (${activeMonthDisplayName}${selectedYear !== 'all' ? ` '${String(selectedYear).slice(-2)}` : ''})`
-                                                : `Ke Sheet (${activeMonthName}${selectedYear !== 'all' ? ` '${String(selectedYear).slice(-2)}` : ''})`}
-                                        </span>
-                                        <ExternalLink className="w-3.5 h-3.5 shrink-0 opacity-90 group-hover:translate-x-0.5 group-hover:-translate-y-0.5 transition-transform text-white" />
-                                    </a>
-                                )}
+                    {(isAdmin || canExportReports) && (
+                        <div className="grid grid-cols-2 gap-2 lg:flex lg:items-center lg:gap-2 lg:flex-wrap lg:justify-end">
+                            {isAdmin && (
+                                <>
+                                    {/* Tombol Ke Sheet Utama (Dinamis per Tab Bulan & Tahun - Khusus Admin) */}
+                                    {dynamicSheetUrl && (
+                                        <a
+                                            href={dynamicSheetUrl}
+                                            target="_blank"
+                                            rel="noopener noreferrer"
+                                            className="col-span-2 lg:col-span-1 w-full lg:w-auto inline-flex items-center justify-center gap-1.5 px-3.5 py-2.5 lg:py-2 rounded-xl text-xs font-semibold bg-emerald-600 hover:bg-emerald-500 text-white keep-white shadow-sm transition-colors duration-150 cursor-pointer group"
+                                            title={
+                                                isEn
+                                                    ? `Open Google Sheet: ${activeMonthDisplayName} Tab (${selectedYear !== 'all' ? selectedYear : '2026'})`
+                                                    : `Buka Google Sheet: Tab ${activeMonthName} (${selectedYear !== 'all' ? selectedYear : '2026'})`
+                                            }
+                                        >
+                                            <FileSpreadsheet className="w-4 h-4 shrink-0 text-white" />
+                                            <span className="text-white truncate">
+                                                {isEn
+                                                    ? `Open Sheet (${activeMonthDisplayName}${selectedYear !== 'all' ? ` '${String(selectedYear).slice(-2)}` : ''})`
+                                                    : `Ke Sheet (${activeMonthName}${selectedYear !== 'all' ? ` '${String(selectedYear).slice(-2)}` : ''})`}
+                                            </span>
+                                            <ExternalLink className="w-3.5 h-3.5 shrink-0 opacity-90 group-hover:translate-x-0.5 group-hover:-translate-y-0.5 transition-transform text-white" />
+                                        </a>
+                                    )}
 
-                                {/* Tombol Kelola Sheet Tahunan (Khusus Admin) */}
+                                    {/* Tombol Kelola Sheet Tahunan (Khusus Admin) */}
+                                    <button
+                                        type="button"
+                                        onClick={() => {
+                                            setIsSpreadsheetModalOpen(true);
+                                            setSheetConnectMessage(null);
+                                        }}
+                                        className={`w-full lg:w-auto inline-flex items-center justify-center gap-1.5 px-3 py-2.5 lg:px-3.5 lg:py-2 rounded-xl text-xs font-semibold border shadow-sm transition-colors duration-150 cursor-pointer ${
+                                            isDark 
+                                                ? 'bg-slate-800 hover:bg-slate-700 text-emerald-400 border-slate-700' 
+                                                : 'bg-white hover:bg-slate-50 text-emerald-700 border-slate-300'
+                                        }`}
+                                        title={isEn ? 'Manage Yearly Google Spreadsheets' : 'Kelola Google Spreadsheet Tahunan'}
+                                    >
+                                        <Settings className="w-4 h-4 shrink-0" />
+                                        <span className="truncate">{isEn ? 'Manage Sheets' : 'Kelola Sheet'}</span>
+                                    </button>
+                                </>
+                            )}
+
+                            {/* Tombol Download PDF (Tersedia jika punya izin ekspor laporan) */}
+                            {canExportReports && (
                                 <button
                                     type="button"
-                                    onClick={() => {
-                                        setIsSpreadsheetModalOpen(true);
-                                        setSheetConnectMessage(null);
-                                    }}
-                                    className={`w-full lg:w-auto inline-flex items-center justify-center gap-1.5 px-3 py-2.5 lg:px-3.5 lg:py-2 rounded-xl text-xs font-semibold border shadow-sm transition-colors duration-150 cursor-pointer ${
-                                        isDark 
-                                            ? 'bg-slate-800 hover:bg-slate-700 text-emerald-400 border-slate-700' 
-                                            : 'bg-white hover:bg-slate-50 text-emerald-700 border-slate-300'
+                                    onClick={handleDownloadPdf}
+                                    className={`${isAdmin ? '' : 'col-span-2 lg:col-span-1'} w-full lg:w-auto inline-flex items-center justify-center gap-1.5 px-3 py-2.5 lg:px-3.5 lg:py-2 rounded-xl text-xs font-semibold shadow-sm transition-colors duration-150 cursor-pointer ${
+                                        isDark
+                                            ? 'bg-zinc-100 hover:bg-white text-zinc-950'
+                                            : 'bg-zinc-900 hover:bg-zinc-800 text-white keep-white'
                                     }`}
-                                    title={isEn ? 'Manage Yearly Google Spreadsheets' : 'Kelola Google Spreadsheet Tahunan'}
+                                    title={isEn ? 'Open Official Telunas Landscape PDF Export (Classic Report with Preview)' : 'Buka Ekspor PDF Resmi Telunas (Format Klasik Landscape & Pratinjau)'}
                                 >
-                                    <Settings className="w-4 h-4 shrink-0" />
-                                    <span className="truncate">{isEn ? 'Manage Sheets' : 'Kelola Sheet'}</span>
+                                    <Download className="w-4 h-4 shrink-0" />
+                                    <span className="truncate">Download PDF</span>
                                 </button>
-                            </>
-                        )}
-
-                        {/* Tombol Download PDF (Tersedia untuk Semua Pengguna) */}
-                        <button
-                            type="button"
-                            onClick={handleDownloadPdf}
-                            className={`${isAdmin ? '' : 'col-span-2 lg:col-span-1'} w-full lg:w-auto inline-flex items-center justify-center gap-1.5 px-3 py-2.5 lg:px-3.5 lg:py-2 rounded-xl text-xs font-semibold shadow-sm transition-colors duration-150 cursor-pointer ${
-                                isDark
-                                    ? 'bg-zinc-100 hover:bg-white text-zinc-950'
-                                    : 'bg-zinc-900 hover:bg-zinc-800 text-white keep-white'
-                            }`}
-                            title={isEn ? 'Open Official Telunas Landscape PDF Export (Classic Report with Preview)' : 'Buka Ekspor PDF Resmi Telunas (Format Klasik Landscape & Pratinjau)'}
-                        >
-                            <Download className="w-4 h-4 shrink-0" />
-                            <span className="truncate">Download PDF</span>
-                        </button>
-                    </div>
+                            )}
+                        </div>
+                    )}
                 </div>
             </div>
 
@@ -5205,7 +5210,7 @@ export function LeanAnalyticsView({
             )}
 
             {/* OFFICIAL TELUNAS LANDSCAPE PDF EXPORT MODAL WITH LIVE PREVIEW */}
-            {isExportPdfModalOpen && (
+            {canExportReports && isExportPdfModalOpen && (
                 <Suspense fallback={null}>
                     <ExportPdfModal
                         open={isExportPdfModalOpen}

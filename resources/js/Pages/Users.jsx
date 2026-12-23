@@ -4,8 +4,8 @@ import { Head, Link, usePage } from '@inertiajs/react';
 import { 
     Users as UsersIcon, Plus, Search, Shield, ShieldCheck, ShieldAlert, 
     KeyRound, Building2, Phone, CheckCircle2, AlertCircle, Edit, Trash2, 
-    RefreshCw, RotateCcw, Activity, Eye, Filter, Lock, ArrowLeft,
-    Check, CheckSquare, Square, MinusSquare, FileSpreadsheet, MessageSquare
+    RefreshCw, RotateCcw, Activity, Eye, Filter, ArrowLeft,
+    CheckSquare, Square, MinusSquare, FileSpreadsheet, MessageSquare
 } from 'lucide-react';
 
 import { useLanguage } from '@/context/LanguageContext';
@@ -78,7 +78,6 @@ function UsersInner({ initialUsers, initialStats }) {
     const [selectedUserIds, setSelectedUserIds] = useState([]);
     const [isBatchModalOpen, setIsBatchModalOpen] = useState(false);
     const [isBatchDeleteModalOpen, setIsBatchDeleteModalOpen] = useState(false);
-    const [batchQuickProcessing, setBatchQuickProcessing] = useState(false);
     const [batchDeleteLoading, setBatchDeleteLoading] = useState(false);
     const [batchRestoreLoading, setBatchRestoreLoading] = useState(false);
 
@@ -210,40 +209,6 @@ function UsersInner({ initialUsers, initialStats }) {
             showToast(e.response?.data?.message || 'Terjadi kesalahan sistem saat memulihkan akun', true);
         } finally {
             setBatchRestoreLoading(false);
-        }
-    };
-
-    const handleQuickToggleViewAllDepts = async (enabled) => {
-        const targetIds = selectedUsers.filter(u => u.role !== 'admin').map(u => u.id);
-        if (targetIds.length === 0) {
-            showToast(lang === 'id' ? 'Akun Administrator selalu memiliki akses ke seluruh departemen.' : 'Administrator accounts always have full department access.', true);
-            return;
-        }
-        setBatchQuickProcessing(true);
-        try {
-            const res = await axios.post('/api/users/batch-permissions', {
-                user_ids: targetIds,
-                permissions: {
-                    can_view_all_departments: enabled,
-                },
-            });
-            if (res.data?.success) {
-                const noticeMsg = selectedAdminUsers.length > 0
-                    ? (lang === 'id' ? ` (Akun Administrator dilewati karena memiliki akses penuh).` : ` (Administrator accounts skipped due to full access).`)
-                    : '';
-                showToast(
-                    (lang === 'id' 
-                        ? `${targetIds.length} akun staf berhasil ${enabled ? 'diberikan akses' : 'dibatasi dari'} semua departemen.`
-                        : `${targetIds.length} staff accounts successfully ${enabled ? 'granted access to' : 'restricted from'} all departments.`) + noticeMsg
-                );
-                fetchUsers();
-            } else {
-                showToast(res.data?.message || 'Gagal memperbarui wewenang akun', true);
-            }
-        } catch (e) {
-            showToast(e.response?.data?.message || 'Terjadi kesalahan sistem', true);
-        } finally {
-            setBatchQuickProcessing(false);
         }
     };
 
@@ -811,36 +776,6 @@ function UsersInner({ initialUsers, initialStats }) {
                                         <>
                                             <button
                                                 type="button"
-                                                onClick={() => handleQuickToggleViewAllDepts(false)}
-                                                disabled={batchQuickProcessing || batchDeleteLoading || selectedDeptUsers.length === 0}
-                                                className={`flex items-center gap-1.5 px-3.5 py-2 rounded-xl text-xs font-semibold border transition-colors duration-150 cursor-pointer shadow-xs disabled:opacity-40 disabled:cursor-not-allowed ${
-                                                    isDark
-                                                        ? 'bg-amber-500/15 hover:bg-amber-500/25 border-amber-500/40 text-amber-300'
-                                                        : 'bg-amber-50 hover:bg-amber-100 border-amber-300 text-amber-800'
-                                                }`}
-                                                title={selectedDeptUsers.length === 0 ? 'Akun Administrator tidak dapat dibatasi departemennya' : "Matikan 'Bisa Melihat Semua Departemen' untuk staf terpilih"}
-                                            >
-                                                <Lock className="h-3.5 w-3.5" />
-                                                <span>Batasi Dept (OFF)</span>
-                                            </button>
-
-                                            <button
-                                                type="button"
-                                                onClick={() => handleQuickToggleViewAllDepts(true)}
-                                                disabled={batchQuickProcessing || batchDeleteLoading || selectedDeptUsers.length === 0}
-                                                className={`flex items-center gap-1.5 px-3.5 py-2 rounded-xl text-xs font-semibold border transition-colors duration-150 cursor-pointer shadow-xs disabled:opacity-40 disabled:cursor-not-allowed ${
-                                                    isDark
-                                                        ? 'bg-emerald-500/15 hover:bg-emerald-500/25 border-emerald-500/40 text-emerald-300'
-                                                        : 'bg-emerald-50 hover:bg-emerald-100 border-emerald-300 text-emerald-800'
-                                                }`}
-                                                title={selectedDeptUsers.length === 0 ? 'Akun Administrator sudah memiliki hak akses penuh' : "Nyalakan 'Bisa Melihat Semua Departemen' untuk staf terpilih"}
-                                            >
-                                                <Check className="h-3.5 w-3.5" />
-                                                <span>Buka Semua (ON)</span>
-                                            </button>
-
-                                            <button
-                                                type="button"
                                                 onClick={() => {
                                                     if (selectedDeptUsers.length === 0) {
                                                         showToast(lang === 'id' ? 'Akun Administrator memiliki hak akses penuh inheren dan tidak dapat diubah izinnya via matriks staf.' : 'Administrator accounts have full inherent permissions.', true);
@@ -848,7 +783,7 @@ function UsersInner({ initialUsers, initialStats }) {
                                                     }
                                                     setIsBatchModalOpen(true);
                                                 }}
-                                                disabled={batchQuickProcessing || batchDeleteLoading || selectedDeptUsers.length === 0}
+                                                disabled={batchDeleteLoading || selectedDeptUsers.length === 0}
                                                 className="flex items-center gap-2 px-3.5 py-2 rounded-xl text-xs font-semibold bg-emerald-600 hover:bg-emerald-500 text-white keep-white transition-colors duration-150 shadow-sm cursor-pointer disabled:opacity-40 disabled:cursor-not-allowed"
                                                 title={selectedDeptUsers.length === 0 ? 'Izin Administrator tidak dapat diubah via matriks staf' : 'Atur hak akses granular staf terpilih'}
                                             >
@@ -865,7 +800,7 @@ function UsersInner({ initialUsers, initialStats }) {
                                                     }
                                                     setIsBatchDeleteModalOpen(true);
                                                 }}
-                                                disabled={batchQuickProcessing || batchDeleteLoading || effectiveDeleteCount === 0}
+                                                disabled={batchDeleteLoading || effectiveDeleteCount === 0}
                                                 className={`flex items-center gap-1.5 px-3.5 py-2 rounded-xl text-xs font-semibold border transition-colors duration-150 shadow-xs cursor-pointer disabled:opacity-40 disabled:cursor-not-allowed ${
                                                     isDark
                                                         ? 'bg-rose-500/20 hover:bg-rose-500/30 border-rose-500/40 text-rose-300'

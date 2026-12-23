@@ -2,17 +2,12 @@ import { useState } from 'react';
 import axios from 'axios';
 import {
     X, Shield, ShieldCheck, ShieldAlert, Check, CheckSquare,
-    Loader2, RefreshCw, AlertTriangle, Users, Lock, Globe, CheckCircle2
+    Loader2, RefreshCw, AlertTriangle, Users, Lock, CheckCircle2
 } from 'lucide-react';
 import { getDepartmentTheme } from '@/constants/departments';
 import { useLeanTheme } from '@/hooks/useLeanTheme';
 
 const PERMISSION_CONFIGS = [
-    {
-        key: 'can_view_all_departments',
-        label: 'Bisa Melihat Semua Departemen',
-        desc: 'Jika dimatikan, akun hanya melihat isu terkait departemennya (yang ditugaskan, dilaporkan, atau ditag).',
-    },
     {
         key: 'can_manage_issues',
         label: 'Penanganan Isu (Klaim, Pending, Selesai)',
@@ -52,19 +47,12 @@ export function BatchPermissionsModal({
 
         if (presetName === 'enable_all') {
             PERMISSION_CONFIGS.forEach(p => { updated[p.key] = true; });
-        } else if (presetName === 'restrict_dept') {
-            // Lock to own department
-            updated.can_view_all_departments = false;
-            updated.can_manage_issues = true;
-            updated.can_export_reports = true;
-        } else if (presetName === 'open_dept_only') {
-            // Only turn on can_view_all_departments, keep others
-            PERMISSION_CONFIGS.forEach(p => { updated[p.key] = 'keep'; });
-            updated.can_view_all_departments = true;
-        } else if (presetName === 'close_dept_only') {
-            // Only turn off can_view_all_departments, keep others
-            PERMISSION_CONFIGS.forEach(p => { updated[p.key] = 'keep'; });
-            updated.can_view_all_departments = false;
+        } else if (presetName === 'disable_export') {
+            updated.can_manage_issues = 'keep';
+            updated.can_export_reports = false;
+        } else if (presetName === 'disable_manage') {
+            updated.can_manage_issues = false;
+            updated.can_export_reports = 'keep';
         } else if (presetName === 'reset_all_keep') {
             PERMISSION_CONFIGS.forEach(p => { updated[p.key] = 'keep'; });
         }
@@ -217,7 +205,7 @@ export function BatchPermissionsModal({
                     <div className="grid grid-cols-2 sm:grid-cols-4 gap-2">
                         <button
                             type="button"
-                            onClick={() => handleApplyPreset('close_dept_only')}
+                            onClick={() => handleApplyPreset('disable_export')}
                             className={`px-2.5 py-2 rounded-xl text-xs font-semibold border transition-colors duration-150 inline-flex items-center justify-center gap-1.5 cursor-pointer shadow-xs ${
                                 isDark
                                     ? 'bg-slate-800 hover:bg-slate-700 border-slate-700 text-amber-300'
@@ -225,27 +213,27 @@ export function BatchPermissionsModal({
                             }`}
                         >
                             <Lock className="w-3.5 h-3.5 shrink-0" />
-                            <span>Batasi Departemen</span>
+                            <span>Batasi Ekspor</span>
                         </button>
                         <button
                             type="button"
-                            onClick={() => handleApplyPreset('open_dept_only')}
+                            onClick={() => handleApplyPreset('disable_manage')}
                             className={`px-2.5 py-2 rounded-xl text-xs font-semibold border transition-colors duration-150 inline-flex items-center justify-center gap-1.5 cursor-pointer shadow-xs ${
                                 isDark
-                                    ? 'bg-slate-800 hover:bg-slate-700 border-slate-700 text-emerald-400'
-                                    : 'bg-emerald-50 hover:bg-emerald-100 border-emerald-200 text-emerald-800'
+                                    ? 'bg-slate-800 hover:bg-slate-700 border-slate-700 text-rose-300'
+                                    : 'bg-rose-50 hover:bg-rose-100 border-rose-200 text-rose-800'
                             }`}
                         >
-                            <Globe className="w-3.5 h-3.5 shrink-0" />
-                            <span>Buka Semua Dept</span>
+                            <ShieldAlert className="w-3.5 h-3.5 shrink-0" />
+                            <span>Mode Lihat Saja</span>
                         </button>
                         <button
                             type="button"
                             onClick={() => handleApplyPreset('enable_all')}
                             className={`px-2.5 py-2 rounded-xl text-xs font-semibold border transition-colors duration-150 inline-flex items-center justify-center gap-1.5 cursor-pointer shadow-xs ${
                                 isDark
-                                    ? 'bg-slate-800 hover:bg-slate-700 border-slate-700 text-sky-300'
-                                    : 'bg-sky-50 hover:bg-sky-100 border-sky-200 text-sky-800'
+                                    ? 'bg-slate-800 hover:bg-slate-700 border-slate-700 text-emerald-400'
+                                    : 'bg-emerald-50 hover:bg-emerald-100 border-emerald-200 text-emerald-800'
                             }`}
                         >
                             <CheckCircle2 className="w-3.5 h-3.5 shrink-0" />

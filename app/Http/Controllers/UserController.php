@@ -240,7 +240,7 @@ class UserController extends Controller
         ]);
 
         $role = $validated['role'];
-        $permissions = $validated['permissions'] ?? self::getDefaultPermissions($role);
+        $permissions = array_merge(self::getDefaultPermissions($role), $validated['permissions'] ?? []);
         $department = $role === 'admin' ? 'Admin' : ($validated['department'] ?? null);
         $subdivision = $role === 'admin' ? null : ($validated['subdivision'] ?? null);
 

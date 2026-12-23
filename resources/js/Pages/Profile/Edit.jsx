@@ -56,7 +56,7 @@ function ProfileInner({ pendingTicket, pendingTransferTicket, pendingNameTicket,
     const { isDark } = useLeanTheme();
     const {
         user, isAdmin, isDeptUser, department, subdivision, staffName, whatsappNumber, avatarUrl, activeStaffRoster,
-        canViewAllDepartments, canManageIssues, canDeleteIssues, canExportReports
+        canManageIssues, canDeleteIssues, canExportReports
     } = useAuth();
     const canDirectUpdateWa = isAdmin;
     const currentDeptTheme = department ? getDepartmentTheme(department) : { bg: '#059669', text: '#FFFFFF' };
@@ -930,21 +930,6 @@ function ProfileInner({ pendingTicket, pendingTransferTicket, pendingNameTicket,
                                         <div>
                                             <p className={`font-bold ${isDark ? 'text-amber-200' : 'text-amber-900'}`}>Full Administrator Access</p>
                                             <p className={`text-[11px] ${isDark ? 'text-slate-400' : 'text-slate-600'}`}>Wewenang penuh untuk mengatur seluruh sistem, staf, tiket, dan isu.</p>
-                                        </div>
-                                    </div>
-                                )}
-
-
-                                {canViewAllDepartments && !isAdmin && (
-                                    <div
-                                        className={`p-2.5 rounded-xl border flex items-start gap-2.5 ${
-                                            isDark ? 'bg-sky-500/10 border-sky-500/30' : 'bg-sky-50 border-sky-200'
-                                        }`}
-                                    >
-                                        <Globe className={`w-4 h-4 shrink-0 mt-0.5 ${isDark ? 'text-sky-400' : 'text-sky-600'}`} />
-                                        <div>
-                                            <p className={`font-bold ${isDark ? 'text-sky-300' : 'text-sky-800'}`}>Akses Lintas Seluruh Departemen</p>
-                                            <p className={`text-[11px] ${isDark ? 'text-slate-400' : 'text-slate-600'}`}>Anda memiliki izin istimewa untuk memantau dan memfilter isu dari semua divisi resort Telunas di dashboard.</p>
                                         </div>
                                     </div>
                                 )}

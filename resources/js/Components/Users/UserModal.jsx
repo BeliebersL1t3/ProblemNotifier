@@ -38,7 +38,6 @@ export function UserModal({ isOpen, onClose, user = null, onSaved }) {
 
     // Granular permissions
     const [permissions, setPermissions] = useState({
-        can_view_all_departments: false,
         can_manage_issues: true,
         can_export_reports: true,
     });
@@ -81,7 +80,6 @@ export function UserModal({ isOpen, onClose, user = null, onSaved }) {
                 setSupervisorTitle(user.hod_title || '');
                 setPassword('');
                 setPermissions({
-                    can_view_all_departments: user.permissions?.can_view_all_departments ?? (user.role === 'admin'),
                     can_manage_issues: user.permissions?.can_manage_issues ?? true,
                     can_export_reports: user.permissions?.can_export_reports ?? true,
                 });
@@ -98,7 +96,6 @@ export function UserModal({ isOpen, onClose, user = null, onSaved }) {
                 const randNum = Math.floor(100 + Math.random() * 900);
                 setPassword(`telunas${randNum}`);
                 setPermissions({
-                    can_view_all_departments: false,
                     can_manage_issues: true,
                     can_export_reports: true,
                 });
@@ -111,13 +108,11 @@ export function UserModal({ isOpen, onClose, user = null, onSaved }) {
         setRole(newRole);
         if (newRole === 'admin') {
             setPermissions({
-                can_view_all_departments: true,
                 can_manage_issues: true,
                 can_export_reports: true,
             });
         } else {
             setPermissions({
-                can_view_all_departments: false,
                 can_manage_issues: true,
                 can_export_reports: true,
             });
@@ -868,11 +863,6 @@ export function UserModal({ isOpen, onClose, user = null, onSaved }) {
                                     isDark ? 'border-slate-800 bg-slate-950/40' : 'border-slate-200 bg-white'
                                 }`}>
                                     {[
-                                        {
-                                            key: 'can_view_all_departments',
-                                            label: 'Bisa Melihat Semua Departemen',
-                                            desc: 'Jika dinonaktifkan, akun hanya melihat isu terkait departemennya sendiri. Isu departemen lain tersembunyi.',
-                                        },
                                         {
                                             key: 'can_manage_issues',
                                             label: 'Penanganan Isu (Klaim, Pending, Selesai)',
