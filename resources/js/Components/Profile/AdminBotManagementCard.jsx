@@ -1,5 +1,6 @@
 import React from 'react';
-import { MessageSquare, Phone, ExternalLink, KeyRound } from 'lucide-react';
+import { Link } from '@inertiajs/react';
+import { MessageSquare, Phone, ExternalLink, KeyRound, SlidersHorizontal } from 'lucide-react';
 import { AdminBotCardSkeleton } from '@/Components/CampusFix/SkeletonUI';
 
 export function AdminBotManagementCard({
@@ -121,6 +122,18 @@ export function AdminBotManagementCard({
                         >
                             <span>{lang === 'id' ? 'Kontrol Layanan' : 'Control Panel'}</span>
                         </button>
+                        <Link
+                            href="/users?tab=wa-templates"
+                            className={`inline-flex items-center justify-center gap-1.5 px-3 py-2 rounded-xl text-xs font-semibold border transition-colors duration-150 cursor-pointer ${
+                                isDark
+                                    ? 'bg-sky-500/15 hover:bg-sky-500/25 text-sky-300 border-sky-500/40'
+                                    : 'bg-sky-50 hover:bg-sky-100 text-sky-700 border-sky-300'
+                            }`}
+                            title={lang === 'id' ? 'Kustomisasi seluruh format pesan WhatsApp' : 'Customize all WhatsApp message formats'}
+                        >
+                            <SlidersHorizontal className="w-3.5 h-3.5" />
+                            <span>{lang === 'id' ? 'Kustomisasi Pesan WA' : 'Customize WA Messages'}</span>
+                        </Link>
                     </div>
                 </div>
             </div>

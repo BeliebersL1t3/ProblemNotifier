@@ -6,6 +6,7 @@ use App\Http\Controllers\LeanController;
 use App\Models\LeanIssue;
 use App\Services\ReporterWhatsAppOutboxService;
 use App\Services\TicketNotificationService;
+use App\Services\WhatsAppTemplateService;
 use Illuminate\Console\Command;
 use Illuminate\Support\Carbon;
 use Illuminate\Support\Facades\DB;
@@ -140,17 +141,24 @@ class CheckLeanIssueEscalationsCommand extends Command
                     continue;
                 }
 
-                $ownerMessage = "🚨 *ESKALASI OWNER (3 JAM TANPA KABAR)* 🚨\n\n"
-                    . "• *ID Tiket:* #{$issueCode}\n"
-                    . "• *Masalah:* {$issue->title}\n"
-                    . "• *Lokasi:* {$issue->location}\n"
-                    . "• *Departemen:* {$deptDisplay}\n"
-                    . "• *Pelapor:* {$issue->reporter_name}\n"
-                    . "• *Status:* {$statusLabel}{$workersLine}\n"
-                    . "• *Dibuat:* {$createdWib}\n"
-                    . "• *Kabar Terakhir:* {$lastUpdateWib} (*{$idleFormatted}* tanpa update)\n\n"
-                    . "Tiket ini telah melewati batas *3 jam* tanpa pembaruan progres maupun status Pending dari departemen terkait.\n\n"
-                    . "🔗 *Tinjau Tiket:* {$tailscaleLink}";
+                $ownerMessage = WhatsAppTemplateService::render('escalation_owner_3h', [
+                    'issue_code'      => $issueCode,
+                    'title'           => (string) $issue->title,
+                    'location'        => (string) ($issue->location ?: '-'),
+                    'department'      => $deptDisplay,
+                    'reporter_name'   => (string) ($issue->reporter_name ?: 'Staf'),
+                    'status_label'    => $statusLabel,
+                    'workers'         => (string) ($issue->claimed_by_name ?? ''),
+                    'created_wib'     => $createdWib,
+                    'last_update_wib' => $lastUpdateWib,
+                    'idle_formatted'  => $idleFormatted,
+                    'link'            => $tailscaleLink,
+                ]);
+
+                if ($ownerMessage === null) {
+                    Log::info("[lean:check-escalations] Skipping 3h owner escalation for ticket #{$issueCode}: template escalation_owner_3h disabled.");
+                    continue;
+                }
 
                 $anyOwnerDelivered = false;
                 $anyOwnerQueued = false;
