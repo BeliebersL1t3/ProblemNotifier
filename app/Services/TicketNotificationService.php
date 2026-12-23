@@ -556,21 +556,28 @@ class TicketNotificationService
 
                 // WhatsApp Direct DM
                 if ($recipient->notify_whatsapp_tickets !== false && !empty($recipient->whatsapp_number)) {
-                    $fallbackNotice = $isFallback ? "⚠️ *[AUTO-FAILOVER]*\n_{$fallbackReason}_\n\n" : "";
+                    $msg = WhatsAppTemplateService::render('escalation_supervisor_1h', [
+                        'spv_name'          => $spvName,
+                        'spv_title'         => $spvTitle,
+                        'target_department' => $targetDeptLabel,
+                        'idle_formatted'    => $idleFormatted,
+                        'issue_code'        => $issueCode,
+                        'title'             => (string) $issue->title,
+                        'location'          => $location,
+                        'all_departments'   => $deptDisplay,
+                        'reporter_name'     => $reporter,
+                        'reporter_dept'     => $issue->reporter_dept ? \App\Http\Controllers\LeanController::formatDepartmentDisplay($issue->reporter_dept) : '',
+                        'status_label'      => $statusLabel,
+                        'workers'           => (string) ($issue->claimed_by_name ?? ''),
+                        'last_update_wib'   => $lastUpdateWib,
+                        'fallback_reason'   => $isFallback ? (string) $fallbackReason : '',
+                        'link'              => $tailscaleLink,
+                    ]);
 
-                    $msg = "⏰ *ESKALASI SUPERVISOR (1 JAM TANPA KABAR)* ⏰\n\n"
-                         . "Halo *{$spvName}* ({$spvTitle}),\n"
-                         . "Isu pada departemen *{$targetDeptLabel}* berikut belum mendapatkan pembaruan progres selama *{$idleFormatted}*:\n\n"
-                         . "• *ID Tiket:* #{$issueCode}\n"
-                         . "• *Masalah:* {$issue->title}\n"
-                         . "• *Lokasi:* {$location}\n"
-                         . "• *Departemen:* {$deptDisplay}\n"
-                         . "• *Pelapor:* {$reporter}{$reporterDept}\n"
-                         . "• *Status:* {$statusLabel}{$workersLine}\n"
-                         . "• *Kabar Terakhir:* {$lastUpdateWib} ({$idleFormatted} lalu)\n\n"
-                         . $fallbackNotice
-                         . "Mohon segera arahkan tim untuk memperbarui *Update Progres*, menandai *Pending* jika terkendala, atau *Selesai* di Telunas Issue Tracker. Jika masih tanpa kabar hingga *3 jam*, laporan akan otomatis diteruskan ke Owner.\n\n"
-                         . "🔗 *Buka Tiket:* {$tailscaleLink}";
+                    if ($msg === null) {
+                        Log::info("[Supervisor Escalation] Skipping 1h DM for ticket #{$issueCode}: template escalation_supervisor_1h disabled.");
+                        continue;
+                    }
 
                     $dispatch = app(ReporterWhatsAppOutboxService::class)->dispatchOrQueueDirect(
                         $recipient->whatsapp_number,
@@ -660,18 +667,24 @@ class TicketNotificationService
                 ]);
 
                 if ($recipient->notify_whatsapp_tickets !== false && !empty($recipient->whatsapp_number)) {
-                    $msg = "🗑️ *PERINGATAN AUDIT: TIKET AKTIF DIHAPUS* 🗑️\n\n"
-                        . "Halo *{$spvName}*,\n"
-                        . "Tiket berikut baru saja dihapus (Soft Delete) dari dashboard:\n\n"
-                        . "• *ID Tiket:* #{$issueCode}\n"
-                        . "• *Masalah:* {$issue->title}\n"
-                        . "• *Lokasi:* " . ($issue->location ?: '-') . "\n"
-                        . "• *Departemen:* {$deptDisplay}\n"
-                        . "• *Status Terakhir:* {$statusBefore}\n"
-                        . "• *Dihapus Oleh:* {$actorName} ({$actorDept})\n"
-                        . "• *Alasan Penghapusan:* \"{$deletionReason}\"\n\n"
-                        . "⚠️ _{$flagText}_\n\n"
-                        . "🔎 *Cek Audit Trail:* {$auditUrl}";
+                    $msg = WhatsAppTemplateService::render('audit_ticket_deleted', [
+                        'spv_name'        => $spvName,
+                        'issue_code'      => $issueCode,
+                        'title'           => (string) $issue->title,
+                        'location'        => (string) ($issue->location ?: '-'),
+                        'department'      => $deptDisplay,
+                        'status_before'   => $statusBefore,
+                        'actor_name'      => $actorName,
+                        'actor_dept'      => $actorDept,
+                        'deletion_reason' => $deletionReason,
+                        'flag_text'       => $flagText,
+                        'audit_url'       => $auditUrl,
+                    ]);
+
+                    if ($msg === null) {
+                        Log::info("[Ticket Delete Audit Alert] Skipping WA alert for ticket #{$issueCode}: template audit_ticket_deleted disabled.");
+                        continue;
+                    }
 
                     $dispatch = app(ReporterWhatsAppOutboxService::class)->dispatchOrQueueDirect(
                         $recipient->whatsapp_number,
@@ -751,17 +764,23 @@ class TicketNotificationService
                 ]);
 
                 if ($recipient->notify_whatsapp_tickets !== false && !empty($recipient->whatsapp_number)) {
-                    $msg = "⏸️ *PENGINGAT TIKET PENDING ({$pendingHours} JAM)* ⏸️\n\n"
-                        . "Halo *{$spvName}*,\n"
-                        . "Tiket pada departemen *{$targetDeptLabel}* berikut masih berstatus *Pending* selama *{$pendingHours} jam*:\n\n"
-                        . "• *ID Tiket:* #{$issueCode}\n"
-                        . "• *Masalah:* {$issue->title}\n"
-                        . "• *Lokasi:* {$location}\n"
-                        . "• *Departemen:* {$deptDisplay}\n"
-                        . "• *Sejak Pending:* {$pendingSinceWib}\n"
-                        . "• *Alasan Pending:* \"{$pendingReason}\"\n\n"
-                        . "Mohon tinjau kembali apakah kendala sudah teratasi agar tim bisa *Lanjutkan Progress*, perbarui alasan pending, atau tandai *Selesai*.\n\n"
-                        . "🔗 *Buka Tiket:* {$tailscaleLink}";
+                    $msg = WhatsAppTemplateService::render('pending_reminder_24h', [
+                        'pending_hours'     => (string) $pendingHours,
+                        'spv_name'          => $spvName,
+                        'target_department' => $targetDeptLabel,
+                        'issue_code'        => $issueCode,
+                        'title'             => (string) $issue->title,
+                        'location'          => $location,
+                        'all_departments'   => $deptDisplay,
+                        'pending_since_wib' => $pendingSinceWib,
+                        'pending_reason'    => $pendingReason,
+                        'link'              => $tailscaleLink,
+                    ]);
+
+                    if ($msg === null) {
+                        Log::info("[Stale Pending Reminder] Skipping WA reminder for ticket #{$issueCode}: template pending_reminder_24h disabled.");
+                        continue;
+                    }
 
                     $dispatch = app(ReporterWhatsAppOutboxService::class)->dispatchOrQueueDirect(
                         $recipient->whatsapp_number,
@@ -983,23 +1002,23 @@ class TicketNotificationService
         // 3. Direct WhatsApp notification to user if enabled
         if ($targetUser->notify_whatsapp_tickets && !empty($targetUser->whatsapp_number)) {
             $profileLink = self::getTailscaleAppUrl('/profile');
-            if ($isGranted) {
-                $waMsg = "👑 *PEMBERITAHUAN HOD TELUNAS* 👑\n\n"
-                       . "Halo *{$targetUser->name}*,\n\n"
-                       . "Akun Anda telah *DIANGKAT* menjadi *Head of Department (HOD)* untuk departemen *{$department}*"
-                       . ($hodTitle ? " ({$hodTitle})" : "") . ".\n\n"
-                       . "• *Ditetapkan oleh Admin:* {$adminName}\n"
-                       . "• *Wewenang:* Anda kini dapat meninjau & menyetujui tiket permohonan staf dan akun baru di departemen Anda.\n\n"
-                       . "🔗 *Buka Profil & Wewenang:* {$profileLink}";
-            } else {
-                $waMsg = "⚠️ *PEMBERITAHUAN HOD TELUNAS* ⚠️\n\n"
-                       . "Halo *{$targetUser->name}*,\n\n"
-                       . "Status *Head of Department (HOD)* Anda untuk departemen *{$department}* telah *DICABUT*.\n\n"
-                       . "• *Dicabut oleh Admin:* {$adminName}\n"
-                       . "• *Status Terkini:* Anggota Staf Biasa\n\n"
-                       . "🔗 *Buka Profil:* {$profileLink}";
+            $waMsg = $isGranted
+                ? WhatsAppTemplateService::render('hod_status_granted', [
+                    'user_name'   => (string) $targetUser->name,
+                    'department'  => $department,
+                    'hod_title'   => (string) ($hodTitle ?? ''),
+                    'admin_name'  => $adminName,
+                    'profile_url' => $profileLink,
+                ])
+                : WhatsAppTemplateService::render('hod_status_revoked', [
+                    'user_name'   => (string) $targetUser->name,
+                    'department'  => $department,
+                    'admin_name'  => $adminName,
+                    'profile_url' => $profileLink,
+                ]);
+            if ($waMsg !== null) {
+                self::sendWhatsApp($targetUser->whatsapp_number, $waMsg);
             }
-            self::sendWhatsApp($targetUser->whatsapp_number, $waMsg);
         }
     }
 
@@ -1082,17 +1101,19 @@ class TicketNotificationService
                 . "Terdeteksi perubahan penting pada hak akses Administrator di sistem Telunas Issue Tracker.";
         }
 
-        $waMsg = "🚨 *PERINGATAN KEAMANAN AKSES ADMIN* 🚨\n\n"
-            . "{$waLead}\n\n"
-            . "• *Kejadian:* {$typeTitle}\n"
-            . "• *Akun Target:* {$targetName} ({$targetEmail})\n"
-            . "• *Departemen:* {$targetDept}\n"
-            . "• *Perubahan:* {$changeDetail}\n"
-            . "• *Dilakukan Oleh:* {$actorName}" . ($actorIp !== '-' && $actorIp !== '' ? " (IP: {$actorIp})" : "") . "\n"
-            . "• *Sumber:* {$source}\n"
-            . "• *Waktu:* {$timestamp}\n\n"
-            . "🔎 *Cek Audit Trail:* {$auditUrl}\n"
-            . "_Jika perubahan ini tidak Anda kenali atau tidak sah, segera periksa Audit Trail dan hubungi tim IT._";
+        $waTemplateKey = $isAffectedTarget ? 'admin_privilege_alert_target' : 'admin_privilege_alert_broadcast';
+        $waMsg = (string) WhatsAppTemplateService::render($waTemplateKey, [
+            'target_name'       => $targetName,
+            'type_title'        => $typeTitle,
+            'target_email'      => $targetEmail,
+            'target_department' => $targetDept,
+            'change_detail'     => $changeDetail,
+            'actor_name'        => $actorName,
+            'actor_ip'          => ($actorIp !== '-' && $actorIp !== '') ? $actorIp : '',
+            'source'            => $source,
+            'timestamp'         => $timestamp,
+            'audit_url'         => $auditUrl,
+        ], ignoreDisabled: true);
 
         $emailMsg = "PERINGATAN KEAMANAN AKSES ADMINISTRATOR - TELUNAS ISSUE TRACKER\n\n"
             . "{$emailLead}\n\n"

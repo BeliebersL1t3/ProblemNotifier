@@ -9,6 +9,7 @@ use App\Http\Controllers\ProfileController;
 use App\Http\Controllers\PushSubscriptionController;
 use App\Http\Controllers\TelunasWifiBypassController;
 use App\Http\Controllers\UserController;
+use App\Http\Controllers\WhatsAppTemplateController;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Route;
 
@@ -118,6 +119,15 @@ Route::prefix('api')->group(function () {
 
         Route::get('/user-audit-logs', [UserController::class, 'auditLogs']);
         Route::post('/user-audit-logs/sync-sheet', [UserController::class, 'syncAuditSheet'])->middleware('throttle:sheets-sync');
+
+        // WhatsApp Message Templates Customization (Admin Only) - Static route first!
+        Route::get('/whatsapp-templates', [WhatsAppTemplateController::class, 'index']);
+        Route::post('/whatsapp-templates/reset-all', [WhatsAppTemplateController::class, 'resetAll']);
+        Route::put('/whatsapp-templates/{key}', [WhatsAppTemplateController::class, 'update']);
+        Route::patch('/whatsapp-templates/{key}/toggle', [WhatsAppTemplateController::class, 'toggle']);
+        Route::post('/whatsapp-templates/{key}/reset', [WhatsAppTemplateController::class, 'reset']);
+        Route::post('/whatsapp-templates/{key}/test-send', [WhatsAppTemplateController::class, 'testSend'])
+            ->middleware('throttle:notification-actions');
         Route::post('/user-audit-logs/reconcile-sheet', [UserController::class, 'reconcileAuditSheet'])->middleware('throttle:sheets-auto');
 
         // Wildcard numeric ID routes
@@ -188,6 +198,7 @@ Route::middleware(['bot.key', 'throttle:bot-api'])->group(function () {
     Route::post('/api/lean/issues/{id}/transfer', [LeanController::class, 'apiTransfer'])->name('lean.api.transfer');
     Route::post('/api/lean/issues/{id}/pending', [LeanController::class, 'apiPending'])->name('lean.api.pending');
     Route::post('/api/lean/notifications/flush-pending', [LeanController::class, 'apiFlushPendingNotifications'])->name('lean.api.notifications.flush');
+    Route::post('/api/bot/render-template', [WhatsAppTemplateController::class, 'botRender'])->name('bot.render-template');
 });
 
 require __DIR__.'/auth.php';

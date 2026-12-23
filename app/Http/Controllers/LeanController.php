@@ -10,6 +10,7 @@ use App\Services\GoogleSheetsSyncService;
 use App\Services\ReporterWhatsAppOutboxService;
 use App\Services\TicketNotificationService;
 use App\Services\WebPushService;
+use App\Services\WhatsAppTemplateService;
 use Carbon\Carbon;
 use Illuminate\Database\UniqueConstraintViolationException;
 use Illuminate\Http\Request;
@@ -2862,54 +2863,59 @@ class LeanController extends Controller
         $tailscaleLink = TicketNotificationService::getTailscaleAppUrl("/lapangan?focus={$issueCode}");
         $location = $lockedIssue->location ?: '-';
 
-        $waMessage = "🗑️ *PENGAJUAN HAPUS TIKET KE ADMIN* 🗑️\n\n"
-                   . "• *ID Tiket:* #{$issueCode}\n"
-                   . "• *Masalah:* {$lockedIssue->title}\n"
-                   . "• *Lokasi:* {$location}\n"
-                   . "• *Departemen Diisukan:* {$deptDisplay}\n"
-                   . "• *Status Saat Ini:* {$statusUpper}\n"
-                   . "• *Diajukan Oleh:* {$actorName} ({$actorDept}) — {$roleLabel}\n"
-                   . "• *Alasan Pengajuan:* \"{$reason}\"\n\n"
-                   . "🔗 *Tinjau & Hapus Tiket:* {$tailscaleLink}";
+        $waMessage = WhatsAppTemplateService::render('delete_request_admin', [
+            'issue_code'        => $issueCode,
+            'title'             => (string) $lockedIssue->title,
+            'location'          => (string) $location,
+            'target_department' => $deptDisplay,
+            'status_upper'      => $statusUpper,
+            'actor_name'        => $actorName,
+            'actor_dept'        => $actorDept,
+            'role_label'        => $roleLabel,
+            'reason'            => $reason,
+            'link'              => $tailscaleLink,
+        ]);
 
         $seenPhones = [];
         $adminCount = 0;
         $waSentCount = 0;
         $waQueuedCount = 0;
-        $outbox = app(ReporterWhatsAppOutboxService::class);
-        foreach ($admins as $admin) {
-            $rawPhone = trim((string) ($admin['whatsapp_number'] ?? ''));
-            if ($rawPhone === '') {
-                continue;
-            }
-            $normDigits = preg_replace('/[^0-9]/', '', $rawPhone);
-            if ($normDigits === '') {
-                continue;
-            }
-            if (str_starts_with($normDigits, '0')) {
-                $normDigits = '62' . substr($normDigits, 1);
-            } elseif (str_starts_with($normDigits, '8')) {
-                $normDigits = '62' . $normDigits;
-            }
-            if (isset($seenPhones[$normDigits])) {
-                continue;
-            }
-            $seenPhones[$normDigits] = true;
-            $adminCount++;
+        if ($waMessage !== null) {
+            $outbox = app(ReporterWhatsAppOutboxService::class);
+            foreach ($admins as $admin) {
+                $rawPhone = trim((string) ($admin['whatsapp_number'] ?? ''));
+                if ($rawPhone === '') {
+                    continue;
+                }
+                $normDigits = preg_replace('/[^0-9]/', '', $rawPhone);
+                if ($normDigits === '') {
+                    continue;
+                }
+                if (str_starts_with($normDigits, '0')) {
+                    $normDigits = '62' . substr($normDigits, 1);
+                } elseif (str_starts_with($normDigits, '8')) {
+                    $normDigits = '62' . $normDigits;
+                }
+                if (isset($seenPhones[$normDigits])) {
+                    continue;
+                }
+                $seenPhones[$normDigits] = true;
+                $adminCount++;
 
-            $res = $outbox->dispatchOrQueueDirect(
-                $rawPhone,
-                $waMessage,
-                'delete_request_admin',
-                $lockedIssue->id
-            );
-            if ($res['sent']) {
-                $waSentCount++;
-            } elseif ($res['status'] === 'pending') {
-                $waQueuedCount++;
-                Log::warning("Queued delete request WA to Admin {$admin['name']} for #{$issueCode} while bot offline.");
-            } else {
-                Log::warning("Failed sending delete request WA to Admin {$admin['name']} for #{$issueCode}: " . ($res['error'] ?? 'unknown'));
+                $res = $outbox->dispatchOrQueueDirect(
+                    $rawPhone,
+                    $waMessage,
+                    'delete_request_admin',
+                    $lockedIssue->id
+                );
+                if ($res['sent']) {
+                    $waSentCount++;
+                } elseif ($res['status'] === 'pending') {
+                    $waQueuedCount++;
+                    Log::warning("Queued delete request WA to Admin {$admin['name']} for #{$issueCode} while bot offline.");
+                } else {
+                    Log::warning("Failed sending delete request WA to Admin {$admin['name']} for #{$issueCode}: " . ($res['error'] ?? 'unknown'));
+                }
             }
         }
 
@@ -3103,30 +3109,32 @@ class LeanController extends Controller
         if ($targetPhone !== '') {
             $tailscaleLink = TicketNotificationService::getTailscaleAppUrl("/lapangan?focus={$issueCode}");
             $location = $lockedIssue->location ?: '-';
-            $waMessage = "❌ *PENGAJUAN HAPUS TIKET DITOLAK ADMIN* ❌\n\n"
-                       . "• *ID Tiket:* #{$issueCode}\n"
-                       . "• *Masalah:* {$lockedIssue->title}\n"
-                       . "• *Lokasi:* {$location}\n"
-                       . "• *Ditolak Oleh:* {$adminName} (Admin)\n"
-                       . "• *Alasan Penolakan:* \"{$reason}\"\n\n"
-                       . "Tiket tetap aktif dan dapat ditindaklanjuti atau diajukan ulang dengan klarifikasi.\n"
-                       . "🔗 *Buka Tiket:* {$tailscaleLink}";
+            $waMessage = WhatsAppTemplateService::render('delete_request_rejected', [
+                'issue_code' => $issueCode,
+                'title'      => (string) $lockedIssue->title,
+                'location'   => (string) $location,
+                'admin_name' => $adminName,
+                'reason'     => $reason,
+                'link'       => $tailscaleLink,
+            ]);
 
             $waQueued = false;
-            try {
-                $res = app(ReporterWhatsAppOutboxService::class)->dispatchOrQueueDirect(
-                    $targetPhone,
-                    $waMessage,
-                    'delete_request_rejected',
-                    $lockedIssue->id
-                );
-                $waSent = $res['sent'];
-                $waQueued = $res['status'] === 'pending';
-                if (!$waSent && !$waQueued) {
-                    Log::warning("Failed sending delete rejection WA to {$requesterName} for #{$issueCode}: " . ($res['error'] ?? 'unknown'));
+            if ($waMessage !== null) {
+                try {
+                    $res = app(ReporterWhatsAppOutboxService::class)->dispatchOrQueueDirect(
+                        $targetPhone,
+                        $waMessage,
+                        'delete_request_rejected',
+                        $lockedIssue->id
+                    );
+                    $waSent = $res['sent'];
+                    $waQueued = $res['status'] === 'pending';
+                    if (!$waSent && !$waQueued) {
+                        Log::warning("Failed sending delete rejection WA to {$requesterName} for #{$issueCode}: " . ($res['error'] ?? 'unknown'));
+                    }
+                } catch (\Throwable $e) {
+                    Log::warning("Exception sending delete rejection WA to {$requesterName} for #{$issueCode}: " . $e->getMessage());
                 }
-            } catch (\Throwable $e) {
-                Log::warning("Exception sending delete rejection WA to {$requesterName} for #{$issueCode}: " . $e->getMessage());
             }
         }
 
@@ -4180,6 +4188,14 @@ class LeanController extends Controller
     /**
      * Build optional map link line for WhatsApp message if the issue has map coordinates.
      */
+    protected static function formatIssueMapUrl(LeanIssue $issue): string
+    {
+        if ($issue->map_x !== null && $issue->map_y !== null) {
+            return TicketNotificationService::getTailscaleAppUrl("/lapangan/peta?focus_map={$issue->id}");
+        }
+        return '';
+    }
+
     protected static function formatIssueMapLink(LeanIssue $issue, string $label = 'Lihat di Peta'): string
     {
         if ($issue->map_x !== null && $issue->map_y !== null) {
@@ -4302,19 +4318,23 @@ class LeanController extends Controller
             ? "🔧 *Ditugaskan Kepada:* {$assignedWorkers}\n"
             : "";
         $tailscaleLink = TicketNotificationService::getTailscaleAppUrl("/lapangan?focus={$issueCode}");
-        $mapLine = self::formatIssueMapLink($issue, 'Lihat di Peta');
+        $mapUrl = self::formatIssueMapUrl($issue);
 
-        $message = "📋 *Laporan Diterima - Telunas Tracker*\n\n"
-                 . "Halo *{$issue->reporter_name}*,\n"
-                 . "Laporan perbaikan Anda telah resmi dikirim dan masuk ke sistem:\n\n"
-                 . "📌 *Masalah:* {$issue->title}\n"
-                 . "📍 *Lokasi:* {$issue->location}\n"
-                 . "🏷️ *Kode Tiket:* #{$issueCode}\n"
-                 . "🏢 *Departemen Penangan:* {$targetDeptDisplay}\n"
-                 . $workerLine
-                 . "📊 *Status Awal:* {$statusText}\n\n"
-                 . "Kami akan terus mengabari perkembangan status laporan Anda (*dikerjakan, progress, pending, pengalihan,* hingga *selesai*) melalui WhatsApp ini. Terima kasih!\n\n"
-                 . "🔗 *Pantau Laporan:* {$tailscaleLink}{$mapLine}";
+        $message = WhatsAppTemplateService::render('reporter_created', [
+            'reporter_name'     => (string) $issue->reporter_name,
+            'title'             => (string) $issue->title,
+            'location'          => (string) $issue->location,
+            'issue_code'        => $issueCode,
+            'target_department' => $targetDeptDisplay,
+            'assigned_workers'  => (string) ($assignedWorkers ?? ''),
+            'status_text'       => $statusText,
+            'link'              => $tailscaleLink,
+            'map_link'          => $mapUrl,
+        ]);
+
+        if ($message === null) {
+            return false;
+        }
 
         return $this->sendOrQueueReporterNotification($issue, $progressLogId, 'created', $message);
     }
@@ -4331,20 +4351,25 @@ class LeanController extends Controller
 
         $issueCode = self::formatIssueCode($issue);
         $tailscaleLink = TicketNotificationService::getTailscaleAppUrl("/lapangan?focus={$issueCode}");
-        $mapLine = self::formatIssueMapLink($issue, 'Lihat di Peta');
+        $mapUrl = self::formatIssueMapUrl($issue);
         $solverDisplay = $solverName ?: 'Tim Departemen';
         $deptDisplay = self::formatDepartmentDisplay($solverDept ?: 'Resort');
-        $noteText = !empty($note) ? "\n📝 *Catatan:* {$note}" : "";
 
-        $message = "✅ *Laporan Selesai Ditangani - Telunas Tracker*\n\n"
-                 . "Halo *{$issue->reporter_name}*,\n"
-                 . "Laporan perbaikan Anda telah *SELESAI* dikerjakan:\n\n"
-                 . "📌 *Masalah:* {$issue->title}\n"
-                 . "📍 *Lokasi:* {$issue->location}\n"
-                 . "🏷️ *Kode Tiket:* #{$issueCode}\n"
-                 . "🔧 *Diselesaikan Oleh:* {$solverDisplay} ({$deptDisplay}){$noteText}\n\n"
-                 . "Terima kasih atas bantuan Anda dalam menjaga kenyamanan Telunas Resorts!\n\n"
-                 . "🔗 *Lihat Bukti Selesai:* {$tailscaleLink}{$mapLine}";
+        $message = WhatsAppTemplateService::render('reporter_resolved', [
+            'reporter_name' => (string) $issue->reporter_name,
+            'title'         => (string) $issue->title,
+            'location'      => (string) $issue->location,
+            'issue_code'    => $issueCode,
+            'solver_name'   => $solverDisplay,
+            'department'    => $deptDisplay,
+            'note'          => trim((string) ($note ?? '')),
+            'link'          => $tailscaleLink,
+            'map_link'      => $mapUrl,
+        ]);
+
+        if ($message === null) {
+            return false;
+        }
 
         return $this->sendOrQueueReporterNotification($issue, $progressLogId, 'resolved', $message);
     }
@@ -4361,26 +4386,24 @@ class LeanController extends Controller
 
         $issueCode = self::formatIssueCode($issue);
         $tailscaleLink = TicketNotificationService::getTailscaleAppUrl("/lapangan?focus={$issueCode}");
-        $mapLine = self::formatIssueMapLink($issue, 'Lihat di Peta');
-        $titleHeader = $wasPending
-            ? "🔄 *Laporan Dilanjutkan ke Tahap Progress - Telunas Tracker*"
-            : "⚡ *Laporan Mulai Dikerjakan - Telunas Tracker*";
-        $statusLine = $wasPending
-            ? "Laporan Anda kini kembali dalam tahap *Progress*:"
-            : "Isu Anda kini berstatus *In Progress*:";
-        $noteLine = $note !== '' ? "\n📝 *Catatan:* {$note}" : '';
-
+        $mapUrl = self::formatIssueMapUrl($issue);
         $deptDisplay = self::formatDepartmentDisplay($dept);
-        $message = "{$titleHeader}\n\n"
-                 . "Halo *{$issue->reporter_name}*,\n"
-                 . "{$statusLine}\n\n"
-                 . "📌 *Masalah:* {$issue->title}\n"
-                 . "📍 *Lokasi:* {$issue->location}\n"
-                 . "🏷️ *Kode Tiket:* #{$issueCode}\n"
-                 . "🏢 *Departemen:* {$deptDisplay}\n"
-                 . "👷 *Dikerjakan Oleh:* {$workersStr}{$noteLine}\n\n"
-                 . "Kami akan terus mengabari perkembangan penanganannya melalui WhatsApp ini.\n\n"
-                 . "🔗 *Pantau Progres:* {$tailscaleLink}{$mapLine}";
+
+        $message = WhatsAppTemplateService::render($wasPending ? 'reporter_resumed' : 'reporter_claimed', [
+            'reporter_name' => (string) $issue->reporter_name,
+            'title'         => (string) $issue->title,
+            'location'      => (string) $issue->location,
+            'issue_code'    => $issueCode,
+            'department'    => $deptDisplay,
+            'workers'       => $workersStr,
+            'note'          => trim($note),
+            'link'          => $tailscaleLink,
+            'map_link'      => $mapUrl,
+        ]);
+
+        if ($message === null) {
+            return false;
+        }
 
         return $this->sendOrQueueReporterNotification($issue, $progressLogId, $wasPending ? 'progress' : 'claim', $message);
     }
@@ -4405,9 +4428,8 @@ class LeanController extends Controller
 
         $issueCode = self::formatIssueCode($issue);
         $tailscaleLink = TicketNotificationService::getTailscaleAppUrl("/lapangan?focus={$issueCode}");
-        $mapLine = self::formatIssueMapLink($issue, 'Lihat di Peta');
+        $mapUrl = self::formatIssueMapUrl($issue);
         $workersText = !empty($activeWorkers) ? implode(', ', $activeWorkers) : '-';
-        $commentLine = $comment !== '' ? "\n💬 *Update Progress:* {$comment}" : '';
         $changeParts = [];
         if (!empty($addedWorkers)) {
             $changeParts[] = '+Ditambah: ' . implode(', ', $addedWorkers);
@@ -4415,20 +4437,26 @@ class LeanController extends Controller
         if (!empty($removedWorkers)) {
             $changeParts[] = '-Dikurangi: ' . implode(', ', $removedWorkers);
         }
-        $teamChangeLine = !empty($changeParts) ? "\n🔄 *Perubahan Tim:* " . implode(' | ', $changeParts) : '';
-
+        $teamChanges = !empty($changeParts) ? implode(' | ', $changeParts) : '';
         $deptDisplay = self::formatDepartmentDisplay($dept);
-        $message = "🔧 *Update Progress Laporan - Telunas Tracker*\n\n"
-                 . "Halo *{$issue->reporter_name}*,\n"
-                 . "Berikut informasi terbaru dari tim yang menangani laporan Anda:\n\n"
-                 . "📌 *Masalah:* {$issue->title}\n"
-                 . "📍 *Lokasi:* {$issue->location}\n"
-                 . "🏷️ *Kode Tiket:* #{$issueCode}\n"
-                 . "👷 *Tim Aktif ({$deptDisplay}):* {$workersText}"
-                 . $commentLine
-                 . $teamChangeLine . "\n"
-                 . "👤 *Diperbarui Oleh:* {$actorName}\n\n"
-                 . "🔗 *Lihat Progres:* {$tailscaleLink}{$mapLine}";
+
+        $message = WhatsAppTemplateService::render('reporter_progress', [
+            'reporter_name' => (string) $issue->reporter_name,
+            'title'         => (string) $issue->title,
+            'location'      => (string) $issue->location,
+            'issue_code'    => $issueCode,
+            'department'    => $deptDisplay,
+            'workers'       => $workersText,
+            'comment'       => trim($comment),
+            'team_changes'  => $teamChanges,
+            'actor_name'    => $actorName,
+            'link'          => $tailscaleLink,
+            'map_link'      => $mapUrl,
+        ]);
+
+        if ($message === null) {
+            return false;
+        }
 
         return $this->sendOrQueueReporterNotification($issue, $progressLogId, 'progress', $message);
     }
@@ -4445,23 +4473,24 @@ class LeanController extends Controller
 
         $issueCode = self::formatIssueCode($issue);
         $tailscaleLink = TicketNotificationService::getTailscaleAppUrl("/lapangan?focus={$issueCode}");
-        $mapLine = self::formatIssueMapLink($issue, 'Lihat di Peta');
-        $heading = $isUpdatePending
-            ? "⏳ *Update Alasan Pending - Telunas Tracker*"
-            : "⏳ *Laporan Ditunda Sementara (Pending) - Telunas Tracker*";
-
+        $mapUrl = self::formatIssueMapUrl($issue);
         $deptDisplay = self::formatDepartmentDisplay($dept);
-        $message = "{$heading}\n\n"
-                 . "Halo *{$issue->reporter_name}*,\n"
-                 . "Penanganan laporan Anda saat ini berstatus *Pending*:\n\n"
-                 . "📌 *Masalah:* {$issue->title}\n"
-                 . "📍 *Lokasi:* {$issue->location}\n"
-                 . "🏷️ *Kode Tiket:* #{$issueCode}\n"
-                 . "🏢 *Departemen:* {$deptDisplay}\n"
-                 . "📝 *Alasan Pending:* {$reason}\n"
-                 . "👤 *Dicatat Oleh:* {$actorName}\n\n"
-                 . "Tim akan kembali melanjutkan pengerjaan begitu kendala di atas teratasi.\n\n"
-                 . "🔗 *Lihat Status:* {$tailscaleLink}{$mapLine}";
+
+        $message = WhatsAppTemplateService::render($isUpdatePending ? 'reporter_pending_updated' : 'reporter_pending', [
+            'reporter_name' => (string) $issue->reporter_name,
+            'title'         => (string) $issue->title,
+            'location'      => (string) $issue->location,
+            'issue_code'    => $issueCode,
+            'department'    => $deptDisplay,
+            'reason'        => $reason,
+            'actor_name'    => $actorName,
+            'link'          => $tailscaleLink,
+            'map_link'      => $mapUrl,
+        ]);
+
+        if ($message === null) {
+            return false;
+        }
 
         return $this->sendOrQueueReporterNotification($issue, $progressLogId, 'pending', $message);
     }
@@ -4484,21 +4513,26 @@ class LeanController extends Controller
 
         $issueCode = self::formatIssueCode($issue);
         $tailscaleLink = TicketNotificationService::getTailscaleAppUrl("/lapangan?focus={$issueCode}");
-        $mapLine = self::formatIssueMapLink($issue, 'Lihat di Peta');
-
+        $mapUrl = self::formatIssueMapUrl($issue);
         $fromDeptDisplay = self::formatDepartmentDisplay($fromDept);
         $toDeptDisplay = self::formatDepartmentDisplay($toDept);
-        $message = "⏳ *Pengajuan Pengalihan Departemen (Menunggu ACC) - Telunas Tracker*\n\n"
-                 . "Halo *{$issue->reporter_name}*,\n"
-                 . "Tim *{$fromDeptDisplay}* mengajukan pengalihan penanganan laporan Anda ke departemen *{$toDeptDisplay}* (sedang menunggu konfirmasi ACC):\n\n"
-                 . "📌 *Masalah:* {$issue->title}\n"
-                 . "📍 *Lokasi:* {$issue->location}\n"
-                 . "🏷️ *Kode Tiket:* #{$issueCode}\n"
-                 . "➡️ *Rencana Alih:* {$fromDeptDisplay} ➔ *{$toDeptDisplay}*\n"
-                 . "📝 *Alasan Pengalihan:* {$reason}\n"
-                 . "👤 *Diajukan Oleh:* {$actorName}\n\n"
-                 . "Kami akan mengabari kembali setelah departemen *{$toDeptDisplay}* menerima (ACC) atau menolak pengalihan ini.\n\n"
-                 . "🔗 *Lihat Laporan:* {$tailscaleLink}{$mapLine}";
+
+        $message = WhatsAppTemplateService::render('reporter_transfer_requested', [
+            'reporter_name'   => (string) $issue->reporter_name,
+            'title'           => (string) $issue->title,
+            'location'        => (string) $issue->location,
+            'issue_code'      => $issueCode,
+            'from_department' => $fromDeptDisplay,
+            'to_department'   => $toDeptDisplay,
+            'reason'          => $reason,
+            'actor_name'      => $actorName,
+            'link'            => $tailscaleLink,
+            'map_link'        => $mapUrl,
+        ]);
+
+        if ($message === null) {
+            return false;
+        }
 
         return $this->sendOrQueueReporterNotification($issue, $progressLogId, 'transfer', $message);
     }
@@ -4522,22 +4556,27 @@ class LeanController extends Controller
 
         $issueCode = self::formatIssueCode($issue);
         $tailscaleLink = TicketNotificationService::getTailscaleAppUrl("/lapangan?focus={$issueCode}");
-        $mapLine = self::formatIssueMapLink($issue, 'Lihat di Peta');
+        $mapUrl = self::formatIssueMapUrl($issue);
         $fromDeptDisplay = self::formatDepartmentDisplay($fromDept);
         $toDeptDisplay = self::formatDepartmentDisplay($toDept);
-        $accLine = $decidedBy ? "\n✅ *Di-ACC Oleh:* {$decidedBy} ({$toDeptDisplay})" : '';
 
-        $message = "🔀 *Pengalihan Departemen Penangan (Resmi Diterima) - Telunas Tracker*\n\n"
-                 . "Halo *{$issue->reporter_name}*,\n"
-                 . "Pengalihan laporan Anda telah resmi *di-ACC* oleh departemen *{$toDeptDisplay}*:\n\n"
-                 . "📌 *Masalah:* {$issue->title}\n"
-                 . "📍 *Lokasi:* {$issue->location}\n"
-                 . "🏷️ *Kode Tiket Baru:* #{$issueCode}\n"
-                 . "➡️ *Dialihkan:* {$fromDeptDisplay} ➔ *{$toDeptDisplay}*\n"
-                 . "📝 *Alasan Pengalihan:* {$reason}\n"
-                 . "👤 *Diajukan Oleh:* {$actorName}{$accLine}\n\n"
-                 . "Status tiket kembali *Open* untuk ditangani oleh departemen *{$toDeptDisplay}*.\n\n"
-                 . "🔗 *Lihat Laporan:* {$tailscaleLink}{$mapLine}";
+        $message = WhatsAppTemplateService::render('reporter_transferred', [
+            'reporter_name'   => (string) $issue->reporter_name,
+            'title'           => (string) $issue->title,
+            'location'        => (string) $issue->location,
+            'issue_code'      => $issueCode,
+            'from_department' => $fromDeptDisplay,
+            'to_department'   => $toDeptDisplay,
+            'reason'          => $reason,
+            'actor_name'      => $actorName,
+            'decided_by'      => (string) ($decidedBy ?? ''),
+            'link'            => $tailscaleLink,
+            'map_link'        => $mapUrl,
+        ]);
+
+        if ($message === null) {
+            return false;
+        }
 
         return $this->sendOrQueueReporterNotification($issue, $progressLogId, 'transfer', $message);
     }
@@ -4560,18 +4599,26 @@ class LeanController extends Controller
 
         $issueCode = self::formatIssueCode($issue);
         $tailscaleLink = TicketNotificationService::getTailscaleAppUrl("/lapangan?focus={$issueCode}");
-        $mapLine = self::formatIssueMapLink($issue, 'Lihat di Peta');
-
+        $mapUrl = self::formatIssueMapUrl($issue);
         $fromDeptDisplay = self::formatDepartmentDisplay($fromDept);
         $toDeptDisplay = self::formatDepartmentDisplay($toDept);
-        $message = "❌ *Pengalihan Isu Ditolak Departemen ({$toDeptDisplay}) - Telunas Tracker*\n\n"
-                 . "Halo *{$issue->reporter_name}*,\n"
-                 . "Isu #{$issueCode} yang ditransfer ke departemen *{$toDeptDisplay}* ditolak oleh *{$decidedBy}* ({$toDeptDisplay}).\n\n"
-                 . "📌 *Masalah:* {$issue->title}\n"
-                 . "📍 *Lokasi:* {$issue->location}\n"
-                 . "💬 *Alasan Penolakan:* {$rejectionReason}\n\n"
-                 . "Penanganan tiket tetap aktif dan dilanjutkan oleh departemen *{$fromDeptDisplay}*.\n\n"
-                 . "🔗 *Lihat Laporan:* {$tailscaleLink}{$mapLine}";
+
+        $message = WhatsAppTemplateService::render('reporter_transfer_rejected', [
+            'reporter_name'    => (string) $issue->reporter_name,
+            'title'            => (string) $issue->title,
+            'location'         => (string) $issue->location,
+            'issue_code'       => $issueCode,
+            'from_department'  => $fromDeptDisplay,
+            'to_department'    => $toDeptDisplay,
+            'decided_by'       => $decidedBy,
+            'rejection_reason' => $rejectionReason,
+            'link'             => $tailscaleLink,
+            'map_link'         => $mapUrl,
+        ]);
+
+        if ($message === null) {
+            return false;
+        }
 
         return $this->sendOrQueueReporterNotification($issue, $progressLogId, 'transfer', $message);
     }
@@ -4582,28 +4629,35 @@ class LeanController extends Controller
     {
         $issueCode = self::formatIssueCode($issue);
         $tailscaleLink = TicketNotificationService::getTailscaleAppUrl("/lapangan?focus={$issueCode}");
-        $mapLine = self::formatIssueMapLink($issue, 'Buka di Peta');
+        $mapUrl = self::formatIssueMapUrl($issue);
         $targetDepts = is_array($issue->target_departments) ? $issue->target_departments : [$receiverDept];
         $deptDisplay = self::formatDepartmentList($targetDepts, self::formatDepartmentDisplay($receiverDept));
-        $reporterDeptDisplay = $issue->reporter_dept ? ' (' . self::formatDepartmentDisplay($issue->reporter_dept) . ')' : '';
+        $reporterDeptDisplay = $issue->reporter_dept ? self::formatDepartmentDisplay($issue->reporter_dept) : '';
         $descText = trim((string) $issue->description) !== '' ? trim((string) $issue->description) : '-';
         $statusText = $issue->status === 'in_progress'
             ? "⚡ *Langsung Dikerjakan* oleh {$assignedWorkers}"
             : "🕒 *Open (Menunggu Penanganan)*";
-        $recorderLine = (trim($receiverName) !== '' && strcasecmp(trim($receiverName), trim((string) $issue->reporter_name)) !== 0)
-            ? "• *Dicatat Oleh:* {$receiverName}\n"
+        $recorderName = (trim($receiverName) !== '' && strcasecmp(trim($receiverName), trim((string) $issue->reporter_name)) !== 0)
+            ? trim($receiverName)
             : '';
 
-        $message = "📢 *LAPORAN MASALAH BARU (DASHBOARD)* 📢\n\n"
-                 . "• *ID Tiket:* #{$issueCode}\n"
-                 . "• *Masalah:* {$issue->title}\n"
-                 . "• *Lokasi:* {$issue->location}\n"
-                 . "• *Departemen Penangan:* {$deptDisplay}\n"
-                 . "• *Pelapor:* {$issue->reporter_name}{$reporterDeptDisplay}\n"
-                 . $recorderLine
-                 . "• *Status Awal:* {$statusText}\n"
-                 . "• *Deskripsi:* {$descText}\n\n"
-                 . "🔗 *Detail Tiket:* {$tailscaleLink}{$mapLine}";
+        $message = WhatsAppTemplateService::render('group_created', [
+            'issue_code'        => $issueCode,
+            'title'             => (string) $issue->title,
+            'location'          => (string) $issue->location,
+            'target_department' => $deptDisplay,
+            'reporter_name'     => (string) $issue->reporter_name,
+            'reporter_dept'     => $reporterDeptDisplay,
+            'recorder_name'     => $recorderName,
+            'status_text'       => $statusText,
+            'description'       => $descText,
+            'link'              => $tailscaleLink,
+            'map_link'          => $mapUrl,
+        ]);
+
+        if ($message === null) {
+            return;
+        }
 
         try {
             TicketNotificationService::sendWhatsAppGroup([
@@ -4634,7 +4688,7 @@ class LeanController extends Controller
     ): void {
         $issueCode = self::formatIssueCode($issue);
         $tailscaleLink = TicketNotificationService::getTailscaleAppUrl("/lapangan?focus={$issueCode}");
-        $mapLine = self::formatIssueMapLink($issue, 'Buka di Peta');
+        $mapUrl = self::formatIssueMapUrl($issue);
         $targetDepts = is_array($issue->target_departments) ? $issue->target_departments : [];
         $deptDisplay = self::formatDepartmentList($targetDepts);
         $actorDeptDisplay = self::formatDepartmentDisplay($actorDept);
@@ -4651,13 +4705,22 @@ class LeanController extends Controller
         }
         $diffText = implode("\n", $diffLines);
 
-        $message = "✏️ *LAPORAN DIEDIT PELAPOR (EDIT {$editNumber}/" . LeanIssue::MAX_REPORTER_EDITS . ")* ✏️\n\n"
-                 . "• *ID Tiket:* #{$issueCode}\n"
-                 . "• *Masalah:* {$issue->title}\n"
-                 . "• *Departemen Penangan:* {$deptDisplay}\n"
-                 . "• *Pelapor:* {$actorName} ({$actorDeptDisplay})\n"
-                 . "• *Perubahan:*\n{$diffText}\n\n"
-                 . "🔗 *Lihat Tiket:* {$tailscaleLink}{$mapLine}";
+        $message = WhatsAppTemplateService::render('group_edited', [
+            'edit_number'       => (string) $editNumber,
+            'max_edits'         => (string) LeanIssue::MAX_REPORTER_EDITS,
+            'issue_code'        => $issueCode,
+            'title'             => (string) $issue->title,
+            'target_department' => $deptDisplay,
+            'actor_name'        => $actorName,
+            'actor_dept'        => $actorDeptDisplay,
+            'changes_list'      => $diffText,
+            'link'              => $tailscaleLink,
+            'map_link'          => $mapUrl,
+        ]);
+
+        if ($message === null) {
+            return;
+        }
 
         try {
             TicketNotificationService::sendWhatsAppGroup([
@@ -4682,23 +4745,29 @@ class LeanController extends Controller
         $issueCode = self::formatIssueCode($issue);
         $targetDepts = is_array($issue->target_departments) ? $issue->target_departments : [];
         $deptDisplay = self::formatDepartmentList($targetDepts);
-        $reporterDeptDisplay = $issue->reporter_dept ? ' (' . self::formatDepartmentDisplay($issue->reporter_dept) . ')' : '';
+        $reporterDeptDisplay = $issue->reporter_dept ? self::formatDepartmentDisplay($issue->reporter_dept) : '';
         $groupDepts = array_values(array_unique(array_filter(array_merge(
             $targetDepts,
             !empty($issue->reporter_dept) ? [$issue->reporter_dept] : []
         ))));
         $auditUrl = TicketNotificationService::getTailscaleAppUrl('/users');
 
-        $message = "🗑️ *TIKET DIHAPUS OLEH ADMIN* 🗑️\n\n"
-                 . "• *ID Tiket:* #{$issueCode}\n"
-                 . "• *Masalah:* {$issue->title}\n"
-                 . "• *Lokasi:* " . ($issue->location ?: '-') . "\n"
-                 . "• *Departemen Diisukan:* {$deptDisplay}\n"
-                 . "• *Pelapor:* {$issue->reporter_name}{$reporterDeptDisplay}\n"
-                 . "• *Status Terakhir:* " . strtoupper($statusBefore) . "\n"
-                 . "• *Dihapus Oleh:* {$deletedBy} (Admin)\n"
-                 . "• *Alasan Penghapusan:* \"{$deletionReason}\"\n\n"
-                 . "🔎 *Audit Log:* {$auditUrl}";
+        $message = WhatsAppTemplateService::render('group_deleted', [
+            'issue_code'        => $issueCode,
+            'title'             => (string) $issue->title,
+            'location'          => (string) ($issue->location ?: '-'),
+            'target_department' => $deptDisplay,
+            'reporter_name'     => (string) $issue->reporter_name,
+            'reporter_dept'     => $reporterDeptDisplay,
+            'status_before'     => strtoupper($statusBefore),
+            'deleted_by'        => $deletedBy,
+            'deletion_reason'   => $deletionReason,
+            'audit_url'         => $auditUrl,
+        ]);
+
+        if ($message === null) {
+            return;
+        }
 
         try {
             TicketNotificationService::sendWhatsAppGroup([
@@ -4720,16 +4789,20 @@ class LeanController extends Controller
         $targetDepts = is_array($issue->target_departments) ? $issue->target_departments : [];
         $deptDisplay = self::formatDepartmentList($targetDepts);
 
-        $message = "🗑️ *Laporan Dihapus oleh Admin - Telunas Tracker*\n\n"
-                 . "Halo *{$issue->reporter_name}*,\n"
-                 . "Laporan Anda telah dihapus (soft delete) oleh Administrator:\n\n"
-                 . "📌 *Masalah:* {$issue->title}\n"
-                 . "📍 *Lokasi:* " . ($issue->location ?: '-') . "\n"
-                 . "🏷️ *Kode Tiket:* #{$issueCode}\n"
-                 . "🏢 *Departemen Diisukan:* {$deptDisplay}\n"
-                 . "📊 *Status Terakhir:* " . strtoupper($statusBefore) . "\n"
-                 . "👤 *Dihapus Oleh:* {$deletedBy} (Admin)\n"
-                 . "📝 *Alasan:* \"{$deletionReason}\"";
+        $message = WhatsAppTemplateService::render('reporter_deleted', [
+            'reporter_name'     => (string) $issue->reporter_name,
+            'title'             => (string) $issue->title,
+            'location'          => (string) ($issue->location ?: '-'),
+            'issue_code'        => $issueCode,
+            'target_department' => $deptDisplay,
+            'status_before'     => strtoupper($statusBefore),
+            'deleted_by'        => $deletedBy,
+            'deletion_reason'   => $deletionReason,
+        ]);
+
+        if ($message === null) {
+            return false;
+        }
 
         return $this->sendOrQueueReporterNotification($issue, $progressLogId, 'deleted', $message);
     }
@@ -4738,24 +4811,26 @@ class LeanController extends Controller
     {
         $issueCode = self::formatIssueCode($issue);
         $tailscaleLink = TicketNotificationService::getTailscaleAppUrl("/lapangan?focus={$issueCode}");
-        $mapLine = self::formatIssueMapLink($issue, 'Buka di Peta');
+        $mapUrl = self::formatIssueMapUrl($issue);
         $targetDepts = is_array($issue->target_departments) && !empty($issue->target_departments)
             ? $issue->target_departments
             : [$dept];
-        $heading = $wasPending
-            ? "🔄 *TIKET DILANJUTKAN KE PROGRESS* 🔄"
-            : "⚡ *TIKET MULAI DIKERJAKAN* ⚡";
-        $statusLabel = $wasPending ? 'Progress' : 'In Progress';
-        $noteLine = $note !== '' ? "\n• *Catatan:* {$note}" : '';
-
         $deptDisplay = self::formatDepartmentDisplay($dept);
-        $message = "{$heading}\n\n"
-                 . "• *ID Tiket:* #{$issueCode}\n"
-                 . "• *Masalah:* {$issue->title}\n"
-                 . "• *Lokasi:* {$issue->location}\n"
-                 . "• *Dikerjakan Oleh:* {$workersStr} ({$deptDisplay})\n"
-                 . "• *Status:* 🟡 {$statusLabel}{$noteLine}\n\n"
-                 . "🔗 *Pantau Progres:* {$tailscaleLink}{$mapLine}";
+
+        $message = WhatsAppTemplateService::render($wasPending ? 'group_resumed' : 'group_claimed', [
+            'issue_code' => $issueCode,
+            'title'      => (string) $issue->title,
+            'location'   => (string) $issue->location,
+            'workers'    => $workersStr,
+            'department' => $deptDisplay,
+            'note'       => trim($note),
+            'link'       => $tailscaleLink,
+            'map_link'   => $mapUrl,
+        ]);
+
+        if ($message === null) {
+            return;
+        }
 
         try {
             TicketNotificationService::sendWhatsAppGroup([
@@ -4779,12 +4854,11 @@ class LeanController extends Controller
     ): void {
         $issueCode = self::formatIssueCode($issue);
         $tailscaleLink = TicketNotificationService::getTailscaleAppUrl("/lapangan?focus={$issueCode}");
-        $mapLine = self::formatIssueMapLink($issue, 'Buka di Peta');
+        $mapUrl = self::formatIssueMapUrl($issue);
         $targetDepts = is_array($issue->target_departments) && !empty($issue->target_departments)
             ? $issue->target_departments
             : [$dept];
         $workersText = !empty($activeWorkers) ? implode(', ', $activeWorkers) : '-';
-        $commentLine = $comment !== '' ? "\n• *Catatan Progress:* {$comment}" : '';
         $changeParts = [];
         if (!empty($addedWorkers)) {
             $changeParts[] = '+Ditambah: ' . implode(', ', $addedWorkers);
@@ -4792,18 +4866,25 @@ class LeanController extends Controller
         if (!empty($removedWorkers)) {
             $changeParts[] = '-Dikurangi: ' . implode(', ', $removedWorkers);
         }
-        $teamChangeLine = !empty($changeParts) ? "\n• *Perubahan Tim:* " . implode(' | ', $changeParts) : '';
-
+        $teamChanges = !empty($changeParts) ? implode(' | ', $changeParts) : '';
         $deptDisplay = self::formatDepartmentDisplay($dept);
-        $message = "🔧 *UPDATE PROGRESS PEKERJAAN* 🔧\n\n"
-                 . "• *ID Tiket:* #{$issueCode}\n"
-                 . "• *Masalah:* {$issue->title}\n"
-                 . "• *Lokasi:* {$issue->location}\n"
-                 . "• *Tim Aktif ({$deptDisplay}):* {$workersText}"
-                 . $commentLine
-                 . $teamChangeLine . "\n"
-                 . "• *Diperbarui Oleh:* {$actorName}\n\n"
-                 . "🔗 *Detail Progres:* {$tailscaleLink}{$mapLine}";
+
+        $message = WhatsAppTemplateService::render('group_progress', [
+            'issue_code'   => $issueCode,
+            'title'        => (string) $issue->title,
+            'location'     => (string) $issue->location,
+            'department'   => $deptDisplay,
+            'workers'      => $workersText,
+            'comment'      => trim($comment),
+            'team_changes' => $teamChanges,
+            'actor_name'   => $actorName,
+            'link'         => $tailscaleLink,
+            'map_link'     => $mapUrl,
+        ]);
+
+        if ($message === null) {
+            return;
+        }
 
         try {
             TicketNotificationService::sendWhatsAppGroup([
@@ -4820,23 +4901,26 @@ class LeanController extends Controller
     {
         $issueCode = self::formatIssueCode($issue);
         $tailscaleLink = TicketNotificationService::getTailscaleAppUrl("/lapangan?focus={$issueCode}");
-        $mapLine = self::formatIssueMapLink($issue, 'Buka di Peta');
+        $mapUrl = self::formatIssueMapUrl($issue);
         $targetDepts = is_array($issue->target_departments) && !empty($issue->target_departments)
             ? $issue->target_departments
             : [$dept];
-        $heading = $isUpdatePending
-            ? "⏸️ *UPDATE ALASAN PENDING TIKET* ⏸️"
-            : "⏸️ *TIKET DITANDAI PENDING / TERTUNDA* ⏸️";
-
         $deptDisplay = self::formatDepartmentDisplay($dept);
-        $message = "{$heading}\n\n"
-                 . "• *ID Tiket:* #{$issueCode}\n"
-                 . "• *Masalah:* {$issue->title}\n"
-                 . "• *Lokasi:* {$issue->location}\n"
-                 . "• *Departemen:* {$deptDisplay}\n"
-                 . "• *Alasan Pending:* {$reason}\n"
-                 . "• *Dicatat Oleh:* {$actorName}\n\n"
-                 . "🔗 *Detail Tiket:* {$tailscaleLink}{$mapLine}";
+
+        $message = WhatsAppTemplateService::render($isUpdatePending ? 'group_pending_updated' : 'group_pending', [
+            'issue_code' => $issueCode,
+            'title'      => (string) $issue->title,
+            'location'   => (string) $issue->location,
+            'department' => $deptDisplay,
+            'reason'     => $reason,
+            'actor_name' => $actorName,
+            'link'       => $tailscaleLink,
+            'map_link'   => $mapUrl,
+        ]);
+
+        if ($message === null) {
+            return;
+        }
 
         try {
             TicketNotificationService::sendWhatsAppGroup([
@@ -4853,7 +4937,7 @@ class LeanController extends Controller
     {
         $issueCode = self::formatIssueCode($issue);
         $tailscaleLink = TicketNotificationService::getTailscaleAppUrl("/lapangan?focus={$issueCode}");
-        $mapLine = self::formatIssueMapLink($issue, 'Buka di Peta');
+        $mapUrl = self::formatIssueMapUrl($issue);
         $targetDepts = is_array($issue->target_departments) && !empty($issue->target_departments)
             ? $issue->target_departments
             : [$solverDept ?: 'Resort'];
@@ -4862,17 +4946,22 @@ class LeanController extends Controller
         $contributorsList = is_array($issue->contributors) && !empty($issue->contributors)
             ? implode(', ', $issue->contributors)
             : $solverDisplay;
-        $noteLine = trim((string) $note) !== '' ? "\n• *Deskripsi Penyelesaian:* " . trim((string) $note) : '';
 
-        $message = "✅ *TIKET TELAH SELESAI DITANGANI* ✅\n\n"
-                 . "• *ID Tiket:* #{$issueCode}\n"
-                 . "• *Masalah:* {$issue->title}\n"
-                 . "• *Lokasi:* {$issue->location}\n"
-                 . "• *Departemen:* {$deptDisplay}\n"
-                 . "• *Diselesaikan Oleh:* {$solverDisplay}\n"
-                 . "• *Seluruh Kontributor:* {$contributorsList}{$noteLine}\n"
-                 . "• *Status:* 🟢 Selesai (Resolved)\n\n"
-                 . "🔗 *Verifikasi Hasil:* {$tailscaleLink}{$mapLine}";
+        $message = WhatsAppTemplateService::render('group_resolved', [
+            'issue_code'   => $issueCode,
+            'title'        => (string) $issue->title,
+            'location'     => (string) $issue->location,
+            'department'   => $deptDisplay,
+            'solver_name'  => $solverDisplay,
+            'contributors' => $contributorsList,
+            'note'         => trim((string) ($note ?? '')),
+            'link'         => $tailscaleLink,
+            'map_link'     => $mapUrl,
+        ]);
+
+        if ($message === null) {
+            return;
+        }
 
         try {
             TicketNotificationService::sendWhatsAppGroup([
@@ -4899,7 +4988,7 @@ class LeanController extends Controller
     ): void {
         $issueCode = self::formatIssueCode($issue);
         $tailscaleLink = TicketNotificationService::getTailscaleAppUrl("/lapangan?focus={$issueCode}");
-        $mapLine = self::formatIssueMapLink($issue, 'Buka di Peta');
+        $mapUrl = self::formatIssueMapUrl($issue);
 
         $filteredOldDepts = array_values(array_filter($oldDepts, function ($d) use ($newDept) {
             return strcasecmp(self::normalizeDepartment((string) $d), $newDept) !== 0;
@@ -4913,70 +5002,82 @@ class LeanController extends Controller
 
         // 1. Notify old department group(s): ticket released
         if (!empty($filteredOldDepts)) {
-            $oldDeptMsg = "🔄 *TIKET DIALIHKAN KE DEPARTEMEN LAIN* 🔄\n\n"
-                        . "• *ID Tiket:* #{$issueCode}\n"
-                        . "• *Masalah:* {$issue->title}\n"
-                        . "• *Lokasi:* {$issue->location}\n"
-                        . "• *Dialihkan:* {$oldDeptDisplay} ➔ *{$newDeptDisplay}*\n"
-                        . "• *Oleh:* {$actorName}\n"
-                        . "• *Alasan:* {$reason}\n\n"
-                        . "_Tiket telah resmi dilepaskan dari antrean {$oldDeptDisplay} dan diteruskan ke grup {$newDeptDisplay}._\n\n"
-                        . "🔗 *Pantau Tiket:* {$tailscaleLink}{$mapLine}";
+            $oldDeptMsg = WhatsAppTemplateService::render('group_transfer_old_dept', [
+                'issue_code'      => $issueCode,
+                'title'           => (string) $issue->title,
+                'location'        => (string) $issue->location,
+                'from_department' => $oldDeptDisplay,
+                'to_department'   => $newDeptDisplay,
+                'actor_name'      => $actorName,
+                'reason'          => $reason,
+                'link'            => $tailscaleLink,
+                'map_link'        => $mapUrl,
+            ]);
 
-            try {
-                TicketNotificationService::sendWhatsAppGroup([
-                    'message'        => $oldDeptMsg,
-                    'departments'    => $filteredOldDepts,
-                    'departmentOnly' => true,
-                ]);
-            } catch (\Throwable $t) {
-                Log::warning("Failed to send WhatsApp group transfer notice (old dept): " . $t->getMessage());
+            if ($oldDeptMsg !== null) {
+                try {
+                    TicketNotificationService::sendWhatsAppGroup([
+                        'message'        => $oldDeptMsg,
+                        'departments'    => $filteredOldDepts,
+                        'departmentOnly' => true,
+                    ]);
+                } catch (\Throwable $t) {
+                    Log::warning("Failed to send WhatsApp group transfer notice (old dept): " . $t->getMessage());
+                }
             }
         }
 
         // 2. Notify new target department group: incoming ticket (with photo if available)
         $descText = trim((string) $issue->description) !== '' ? trim((string) $issue->description) : '-';
-        $newDeptMsg = "📥 *TIKET MASUK (DIALIHKAN DARI {$oldDeptDisplay})* 📥\n\n"
-                    . "• *ID Tiket:* #{$issueCode}\n"
-                    . "• *Masalah:* {$issue->title}\n"
-                    . "• *Lokasi:* {$issue->location}\n"
-                    . "• *Dialihkan Dari:* {$oldDeptDisplay}\n"
-                    . "• *Dialihkan Oleh:* {$actorName}\n"
-                    . "• *Alasan Pengalihan:* {$reason}\n"
-                    . "• *Deskripsi Asal:* {$descText}\n"
-                    . "• *Status:* 🕒 Open (Menunggu Penanganan {$newDeptDisplay})\n\n"
-                    . "🔗 *Buka Tiket:* {$tailscaleLink}{$mapLine}";
+        $newDeptMsg = WhatsAppTemplateService::render('group_transfer_new_dept', [
+            'issue_code'      => $issueCode,
+            'title'           => (string) $issue->title,
+            'location'        => (string) $issue->location,
+            'from_department' => $oldDeptDisplay,
+            'to_department'   => $newDeptDisplay,
+            'actor_name'      => $actorName,
+            'reason'          => $reason,
+            'description'     => $descText,
+            'link'            => $tailscaleLink,
+            'map_link'        => $mapUrl,
+        ]);
 
-        try {
-            TicketNotificationService::sendWhatsAppGroup([
-                'message'        => $newDeptMsg,
-                'imageUrl'       => $issue->image_url,
-                'departments'    => [$newDept],
-                'departmentOnly' => true,
-            ]);
-        } catch (\Throwable $t) {
-            Log::warning("Failed to send WhatsApp group transfer notice (new dept): " . $t->getMessage());
+        if ($newDeptMsg !== null) {
+            try {
+                TicketNotificationService::sendWhatsAppGroup([
+                    'message'        => $newDeptMsg,
+                    'imageUrl'       => $issue->image_url,
+                    'departments'    => [$newDept],
+                    'departmentOnly' => true,
+                ]);
+            } catch (\Throwable $t) {
+                Log::warning("Failed to send WhatsApp group transfer notice (new dept): " . $t->getMessage());
+            }
         }
 
         // 3. Notify main operational group (Grup Utama)
-        $generalMsg = "📢 *PENGALIHAN TIKET (UPDATE OPERASIONAL)* 📢\n\n"
-                    . "• *ID Tiket:* #{$issueCode}\n"
-                    . "• *Masalah:* {$issue->title}\n"
-                    . "• *Lokasi:* {$issue->location}\n"
-                    . "• *Alur:* {$oldDeptDisplay} ➔ *{$newDeptDisplay}*\n"
-                    . "• *Dialihkan Oleh:* {$actorName}\n"
-                    . "• *Alasan Pengalihan:* {$reason}\n"
-                    . "• *Status Terkini:* 🕒 Open ({$newDeptDisplay})\n\n"
-                    . "🔗 *Buka Tiket di Dashboard:* {$tailscaleLink}{$mapLine}";
+        $generalMsg = WhatsAppTemplateService::render('group_transfer_general', [
+            'issue_code'      => $issueCode,
+            'title'           => (string) $issue->title,
+            'location'        => (string) $issue->location,
+            'from_department' => $oldDeptDisplay,
+            'to_department'   => $newDeptDisplay,
+            'actor_name'      => $actorName,
+            'reason'          => $reason,
+            'link'            => $tailscaleLink,
+            'map_link'        => $mapUrl,
+        ]);
 
-        try {
-            TicketNotificationService::sendWhatsAppGroup([
-                'message'     => $generalMsg,
-                'imageUrl'    => $issue->image_url,
-                'generalOnly' => true,
-            ]);
-        } catch (\Throwable $t) {
-            Log::warning("Failed to send WhatsApp general group transfer notice: " . $t->getMessage());
+        if ($generalMsg !== null) {
+            try {
+                TicketNotificationService::sendWhatsAppGroup([
+                    'message'     => $generalMsg,
+                    'imageUrl'    => $issue->image_url,
+                    'generalOnly' => true,
+                ]);
+            } catch (\Throwable $t) {
+                Log::warning("Failed to send WhatsApp general group transfer notice: " . $t->getMessage());
+            }
         }
     }
 
@@ -4992,19 +5093,25 @@ class LeanController extends Controller
     ): void {
         $issueCode = self::formatIssueCode($issue);
         $tailscaleLink = TicketNotificationService::getTailscaleAppUrl("/lapangan?focus={$issueCode}");
-        $mapLine = self::formatIssueMapLink($issue, 'Buka di Peta');
-
+        $mapUrl = self::formatIssueMapUrl($issue);
         $fromDeptDisplay = self::formatDepartmentDisplay($fromDept);
         $toDeptDisplay = self::formatDepartmentDisplay($toDept);
-        $msg = "⏳ *PENGAJUAN PENGALIHAN TIKET (MENUNGGU ACC)* ⏳\n\n"
-             . "• *ID Tiket:* #{$issueCode}\n"
-             . "• *Masalah:* {$issue->title}\n"
-             . "• *Lokasi:* {$issue->location}\n"
-             . "• *Dari Departemen:* {$fromDeptDisplay} ➔ *{$toDeptDisplay}*\n"
-             . "• *Diajukan Oleh:* {$actorName}\n"
-             . "• *Alasan:* {$reason}\n\n"
-             . "_Silakan buka Web Dashboard untuk ACC Terima atau Tolak pengalihan ini._\n\n"
-             . "🔗 *Tinjau Pengalihan:* {$tailscaleLink}{$mapLine}";
+
+        $msg = WhatsAppTemplateService::render('group_transfer_requested', [
+            'issue_code'      => $issueCode,
+            'title'           => (string) $issue->title,
+            'location'        => (string) $issue->location,
+            'from_department' => $fromDeptDisplay,
+            'to_department'   => $toDeptDisplay,
+            'actor_name'      => $actorName,
+            'reason'          => $reason,
+            'link'            => $tailscaleLink,
+            'map_link'        => $mapUrl,
+        ]);
+
+        if ($msg === null) {
+            return;
+        }
 
         try {
             TicketNotificationService::sendWhatsAppGroup([
@@ -5031,20 +5138,26 @@ class LeanController extends Controller
     ): void {
         $issueCode = self::formatIssueCode($issue);
         $tailscaleLink = TicketNotificationService::getTailscaleAppUrl("/lapangan?focus={$issueCode}");
-        $mapLine = self::formatIssueMapLink($issue, 'Buka di Peta');
-
+        $mapUrl = self::formatIssueMapUrl($issue);
         $sourceDepts = !empty($oldDepts) ? $oldDepts : [$oldDept];
-
         $oldDeptDisplay = self::formatDepartmentDisplay($oldDept);
         $toDeptDisplay = self::formatDepartmentDisplay($toDept);
-        $msg = "❌ *PENGALIHAN ISU DITOLAK DEPARTEMEN ({$toDeptDisplay})* ❌\n\n"
-             . "• *ID Tiket:* #{$issueCode}\n"
-             . "• *Masalah:* {$issue->title}\n"
-             . "• *Lokasi:* {$issue->location}\n"
-             . "• *Ditolak Oleh:* {$decidedBy} ({$toDeptDisplay})\n"
-             . "• *Alasan Penolakan:* {$rejectionReason}\n\n"
-             . "_Isu yang ditransfer ke {$toDeptDisplay} ditolak. Tiket tetap aktif dan ditangani departemen {$oldDeptDisplay}._\n\n"
-             . "🔗 *Pantau Tiket:* {$tailscaleLink}{$mapLine}";
+
+        $msg = WhatsAppTemplateService::render('group_transfer_rejected', [
+            'issue_code'       => $issueCode,
+            'title'            => (string) $issue->title,
+            'location'         => (string) $issue->location,
+            'from_department'  => $oldDeptDisplay,
+            'to_department'    => $toDeptDisplay,
+            'decided_by'       => $decidedBy,
+            'rejection_reason' => $rejectionReason,
+            'link'             => $tailscaleLink,
+            'map_link'         => $mapUrl,
+        ]);
+
+        if ($msg === null) {
+            return;
+        }
 
         try {
             TicketNotificationService::sendWhatsAppGroup([

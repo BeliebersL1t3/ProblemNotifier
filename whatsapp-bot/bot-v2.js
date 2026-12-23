@@ -555,12 +555,32 @@ async function syncCommunityGroups(sock) {
 
 async function broadcastNewBotNumber(newPhone, previousPhone) {
     if (!globalSock || !globalSock.user) return;
-    const textMsg =
+    let textMsg =
         `📢 *PEMBERITAHUAN NOMOR BOT WHATSAPP TELUNAS* 📢\n\n` +
         `Halo Tim Telunas! WhatsApp Bot V2 kini aktif menggunakan nomor:\n` +
         `📱 *+${newPhone}*\n` +
         (previousPhone && previousPhone !== newPhone ? `_(Sebelumnya: +${previousPhone})_\n\n` : '\n') +
         `Mohon simpan nomor ini agar notifikasi & perintah bot berjalan lancar.`;
+
+    try {
+        const res = await axios.post(`${BASE_URL}/api/bot/render-template`, {
+            key: 'bot_number_changed',
+            vars: {
+                new_phone: String(newPhone || ''),
+                previous_phone: (previousPhone && previousPhone !== newPhone) ? String(previousPhone) : '',
+            },
+        }, { timeout: 5000 });
+
+        if (res.data && res.data.enabled === false) {
+            console.log('[Bot Migration] Broadcast nomor baru dinonaktifkan oleh Admin.');
+            return;
+        }
+        if (res.data && typeof res.data.message === 'string' && res.data.message.trim() !== '') {
+            textMsg = res.data.message;
+        }
+    } catch (err) {
+        console.warn('[Bot Migration] Gagal memuat template dari Laravel, memakai format default:', err.message);
+    }
 
     const targets = new Set();
     if (botConfig.generalGroupId) targets.add(botConfig.generalGroupId);

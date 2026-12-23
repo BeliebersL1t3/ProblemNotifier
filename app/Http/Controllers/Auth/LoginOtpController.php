@@ -5,6 +5,7 @@ namespace App\Http\Controllers\Auth;
 use App\Http\Controllers\Controller;
 use App\Models\User;
 use App\Services\TicketNotificationService;
+use App\Services\WhatsAppTemplateService;
 use App\Services\WhatsAppBotLauncher;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\RedirectResponse;
@@ -38,12 +39,11 @@ class LoginOtpController extends Controller
         $otpHash = self::hashOtp($user->id, $otp);
 
         $staffDisplay = $user->staff_name ?: $user->name;
-        $waMessage = "🔐 *KODE OTP LOGIN — TELUNAS ISSUE TRACKER*\n\n"
-            . "Halo *{$staffDisplay}*,\n\n"
-            . "Kode verifikasi login Anda adalah:\n"
-            . "*{$otp}*\n\n"
-            . "⏱️ Berlaku selama *{$ttlMinutes} menit*.\n"
-            . "⚠️ *RAHASIA:* Jangan berikan kode ini kepada siapa pun, termasuk staf IT/Admin.";
+        $waMessage = (string) WhatsAppTemplateService::render('login_otp', [
+            'staff_name'  => $staffDisplay,
+            'otp'         => $otp,
+            'ttl_minutes' => (string) $ttlMinutes,
+        ], ignoreDisabled: true);
 
         // Never queue time-sensitive login OTP codes into the 72h offline outbox
         $sent = TicketNotificationService::sendWhatsApp($cleanDigits, $waMessage, queueOnFailure: false, eventType: 'login_otp');

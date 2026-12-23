@@ -1432,19 +1432,19 @@ class UserController extends Controller
         $actionTitle = $isNew ? 'Akun Baru Telunas' : 'Pembaruan Password Akun';
         $loginUrl = \App\Services\TicketNotificationService::getTailscaleAppUrl('/login');
 
-        $message = "🔐 *KREDENSIAL LOGIN WEB TELUNAS* 🔐\n\n"
-            . "Halo *{$user->name}*,\n"
-            . ($isNew 
-                ? "Akun Web Dashboard Anda telah berhasil dibuat oleh Administrator:\n\n"
-                : "Administrator baru saja memperbarui kredensial login Dashboard Anda:\n\n")
-            . "• *Email:* {$user->email}\n"
-            . "• *Password:* *{$plainPassword}*\n"
-            . (!empty($user->department) ? "• *Departemen:* " . \App\Http\Controllers\LeanController::formatDepartmentDisplay($user->department) . "\n" : "")
-            . "\n🌐 *Link Login:* {$loginUrl}\n\n"
-            . "💡 _Demi keamanan, segera ganti password ini setelah berhasil login jika diperlukan._";
+        $message = \App\Services\WhatsAppTemplateService::render(
+            $isNew ? 'user_credentials_new' : 'user_credentials_reset',
+            [
+                'user_name'  => (string) $user->name,
+                'email'      => (string) $user->email,
+                'password'   => $plainPassword,
+                'department' => !empty($user->department) ? \App\Http\Controllers\LeanController::formatDepartmentDisplay($user->department) : '',
+                'login_url'  => $loginUrl,
+            ]
+        );
 
         $sentViaWhatsapp = false;
-        if (!empty($user->whatsapp_number)) {
+        if ($message !== null && !empty($user->whatsapp_number)) {
             try {
                 // Never queue plain-text login credentials into the offline outbox (email fallback handles delivery)
                 $sentViaWhatsapp = TicketNotificationService::sendWhatsApp($user->whatsapp_number, $message, queueOnFailure: false, eventType: 'credentials');

@@ -5,7 +5,7 @@ import {
     Users as UsersIcon, Plus, Search, Shield, ShieldCheck, ShieldAlert, 
     KeyRound, Building2, Phone, CheckCircle2, AlertCircle, Edit, Trash2, 
     RefreshCw, RotateCcw, Activity, Eye, Filter, Lock, ArrowLeft,
-    Check, CheckSquare, Square, MinusSquare, FileSpreadsheet
+    Check, CheckSquare, Square, MinusSquare, FileSpreadsheet, MessageSquare
 } from 'lucide-react';
 
 import { useLanguage } from '@/context/LanguageContext';
@@ -28,6 +28,9 @@ const BatchPermissionsModal = lazy(() =>
 );
 const EmployeeSheetSyncModal = lazy(() =>
     import('@/Components/Users/EmployeeSheetSyncModal').then((m) => ({ default: m.EmployeeSheetSyncModal }))
+);
+const WhatsAppTemplatesTab = lazy(() =>
+    import('@/Components/Users/WhatsAppTemplatesTab').then((m) => ({ default: m.WhatsAppTemplatesTab }))
 );
 
 export default function UsersPage({ initialUsers = [], initialStats = {} }) {
@@ -79,7 +82,25 @@ function UsersInner({ initialUsers, initialStats }) {
     const [isUserModalOpen, setIsUserModalOpen] = useState(false);
     const [selectedUser, setSelectedUser] = useState(null);
     const [isEmployeeSheetModalOpen, setIsEmployeeSheetModalOpen] = useState(false);
-    const [activeMainTab, setActiveMainTab] = useState('users'); // 'users' | 'audit'
+    const [activeMainTab, setActiveMainTab] = useState(() => {
+        if (typeof window === 'undefined') return 'users';
+        const tabParam = new URLSearchParams(window.location.search).get('tab');
+        if (tabParam === 'wa-templates' || tabParam === 'audit') return tabParam;
+        return 'users';
+    }); // 'users' | 'audit' | 'wa-templates'
+
+    const switchMainTab = (nextTab) => {
+        setActiveMainTab(nextTab);
+        if (typeof window !== 'undefined') {
+            const url = new URL(window.location.href);
+            if (nextTab === 'users') {
+                url.searchParams.delete('tab');
+            } else {
+                url.searchParams.set('tab', nextTab);
+            }
+            window.history.replaceState({}, '', url.toString());
+        }
+    };
 
     // Toast notification
     const [toastMessage, setToastMessage] = useState(null);
@@ -409,15 +430,15 @@ function UsersInner({ initialUsers, initialStats }) {
                     </div>
                 </div>
 
-                {/* Primary Tab Navigation: Users Management vs Audit Trail & Spreadsheet */}
+                {/* Primary Tab Navigation: Users Management vs Audit Trail vs WhatsApp Templates */}
                 <div
-                    className={`grid grid-cols-2 sm:flex sm:items-center gap-2 border-b pb-3 ${
+                    className={`grid grid-cols-3 sm:flex sm:items-center gap-2 border-b pb-3 ${
                         isDark ? 'border-white/10' : 'border-slate-200/70'
                     }`}
                 >
                     <button
                         type="button"
-                        onClick={() => setActiveMainTab('users')}
+                        onClick={() => switchMainTab('users')}
                         className={`flex items-center justify-center sm:justify-start gap-2 px-3 sm:px-4 py-2.5 rounded-xl text-xs sm:text-sm font-semibold transition-colors duration-150 cursor-pointer border ${
                             activeMainTab === 'users'
                                 ? 'bg-emerald-600 border-emerald-500 text-white keep-white shadow-sm'
@@ -443,7 +464,7 @@ function UsersInner({ initialUsers, initialStats }) {
 
                     <button
                         type="button"
-                        onClick={() => setActiveMainTab('audit')}
+                        onClick={() => switchMainTab('audit')}
                         className={`flex items-center justify-center sm:justify-start gap-1.5 sm:gap-2 px-3 sm:px-4 py-2.5 rounded-xl text-xs sm:text-sm font-semibold transition-colors duration-150 cursor-pointer border ${
                             activeMainTab === 'audit'
                                 ? 'bg-emerald-600 border-emerald-500 text-white keep-white shadow-sm'
@@ -455,7 +476,7 @@ function UsersInner({ initialUsers, initialStats }) {
                         <Activity className={`h-4 w-4 shrink-0 ${activeMainTab === 'audit' ? 'text-white' : 'text-emerald-500'}`} />
                         <span className="truncate">{lang === 'id' ? 'Audit & Sheets' : 'Audit Trail'}</span>
                         <span
-                            className={`px-1.5 py-0.5 rounded-md text-[10px] font-medium inline-flex items-center gap-1 shrink-0 ${
+                            className={`hidden sm:inline-flex px-1.5 py-0.5 rounded-md text-[10px] font-medium items-center gap-1 shrink-0 ${
                                 activeMainTab === 'audit'
                                     ? 'bg-white/20 text-white keep-white'
                                     : isDark
@@ -466,6 +487,21 @@ function UsersInner({ initialUsers, initialStats }) {
                             <span className={`w-1.5 h-1.5 rounded-full shrink-0 ${activeMainTab === 'audit' ? 'bg-white' : 'bg-emerald-500'}`} />
                             Live Sync
                         </span>
+                    </button>
+
+                    <button
+                        type="button"
+                        onClick={() => switchMainTab('wa-templates')}
+                        className={`flex items-center justify-center sm:justify-start gap-1.5 sm:gap-2 px-3 sm:px-4 py-2.5 rounded-xl text-xs sm:text-sm font-semibold transition-colors duration-150 cursor-pointer border ${
+                            activeMainTab === 'wa-templates'
+                                ? 'bg-emerald-600 border-emerald-500 text-white keep-white shadow-sm'
+                                : isDark
+                                    ? 'liquid-glass-subtle text-slate-300 hover:text-white'
+                                    : 'liquid-glass-subtle text-slate-600 hover:text-slate-900'
+                        }`}
+                    >
+                        <MessageSquare className={`h-4 w-4 shrink-0 ${activeMainTab === 'wa-templates' ? 'text-white' : 'text-emerald-500'}`} />
+                        <span className="truncate">{lang === 'id' ? 'Template WA' : 'WA Templates'}</span>
                     </button>
                 </div>
 
@@ -1303,6 +1339,10 @@ function UsersInner({ initialUsers, initialStats }) {
                             </div>
                         </div>
                     </>
+                ) : activeMainTab === 'wa-templates' ? (
+                    <Suspense fallback={<AuditTrailSkeleton isDark={isDark} />}>
+                        <WhatsAppTemplatesTab isDark={isDark} lang={lang} showToast={showToast} />
+                    </Suspense>
                 ) : (
                     <Suspense fallback={<AuditTrailSkeleton isDark={isDark} />}>
                         <AuditTrailTab />
