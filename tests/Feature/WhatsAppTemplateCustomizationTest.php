@@ -6,6 +6,7 @@ use App\Models\User;
 use App\Models\WhatsAppMessageTemplate;
 use App\Services\WhatsAppTemplateService;
 use Illuminate\Foundation\Testing\RefreshDatabase;
+use Illuminate\Support\Facades\Http;
 use Tests\TestCase;
 
 class WhatsAppTemplateCustomizationTest extends TestCase
@@ -246,5 +247,31 @@ class WhatsAppTemplateCustomizationTest extends TestCase
         $this->assertNotNull($groupMsg);
         $this->assertStringContainsString('Front Office', $groupMsg);
         $this->assertStringContainsString('https://example.test/lapangan/peta?focus_map=200', $groupMsg);
+    }
+
+    public function test_test_send_reports_bot_offline_when_bot_returns_503(): void
+    {
+        config([
+            'services.bot.port'    => 3999,
+            'services.bot.api_key' => 'test-bot-secret',
+        ]);
+
+        Http::fake([
+            'http://127.0.0.1:3999/notify-direct' => Http::response(['error' => 'Socket not connected'], 503),
+        ]);
+
+        $admin = User::factory()->create([
+            'role'            => 'admin',
+            'department'      => 'Admin',
+            'whatsapp_number' => '081234567890',
+        ]);
+
+        $this->actingAs($admin)
+            ->postJson('/api/whatsapp-templates/reporter_reopened/test-send', [
+                'body' => 'Tes pesan {{issue_code}}',
+            ])
+            ->assertOk()
+            ->assertJsonPath('success', false)
+            ->assertJsonPath('bot_offline', true);
     }
 }

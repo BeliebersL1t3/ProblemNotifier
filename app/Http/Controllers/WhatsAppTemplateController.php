@@ -327,10 +327,23 @@ class WhatsAppTemplateController extends Controller
             ]);
         }
 
+        $rawErrLower = strtolower((string) ($res['error'] ?? ''));
+        $isBotOffline = empty($res['permanent']) && (
+            ($res['status'] ?? null) === 503
+            || ($res['status'] ?? null) === null
+            || str_contains($rawErrLower, 'curl error 7')
+            || str_contains($rawErrLower, 'connection refused')
+            || str_contains($rawErrLower, 'could not connect')
+            || str_contains($rawErrLower, 'not connected')
+            || str_contains($rawErrLower, 'socket closed')
+            || str_contains($rawErrLower, 'offline')
+        );
+
         $friendlyErr = TicketNotificationService::humanizeDeliveryError($res['error'] ?? null, $res['status'] ?? null);
         return response()->json([
-            'success' => false,
-            'message' => "Gagal mengirim tes ke WhatsApp: {$friendlyErr}.",
+            'success'     => false,
+            'bot_offline' => $isBotOffline,
+            'message'     => "Gagal mengirim tes ke WhatsApp: {$friendlyErr}.",
         ], 200);
     }
 

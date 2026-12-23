@@ -69,6 +69,7 @@ export function LeanHeader({
 
     // --- WhatsApp Bot V2 Status Polling & Control Modal ---
     const [botControlModalOpen, setBotControlModalOpen] = useState(false);
+    const [botControlInitialTab, setBotControlInitialTab] = useState('status');
     const [botStatus, setBotStatus] = useState(() => getCachedBotStatus());
 
     const fetchBotStatus = useCallback(async (force = false) => {
@@ -104,6 +105,19 @@ export function LeanHeader({
             window.removeEventListener('focus', handleFocus);
         };
     }, [fetchBotStatus, onBotStatusChange]);
+
+    useEffect(() => {
+        if (!isAdmin) return undefined;
+        const handleOpenBotControl = (event) => {
+            const tab = event?.detail?.tab || 'status';
+            setBotControlInitialTab(tab);
+            setBotControlModalOpen(true);
+        };
+        window.addEventListener('telunas:open-bot-control', handleOpenBotControl);
+        return () => {
+            window.removeEventListener('telunas:open-bot-control', handleOpenBotControl);
+        };
+    }, [isAdmin]);
 
     const isDashboard = activePage === 'dashboard';
     const isMap = activePage === 'map';
@@ -543,7 +557,10 @@ export function LeanHeader({
                             return isAdmin ? (
                                 <button
                                     type="button"
-                                    onClick={() => setBotControlModalOpen(true)}
+                                    onClick={() => {
+                                        setBotControlInitialTab('status');
+                                        setBotControlModalOpen(true);
+                                    }}
                                     className={`h-8 hidden sm:flex items-center gap-1.5 px-2.5 rounded-lg border text-xs font-medium transition-colors duration-150 cursor-pointer shrink-0 ${adminToneClass}`}
                                     title={adminTitle}
                                 >
@@ -711,6 +728,7 @@ export function LeanHeader({
                         onOpenChange={setBotControlModalOpen}
                         botStatus={botStatus}
                         onRefreshStatus={() => fetchBotStatusShared({ force: true })}
+                        initialTab={botControlInitialTab}
                         botVersion="v2"
                     />
                 </Suspense>

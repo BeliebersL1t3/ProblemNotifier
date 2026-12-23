@@ -19,6 +19,12 @@ import {
     Strikethrough,
     RefreshCw,
 } from 'lucide-react';
+import {
+    getCachedBotStatus,
+    subscribeBotStatus,
+    fetchBotStatusShared,
+} from '@/services/botStatusCache';
+import { BotOfflinePromptModal } from '@/Components/CampusFix/BotOfflinePromptModal';
 
 /**
  * Mirrors backend WhatsAppTemplateService::renderBody 1:1 for instant live preview.
@@ -166,6 +172,8 @@ export function WhatsAppTemplatesTab({ isDark, lang, showToast }) {
     const [resetting, setResetting] = useState(false);
     const [resettingAll, setResettingAll] = useState(false);
     const [sendingTest, setSendingTest] = useState(false);
+    const [botStatus, setBotStatus] = useState(() => getCachedBotStatus());
+    const [botOfflineModalOpen, setBotOfflineModalOpen] = useState(false);
 
     const textareaRef = useRef(null);
 
@@ -201,6 +209,20 @@ export function WhatsAppTemplatesTab({ isDark, lang, showToast }) {
     useEffect(() => {
         fetchTemplates();
     }, [fetchTemplates]);
+
+    useEffect(() => {
+        const cached = getCachedBotStatus();
+        if (cached) {
+            setBotStatus(cached);
+        }
+        const unsubscribe = subscribeBotStatus((data) => {
+            setBotStatus(data);
+        });
+        fetchBotStatusShared({ force: false }).then((data) => {
+            if (data) setBotStatus(data);
+        });
+        return () => unsubscribe();
+    }, []);
 
     const selectedTemplate = useMemo(
         () => templates.find((t) => t.key === selectedKey) || null,
@@ -434,7 +456,7 @@ export function WhatsAppTemplatesTab({ isDark, lang, showToast }) {
         }
     };
 
-    const handleTestSend = async () => {
+    const executeTestSend = useCallback(async () => {
         if (!selectedTemplate) return;
         setSendingTest(true);
         try {
@@ -443,6 +465,10 @@ export function WhatsAppTemplatesTab({ isDark, lang, showToast }) {
             });
             if (res.data?.success) {
                 showToast?.(res.data.message);
+            } else if (res.data?.bot_offline) {
+                const fresh = await fetchBotStatusShared({ force: true });
+                setBotStatus(fresh);
+                setBotOfflineModalOpen(true);
             } else {
                 showToast?.(res.data?.message || (isEn ? 'Failed sending test message.' : 'Gagal mengirim tes pesan WA.'), true);
             }
@@ -452,6 +478,23 @@ export function WhatsAppTemplatesTab({ isDark, lang, showToast }) {
         } finally {
             setSendingTest(false);
         }
+    }, [selectedTemplate, draftBody, showToast, isEn]);
+
+    const handleTestSend = async () => {
+        if (!selectedTemplate) return;
+        setSendingTest(true);
+        try {
+            const latestBotStatus = await fetchBotStatusShared({ force: true });
+            setBotStatus(latestBotStatus);
+            if (!latestBotStatus?.connected) {
+                setSendingTest(false);
+                setBotOfflineModalOpen(true);
+                return;
+            }
+        } catch (err) {
+            console.error('[WhatsAppTemplatesTab] Failed checking bot status before test send:', err);
+        }
+        await executeTestSend();
     };
 
     if (loading) {
@@ -917,11 +960,15 @@ export function WhatsAppTemplatesTab({ isDark, lang, showToast }) {
                                 onClick={handleTestSend}
                                 disabled={sendingTest || !adminPhone}
                                 title={
-                                    adminPhone
-                                        ? `${isEn ? 'Send test message to' : 'Kirim contoh pesan ke'} +${adminPhone}`
-                                        : isEn
+                                    !adminPhone
+                                        ? isEn
                                             ? 'Set your WhatsApp number in Profile first'
                                             : 'Atur nomor WA Anda di halaman Profil terlebih dahulu'
+                                        : botStatus !== null && !botStatus.connected
+                                            ? isEn
+                                                ? 'WA Bot is offline — click to start the bot and send test'
+                                                : 'Bot WA sedang mati — klik untuk menyalakan bot dan kirim tes'
+                                            : `${isEn ? 'Send test message to' : 'Kirim contoh pesan ke'} +${adminPhone}`
                                 }
                                 className={`inline-flex items-center justify-center gap-1.5 px-3 py-2 rounded-xl text-xs font-semibold border transition-colors cursor-pointer disabled:opacity-40 disabled:cursor-not-allowed sm:ml-auto ${
                                     isDark
@@ -931,6 +978,12 @@ export function WhatsAppTemplatesTab({ isDark, lang, showToast }) {
                             >
                                 {sendingTest ? <Loader2 className="h-3.5 w-3.5 animate-spin" /> : <Send className="h-3.5 w-3.5" />}
                                 <span>{isEn ? 'Send Test to My WA' : 'Kirim Tes ke WA Saya'}</span>
+                                {adminPhone && botStatus !== null && !botStatus.connected && (
+                                    <span
+                                        className="w-2 h-2 rounded-full bg-rose-500 shrink-0"
+                                        aria-hidden="true"
+                                    />
+                                )}
                             </button>
                         </div>
 
@@ -1066,6 +1119,16 @@ export function WhatsAppTemplatesTab({ isDark, lang, showToast }) {
                     </div>
                 ) : null}
             </div>
+
+            <BotOfflinePromptModal
+                open={botOfflineModalOpen}
+                onOpenChange={setBotOfflineModalOpen}
+                botStatus={botStatus}
+                isDark={isDark}
+                lang={lang}
+                recipientLabel={adminPhone ? `+${adminPhone}` : ''}
+                onBotReadyAndContinue={executeTestSend}
+            />
         </div>
     );
 }
