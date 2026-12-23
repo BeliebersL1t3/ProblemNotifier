@@ -1286,6 +1286,24 @@ app.post(['/shutdown', '/api/shutdown'], (req, res) => {
     }, 500);
 });
 
+app.post(['/sync-departments', '/api/sync-departments'], async (req, res) => {
+    try {
+        await syncDepartmentsCatalog();
+        let groupSync = null;
+        if (isWhatsAppConnected() && globalSock) {
+            groupSync = await syncCommunityGroups(globalSock);
+        }
+        return res.json({
+            success: true,
+            departmentsCount: OFFICIAL_DEPARTMENTS.length,
+            groupSync,
+        });
+    } catch (err) {
+        console.warn('[Departments Sync API] Error:', err.message);
+        return res.status(500).json({ success: false, error: err.message });
+    }
+});
+
 app.get(['/cleanup-stats', '/api/cleanup-stats'], (req, res) => {
     try {
         const stats = getAuthFolderStats(AUTH_DIR);
@@ -1318,7 +1336,11 @@ async function startBot() {
         console.log(`[HTTP Server V2] Listening on port ${BOT_PORT}`);
     });
 
+    await syncDepartmentsCatalog();
     await syncStaffDirectory();
+    setInterval(() => {
+        syncDepartmentsCatalog();
+    }, 10 * 60 * 1000);
     await startSock();
 }
 

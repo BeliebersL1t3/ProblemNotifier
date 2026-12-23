@@ -16,6 +16,8 @@ return [
     |
     */
 
+    'public_url' => env('TAILSCALE_URL', env('APP_PUBLIC_URL', 'https://msi.taile8cc1e.ts.net')),
+
     'restrict_wifi' => env('RESTRICT_TELUNAS_WIFI', false),
 
     'allowed_ips' => env('TELUNAS_WIFI_IPS', 'auto'),

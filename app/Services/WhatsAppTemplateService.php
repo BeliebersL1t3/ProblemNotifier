@@ -43,7 +43,7 @@ class WhatsAppTemplateService
     }
 
     /**
-     * Central registry of all 39 active WhatsApp message templates.
+     * Central registry of all 41 active WhatsApp message templates.
      *
      * @return array<string, array<string, mixed>>
      */
@@ -433,9 +433,45 @@ class WhatsAppTemplateService
                     . "👤 *Dihapus Oleh:* {{deleted_by}} (Admin)\n"
                     . "📝 *Alasan:* \"{{deletion_reason}}\"",
             ],
+            'reporter_reopened' => [
+                'category'       => 'reporter_dm',
+                'name_id'        => 'Laporan Dibuka Kembali',
+                'name_en'        => 'Report Reopened',
+                'description_id' => 'Dikirim ke pelapor saat tiket selesai dibuka kembali (Reopen).',
+                'description_en' => 'Sent to reporter when a resolved ticket is reopened.',
+                'recipient_id'   => 'Pelapor (DM)',
+                'recipient_en'   => 'Reporter (DM)',
+                'can_disable'    => true,
+                'required_vars'  => [],
+                'variables'      => [
+                    ['key' => 'reporter_name', 'label' => 'Nama Pelapor', 'sample' => 'Budi Santoso'],
+                    ['key' => 'title', 'label' => 'Judul Masalah', 'sample' => 'AC kamar tidak dingin'],
+                    ['key' => 'location', 'label' => 'Lokasi', 'sample' => 'Villa Terapung 01'],
+                    ['key' => 'issue_code', 'label' => 'Kode Tiket', 'sample' => 'ENG-261223-401'],
+                    ['key' => 'target_department', 'label' => 'Dept Penangan', 'sample' => 'Engineer'],
+                    ['key' => 'reopen_count', 'label' => 'Pengulangan ke-', 'sample' => '1'],
+                    ['key' => 'actor_name', 'label' => 'Dibuka Oleh', 'sample' => 'Phillip'],
+                    ['key' => 'actor_dept', 'label' => 'Dept Pembuka', 'sample' => 'Admin'],
+                    ['key' => 'reason', 'label' => 'Alasan Reopen', 'sample' => 'Masalah kambuh kembali setelah 2 jam'],
+                    ['key' => 'link', 'label' => 'Link Tiket', 'sample' => $sampleLink],
+                    ['key' => 'map_link', 'label' => 'Link Peta', 'sample' => $sampleMap, 'optional' => true],
+                ],
+                'default_body'   => "🔁 *Laporan Dibuka Kembali ({{reopen_count}}x) - Telunas Tracker*\n\n"
+                    . "Halo *{{reporter_name}}*,\n"
+                    . "Tiket laporan Anda yang sebelumnya selesai telah *dibuka kembali* (status kembali *Open*):\n\n"
+                    . "📌 *Masalah:* {{title}}\n"
+                    . "📍 *Lokasi:* {{location}}\n"
+                    . "🏷️ *Kode Tiket:* #{{issue_code}}\n"
+                    . "🏢 *Departemen Penangan:* {{target_department}}\n"
+                    . "👤 *Dibuka Oleh:* {{actor_name}} ({{actor_dept}})\n"
+                    . "📝 *Alasan:* \"{{reason}}\"\n\n"
+                    . "Tim {{target_department}} akan segera menindaklanjuti kembali laporan Anda.\n\n"
+                    . "🔗 *Pantau Tiket:* {{link}}"
+                    . "{{#map_link}}\n🗺️ *Lihat di Peta:* {{map_link}}{{/map_link}}",
+            ],
 
             // ══════════════════════════════════════════════════════════════════
-            // 2. BROADCAST GRUP WA (14 template)
+            // 2. BROADCAST GRUP WA (15 template)
             // ══════════════════════════════════════════════════════════════════
             'group_created' => [
                 'category'       => 'group_broadcast',
@@ -882,6 +918,42 @@ class WhatsAppTemplateService
                     . "• *Dihapus Oleh:* {{deleted_by}} (Admin)\n"
                     . "• *Alasan Penghapusan:* \"{{deletion_reason}}\"\n\n"
                     . "🔎 *Audit Log:* {{audit_url}}",
+            ],
+            'group_reopened' => [
+                'category'       => 'group_broadcast',
+                'name_id'        => 'Tiket Dibuka Kembali',
+                'name_en'        => 'Ticket Reopened',
+                'description_id' => 'Dikirim ke Grup Utama, Lokasi, dan Departemen penangan saat tiket selesai dibuka kembali.',
+                'description_en' => 'Broadcast to General, Location, and Dept groups when a resolved ticket is reopened.',
+                'recipient_id'   => 'Grup Utama, Lokasi & Dept',
+                'recipient_en'   => 'General, Location & Dept',
+                'can_disable'    => true,
+                'required_vars'  => [],
+                'variables'      => [
+                    ['key' => 'issue_code', 'label' => 'Kode Tiket', 'sample' => 'ENG-261223-401'],
+                    ['key' => 'title', 'label' => 'Judul Masalah', 'sample' => 'AC kamar tidak dingin'],
+                    ['key' => 'location', 'label' => 'Lokasi', 'sample' => 'Villa Terapung 01'],
+                    ['key' => 'target_department', 'label' => 'Dept Penangan', 'sample' => 'Engineer'],
+                    ['key' => 'reporter_name', 'label' => 'Nama Pelapor', 'sample' => 'Budi Santoso'],
+                    ['key' => 'reporter_dept', 'label' => 'Dept Pelapor', 'sample' => 'Front Office', 'optional' => true],
+                    ['key' => 'reopen_count', 'label' => 'Pengulangan ke-', 'sample' => '1'],
+                    ['key' => 'actor_name', 'label' => 'Dibuka Oleh', 'sample' => 'Phillip'],
+                    ['key' => 'actor_dept', 'label' => 'Dept Pembuka', 'sample' => 'Admin'],
+                    ['key' => 'reason', 'label' => 'Alasan Reopen', 'sample' => 'Masalah kambuh kembali setelah 2 jam'],
+                    ['key' => 'link', 'label' => 'Link Tiket', 'sample' => $sampleLink],
+                    ['key' => 'map_link', 'label' => 'Link Peta', 'sample' => $sampleMap, 'optional' => true],
+                ],
+                'default_body'   => "🔁 *TIKET DIBUKA KEMBALI (REOPEN {{reopen_count}}x)* 🔁\n\n"
+                    . "• *ID Tiket:* #{{issue_code}}\n"
+                    . "• *Masalah:* {{title}}\n"
+                    . "• *Lokasi:* {{location}}\n"
+                    . "• *Departemen Penangan:* {{target_department}}\n"
+                    . "• *Pelapor:* {{reporter_name}}{{#reporter_dept}} ({{reporter_dept}}){{/reporter_dept}}\n"
+                    . "• *Dibuka Oleh:* {{actor_name}} ({{actor_dept}})\n"
+                    . "• *Alasan Reopen:* \"{{reason}}\"\n"
+                    . "• *Status Terkini:* 🕒 Open (Perlu Ditindaklanjuti Kembali)\n\n"
+                    . "🔗 *Buka Tiket:* {{link}}"
+                    . "{{#map_link}}\n🗺️ *Buka di Peta:* {{map_link}}{{/map_link}}",
             ],
 
             // ══════════════════════════════════════════════════════════════════

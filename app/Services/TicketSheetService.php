@@ -19,8 +19,7 @@ class TicketSheetService
 
     public function __construct()
     {
-        $this->spreadsheetId = (string) (config('services.google.tickets_spreadsheet_id') 
-            ?: env('GOOGLE_TICKETS_SPREADSHEET_ID', ''));
+        $this->spreadsheetId = (string) config('services.google.tickets_spreadsheet_id', '');
     }
 
     /**

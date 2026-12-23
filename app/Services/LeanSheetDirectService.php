@@ -33,8 +33,7 @@ class LeanSheetDirectService
 
     public function __construct()
     {
-        $this->spreadsheetId = (string) (config('services.google.lean_spreadsheet_id')
-            ?: env('GOOGLE_LEAN_SPREADSHEET_ID', '1hF2X6DrcWvOv4h77T_B4pmcNklO2-Zq2CzAiAR-UYIg'));
+        $this->spreadsheetId = (string) config('services.google.lean_spreadsheet_id', '1hF2X6DrcWvOv4h77T_B4pmcNklO2-Zq2CzAiAR-UYIg');
     }
 
     /**

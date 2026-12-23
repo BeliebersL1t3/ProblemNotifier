@@ -57,8 +57,8 @@ class EmployeeSheetService
             }
         }
 
-        $fromConfig = config('services.google.employee_spreadsheet_id') ?: env('GOOGLE_EMPLOYEE_SPREADSHEET_ID');
-        return !empty($fromConfig) ? trim($fromConfig) : null;
+        $fromConfig = config('services.google.employee_spreadsheet_id');
+        return !empty($fromConfig) ? trim((string) $fromConfig) : null;
     }
 
     /**

@@ -1857,8 +1857,9 @@ class LeanController extends Controller
         $actorName = $user->staff_name ?: $user->name;
         $actorDept = self::normalizeDepartment((string) $user->department) ?: ($issue->target_departments[0] ?? 'Umum');
         $errorResp = null;
+        $reopenLogId = null;
 
-        $issue = DB::transaction(function () use ($request, $issue, $user, $actorName, $actorDept, $reason, &$errorResp) {
+        $issue = DB::transaction(function () use ($request, $issue, $user, $actorName, $actorDept, $reason, &$errorResp, &$reopenLogId) {
             $locked = LeanIssue::whereKey($issue->id)->lockForUpdate()->firstOrFail();
             if ($locked->status !== 'resolved') {
                 $errorResp = $this->actionErrorResponse($request, 'Hanya tiket berstatus Resolved (Selesai) yang dapat dibuka kembali.', 422);
@@ -1893,7 +1894,7 @@ class LeanController extends Controller
             $locked->resolution_image_url = null;
             $locked->resetProgressTimer();
 
-            $locked->addProgressLog(
+            $reopenLogId = $locked->addProgressLog(
                 'reopen',
                 $actorName,
                 $actorDept,
@@ -1936,6 +1937,10 @@ class LeanController extends Controller
         }
 
         $this->syncIssueToSheets($issue, 'reopen');
+
+        $reopenCount = (int) $issue->reopen_count;
+        $this->notifyReporterReopened($issue, $actorName, $actorDept, $reason, $reopenCount, $reopenLogId);
+        $this->notifyGroupsReopened($issue, $actorName, $actorDept, $reason, $reopenCount);
 
         return $this->actionSuccessResponse($request, $issue, "Tiket #{$issueCode} berhasil dibuka kembali (Reopen #{$issue->reopen_count}).");
     }
@@ -4741,6 +4746,101 @@ class LeanController extends Controller
         }
 
         return $this->sendOrQueueReporterNotification($issue, $progressLogId, 'deleted', $message);
+    }
+
+    /**
+     * Dispatch direct WhatsApp DM to reporter when a resolved ticket is reopened.
+     */
+    protected function notifyReporterReopened(
+        LeanIssue $issue,
+        string $actorName,
+        string $actorDept,
+        string $reason,
+        int $reopenCount,
+        ?string $progressLogId = null
+    ): bool {
+        $reporterPhone = $this->resolveIssueReporterPhone($issue);
+        if (empty($reporterPhone)) {
+            return false;
+        }
+
+        $issueCode = self::formatIssueCode($issue);
+        $tailscaleLink = TicketNotificationService::getTailscaleAppUrl("/lapangan?focus={$issueCode}");
+        $mapUrl = self::formatIssueMapUrl($issue);
+        $targetDepts = is_array($issue->target_departments) ? $issue->target_departments : [];
+        $deptDisplay = self::formatDepartmentList($targetDepts);
+        $actorDeptDisplay = self::formatDepartmentDisplay($actorDept);
+
+        $message = WhatsAppTemplateService::render('reporter_reopened', [
+            'reporter_name'     => (string) $issue->reporter_name,
+            'title'             => (string) $issue->title,
+            'location'          => (string) ($issue->location ?: '-'),
+            'issue_code'        => $issueCode,
+            'target_department' => $deptDisplay,
+            'reopen_count'      => (string) $reopenCount,
+            'actor_name'        => $actorName,
+            'actor_dept'        => $actorDeptDisplay,
+            'reason'            => $reason,
+            'link'              => $tailscaleLink,
+            'map_link'          => $mapUrl,
+        ]);
+
+        if ($message === null) {
+            return false;
+        }
+
+        return $this->sendOrQueueReporterNotification($issue, $progressLogId, 'reopened', $message);
+    }
+
+    /**
+     * Broadcast WhatsApp notification to General, Location, and assigned Dept groups when a ticket is reopened.
+     */
+    protected function notifyGroupsReopened(
+        LeanIssue $issue,
+        string $actorName,
+        string $actorDept,
+        string $reason,
+        int $reopenCount
+    ): void {
+        $issueCode = self::formatIssueCode($issue);
+        $tailscaleLink = TicketNotificationService::getTailscaleAppUrl("/lapangan?focus={$issueCode}");
+        $mapUrl = self::formatIssueMapUrl($issue);
+        $targetDepts = is_array($issue->target_departments) ? $issue->target_departments : [];
+        $deptDisplay = self::formatDepartmentList($targetDepts);
+        $actorDeptDisplay = self::formatDepartmentDisplay($actorDept);
+        $reporterDeptDisplay = $issue->reporter_dept ? self::formatDepartmentDisplay($issue->reporter_dept) : '';
+
+        $message = WhatsAppTemplateService::render('group_reopened', [
+            'issue_code'        => $issueCode,
+            'title'             => (string) $issue->title,
+            'location'          => (string) ($issue->location ?: '-'),
+            'target_department' => $deptDisplay,
+            'reporter_name'     => (string) $issue->reporter_name,
+            'reporter_dept'     => $reporterDeptDisplay,
+            'reopen_count'      => (string) $reopenCount,
+            'actor_name'        => $actorName,
+            'actor_dept'        => $actorDeptDisplay,
+            'reason'            => $reason,
+            'link'              => $tailscaleLink,
+            'map_link'          => $mapUrl,
+        ]);
+
+        if ($message === null) {
+            return;
+        }
+
+        try {
+            TicketNotificationService::sendWhatsAppGroup([
+                'message'         => $message,
+                'departments'     => $targetDepts,
+                'location'        => $issue->location,
+                'includeLocation' => true,
+                'includeGeneral'  => true,
+                'departmentOnly'  => false,
+            ]);
+        } catch (\Throwable $t) {
+            Log::warning("Failed to send WhatsApp group reopen notice: " . $t->getMessage());
+        }
     }
 
     protected function notifyGroupsClaimed(LeanIssue $issue, string $workersStr, string $dept, bool $wasPending = false, string $note = ''): void

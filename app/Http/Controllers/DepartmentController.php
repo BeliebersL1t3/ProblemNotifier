@@ -7,6 +7,7 @@ use App\Models\LeanIssue;
 use App\Models\User;
 use App\Models\UserAuditLog;
 use App\Services\DepartmentService;
+use App\Services\TicketNotificationService;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Cache;
@@ -209,6 +210,12 @@ class DepartmentController extends Controller
         Cache::forget('active_staff_roster');
         Cache::forget('archived_staff_names');
         Cache::forget('lean_staff_directory_payload');
+
+        if (!app()->runningUnitTests()) {
+            app()->terminating(static function () {
+                TicketNotificationService::triggerBotDepartmentSync();
+            });
+        }
     }
 
     /**

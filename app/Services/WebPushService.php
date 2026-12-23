@@ -182,7 +182,7 @@ class WebPushService
         $isAllDepts = in_array('ALL', $deptList, true) || empty($deptList);
         $deptSet = array_map('mb_strtolower', $deptList);
 
-        $notifyActor = $forceNotifyActor || env('WEBPUSH_NOTIFY_ACTOR', true);
+        $notifyActor = $forceNotifyActor || (bool) config('services.webpush.notify_actor', true);
 
         $userIds = User::select(['id', 'role', 'department', 'permissions', 'is_active', 'approval_status'])
             ->get()
