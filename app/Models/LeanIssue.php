@@ -258,13 +258,22 @@ class LeanIssue extends Model
      */
     public function closeActivePendingWindow(string $endedBy, string $endedVia, ?\Illuminate\Support\Carbon $at = null, ?string $closeReason = null): int
     {
-        if ($this->status !== 'pending' || !$this->pending_since) {
+        if ($this->status !== 'pending') {
+            return 0;
+        }
+
+        $anchor = $this->pending_since
+            ?: ($this->last_progress_at
+                ?: ($this->updated_at
+                    ?: ($this->claimed_at ?: $this->created_at)));
+
+        if (!$anchor) {
             return 0;
         }
 
         $tz = config('app.timezone', 'UTC');
         $end = ($at ?? now($tz))->copy()->setTimezone($tz);
-        $start = $this->pending_since->copy()->setTimezone($tz);
+        $start = $anchor->copy()->setTimezone($tz);
         $mins = (int) max(0, round($start->diffInSeconds($end, false) / 60));
 
         $this->total_pending_minutes = (int) ($this->total_pending_minutes ?? 0) + $mins;
