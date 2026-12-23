@@ -1446,35 +1446,107 @@ export default function IssueDetailModal({
                             );
                         })()}
 
-                        {/* Foto Bukti */}
-                        {visibleColumns.photo && activeDetailIssue.image_url && (
-                            <div className="space-y-1.5">
-                                <span className={`text-xs font-bold flex items-center gap-1 ${isDark ? 'text-slate-300' : 'text-slate-700'}`}>
-                                    <Camera className={`w-3.5 h-3.5 ${isDark ? 'text-emerald-400' : 'text-emerald-600'}`} />
-                                    {isEn ? 'Attached Issue Photo:' : 'Lampiran Foto Masalah:'}
-                                </span>
-                                <div
-                                    onClick={() => setLightboxImage(activeDetailIssue.image_url)}
-                                    className={`relative rounded-xl overflow-hidden border cursor-pointer group max-h-56 flex items-center justify-center ${
-                                        isDark ? 'border-slate-700 bg-black/40' : 'border-slate-300 bg-slate-100'
-                                    }`}
-                                    title={isEn ? 'Click to enlarge photo' : 'Klik untuk perbesar foto'}
-                                >
-                                    <ImageWithSkeleton
-                                        src={activeDetailIssue.image_url}
-                                        alt={isEn ? 'Photo proof' : 'Bukti'}
-                                        isDark={isDark}
-                                        containerClassName="w-full"
-                                        className="max-h-56 w-full object-cover group-hover:scale-105 transition-transform"
-                                    />
-                                    <div className="absolute inset-0 bg-black/30 opacity-0 group-hover:opacity-100 transition-opacity flex items-center justify-center">
-                                        <span className="text-xs font-bold text-white bg-black/70 px-3 py-1.5 rounded-lg flex items-center gap-1.5">
-                                            <Eye className="w-4 h-4" /> {isEn ? 'Click to Enlarge' : 'Klik untuk Perbesar'}
-                                        </span>
-                                    </div>
+                        {/* Foto Bukti (Sebelum & Sesudah Side-by-Side) */}
+                        {visibleColumns.photo && (() => {
+                            const beforeUrl = activeDetailIssue.image_url || null;
+                            const afterUrl = cycleView?.isHistoricalCycle
+                                ? (cycleView.archivedResolutionEntry?.previous_resolution_image_url || null)
+                                : (activeDetailIssue.resolution_image_url || null);
+                            if (!beforeUrl && !afterUrl) return null;
+
+                            const hasBoth = Boolean(beforeUrl && afterUrl);
+                            const headingText = hasBoth
+                                ? (isEn ? 'Before & After Photos:' : 'Foto Sebelum & Sesudah:')
+                                : afterUrl
+                                ? (isEn ? 'Resolution Proof Photo:' : 'Foto Bukti Penyelesaian:')
+                                : (isEn ? 'Attached Issue Photo:' : 'Lampiran Foto Masalah:');
+
+                            return (
+                                <div className="space-y-1.5">
+                                    <span className={`text-xs font-bold flex items-center gap-1 ${isDark ? 'text-slate-300' : 'text-slate-700'}`}>
+                                        <Camera className={`w-3.5 h-3.5 ${isDark ? 'text-emerald-400' : 'text-emerald-600'}`} />
+                                        {headingText}
+                                    </span>
+                                    {hasBoth ? (
+                                        <div className="grid grid-cols-2 gap-2">
+                                            <div
+                                                onClick={() => setLightboxImage({ beforeUrl, afterUrl, active: 'before' })}
+                                                className={`relative rounded-xl overflow-hidden border cursor-pointer group h-40 sm:h-48 flex items-center justify-center ${
+                                                    isDark ? 'border-slate-700 bg-black/40' : 'border-slate-300 bg-slate-100'
+                                                }`}
+                                                title={isEn ? 'Click to enlarge Before photo' : 'Klik untuk perbesar foto Sebelum'}
+                                            >
+                                                <ImageWithSkeleton
+                                                    src={beforeUrl}
+                                                    alt={isEn ? 'Before photo' : 'Foto Sebelum'}
+                                                    isDark={isDark}
+                                                    containerClassName="w-full h-full"
+                                                    className="w-full h-full object-cover group-hover:scale-105 transition-transform"
+                                                />
+                                                <div className="absolute inset-x-0 bottom-0 bg-gradient-to-t from-black/65 via-black/15 to-transparent p-2 pointer-events-none">
+                                                    <span className="text-[10.5px] font-bold text-white keep-white bg-black/60 px-2 py-0.5 rounded-md inline-flex items-center gap-1">
+                                                        <Eye className="w-3 h-3 shrink-0" />
+                                                        <span>{isEn ? 'Before' : 'Sebelum'}</span>
+                                                    </span>
+                                                </div>
+                                            </div>
+                                            <div
+                                                onClick={() => setLightboxImage({ beforeUrl, afterUrl, active: 'after' })}
+                                                className={`relative rounded-xl overflow-hidden border border-emerald-500/55 cursor-pointer group h-40 sm:h-48 flex items-center justify-center ${
+                                                    isDark ? 'bg-black/40' : 'bg-emerald-50/40'
+                                                }`}
+                                                title={isEn ? 'Click to enlarge After photo' : 'Klik untuk perbesar foto Sesudah'}
+                                            >
+                                                <ImageWithSkeleton
+                                                    src={afterUrl}
+                                                    alt={isEn ? 'After resolution photo' : 'Foto Sesudah'}
+                                                    isDark={isDark}
+                                                    containerClassName="w-full h-full"
+                                                    className="w-full h-full object-cover group-hover:scale-105 transition-transform"
+                                                />
+                                                <div className="absolute inset-x-0 bottom-0 bg-gradient-to-t from-black/65 via-black/15 to-transparent p-2 pointer-events-none">
+                                                    <span className="text-[10.5px] font-bold text-white keep-white bg-emerald-600/90 px-2 py-0.5 rounded-md inline-flex items-center gap-1">
+                                                        <CheckCircle2 className="w-3 h-3 shrink-0" />
+                                                        <span>{isEn ? 'After' : 'Sesudah'}</span>
+                                                    </span>
+                                                </div>
+                                            </div>
+                                        </div>
+                                    ) : (
+                                        <div
+                                            onClick={() => setLightboxImage({ beforeUrl, afterUrl, active: afterUrl ? 'after' : 'before' })}
+                                            className={`relative rounded-xl overflow-hidden border cursor-pointer group max-h-56 flex items-center justify-center ${
+                                                afterUrl
+                                                    ? 'border-emerald-500/55'
+                                                    : isDark ? 'border-slate-700 bg-black/40' : 'border-slate-300 bg-slate-100'
+                                            }`}
+                                            title={isEn ? 'Click to enlarge photo' : 'Klik untuk perbesar foto'}
+                                        >
+                                            <ImageWithSkeleton
+                                                src={beforeUrl || afterUrl}
+                                                alt={afterUrl ? (isEn ? 'Resolution proof' : 'Bukti Penyelesaian') : (isEn ? 'Photo proof' : 'Bukti')}
+                                                isDark={isDark}
+                                                containerClassName="w-full"
+                                                className="max-h-56 w-full object-cover group-hover:scale-105 transition-transform"
+                                            />
+                                            {afterUrl && (
+                                                <div className="absolute inset-x-0 bottom-0 bg-gradient-to-t from-black/65 via-black/15 to-transparent p-2 pointer-events-none">
+                                                    <span className="text-[10.5px] font-bold text-white keep-white bg-emerald-600/90 px-2 py-0.5 rounded-md inline-flex items-center gap-1">
+                                                        <CheckCircle2 className="w-3 h-3 shrink-0" />
+                                                        <span>{isEn ? 'After' : 'Sesudah'}</span>
+                                                    </span>
+                                                </div>
+                                            )}
+                                            <div className="absolute inset-0 bg-black/30 opacity-0 group-hover:opacity-100 transition-opacity flex items-center justify-center">
+                                                <span className="text-xs font-bold text-white bg-black/70 px-3 py-1.5 rounded-lg flex items-center gap-1.5">
+                                                    <Eye className="w-4 h-4" /> {isEn ? 'Click to Enlarge' : 'Klik untuk Perbesar'}
+                                                </span>
+                                            </div>
+                                        </div>
+                                    )}
                                 </div>
-                            </div>
-                        )}
+                            );
+                        })()}
 
                         {/* Arsip Penyelesaian Siklus Sebelumnya (saat melihat Laporan Awal atau Pengulangan lama) */}
                         {visibleColumns.status && cycleView?.isHistoricalCycle && cycleView.archivedResolutionEntry && (() => {
@@ -1484,7 +1556,6 @@ export default function IssueDetailModal({
                                 arch.previous_resolved_by_name ||
                                 arch.previous_resolved_at ||
                                 arch.previous_resolution_note ||
-                                arch.previous_resolution_image_url ||
                                 prevWorkers.length > 0
                             );
                             if (!hasAnyArchive) return null;
@@ -1543,22 +1614,6 @@ export default function IssueDetailModal({
                                                 {arch.previous_resolution_note && (
                                                     <p className="italic opacity-90">"{arch.previous_resolution_note}"</p>
                                                 )}
-                                            </div>
-                                        )}
-
-                                        {arch.previous_resolution_image_url && (
-                                            <div
-                                                onClick={() => setLightboxImage(arch.previous_resolution_image_url)}
-                                                className="relative rounded-lg overflow-hidden border border-emerald-500/30 cursor-pointer max-h-40 flex items-center justify-center bg-black/40"
-                                                title={isEn ? 'Click to enlarge archived resolution photo' : 'Klik untuk perbesar foto bukti selesai arsip'}
-                                            >
-                                                <ImageWithSkeleton
-                                                    src={arch.previous_resolution_image_url}
-                                                    alt={isEn ? 'Archived resolution proof' : 'Bukti Penyelesaian Arsip'}
-                                                    isDark={isDark}
-                                                    containerClassName="w-full"
-                                                    className="max-h-40 w-full object-cover"
-                                                />
                                             </div>
                                         )}
                                     </div>
@@ -1676,21 +1731,6 @@ export default function IssueDetailModal({
                                                 </p>
                                                 {activeDetailIssue.resolution_note && (
                                                     <p className="text-[11px] italic">"{activeDetailIssue.resolution_note}"</p>
-                                                )}
-                                                {activeDetailIssue.resolution_image_url && (
-                                                    <div
-                                                        onClick={() => setLightboxImage(activeDetailIssue.resolution_image_url)}
-                                                        className="relative rounded-lg overflow-hidden border border-emerald-500/30 cursor-pointer max-h-40 flex items-center justify-center bg-black/40"
-                                                        title={isEn ? 'Click to enlarge resolution photo' : 'Klik untuk perbesar foto bukti selesai'}
-                                                    >
-                                                        <ImageWithSkeleton
-                                                            src={activeDetailIssue.resolution_image_url}
-                                                            alt={isEn ? 'Resolution proof' : 'Bukti Penyelesaian'}
-                                                            isDark={isDark}
-                                                            containerClassName="w-full"
-                                                            className="max-h-40 w-full object-cover"
-                                                        />
-                                                    </div>
                                                 )}
                                             </div>
                                         )}

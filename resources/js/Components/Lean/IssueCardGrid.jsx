@@ -335,87 +335,190 @@ export default function IssueCardGrid({
                                     </div>
                                 )}
 
-                                {/* Photo Thumbnail Preview (Landscape with View Badge or Subtle Empty Placeholder) */}
-                                {visibleColumns.photo && (
-                                    <div className="pt-0.5 flex-1 flex flex-col">
-                                        {issue.image_url ? (
-                                            <div
-                                                onClick={(e) => {
-                                                    e.stopPropagation();
-                                                    setLightboxImage(issue.image_url);
-                                                }}
-                                                className={
-                                                    isOriginalPhotoMode
-                                                        ? `group/img relative flex-1 rounded-lg overflow-hidden border border-slate-300 dark:border-slate-700/60 w-full flex items-center justify-center shadow-xs ${
-                                                              isDark ? 'bg-slate-950/75' : 'bg-slate-100/90'
-                                                          }`
-                                                        : `group/img relative flex-1 rounded-lg overflow-hidden border border-slate-300 dark:border-slate-700/60 w-full bg-slate-950/50 block shadow-xs ${
-                                                              isCompactCard ? 'min-h-[6rem]' : 'min-h-[8rem]'
-                                                          }`
-                                                }
-                                            >
-                                                {isOriginalPhotoMode ? (
-                                                    <ImageWithSkeleton
-                                                        src={issue.image_url}
-                                                        alt={isEn ? 'Issue Evidence' : 'Bukti Masalah'}
-                                                        isDark={isDark}
-                                                        containerClassName="w-full flex items-center justify-center"
-                                                        className="w-full h-auto max-h-[420px] object-contain"
-                                                    />
-                                                ) : (
-                                                    <div className="absolute inset-0">
-                                                        <ImageWithSkeleton
-                                                            src={issue.image_url}
-                                                            alt={isEn ? 'Issue Evidence' : 'Bukti Masalah'}
-                                                            isDark={isDark}
-                                                            containerClassName="w-full h-full"
-                                                            className="w-full h-full object-cover"
-                                                        />
-                                                    </div>
-                                                )}
+                                {/* Photo Thumbnail Preview (Before / After Side-by-Side or Single Photo / Empty Placeholder) */}
+                                {visibleColumns.photo && (() => {
+                                    const beforeUrl = issue.image_url || null;
+                                    const afterUrl = issue.resolution_image_url || null;
+                                    const openPhotoLightbox = (e, active) => {
+                                        e.stopPropagation();
+                                        setLightboxImage({ beforeUrl, afterUrl, active });
+                                    };
+
+                                    if (beforeUrl && afterUrl) {
+                                        return (
+                                            <div className={`pt-0.5 flex-1 grid gap-1.5 ${
+                                                isOriginalPhotoMode ? 'grid-cols-1 sm:grid-cols-2' : 'grid-cols-2'
+                                            }`}>
+                                                {/* Before Photo */}
                                                 <div
+                                                    onClick={(e) => openPhotoLightbox(e, 'before')}
                                                     className={
                                                         isOriginalPhotoMode
-                                                            ? 'absolute inset-x-0 bottom-0 bg-gradient-to-t from-black/60 via-black/15 to-transparent flex items-end justify-between p-2 pointer-events-none'
-                                                            : 'absolute inset-0 bg-gradient-to-t from-black/60 via-transparent to-transparent flex items-end justify-between p-2 pointer-events-none'
+                                                            ? `group/img relative rounded-lg overflow-hidden border border-slate-300 dark:border-slate-700/60 w-full flex items-center justify-center shadow-xs ${
+                                                                  isDark ? 'bg-slate-950/75' : 'bg-slate-100/90'
+                                                              }`
+                                                            : `group/img relative rounded-lg overflow-hidden border border-slate-300 dark:border-slate-700/60 w-full bg-slate-950/50 block shadow-xs ${
+                                                                  isCompactCard ? 'min-h-[6rem]' : 'min-h-[8rem]'
+                                                              }`
                                                     }
                                                 >
-                                                    <span className="text-[11px] text-white keep-white font-medium bg-black/55 px-2 py-0.5 rounded-md flex items-center gap-1">
-                                                        <Eye className="w-3 h-3" /> {isEn ? 'Evidence' : 'Bukti'}
-                                                    </span>
+                                                    {isOriginalPhotoMode ? (
+                                                        <ImageWithSkeleton
+                                                            src={beforeUrl}
+                                                            alt={isEn ? 'Before Issue Photo' : 'Foto Sebelum'}
+                                                            isDark={isDark}
+                                                            containerClassName="w-full flex items-center justify-center"
+                                                            className="w-full h-auto max-h-[340px] object-contain"
+                                                        />
+                                                    ) : (
+                                                        <div className="absolute inset-0">
+                                                            <ImageWithSkeleton
+                                                                src={beforeUrl}
+                                                                alt={isEn ? 'Before Issue Photo' : 'Foto Sebelum'}
+                                                                isDark={isDark}
+                                                                containerClassName="w-full h-full"
+                                                                className="w-full h-full object-cover"
+                                                            />
+                                                        </div>
+                                                    )}
+                                                    <div className="absolute inset-x-0 bottom-0 bg-gradient-to-t from-black/65 via-black/15 to-transparent flex items-end p-1.5 pointer-events-none">
+                                                        <span className="text-[10px] text-white keep-white font-semibold bg-black/60 px-1.5 py-0.5 rounded flex items-center gap-1">
+                                                            <Eye className="w-2.5 h-2.5 shrink-0" />
+                                                            <span>{isEn ? 'Before' : 'Sebelum'}</span>
+                                                        </span>
+                                                    </div>
+                                                </div>
+
+                                                {/* After Resolution Photo */}
+                                                <div
+                                                    onClick={(e) => openPhotoLightbox(e, 'after')}
+                                                    className={
+                                                        isOriginalPhotoMode
+                                                            ? `group/img relative rounded-lg overflow-hidden border border-emerald-500/50 dark:border-emerald-500/45 w-full flex items-center justify-center shadow-xs ${
+                                                                  isDark ? 'bg-slate-950/75' : 'bg-emerald-50/40'
+                                                              }`
+                                                            : `group/img relative rounded-lg overflow-hidden border border-emerald-500/50 dark:border-emerald-500/45 w-full bg-slate-950/50 block shadow-xs ${
+                                                                  isCompactCard ? 'min-h-[6rem]' : 'min-h-[8rem]'
+                                                              }`
+                                                    }
+                                                >
+                                                    {isOriginalPhotoMode ? (
+                                                        <ImageWithSkeleton
+                                                            src={afterUrl}
+                                                            alt={isEn ? 'After Resolution Photo' : 'Foto Sesudah'}
+                                                            isDark={isDark}
+                                                            containerClassName="w-full flex items-center justify-center"
+                                                            className="w-full h-auto max-h-[340px] object-contain"
+                                                        />
+                                                    ) : (
+                                                        <div className="absolute inset-0">
+                                                            <ImageWithSkeleton
+                                                                src={afterUrl}
+                                                                alt={isEn ? 'After Resolution Photo' : 'Foto Sesudah'}
+                                                                isDark={isDark}
+                                                                containerClassName="w-full h-full"
+                                                                className="w-full h-full object-cover"
+                                                            />
+                                                        </div>
+                                                    )}
+                                                    <div className="absolute inset-x-0 bottom-0 bg-gradient-to-t from-black/65 via-black/15 to-transparent flex items-end p-1.5 pointer-events-none">
+                                                        <span className="text-[10px] text-white keep-white font-semibold bg-emerald-600/90 px-1.5 py-0.5 rounded flex items-center gap-1">
+                                                            <CheckCircle2 className="w-2.5 h-2.5 shrink-0" />
+                                                            <span>{isEn ? 'After' : 'Sesudah'}</span>
+                                                        </span>
+                                                    </div>
                                                 </div>
                                             </div>
-                                        ) : (
-                                            <div
-                                                aria-hidden="true"
-                                                className={`rounded-lg border border-dashed w-full flex-1 flex flex-col items-center justify-center gap-1.5 select-none ${
-                                                    isOriginalPhotoMode
-                                                        ? 'min-h-[160px]'
-                                                        : isCompactCard
-                                                        ? 'min-h-[6rem]'
-                                                        : 'min-h-[8rem]'
-                                                } ${
-                                                    isDark
-                                                        ? 'bg-slate-900/35 border-slate-700/60 text-slate-500'
-                                                        : 'bg-slate-100/60 border-slate-300/80 text-slate-400'
-                                                }`}
-                                            >
-                                                <img
-                                                    src="/logo.png"
-                                                    alt=""
-                                                    loading="lazy"
-                                                    decoding="async"
-                                                    className={`${isCompactCard ? 'h-9' : 'h-11'} w-auto max-w-[110px] object-contain pointer-events-none ${
-                                                        isDark ? 'brightness-0 invert opacity-35' : 'opacity-30'
+                                        );
+                                    }
+
+                                    const singleUrl = beforeUrl || afterUrl;
+                                    const isAfterOnly = Boolean(!beforeUrl && afterUrl);
+
+                                    return (
+                                        <div className="pt-0.5 flex-1 flex flex-col">
+                                            {singleUrl ? (
+                                                <div
+                                                    onClick={(e) => openPhotoLightbox(e, isAfterOnly ? 'after' : 'before')}
+                                                    className={
+                                                        isOriginalPhotoMode
+                                                            ? `group/img relative flex-1 rounded-lg overflow-hidden border w-full flex items-center justify-center shadow-xs ${
+                                                                  isAfterOnly ? 'border-emerald-500/50 dark:border-emerald-500/45' : 'border-slate-300 dark:border-slate-700/60'
+                                                              } ${isDark ? 'bg-slate-950/75' : 'bg-slate-100/90'}`
+                                                            : `group/img relative flex-1 rounded-lg overflow-hidden border w-full bg-slate-950/50 block shadow-xs ${
+                                                                  isAfterOnly ? 'border-emerald-500/50 dark:border-emerald-500/45' : 'border-slate-300 dark:border-slate-700/60'
+                                                              } ${isCompactCard ? 'min-h-[6rem]' : 'min-h-[8rem]'}`
+                                                    }
+                                                >
+                                                    {isOriginalPhotoMode ? (
+                                                        <ImageWithSkeleton
+                                                            src={singleUrl}
+                                                            alt={isAfterOnly ? (isEn ? 'After Resolution Photo' : 'Foto Sesudah') : (isEn ? 'Issue Evidence' : 'Bukti Masalah')}
+                                                            isDark={isDark}
+                                                            containerClassName="w-full flex items-center justify-center"
+                                                            className="w-full h-auto max-h-[420px] object-contain"
+                                                        />
+                                                    ) : (
+                                                        <div className="absolute inset-0">
+                                                            <ImageWithSkeleton
+                                                                src={singleUrl}
+                                                                alt={isAfterOnly ? (isEn ? 'After Resolution Photo' : 'Foto Sesudah') : (isEn ? 'Issue Evidence' : 'Bukti Masalah')}
+                                                                isDark={isDark}
+                                                                containerClassName="w-full h-full"
+                                                                className="w-full h-full object-cover"
+                                                            />
+                                                        </div>
+                                                    )}
+                                                    <div
+                                                        className={
+                                                            isOriginalPhotoMode
+                                                                ? 'absolute inset-x-0 bottom-0 bg-gradient-to-t from-black/60 via-black/15 to-transparent flex items-end justify-between p-2 pointer-events-none'
+                                                                : 'absolute inset-0 bg-gradient-to-t from-black/60 via-transparent to-transparent flex items-end justify-between p-2 pointer-events-none'
+                                                        }
+                                                    >
+                                                        {isAfterOnly ? (
+                                                            <span className="text-[11px] text-white keep-white font-semibold bg-emerald-600/90 px-2 py-0.5 rounded-md flex items-center gap-1">
+                                                                <CheckCircle2 className="w-3 h-3" /> {isEn ? 'After' : 'Sesudah'}
+                                                            </span>
+                                                        ) : (
+                                                            <span className="text-[11px] text-white keep-white font-medium bg-black/55 px-2 py-0.5 rounded-md flex items-center gap-1">
+                                                                <Eye className="w-3 h-3" /> {isEn ? 'Evidence' : 'Bukti'}
+                                                            </span>
+                                                        )}
+                                                    </div>
+                                                </div>
+                                            ) : (
+                                                <div
+                                                    aria-hidden="true"
+                                                    className={`rounded-lg border border-dashed w-full flex-1 flex flex-col items-center justify-center gap-1.5 select-none ${
+                                                        isOriginalPhotoMode
+                                                            ? 'min-h-[160px]'
+                                                            : isCompactCard
+                                                            ? 'min-h-[6rem]'
+                                                            : 'min-h-[8rem]'
+                                                    } ${
+                                                        isDark
+                                                            ? 'bg-slate-900/35 border-slate-700/60 text-slate-500'
+                                                            : 'bg-slate-100/60 border-slate-300/80 text-slate-400'
                                                     }`}
-                                                />
-                                                <span className="text-[10.5px] font-medium tracking-wide">
-                                                    {isEn ? 'No Evidence Photo' : 'Tanpa Foto Bukti'}
-                                                </span>
-                                            </div>
-                                        )}
-                                    </div>
-                                )}
+                                                >
+                                                    <img
+                                                        src="/logo.png"
+                                                        alt=""
+                                                        loading="lazy"
+                                                        decoding="async"
+                                                        className={`${isCompactCard ? 'h-9' : 'h-11'} w-auto max-w-[110px] object-contain pointer-events-none ${
+                                                            isDark ? 'brightness-0 invert opacity-35' : 'opacity-30'
+                                                        }`}
+                                                    />
+                                                    <span className="text-[10.5px] font-medium tracking-wide">
+                                                        {isEn ? 'No Evidence Photo' : 'Tanpa Foto Bukti'}
+                                                    </span>
+                                                </div>
+                                            )}
+                                        </div>
+                                    );
+                                })()}
 
                                 {/* Assigned Dept, Collaborator Dept(s) & Creator Dept */}
                                 {visibleColumns.dept && (() => {
