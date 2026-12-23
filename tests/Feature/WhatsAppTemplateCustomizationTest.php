@@ -21,7 +21,7 @@ class WhatsAppTemplateCustomizationTest extends TestCase
     public function test_all_registered_templates_render_cleanly_with_sample_data(): void
     {
         $registry = WhatsAppTemplateService::registry();
-        $this->assertCount(39, $registry);
+        $this->assertCount(41, $registry);
 
         foreach ($registry as $key => $def) {
             $preview = WhatsAppTemplateService::renderPreview($key);
@@ -99,7 +99,7 @@ class WhatsAppTemplateCustomizationTest extends TestCase
             ->getJson('/api/whatsapp-templates')
             ->assertOk()
             ->assertJsonPath('success', true)
-            ->assertJsonCount(39, 'templates');
+            ->assertJsonCount(41, 'templates');
 
         // Update custom body
         $this->actingAs($admin)
@@ -205,5 +205,46 @@ class WhatsAppTemplateCustomizationTest extends TestCase
             ->assertOk()
             ->assertJsonPath('enabled', false)
             ->assertJsonPath('message', null);
+    }
+
+    public function test_reopen_templates_render_cleanly_with_optional_map_link(): void
+    {
+        $reporterMsg = WhatsAppTemplateService::render('reporter_reopened', [
+            'reporter_name'     => 'Budi',
+            'title'             => 'AC bocor lagi',
+            'location'          => 'Villa 02',
+            'issue_code'        => 'ENG-261223-200',
+            'target_department' => 'Engineer',
+            'reopen_count'      => '2',
+            'actor_name'        => 'Phillip',
+            'actor_dept'        => 'Admin',
+            'reason'            => 'Air kembali menetes setelah 1 jam',
+            'link'              => 'https://example.test/lapangan?focus=ENG-261223-200',
+            'map_link'          => '',
+        ]);
+
+        $this->assertNotNull($reporterMsg);
+        $this->assertStringContainsString('ENG-261223-200', $reporterMsg);
+        $this->assertStringContainsString('2x', $reporterMsg);
+        $this->assertStringNotContainsString('Lihat di Peta', $reporterMsg);
+
+        $groupMsg = WhatsAppTemplateService::render('group_reopened', [
+            'issue_code'        => 'ENG-261223-200',
+            'title'             => 'AC bocor lagi',
+            'location'          => 'Villa 02',
+            'target_department' => 'Engineer',
+            'reporter_name'     => 'Budi',
+            'reporter_dept'     => 'Front Office',
+            'reopen_count'      => '2',
+            'actor_name'        => 'Phillip',
+            'actor_dept'        => 'Admin',
+            'reason'            => 'Air kembali menetes setelah 1 jam',
+            'link'              => 'https://example.test/lapangan?focus=ENG-261223-200',
+            'map_link'          => 'https://example.test/lapangan/peta?focus_map=200',
+        ]);
+
+        $this->assertNotNull($groupMsg);
+        $this->assertStringContainsString('Front Office', $groupMsg);
+        $this->assertStringContainsString('https://example.test/lapangan/peta?focus_map=200', $groupMsg);
     }
 }

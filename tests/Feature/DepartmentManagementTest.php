@@ -8,6 +8,7 @@ use App\Models\LeanIssue;
 use App\Models\User;
 use App\Services\DepartmentService;
 use Illuminate\Foundation\Testing\RefreshDatabase;
+use Illuminate\Support\Facades\Cache;
 use Tests\TestCase;
 
 class DepartmentManagementTest extends TestCase
@@ -112,6 +113,9 @@ class DepartmentManagementTest extends TestCase
 
         $this->assertContains('Marine Crew', User::getSubdivisionsForDepartment('HR'));
 
+        // Seed staff directory cache before renaming to verify flushCaches() clears it
+        Cache::put('lean_staff_directory_payload', ['stale' => true], 120);
+
         // Rename Tekong -> Boat Captain (Opsi 1 auto-sync)
         $this->actingAs($admin)
             ->patchJson("/api/departments/{$hr->id}/subdivisions", [
@@ -121,9 +125,27 @@ class DepartmentManagementTest extends TestCase
             ->assertOk()
             ->assertJsonPath('synced_users_count', 1);
 
+        $this->assertFalse(Cache::has('lean_staff_directory_payload'));
         $this->assertSame('Boat Captain', $staff->fresh()->subdivision);
         $this->assertContains('Boat Captain', User::getSubdivisionsForDepartment('HR'));
         $this->assertNotContains('Tekong', User::getSubdivisionsForDepartment('HR'));
+
+        // Verify batched GET /api/departments returns accurate usage counts
+        LeanIssue::create([
+            'title'              => 'Test HR issue',
+            'location'           => 'Office',
+            'target_departments' => ['HR'],
+            'reporter_name'      => 'Tester',
+            'status'             => 'open',
+        ]);
+
+        $indexRes = $this->actingAs($admin)->getJson('/api/departments')->assertOk();
+        $hrData = collect($indexRes->json('departments'))->firstWhere('name', 'HR');
+        $this->assertNotNull($hrData);
+        $this->assertSame(1, $hrData['users_count']);
+        $this->assertSame(1, $hrData['active_users_count']);
+        $this->assertSame(1, $hrData['issues_count']);
+        $this->assertSame(1, $hrData['subdivision_counts']['Boat Captain']);
     }
 
     public function test_cannot_delete_department_in_use_but_can_delete_unused(): void

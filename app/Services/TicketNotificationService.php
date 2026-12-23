@@ -17,12 +17,26 @@ class TicketNotificationService
      */
     public static function getTailscaleAppUrl(?string $path = null): string
     {
-        $base = rtrim(env('TAILSCALE_URL', env('APP_PUBLIC_URL', 'https://msi.taile8cc1e.ts.net')), '/');
+        $base = rtrim((string) config('telunas.public_url', 'https://msi.taile8cc1e.ts.net'), '/');
         if (!empty($path)) {
             $path = '/' . ltrim($path, '/');
             return $base . $path;
         }
         return $base;
+    }
+
+    /**
+     * Notify running WhatsApp Bot V2 to immediately reload departments catalog & re-sync group routing.
+     */
+    public static function triggerBotDepartmentSync(): void
+    {
+        try {
+            Http::withHeaders([
+                'X-Bot-Key' => config('services.bot.api_key'),
+            ])->connectTimeout(1)->timeout(2)->post(self::botBaseUrl() . '/sync-departments');
+        } catch (\Throwable $e) {
+            Log::info('WhatsApp bot department sync trigger skipped (bot offline / unreachable): ' . $e->getMessage());
+        }
     }
 
     /**
@@ -727,8 +741,12 @@ class TicketNotificationService
         $tailscaleLink = self::getTailscaleAppUrl("/lapangan?focus={$issueCode}");
         $location = $issue->location ?: '-';
         $pendingReason = $issue->pending_reason ?: '-';
-        $pendingSinceWib = $issue->pending_since
-            ? $issue->pending_since->copy()->setTimezone('Asia/Jakarta')->format('d M Y, H:i') . ' WIB'
+        $pendingAnchor = $issue->pending_since
+            ?: ($issue->last_progress_at
+                ?: ($issue->updated_at
+                    ?: ($issue->claimed_at ?: $issue->created_at)));
+        $pendingSinceWib = $pendingAnchor
+            ? $pendingAnchor->copy()->setTimezone('Asia/Jakarta')->format('d M Y, H:i') . ' WIB'
             : '-';
 
         $notifiedUserIds = [];

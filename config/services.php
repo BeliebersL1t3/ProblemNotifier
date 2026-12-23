@@ -55,6 +55,7 @@ return [
         'vapid_public_key'  => env('VAPID_PUBLIC_KEY'),
         'vapid_private_key' => env('VAPID_PRIVATE_KEY'),
         'vapid_subject'     => env('VAPID_SUBJECT', 'mailto:admin@telunasresorts.com'),
+        'notify_actor'      => filter_var(env('WEBPUSH_NOTIFY_ACTOR', true), FILTER_VALIDATE_BOOLEAN),
     ],
 
     'gemini' => [

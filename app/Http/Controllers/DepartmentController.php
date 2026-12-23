@@ -7,6 +7,7 @@ use App\Models\LeanIssue;
 use App\Models\User;
 use App\Models\UserAuditLog;
 use App\Services\DepartmentService;
+use App\Services\TicketNotificationService;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Cache;
@@ -74,11 +75,102 @@ class DepartmentController extends Controller
     }
 
     /**
+     * Batch-compute usage counts for all departments in just 2 aggregate queries (eliminates N+1 in index).
+     *
+     * @param iterable<int, Department> $departments
+     * @return array<string, array{users_count: int, active_users_count: int, issues_count: int, subdivision_counts: array<string, int>}>
+     */
+    private function computeBatchDepartmentStats(iterable $departments): array
+    {
+        $statsMap = [];
+        $subsByDept = [];
+
+        foreach ($departments as $d) {
+            $deptKey = mb_strtolower(trim((string) $d->name));
+            $subs = is_array($d->subdivisions)
+                ? array_values(array_filter(array_map(static fn ($s) => trim((string) $s), $d->subdivisions), static fn ($s) => $s !== ''))
+                : [];
+            if (empty($subs)) {
+                $subs = [(string) $d->name];
+            }
+            $subsByDept[$deptKey] = $subs;
+
+            $subCounts = [];
+            foreach ($subs as $sub) {
+                $subCounts[$sub] = 0;
+            }
+            $statsMap[$deptKey] = [
+                'users_count'        => 0,
+                'active_users_count' => 0,
+                'issues_count'       => 0,
+                'subdivision_counts' => $subCounts,
+            ];
+        }
+
+        // Query 1: single query across all users
+        $users = User::withTrashed()
+            ->whereNotNull('department')
+            ->get(['department', 'subdivision', 'is_active', 'deleted_at']);
+
+        foreach ($users as $u) {
+            $deptKey = mb_strtolower(trim((string) $u->department));
+            if (!isset($statsMap[$deptKey])) {
+                continue;
+            }
+            $statsMap[$deptKey]['users_count']++;
+            $isActive = ($u->deleted_at === null && $u->is_active !== false);
+            if (!$isActive) {
+                continue;
+            }
+            $statsMap[$deptKey]['active_users_count']++;
+
+            $uSub = trim((string) ($u->subdivision ?? ''));
+            if ($uSub === '') {
+                continue;
+            }
+            $matchedKey = null;
+            foreach ($subsByDept[$deptKey] as $sub) {
+                if (strcasecmp($sub, $uSub) === 0) {
+                    $matchedKey = $sub;
+                    break;
+                }
+            }
+            if ($matchedKey !== null) {
+                $statsMap[$deptKey]['subdivision_counts'][$matchedKey] = ($statsMap[$deptKey]['subdivision_counts'][$matchedKey] ?? 0) + 1;
+            } else {
+                $statsMap[$deptKey]['subdivision_counts'][$uSub] = ($statsMap[$deptKey]['subdivision_counts'][$uSub] ?? 0) + 1;
+            }
+        }
+
+        // Query 2: single query across all issues' target_departments JSON column
+        $issueTargets = LeanIssue::withTrashed()->pluck('target_departments');
+        foreach ($issueTargets as $targets) {
+            $list = is_array($targets)
+                ? $targets
+                : (is_string($targets) ? (json_decode($targets, true) ?: []) : []);
+            if (!is_array($list)) {
+                continue;
+            }
+            $seenInIssue = [];
+            foreach ($list as $rawDept) {
+                $deptKey = mb_strtolower(trim((string) $rawDept));
+                if ($deptKey !== '' && isset($statsMap[$deptKey]) && !isset($seenInIssue[$deptKey])) {
+                    $seenInIssue[$deptKey] = true;
+                    $statsMap[$deptKey]['issues_count']++;
+                }
+            }
+        }
+
+        return $statsMap;
+    }
+
+    /**
      * Format a Department model with live usage counts for the Admin UI.
      *
+     * @param array{users_count: int, active_users_count: int, issues_count: int, subdivision_counts: array<string, int>}|null $precomputedStats
      * @return array<string, mixed>
      */
-    private function formatDepartmentForAdmin(Department $dept): array
+    private function formatDepartmentForAdmin(Department $dept, ?array $precomputedStats = null): array
     {
         $subs = is_array($dept->subdivisions)
             ? array_values(array_filter(array_map(static fn ($s) => trim((string) $s), $dept->subdivisions), static fn ($s) => $s !== ''))
@@ -91,7 +183,7 @@ class DepartmentController extends Controller
             ? array_values(array_filter(array_map(static fn ($a) => trim((string) $a), $dept->aliases), static fn ($a) => $a !== ''))
             : [];
 
-        $stats = $this->computeDepartmentStats($dept->name, $subs);
+        $stats = $precomputedStats ?? $this->computeDepartmentStats($dept->name, $subs);
 
         return [
             'id'                 => (int) $dept->id,
@@ -117,6 +209,13 @@ class DepartmentController extends Controller
         DepartmentService::clearCache();
         Cache::forget('active_staff_roster');
         Cache::forget('archived_staff_names');
+        Cache::forget('lean_staff_directory_payload');
+
+        if (!app()->runningUnitTests()) {
+            app()->terminating(static function () {
+                TicketNotificationService::triggerBotDepartmentSync();
+            });
+        }
     }
 
     /**
@@ -132,11 +231,15 @@ class DepartmentController extends Controller
             ], 403);
         }
 
-        $departments = Department::query()
+        $models = Department::query()
             ->orderBy('sort_order')
             ->orderBy('name')
-            ->get()
-            ->map(fn (Department $d) => $this->formatDepartmentForAdmin($d))
+            ->get();
+
+        $statsMap = $this->computeBatchDepartmentStats($models);
+
+        $departments = $models
+            ->map(fn (Department $d) => $this->formatDepartmentForAdmin($d, $statsMap[mb_strtolower(trim($d->name))] ?? null))
             ->values()
             ->all();
 

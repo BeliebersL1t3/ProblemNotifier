@@ -22,8 +22,7 @@ class AuditSheetService
 
     public function __construct()
     {
-        $this->spreadsheetId = (string) (config('services.google.audit_spreadsheet_id') 
-            ?: env('GOOGLE_AUDIT_SPREADSHEET_ID', '11FJllelJdd37tR9dUnCawgU1iycm6bQOLMgHM2t-z84'));
+        $this->spreadsheetId = (string) config('services.google.audit_spreadsheet_id', '11FJllelJdd37tR9dUnCawgU1iycm6bQOLMgHM2t-z84');
     }
 
     /**
