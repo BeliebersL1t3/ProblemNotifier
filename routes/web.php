@@ -3,6 +3,7 @@
 use App\Http\Controllers\ApprovalTicketController;
 use App\Http\Controllers\Auth\EmailUpdateController;
 use App\Http\Controllers\BotControlController;
+use App\Http\Controllers\DepartmentController;
 use App\Http\Controllers\LeanController;
 use App\Http\Controllers\NotificationController;
 use App\Http\Controllers\ProfileController;
@@ -128,6 +129,15 @@ Route::prefix('api')->group(function () {
         Route::post('/whatsapp-templates/{key}/reset', [WhatsAppTemplateController::class, 'reset']);
         Route::post('/whatsapp-templates/{key}/test-send', [WhatsAppTemplateController::class, 'testSend'])
             ->middleware('throttle:notification-actions');
+
+        // Departments & Subdivisions Management (Admin Only)
+        Route::get('/departments', [DepartmentController::class, 'index']);
+        Route::post('/departments', [DepartmentController::class, 'store']);
+        Route::put('/departments/{department}', [DepartmentController::class, 'update']);
+        Route::delete('/departments/{department}', [DepartmentController::class, 'destroy']);
+        Route::post('/departments/{department}/subdivisions', [DepartmentController::class, 'addSubdivision']);
+        Route::patch('/departments/{department}/subdivisions', [DepartmentController::class, 'renameSubdivision']);
+        Route::delete('/departments/{department}/subdivisions', [DepartmentController::class, 'removeSubdivision']);
         Route::post('/user-audit-logs/reconcile-sheet', [UserController::class, 'reconcileAuditSheet'])->middleware('throttle:sheets-auto');
 
         // Wildcard numeric ID routes
@@ -199,6 +209,7 @@ Route::middleware(['bot.key', 'throttle:bot-api'])->group(function () {
     Route::post('/api/lean/issues/{id}/pending', [LeanController::class, 'apiPending'])->name('lean.api.pending');
     Route::post('/api/lean/notifications/flush-pending', [LeanController::class, 'apiFlushPendingNotifications'])->name('lean.api.notifications.flush');
     Route::post('/api/bot/render-template', [WhatsAppTemplateController::class, 'botRender'])->name('bot.render-template');
+    Route::get('/api/bot/departments', [DepartmentController::class, 'botCatalog'])->name('bot.departments');
 });
 
 require __DIR__.'/auth.php';

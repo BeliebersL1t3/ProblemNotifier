@@ -52,16 +52,7 @@ class User extends Authenticatable
 
     public static function getSubdivisionsForDepartment(?string $department): array
     {
-        if (empty($department)) {
-            return [];
-        }
-        $deptTrim = trim($department);
-        foreach (self::DEPARTMENT_SUBDIVISIONS as $deptKey => $subs) {
-            if (strcasecmp($deptKey, $deptTrim) === 0) {
-                return $subs;
-            }
-        }
-        return [];
+        return \App\Services\DepartmentService::getSubdivisionsForDepartment($department);
     }
 
     protected $appends = [

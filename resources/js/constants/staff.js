@@ -106,6 +106,91 @@ export const DEPARTMENT_ALIASES = {
     'security': 'Fasilitas',
 };
 
+let dynamicDepartmentsCatalog = null;
+const dynamicDisplayLabels = {};
+const dynamicShortCodes = {};
+const catalogListeners = new Set();
+
+export function subscribeDepartmentsCatalog(listener) {
+    if (typeof listener !== 'function') return () => {};
+    catalogListeners.add(listener);
+    return () => {
+        catalogListeners.delete(listener);
+    };
+}
+
+export function getDynamicDepartmentsCatalog() {
+    return dynamicDepartmentsCatalog;
+}
+
+export function getDynamicShortCode(deptName) {
+    if (!deptName) return null;
+    const key = String(deptName).toLowerCase().trim();
+    const canonical = normalizeDepartment(deptName);
+    const canonKey = String(canonical || '').toLowerCase().trim();
+    return dynamicShortCodes[canonKey] || dynamicShortCodes[key] || null;
+}
+
+/**
+ * Hydrate department arrays, subdivisions, aliases, display labels, and short codes in-place
+ * so every existing import across the app reflects live Admin changes immediately.
+ */
+export function setDynamicDepartmentsCatalog(catalog, notify = true) {
+    if (!Array.isArray(catalog) || catalog.length === 0) return;
+    dynamicDepartmentsCatalog = catalog;
+
+    const activeNames = catalog
+        .filter((d) => d && d.name && d.is_active !== false)
+        .map((d) => String(d.name));
+
+    if (activeNames.length > 0) {
+        ALL_DEPARTMENTS.splice(0, ALL_DEPARTMENTS.length, ...activeNames);
+    }
+
+    catalog.forEach((d) => {
+        if (!d || !d.name) return;
+        const name = String(d.name);
+        const nameLower = name.toLowerCase().trim();
+        const subs = Array.isArray(d.subdivisions) && d.subdivisions.length > 0
+            ? d.subdivisions.map((s) => String(s)).filter(Boolean)
+            : [name];
+
+        DEPARTMENT_SUBDIVISIONS[name] = subs;
+        if (!Array.isArray(DEPARTMENT_STAFF[name])) {
+            DEPARTMENT_STAFF[name] = [];
+        }
+
+        DEPARTMENT_ALIASES[nameLower] = name;
+        const label = String(d.display_label || name).trim();
+        if (label) {
+            DEPARTMENT_ALIASES[label.toLowerCase()] = name;
+            dynamicDisplayLabels[nameLower] = label;
+        }
+        if (d.short_code) {
+            dynamicShortCodes[nameLower] = String(d.short_code).toUpperCase().trim();
+        }
+        subs.forEach((sub) => {
+            DEPARTMENT_ALIASES[String(sub).toLowerCase().trim()] = name;
+        });
+        if (Array.isArray(d.aliases)) {
+            d.aliases.forEach((al) => {
+                const aKey = String(al || '').toLowerCase().trim();
+                if (aKey) DEPARTMENT_ALIASES[aKey] = name;
+            });
+        }
+    });
+
+    if (notify) {
+        catalogListeners.forEach((fn) => {
+            try {
+                fn(catalog);
+            } catch (err) {
+                console.warn('[departments] Catalog listener error:', err);
+            }
+        });
+    }
+}
+
 export function normalizeDepartment(deptName) {
     if (!deptName) return '';
     const key = String(deptName).toLowerCase().trim();
@@ -117,6 +202,8 @@ export function formatDepartmentDisplay(dept, isEn = false) {
     const raw = String(dept).trim();
     if (isEn && (raw === 'Umum' || raw === 'Lainnya')) return 'General';
     const canonical = normalizeDepartment(raw);
+    const canonKey = String(canonical || '').toLowerCase().trim();
+    if (dynamicDisplayLabels[canonKey]) return dynamicDisplayLabels[canonKey];
     if (canonical === 'HR') return 'HR, Legal, L&D';
     if (canonical === 'Reservasi') return 'Sales, Marketing & Reservasi';
     return raw;

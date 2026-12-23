@@ -84,7 +84,7 @@ if (!BOT_API_KEY) {
 axios.defaults.headers.common['X-Bot-Key'] = BOT_API_KEY;
 
 // ─── Constants: Department Catalog & Abbreviations ────────────────────────────
-const OFFICIAL_DEPARTMENTS = [
+let OFFICIAL_DEPARTMENTS = [
     { code: 'ENG', name: 'Engineer', key: 'engineer' },
     { code: 'HK',  name: 'Housekeeping', key: 'hk' },
     { code: 'FAS', name: 'Fasilitas', key: 'fasilitas' },
@@ -98,7 +98,7 @@ const OFFICIAL_DEPARTMENTS = [
     { code: 'OE',  name: 'OE', key: 'oe' }
 ];
 
-const SUBDEPARTMENT_TO_MAIN = {
+let SUBDEPARTMENT_TO_MAIN = {
     'hr': 'hr', 'legal': 'hr', 'lnd': 'hr', 'transportasi': 'hr', 'tekong': 'hr', 'human resources': 'hr',
     'gr': 'gr', 'gre': 'gr', 'guest relations': 'gr', 'service': 'gr', 'bar': 'gr', 'spa': 'gr', 'tirek': 'gr',
     'kitchen': 'kitchen', 'f&b': 'kitchen', 'fnb': 'kitchen', 'food & beverage': 'kitchen',
@@ -331,6 +331,49 @@ async function resolveSenderPhone(sock, from, msg) {
     }
 
     return cleanRaw;
+}
+
+async function syncDepartmentsCatalog() {
+    try {
+        const res = await axios.get(`${BASE_URL}/api/bot/departments`, { timeout: 5000 });
+        if (res.data && res.data.success && Array.isArray(res.data.departments) && res.data.departments.length > 0) {
+            const nextDepts = [];
+            const nextAliasMap = { ...SUBDEPARTMENT_TO_MAIN };
+
+            res.data.departments.forEach((d) => {
+                const key = String(d.key || d.name || '').trim().toLowerCase();
+                if (!key) return;
+                nextDepts.push({
+                    code: String(d.code || key.slice(0, 3)).toUpperCase(),
+                    name: String(d.display_label || d.name),
+                    key,
+                });
+                nextAliasMap[key] = key;
+                if (d.name) nextAliasMap[String(d.name).trim().toLowerCase()] = key;
+                if (d.display_label) nextAliasMap[String(d.display_label).trim().toLowerCase()] = key;
+                if (Array.isArray(d.subdivisions)) {
+                    d.subdivisions.forEach((sub) => {
+                        const sKey = String(sub || '').trim().toLowerCase();
+                        if (sKey) nextAliasMap[sKey] = key;
+                    });
+                }
+                if (Array.isArray(d.aliases)) {
+                    d.aliases.forEach((al) => {
+                        const aKey = String(al || '').trim().toLowerCase();
+                        if (aKey) nextAliasMap[aKey] = key;
+                    });
+                }
+            });
+
+            if (nextDepts.length > 0) {
+                OFFICIAL_DEPARTMENTS = nextDepts;
+                SUBDEPARTMENT_TO_MAIN = nextAliasMap;
+                console.log(`[Departments Sync] Loaded ${nextDepts.length} active departments from Laravel.`);
+            }
+        }
+    } catch (err) {
+        console.warn('[Departments Sync] Gagal memuat katalog departemen dari Laravel, memakai default:', err.message);
+    }
 }
 
 async function syncStaffDirectory() {
@@ -755,10 +798,12 @@ async function startSock(forceRefreshVersion = false) {
                 saveConfig();
             }
 
-            syncCommunityGroups(sock).then((res) => {
-                if (res.success) {
-                    console.log(`[Group Sync] Auto-synced ${res.count} community groups.`);
-                }
+            syncDepartmentsCatalog().finally(() => {
+                syncCommunityGroups(sock).then((res) => {
+                    if (res.success) {
+                        console.log(`[Group Sync] Auto-synced ${res.count} community groups.`);
+                    }
+                });
             });
             syncStaffDirectory();
         }

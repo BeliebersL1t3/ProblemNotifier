@@ -1,5 +1,7 @@
+import { useEffect } from 'react';
 import { usePage } from '@inertiajs/react';
-import { setDynamicStaffRoster, setArchivedStaffNames } from '@/constants/staff';
+import { setDynamicStaffRoster, setArchivedStaffNames, setDynamicDepartmentsCatalog } from '@/constants/staff';
+import { syncDepartmentColorsFromCatalog } from '@/constants/departments';
 
 /**
  * useAuth — Access the authenticated user and role helpers.
@@ -15,11 +17,22 @@ import { setDynamicStaffRoster, setArchivedStaffNames } from '@/constants/staff'
  *   archivedStaffNames — list of soft-deleted staff names
  */
 export function useAuth() {
-    const { auth, active_staff_roster, archived_staff_names } = usePage().props;
+    const { auth, active_staff_roster, archived_staff_names, departments_catalog } = usePage().props;
     const user = auth?.user ?? null;
     const isAdmin = user?.role === 'admin';
     const permissions = user?.permissions ?? {};
 
+    if (departments_catalog && Array.isArray(departments_catalog)) {
+        syncDepartmentColorsFromCatalog(departments_catalog);
+        setDynamicDepartmentsCatalog(departments_catalog, false);
+    }
+
+    useEffect(() => {
+        if (departments_catalog && Array.isArray(departments_catalog)) {
+            syncDepartmentColorsFromCatalog(departments_catalog);
+            setDynamicDepartmentsCatalog(departments_catalog, true);
+        }
+    }, [departments_catalog]);
     if (active_staff_roster) {
         setDynamicStaffRoster(active_staff_roster);
     }

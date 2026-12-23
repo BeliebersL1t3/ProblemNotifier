@@ -146,57 +146,7 @@ class LeanController extends Controller
      */
     public static function normalizeDepartment(?string $dept): string
     {
-        if (empty($dept)) {
-            return '';
-        }
-
-        $clean = mb_strtolower(trim($dept));
-        $aliases = [
-            'engineer'        => 'Engineer',
-            'engineering'     => 'Engineer',
-            'maintenance'     => 'Engineer',
-            'hk'              => 'HK',
-            'housekeeping'    => 'HK',
-            'pest control'    => 'HK',
-            'pestcontrol'     => 'HK',
-            'fasilitas'       => 'Fasilitas',
-            'facility'        => 'Fasilitas',
-            'facilities'      => 'Fasilitas',
-            'security'        => 'Fasilitas',
-            'kitchen'         => 'Kitchen',
-            'f&b'             => 'Kitchen',
-            'fnb'             => 'Kitchen',
-            'food & beverage' => 'Kitchen',
-            'gr'              => 'GR',
-            'gre'             => 'GR',
-            'guest relations' => 'GR',
-            'service'         => 'GR',
-            'bar'             => 'GR',
-            'spa'             => 'GR',
-            'tirek'           => 'GR',
-            'it'              => 'IT',
-            'oe'              => 'OE',
-            'procurement'     => 'Procurement',
-            'finance'         => 'Finance',
-            'reservasi'       => 'Reservasi',
-            'reservation'     => 'Reservasi',
-            'sales, marketing & reservasi' => 'Reservasi',
-            'sales, marketing, reservasi'  => 'Reservasi',
-            'sales'           => 'Reservasi',
-            'marketing'       => 'Reservasi',
-            'hr'              => 'HR',
-            'human resources' => 'HR',
-            'hr, legal, l&d'  => 'HR',
-            'hr, legal, lnd'  => 'HR',
-            'legal'           => 'HR',
-            'lnd'             => 'HR',
-            'transportasi'    => 'HR',
-            'tekong'          => 'HR',
-            'admin'           => 'Admin',
-            'administrator'   => 'Admin',
-        ];
-
-        return $aliases[$clean] ?? trim($dept);
+        return \App\Services\DepartmentService::normalizeDepartment($dept);
     }
 
     /**
@@ -205,17 +155,7 @@ class LeanController extends Controller
      */
     public static function formatDepartmentDisplay(?string $dept): string
     {
-        $trimmed = trim((string) ($dept ?? ''));
-        if ($trimmed === '') {
-            return '';
-        }
-
-        $canonical = self::normalizeDepartment($trimmed);
-        return match ($canonical) {
-            'HR'        => 'HR, Legal, L&D',
-            'Reservasi' => 'Sales, Marketing & Reservasi',
-            default     => $trimmed,
-        };
+        return \App\Services\DepartmentService::formatDepartmentDisplay($dept);
     }
 
     /**
@@ -769,7 +709,7 @@ class LeanController extends Controller
         ];
 
         $base = [
-            'departments' => self::DEPARTMENTS,
+            'departments' => \App\Services\DepartmentService::activeNames(),
             'locations'   => self::MAIN_LOCATIONS,
             'currentUser' => $currentUser,
         ];
@@ -3423,11 +3363,7 @@ class LeanController extends Controller
         $deptName = !empty($dept)
             ? $dept
             : (is_array($issue->target_departments) ? ($issue->target_departments[0] ?? 'GEN') : ($issue->target_departments ?? 'GEN'));
-        $clean = self::normalizeDepartment($deptName) ?: $deptName;
-        $deptCode = strtoupper(substr(trim((string)$clean), 0, 3));
-        if ($deptCode === 'HOU') {
-            $deptCode = 'HK';
-        }
+        $deptCode = \App\Services\DepartmentService::getTicketCodePrefix($deptName);
         $dateStr = $issue->created_at
             ? $issue->created_at->copy()->setTimezone('Asia/Jakarta')->format($dateFormat)
             : Carbon::now('Asia/Jakarta')->format($dateFormat);
