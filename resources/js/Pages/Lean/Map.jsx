@@ -4,6 +4,7 @@ import { useLeanTheme } from '@/hooks/useLeanTheme';
 import { useLanguage } from '@/context/LanguageContext';
 import LeanHeader from '@/Components/CampusFix/LeanHeader';
 import LeanBottomNav from '@/Components/CampusFix/LeanBottomNav';
+import ScrollToTopButton from '@/Components/CampusFix/ScrollToTopButton';
 const IssueActivityTimeline = lazy(() => import('@/Components/CampusFix/IssueActivityTimeline'));
 
 const LeanInteractiveMapView = lazy(() =>
@@ -1150,6 +1151,9 @@ export default function LeanMap({
                     ) : null
                 }
             </TravelingIssueModal>
+
+            {/* Scroll-to-Top Floating Button (Desktop + Mobile) */}
+            <ScrollToTopButton isDark={isDark} isEn={isEn} />
 
             {/* Mobile Bottom Navigation Bar */}
             <LeanBottomNav activePage="map" onReport={handleOpenBlankReportOnMap} />

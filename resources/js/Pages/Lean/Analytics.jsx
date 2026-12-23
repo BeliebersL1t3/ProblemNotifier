@@ -4,6 +4,7 @@ import { useLeanTheme } from '@/hooks/useLeanTheme';
 import { useLanguage } from '@/context/LanguageContext';
 import LeanHeader from '@/Components/CampusFix/LeanHeader';
 import LeanBottomNav from '@/Components/CampusFix/LeanBottomNav';
+import ScrollToTopButton from '@/Components/CampusFix/ScrollToTopButton';
 import { AnalyticsSkeleton, InitialDeferred } from '@/Components/CampusFix/SkeletonUI';
 import { TravelingIssueModal, useTravelingModal } from '@/Components/CampusFix/TravelingIssueModal';
 
@@ -206,6 +207,9 @@ export default function LeanAnalytics({
                     ) : null
                 }
             </TravelingIssueModal>
+
+            {/* Scroll-to-Top Floating Button (Desktop + Mobile) */}
+            <ScrollToTopButton isDark={isDark} isEn={isEn} />
 
             {/* Mobile Bottom Navigation Bar */}
             <LeanBottomNav activePage="analytics" />

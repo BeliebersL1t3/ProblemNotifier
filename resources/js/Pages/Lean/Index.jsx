@@ -29,6 +29,7 @@ import {
 import axios from 'axios';
 import { LeanHeader } from '@/Components/CampusFix/LeanHeader';
 import LeanBottomNav from '@/Components/CampusFix/LeanBottomNav';
+import ScrollToTopButton from '@/Components/CampusFix/ScrollToTopButton';
 import { DashboardIssuesSkeleton, InitialDeferred } from '@/Components/CampusFix/SkeletonUI';
 import { useTravelingModal } from '@/Components/CampusFix/TravelingIssueModal';
 import { useLeanTheme } from '@/hooks/useLeanTheme';
@@ -4727,6 +4728,9 @@ export default function LeanIndex({
                     </button>
                 </div>
             )}
+
+            {/* Scroll-to-Top Floating Button (Desktop + Mobile, stacked above Filter button on mobile) */}
+            <ScrollToTopButton isDark={isDark} isEn={isEn} stackAboveMobileFilter={!returnTicket} />
 
             {/* Mobile Single Bottom-Right High-Contrast Filter Popup Above Bottom Nav */}
             {!returnTicket && (
