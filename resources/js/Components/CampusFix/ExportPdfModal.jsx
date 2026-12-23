@@ -784,9 +784,9 @@ export function ExportPdfModal({
         // =========================================================================
         const tableData = [];
 
-        const idColWidth = 19;
-        const idColInnerWidth = idColWidth - 3.0;
-        const idFontSize = 6.8;
+        const idColWidth = 22.5;
+        const idColInnerWidth = idColWidth - 2.6;
+        const idFontSize = 6.6;
         const problemColInnerWidth = 70 - 4.4;
         const pendingColInnerWidth = 277 - 4.4 - 1.8;
 
@@ -992,7 +992,7 @@ export function ExportPdfModal({
             const idLines = wrapIdCode(rawCode, idColInnerWidth, idFontSize);
             const idCell = effectiveReopenCount > 0
                 ? {
-                    content: [...idLines, ' ', ' ', ' '].join('\n'),
+                    content: [...idLines, ' ', ' '].join('\n'),
                     _idCode: rawCode,
                     _idLines: idLines,
                     _reopenCount: effectiveReopenCount,
@@ -1217,8 +1217,8 @@ export function ExportPdfModal({
                 fillColor: [250, 248, 242], // Warm cream
             },
             columnStyles: {
-                0: { cellWidth: 19, halign: 'center', fontStyle: 'bold', fontSize: 6.8, cellPadding: { top: 2.2, right: 1.4, bottom: 2.2, left: 1.4 } }, // ID
-                1: { cellWidth: 23 }, // Submitted
+                0: { cellWidth: 22.5, halign: 'center', fontStyle: 'bold', fontSize: 6.6, cellPadding: { top: 2.2, right: 1.2, bottom: 2.2, left: 1.2 } }, // ID
+                1: { cellWidth: 19.5, cellPadding: { top: 2.2, right: 1.3, bottom: 2.2, left: 1.3 } }, // Submitted
                 2: { cellWidth: 23 }, // Taken / Petugas
                 3: { cellWidth: 23 }, // Solved / Penyelesai
                 4: { cellWidth: 17 }, // Time Solve
@@ -1286,18 +1286,23 @@ export function ExportPdfModal({
                     const badgeX = data.cell.x + 1.4;
                     const badgeY = cursorY + 0.9;
                     const badgeW = data.cell.width - 2.8;
-                    const badgeH = 5.2;
+                    const badgeH = 3.8;
 
                     doc.setFillColor(243, 232, 255);
                     doc.setDrawColor(192, 132, 252);
                     doc.setLineWidth(0.15);
                     doc.roundedRect(badgeX, badgeY, badgeW, badgeH, 0.8, 0.8, 'FD');
 
+                    const badgeText = `${isEn ? 'Reopened' : 'Dibuka Lagi'} (${data.cell.raw._reopenCount}x)`;
                     doc.setFont('helvetica', 'bold');
-                    doc.setFontSize(5.4);
+                    let badgeFontSize = 5.5;
+                    doc.setFontSize(badgeFontSize);
+                    if (doc.getTextWidth(badgeText) > badgeW - 1.2) {
+                        badgeFontSize = 5.0;
+                        doc.setFontSize(badgeFontSize);
+                    }
                     doc.setTextColor(107, 33, 168);
-                    doc.text(isEn ? 'Reopened' : 'Dibuka Lagi', cx, badgeY + 0.9, { align: 'center', baseline: 'top' });
-                    doc.text(`(${data.cell.raw._reopenCount}x)`, cx, badgeY + 2.95, { align: 'center', baseline: 'top' });
+                    doc.text(badgeText, cx, badgeY + 0.95, { align: 'center', baseline: 'top' });
 
                     doc.setFont('helvetica', 'normal');
                     doc.setFontSize(7.2);
