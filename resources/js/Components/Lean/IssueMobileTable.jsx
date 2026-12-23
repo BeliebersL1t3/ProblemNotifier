@@ -392,54 +392,26 @@ export default function IssueMobileTable({
                                                     )}
                                                 </div>
 
-                                                {visibleColumns.photo && (issue.image_url || issue.resolution_image_url) && (() => {
-                                                    const beforeUrl = issue.image_url || null;
-                                                    const afterUrl = issue.resolution_image_url || null;
-                                                    return (
-                                                        <div className="flex items-center gap-2 flex-wrap">
-                                                            {beforeUrl && (
-                                                                <button
-                                                                    type="button"
-                                                                    onClick={(e) => {
-                                                                        e.stopPropagation();
-                                                                        setLightboxImage({ beforeUrl, afterUrl, active: 'before' });
-                                                                    }}
-                                                                    className={`inline-flex items-center gap-2 p-1.5 pr-2.5 rounded-lg border text-[10.5px] font-semibold cursor-pointer ${
-                                                                        isDark
-                                                                            ? 'border-slate-700 bg-slate-900/80 text-slate-200'
-                                                                            : 'border-slate-300 bg-white/90 text-slate-700'
-                                                                    }`}
-                                                                >
-                                                                    <img src={beforeUrl} alt="" loading="lazy" decoding="async" className="w-8 h-8 rounded object-cover" />
-                                                                    <span className="inline-flex items-center gap-1">
-                                                                        <Eye className="w-3 h-3" />
-                                                                        {afterUrl ? (isEn ? 'Before' : 'Sebelum') : (isEn ? 'View Evidence Photo' : 'Lihat Foto Bukti')}
-                                                                    </span>
-                                                                </button>
-                                                            )}
-                                                            {afterUrl && (
-                                                                <button
-                                                                    type="button"
-                                                                    onClick={(e) => {
-                                                                        e.stopPropagation();
-                                                                        setLightboxImage({ beforeUrl, afterUrl, active: 'after' });
-                                                                    }}
-                                                                    className={`inline-flex items-center gap-2 p-1.5 pr-2.5 rounded-lg border text-[10.5px] font-semibold cursor-pointer ${
-                                                                        isDark
-                                                                            ? 'border-emerald-500/50 bg-emerald-950/50 text-emerald-300'
-                                                                            : 'border-emerald-400 bg-emerald-50/90 text-emerald-800'
-                                                                    }`}
-                                                                >
-                                                                    <img src={afterUrl} alt="" loading="lazy" decoding="async" className="w-8 h-8 rounded object-cover" />
-                                                                    <span className="inline-flex items-center gap-1">
-                                                                        <CheckCircle2 className="w-3 h-3" />
-                                                                        {isEn ? 'After' : 'Sesudah'}
-                                                                    </span>
-                                                                </button>
-                                                            )}
-                                                        </div>
-                                                    );
-                                                })()}
+                                                {visibleColumns.photo && issue.image_url && (
+                                                    <button
+                                                        type="button"
+                                                        onClick={(e) => {
+                                                            e.stopPropagation();
+                                                            setLightboxImage(issue.image_url);
+                                                        }}
+                                                        className={`inline-flex items-center gap-2 p-1.5 pr-2.5 rounded-lg border text-[10.5px] font-semibold cursor-pointer ${
+                                                            isDark
+                                                                ? 'border-slate-700 bg-slate-900/80 text-emerald-300'
+                                                                : 'border-slate-300 bg-white/90 text-emerald-700'
+                                                        }`}
+                                                    >
+                                                        <img src={issue.image_url} alt="" loading="lazy" decoding="async" className="w-8 h-8 rounded object-cover" />
+                                                        <span className="inline-flex items-center gap-1">
+                                                            <Eye className="w-3 h-3" />
+                                                            {isEn ? 'View Evidence Photo' : 'Lihat Foto Bukti'}
+                                                        </span>
+                                                    </button>
+                                                )}
 
                                                 <div className={`flex items-center justify-between gap-2 pt-1.5 border-t ${
                                                     isDark ? 'border-slate-800' : 'border-slate-200/80'
@@ -692,49 +664,27 @@ export default function IssueMobileTable({
                                                 </td>
                                             )}
 
-                                            {/* Col 8: Photo (Before / After) */}
-                                            {visibleColumns.photo && (() => {
-                                                const beforeUrl = issue.image_url || null;
-                                                const afterUrl = issue.resolution_image_url || null;
-                                                return (
-                                                    <td className="py-2 px-1.5 text-center whitespace-nowrap">
-                                                        {beforeUrl || afterUrl ? (
-                                                            <div className="inline-flex items-center justify-center gap-1">
-                                                                {beforeUrl && (
-                                                                    <button
-                                                                        type="button"
-                                                                        onClick={(e) => {
-                                                                            e.stopPropagation();
-                                                                            setLightboxImage({ beforeUrl, afterUrl, active: 'before' });
-                                                                        }}
-                                                                        className={`w-7 h-7 rounded overflow-hidden border inline-block ${
-                                                                            isDark ? 'border-slate-700' : 'border-slate-300'
-                                                                        }`}
-                                                                        title={isEn ? 'Before photo' : 'Foto Sebelum'}
-                                                                    >
-                                                                        <img src={beforeUrl} alt="" loading="lazy" decoding="async" className="w-full h-full object-cover" />
-                                                                    </button>
-                                                                )}
-                                                                {afterUrl && (
-                                                                    <button
-                                                                        type="button"
-                                                                        onClick={(e) => {
-                                                                            e.stopPropagation();
-                                                                            setLightboxImage({ beforeUrl, afterUrl, active: 'after' });
-                                                                        }}
-                                                                        className="w-7 h-7 rounded overflow-hidden border border-emerald-500 ring-1 ring-emerald-500/30 inline-block"
-                                                                        title={isEn ? 'After photo' : 'Foto Sesudah'}
-                                                                    >
-                                                                        <img src={afterUrl} alt="" loading="lazy" decoding="async" className="w-full h-full object-cover" />
-                                                                    </button>
-                                                                )}
-                                                            </div>
-                                                        ) : (
-                                                            <span className="text-slate-400 text-[10px]">-</span>
-                                                        )}
-                                                    </td>
-                                                );
-                                            })()}
+                                            {/* Col 8: Photo */}
+                                            {visibleColumns.photo && (
+                                                <td className="py-2 px-1.5 text-center">
+                                                    {issue.image_url ? (
+                                                        <button
+                                                            type="button"
+                                                            onClick={(e) => {
+                                                                e.stopPropagation();
+                                                                setLightboxImage(issue.image_url);
+                                                            }}
+                                                            className={`w-7 h-7 rounded overflow-hidden border inline-block ${
+                                                                isDark ? 'border-slate-700' : 'border-slate-300'
+                                                            }`}
+                                                        >
+                                                            <img src={issue.image_url} alt="" loading="lazy" decoding="async" className="w-full h-full object-cover" />
+                                                        </button>
+                                                    ) : (
+                                                        <span className="text-slate-400 text-[10px]">-</span>
+                                                    )}
+                                                </td>
+                                            )}
 
                                             {/* Col 9: Time */}
                                             {visibleColumns.time && (

@@ -101,49 +101,28 @@ export default function IssueDesktopTable({
                                     </td>
                                 )}
 
-                                {/* FOTO BUKTI (Sebelum / Sesudah) */}
-                                {visibleColumns.photo && (() => {
-                                    const beforeUrl = issue.image_url || null;
-                                    const afterUrl = issue.resolution_image_url || null;
-                                    return (
-                                        <td className="py-2 px-1 text-center whitespace-nowrap">
-                                            {beforeUrl || afterUrl ? (
-                                                <div className="inline-flex items-center justify-center gap-1">
-                                                    {beforeUrl && (
-                                                        <button
-                                                            type="button"
-                                                            onClick={(e) => {
-                                                                e.stopPropagation();
-                                                                setLightboxImage({ beforeUrl, afterUrl, active: 'before' });
-                                                            }}
-                                                            className={`w-8 h-8 rounded-md overflow-hidden border inline-block transition-colors cursor-pointer ${
-                                                                isDark ? 'border-slate-700 hover:border-emerald-500' : 'border-slate-300 hover:border-emerald-500'
-                                                            }`}
-                                                            title={isEn ? 'Before photo (click to view)' : 'Foto Sebelum (klik untuk lihat)'}
-                                                        >
-                                                            <img src={beforeUrl} alt="" loading="lazy" decoding="async" className="w-full h-full object-cover" />
-                                                        </button>
-                                                    )}
-                                                    {afterUrl && (
-                                                        <button
-                                                            type="button"
-                                                            onClick={(e) => {
-                                                                e.stopPropagation();
-                                                                setLightboxImage({ beforeUrl, afterUrl, active: 'after' });
-                                                            }}
-                                                            className="w-8 h-8 rounded-md overflow-hidden border border-emerald-500 ring-1 ring-emerald-500/30 inline-block transition-colors cursor-pointer"
-                                                            title={isEn ? 'After resolution photo (click to view)' : 'Foto Sesudah Selesai (klik untuk lihat)'}
-                                                        >
-                                                            <img src={afterUrl} alt="" loading="lazy" decoding="async" className="w-full h-full object-cover" />
-                                                        </button>
-                                                    )}
-                                                </div>
-                                            ) : (
-                                                <span className="text-slate-400 text-[10px] italic">-</span>
-                                            )}
-                                        </td>
-                                    );
-                                })()}
+                                {/* FOTO BUKTI */}
+                                {visibleColumns.photo && (
+                                    <td className="py-2 px-1 text-center">
+                                        {issue.image_url ? (
+                                            <button
+                                                type="button"
+                                                onClick={(e) => {
+                                                    e.stopPropagation();
+                                                    setLightboxImage(issue.image_url);
+                                                }}
+                                                className={`w-8 h-8 rounded-md overflow-hidden border inline-block transition-colors ${
+                                                    isDark ? 'border-slate-700 hover:border-emerald-500' : 'border-slate-300 hover:border-emerald-500'
+                                                }`}
+                                                title={isEn ? 'Click to view photo' : 'Klik untuk lihat foto'}
+                                            >
+                                                <img src={issue.image_url} alt="" loading="lazy" decoding="async" className="w-full h-full object-cover" />
+                                            </button>
+                                        ) : (
+                                            <span className="text-slate-400 text-[10px] italic">-</span>
+                                        )}
+                                    </td>
+                                )}
 
                                 {/* JUDUL MASALAH */}
                                 {visibleColumns.title && (
