@@ -13,7 +13,7 @@ import { LeanHeader } from '@/Components/CampusFix/LeanHeader';
 import { MobileBottomNav } from '@/Components/CampusFix/MobileBottomNav';
 import { useLeanTheme } from '@/hooks/useLeanTheme';
 import { useAuth } from '@/hooks/useAuth';
-import { DEPARTMENTS, getDepartmentTheme, formatDepartmentDisplay } from '@/constants/departments';
+import { getDepartmentTheme, formatDepartmentDisplay, useDepartmentsCatalog } from '@/constants/departments';
 import SubdivisionTag from '@/Components/CampusFix/SubdivisionTag';
 import { UsersListSkeleton, AuditTrailSkeleton, SkeletonBlock } from '@/Components/CampusFix/SkeletonUI';
 
@@ -32,6 +32,9 @@ const EmployeeSheetSyncModal = lazy(() =>
 const WhatsAppTemplatesTab = lazy(() =>
     import('@/Components/Users/WhatsAppTemplatesTab').then((m) => ({ default: m.WhatsAppTemplatesTab }))
 );
+const DepartmentsTab = lazy(() =>
+    import('@/Components/Users/DepartmentsTab').then((m) => ({ default: m.DepartmentsTab }))
+);
 
 export default function UsersPage({ initialUsers = [], initialStats = {} }) {
     return <UsersInner initialUsers={initialUsers} initialStats={initialStats} />;
@@ -44,6 +47,7 @@ function UsersInner({ initialUsers, initialStats }) {
     const { lang } = useLanguage();
     const { isDark } = useLeanTheme();
     const { user: currentUser } = useAuth();
+    const { departments: DEPARTMENTS } = useDepartmentsCatalog();
 
     const [users, setUsers] = useState(initialUsers || []);
     const [stats, setStats] = useState(initialStats || {});
@@ -85,9 +89,9 @@ function UsersInner({ initialUsers, initialStats }) {
     const [activeMainTab, setActiveMainTab] = useState(() => {
         if (typeof window === 'undefined') return 'users';
         const tabParam = new URLSearchParams(window.location.search).get('tab');
-        if (tabParam === 'wa-templates' || tabParam === 'audit') return tabParam;
+        if (tabParam === 'wa-templates' || tabParam === 'audit' || tabParam === 'departments') return tabParam;
         return 'users';
-    }); // 'users' | 'audit' | 'wa-templates'
+    }); // 'users' | 'audit' | 'wa-templates' | 'departments'
 
     const switchMainTab = (nextTab) => {
         setActiveMainTab(nextTab);
@@ -430,9 +434,9 @@ function UsersInner({ initialUsers, initialStats }) {
                     </div>
                 </div>
 
-                {/* Primary Tab Navigation: Users Management vs Audit Trail vs WhatsApp Templates */}
+                {/* Primary Tab Navigation: Users Management vs Audit Trail vs WhatsApp Templates vs Departments */}
                 <div
-                    className={`grid grid-cols-3 sm:flex sm:items-center gap-2 border-b pb-3 ${
+                    className={`grid grid-cols-2 sm:flex sm:flex-wrap sm:items-center gap-2 border-b pb-3 ${
                         isDark ? 'border-white/10' : 'border-slate-200/70'
                     }`}
                 >
@@ -502,6 +506,21 @@ function UsersInner({ initialUsers, initialStats }) {
                     >
                         <MessageSquare className={`h-4 w-4 shrink-0 ${activeMainTab === 'wa-templates' ? 'text-white' : 'text-emerald-500'}`} />
                         <span className="truncate">{lang === 'id' ? 'Template WA' : 'WA Templates'}</span>
+                    </button>
+
+                    <button
+                        type="button"
+                        onClick={() => switchMainTab('departments')}
+                        className={`flex items-center justify-center sm:justify-start gap-1.5 sm:gap-2 px-3 sm:px-4 py-2.5 rounded-xl text-xs sm:text-sm font-semibold transition-colors duration-150 cursor-pointer border ${
+                            activeMainTab === 'departments'
+                                ? 'bg-emerald-600 border-emerald-500 text-white keep-white shadow-sm'
+                                : isDark
+                                    ? 'liquid-glass-subtle text-slate-300 hover:text-white'
+                                    : 'liquid-glass-subtle text-slate-600 hover:text-slate-900'
+                        }`}
+                    >
+                        <Building2 className={`h-4 w-4 shrink-0 ${activeMainTab === 'departments' ? 'text-white' : 'text-emerald-500'}`} />
+                        <span className="truncate">{lang === 'id' ? 'Departemen' : 'Departments'}</span>
                     </button>
                 </div>
 
@@ -1342,6 +1361,10 @@ function UsersInner({ initialUsers, initialStats }) {
                 ) : activeMainTab === 'wa-templates' ? (
                     <Suspense fallback={<AuditTrailSkeleton isDark={isDark} />}>
                         <WhatsAppTemplatesTab isDark={isDark} lang={lang} showToast={showToast} />
+                    </Suspense>
+                ) : activeMainTab === 'departments' ? (
+                    <Suspense fallback={<AuditTrailSkeleton isDark={isDark} />}>
+                        <DepartmentsTab isDark={isDark} lang={lang} showToast={showToast} onCatalogChanged={fetchUsers} />
                     </Suspense>
                 ) : (
                     <Suspense fallback={<AuditTrailSkeleton isDark={isDark} />}>

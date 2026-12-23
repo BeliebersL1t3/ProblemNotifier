@@ -1,18 +1,26 @@
 import { useState, useEffect } from 'react';
 import axios from 'axios';
 import {
-    X, User, Mail, Building2, Phone,
+    X, User, Mail, Building2, Phone, Plus, Loader2,
     Check, AlertCircle, Eye, EyeOff, ShieldAlert,
     ShieldCheck, Lock, RefreshCw, ChevronDown, ChevronUp
 } from 'lucide-react';
 import { Button } from '@/Components/UI/Button';
 import { Input } from '@/Components/UI/Input';
-import { DEPARTMENTS, SUBDEPARTMENTS, formatDepartmentDisplay } from '@/constants/departments';
+import {
+    formatDepartmentDisplay,
+    syncDepartmentColorsFromCatalog,
+    useDepartmentsCatalog,
+} from '@/constants/departments';
+import { setDynamicDepartmentsCatalog } from '@/constants/staff';
 import { formatToLocalPhone } from '@/utils/phone';
 import { useLeanTheme } from '@/hooks/useLeanTheme';
 
+const QUICK_DEPT_COLORS = ['#10B981', '#61A6F1', '#737FCC', '#FDB256', '#EE6E78', '#8CEDAE', '#F09BFF', '#19A6ED', '#F2CD5A', '#64748B'];
+
 export function UserModal({ isOpen, onClose, user = null, onSaved }) {
     const { isDark } = useLeanTheme();
+    const { catalog: deptCatalog, departments: liveDepartments, subdivisions: liveSubdivisions } = useDepartmentsCatalog();
     const isEdit = Boolean(user && user.id);
 
     const [name, setName] = useState('');
@@ -38,10 +46,29 @@ export function UserModal({ isOpen, onClose, user = null, onSaved }) {
     const [loading, setLoading] = useState(false);
     const [errorMessage, setErrorMessage] = useState('');
 
+    // Quick-Add Department / Subdivision inline state
+    const [showQuickDept, setShowQuickDept] = useState(false);
+    const [quickDeptName, setQuickDeptName] = useState('');
+    const [quickDeptLabel, setQuickDeptLabel] = useState('');
+    const [quickDeptCode, setQuickDeptCode] = useState('');
+    const [quickDeptColor, setQuickDeptColor] = useState('#10B981');
+    const [quickDeptSubs, setQuickDeptSubs] = useState('');
+    const [quickDeptSaving, setQuickDeptSaving] = useState(false);
+    const [quickDeptError, setQuickDeptError] = useState('');
+
+    const [showQuickSub, setShowQuickSub] = useState(false);
+    const [quickSubName, setQuickSubName] = useState('');
+    const [quickSubSaving, setQuickSubSaving] = useState(false);
+    const [quickSubError, setQuickSubError] = useState('');
+
     useEffect(() => {
         if (isOpen) {
             setErrorMessage('');
             setShowAdvancedPermissions(false);
+            setShowQuickDept(false);
+            setShowQuickSub(false);
+            setQuickDeptError('');
+            setQuickSubError('');
             if (user) {
                 setName(user.name || '');
                 setStaffName(user.staff_name || user.name || '');
@@ -120,7 +147,96 @@ export function UserModal({ isOpen, onClose, user = null, onSaved }) {
     const restrictedKeys = Object.entries(permissions).filter(([, val]) => !val);
     const hasRestrictions = role !== 'admin' && restrictedKeys.length > 0;
 
-    const availableSubdivisions = department && SUBDEPARTMENTS[department] ? SUBDEPARTMENTS[department] : [];
+    const availableSubdivisions = department && liveSubdivisions[department] ? liveSubdivisions[department] : [];
+    const selectedDeptRecord = department
+        ? deptCatalog.find((d) => String(d.name || '').toLowerCase() === String(department).toLowerCase()) || null
+        : null;
+
+    const handleQuickCreateDepartment = async () => {
+        const cleanName = quickDeptName.trim();
+        if (!cleanName) {
+            setQuickDeptError('Nama departemen wajib diisi.');
+            return;
+        }
+        setQuickDeptError('');
+        setQuickDeptSaving(true);
+        try {
+            const subs = quickDeptSubs
+                .split(',')
+                .map((s) => s.trim())
+                .filter(Boolean);
+            const res = await axios.post('/api/departments', {
+                name: cleanName,
+                display_label: quickDeptLabel.trim() || cleanName,
+                short_code: quickDeptCode.trim().toUpperCase() || undefined,
+                color_bg: quickDeptColor,
+                subdivisions: subs.length > 0 ? subs : [cleanName],
+            });
+            if (res.data?.success && res.data?.department) {
+                if (Array.isArray(res.data.catalog)) {
+                    syncDepartmentColorsFromCatalog(res.data.catalog);
+                    setDynamicDepartmentsCatalog(res.data.catalog, true);
+                }
+                const created = res.data.department;
+                setDepartment(created.name);
+                const createdSubs = Array.isArray(created.subdivisions) ? created.subdivisions : [];
+                setSubdivision(createdSubs.length === 1 ? createdSubs[0] : '');
+                setShowQuickDept(false);
+                setQuickDeptName('');
+                setQuickDeptLabel('');
+                setQuickDeptCode('');
+                setQuickDeptSubs('');
+            } else {
+                setQuickDeptError(res.data?.message || 'Gagal menambahkan departemen.');
+            }
+        } catch (err) {
+            setQuickDeptError(
+                err.response?.data?.message ||
+                    Object.values(err.response?.data?.errors || {})?.[0]?.[0] ||
+                    'Gagal menambahkan departemen.'
+            );
+        } finally {
+            setQuickDeptSaving(false);
+        }
+    };
+
+    const handleQuickCreateSubdivision = async () => {
+        const cleanSub = quickSubName.trim();
+        if (!cleanSub) {
+            setQuickSubError('Nama subdivisi wajib diisi.');
+            return;
+        }
+        if (!selectedDeptRecord?.id) {
+            setQuickSubError('Departemen belum tersimpan di database.');
+            return;
+        }
+        setQuickSubError('');
+        setQuickSubSaving(true);
+        try {
+            const res = await axios.post(`/api/departments/${selectedDeptRecord.id}/subdivisions`, {
+                name: cleanSub,
+            });
+            if (res.data?.success) {
+                if (Array.isArray(res.data.catalog)) {
+                    syncDepartmentColorsFromCatalog(res.data.catalog);
+                    setDynamicDepartmentsCatalog(res.data.catalog, true);
+                }
+                setSubdivision(res.data.subdivision || cleanSub);
+                setQuickSubName('');
+                setShowQuickSub(false);
+            } else {
+                setQuickSubError(res.data?.message || 'Gagal menambah subdivisi.');
+            }
+        } catch (err) {
+            setQuickSubError(
+                err.response?.data?.message ||
+                    Object.values(err.response?.data?.errors || {})?.[0]?.[0] ||
+                    'Gagal menambah subdivisi.'
+            );
+        } finally {
+            setQuickSubSaving(false);
+        }
+    };
 
     const handleSubmit = async (e) => {
         e.preventDefault();
@@ -368,15 +484,33 @@ export function UserModal({ isOpen, onClose, user = null, onSaved }) {
                                 <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
                                     {/* Departemen */}
                                     <div>
-                                        <label className={`block text-[11px] font-bold uppercase tracking-wider mb-1 ${isDark ? 'text-slate-300' : 'text-slate-700'}`}>
-                                            Departemen Induk *
-                                        </label>
+                                        <div className="flex items-center justify-between gap-2 mb-1">
+                                            <label className={`block text-[11px] font-bold uppercase tracking-wider ${isDark ? 'text-slate-300' : 'text-slate-700'}`}>
+                                                Departemen Induk *
+                                            </label>
+                                            <button
+                                                type="button"
+                                                onClick={() => {
+                                                    setShowQuickDept((prev) => !prev);
+                                                    setShowQuickSub(false);
+                                                    setQuickDeptError('');
+                                                }}
+                                                className={`inline-flex items-center gap-0.5 text-[10px] font-bold cursor-pointer hover:underline ${
+                                                    isDark ? 'text-emerald-400' : 'text-emerald-700'
+                                                }`}
+                                            >
+                                                <Plus className="h-3 w-3" />
+                                                <span>{showQuickDept ? 'Tutup' : 'Tambah Dept'}</span>
+                                            </button>
+                                        </div>
                                         <select
                                             value={department}
                                             onChange={e => {
                                                 const newDept = e.target.value;
                                                 setDepartment(newDept);
-                                                const subs = newDept && SUBDEPARTMENTS[newDept] ? SUBDEPARTMENTS[newDept] : [];
+                                                setShowQuickSub(false);
+                                                setQuickSubError('');
+                                                const subs = newDept && liveSubdivisions[newDept] ? liveSubdivisions[newDept] : [];
                                                 if (subs.length === 1) {
                                                     setSubdivision(subs[0]);
                                                 } else {
@@ -390,7 +524,7 @@ export function UserModal({ isOpen, onClose, user = null, onSaved }) {
                                             }`}
                                         >
                                             <option value="">-- Pilih Departemen --</option>
-                                            {DEPARTMENTS.map(d => (
+                                            {liveDepartments.map(d => (
                                                 <option key={d} value={d}>{formatDepartmentDisplay(d)}</option>
                                             ))}
                                         </select>
@@ -398,9 +532,27 @@ export function UserModal({ isOpen, onClose, user = null, onSaved }) {
 
                                     {/* Subdivisi */}
                                     <div>
-                                        <label className={`block text-[11px] font-bold uppercase tracking-wider mb-1 ${isDark ? 'text-slate-300' : 'text-slate-700'}`}>
-                                            Subdivisi / Unit Kerja {availableSubdivisions.length > 1 && <span className="text-rose-500">*</span>}
-                                        </label>
+                                        <div className="flex items-center justify-between gap-2 mb-1">
+                                            <label className={`block text-[11px] font-bold uppercase tracking-wider ${isDark ? 'text-slate-300' : 'text-slate-700'}`}>
+                                                Subdivisi / Unit Kerja {availableSubdivisions.length > 1 && <span className="text-rose-500">*</span>}
+                                            </label>
+                                            {selectedDeptRecord?.id && (
+                                                <button
+                                                    type="button"
+                                                    onClick={() => {
+                                                        setShowQuickSub((prev) => !prev);
+                                                        setShowQuickDept(false);
+                                                        setQuickSubError('');
+                                                    }}
+                                                    className={`inline-flex items-center gap-0.5 text-[10px] font-bold cursor-pointer hover:underline ${
+                                                        isDark ? 'text-emerald-400' : 'text-emerald-700'
+                                                    }`}
+                                                >
+                                                    <Plus className="h-3 w-3" />
+                                                    <span>{showQuickSub ? 'Tutup' : 'Subdivisi'}</span>
+                                                </button>
+                                            )}
+                                        </div>
                                         {availableSubdivisions.length === 1 ? (
                                             <div className={`flex items-center gap-2 px-3 py-2 rounded-xl border text-xs ${
                                                 isDark
@@ -433,6 +585,135 @@ export function UserModal({ isOpen, onClose, user = null, onSaved }) {
                                         )}
                                     </div>
                                 </div>
+
+                                {/* Inline Quick-Add Department Panel */}
+                                {showQuickDept && (
+                                    <div className={`p-3 rounded-xl border space-y-2.5 ${
+                                        isDark ? 'bg-emerald-950/25 border-emerald-500/40' : 'bg-emerald-50/70 border-emerald-300'
+                                    }`}>
+                                        <div className="flex items-center justify-between">
+                                            <span className={`text-[11px] font-bold ${isDark ? 'text-emerald-300' : 'text-emerald-800'}`}>
+                                                Tambah Departemen Baru (langsung terpilih)
+                                            </span>
+                                            <button type="button" onClick={() => setShowQuickDept(false)} className="text-slate-400 hover:text-slate-200 cursor-pointer">
+                                                <X className="h-3.5 w-3.5" />
+                                            </button>
+                                        </div>
+                                        {quickDeptError && (
+                                            <p className="text-[11px] text-rose-500 font-medium">{quickDeptError}</p>
+                                        )}
+                                        <div className="grid grid-cols-1 sm:grid-cols-3 gap-2">
+                                            <input
+                                                type="text"
+                                                value={quickDeptName}
+                                                onChange={(e) => setQuickDeptName(e.target.value)}
+                                                placeholder="Nama dept * (cth. Laundry)"
+                                                className={`sm:col-span-2 rounded-lg border px-2.5 py-1.5 text-xs ${
+                                                    isDark ? 'bg-slate-950 border-slate-700 text-white' : 'bg-white border-slate-300 text-slate-900'
+                                                }`}
+                                            />
+                                            <input
+                                                type="text"
+                                                maxLength={5}
+                                                value={quickDeptCode}
+                                                onChange={(e) => setQuickDeptCode(e.target.value.toUpperCase().replace(/[^A-Z0-9]/g, ''))}
+                                                placeholder="Kode (LAU)"
+                                                className={`rounded-lg border px-2.5 py-1.5 text-xs font-mono uppercase ${
+                                                    isDark ? 'bg-slate-950 border-slate-700 text-white' : 'bg-white border-slate-300 text-slate-900'
+                                                }`}
+                                            />
+                                        </div>
+                                        <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
+                                            <input
+                                                type="text"
+                                                value={quickDeptLabel}
+                                                onChange={(e) => setQuickDeptLabel(e.target.value)}
+                                                placeholder="Nama tampilan (opsional)"
+                                                className={`rounded-lg border px-2.5 py-1.5 text-xs ${
+                                                    isDark ? 'bg-slate-950 border-slate-700 text-white' : 'bg-white border-slate-300 text-slate-900'
+                                                }`}
+                                            />
+                                            <input
+                                                type="text"
+                                                value={quickDeptSubs}
+                                                onChange={(e) => setQuickDeptSubs(e.target.value)}
+                                                placeholder="Subdivisi (pisah koma)"
+                                                className={`rounded-lg border px-2.5 py-1.5 text-xs ${
+                                                    isDark ? 'bg-slate-950 border-slate-700 text-white' : 'bg-white border-slate-300 text-slate-900'
+                                                }`}
+                                            />
+                                        </div>
+                                        <div className="flex items-center justify-between gap-2 flex-wrap">
+                                            <div className="flex items-center gap-1">
+                                                {QUICK_DEPT_COLORS.map((hex) => (
+                                                    <button
+                                                        key={hex}
+                                                        type="button"
+                                                        onClick={() => setQuickDeptColor(hex)}
+                                                        className={`w-4 h-4 rounded-md cursor-pointer ${
+                                                            quickDeptColor === hex ? 'ring-2 ring-emerald-500 ring-offset-1 ring-offset-transparent' : ''
+                                                        }`}
+                                                        style={{ backgroundColor: hex }}
+                                                    />
+                                                ))}
+                                            </div>
+                                            <button
+                                                type="button"
+                                                onClick={handleQuickCreateDepartment}
+                                                disabled={quickDeptSaving}
+                                                className="inline-flex items-center gap-1 px-3 py-1.5 rounded-lg text-[11px] font-semibold bg-emerald-600 hover:bg-emerald-500 text-white keep-white cursor-pointer disabled:opacity-50"
+                                            >
+                                                {quickDeptSaving ? <Loader2 className="h-3 w-3 animate-spin" /> : <Check className="h-3 w-3" />}
+                                                <span>Simpan Dept</span>
+                                            </button>
+                                        </div>
+                                    </div>
+                                )}
+
+                                {/* Inline Quick-Add Subdivision Panel */}
+                                {showQuickSub && selectedDeptRecord?.id && (
+                                    <div className={`p-3 rounded-xl border space-y-2 ${
+                                        isDark ? 'bg-emerald-950/25 border-emerald-500/40' : 'bg-emerald-50/70 border-emerald-300'
+                                    }`}>
+                                        <div className="flex items-center justify-between">
+                                            <span className={`text-[11px] font-bold ${isDark ? 'text-emerald-300' : 'text-emerald-800'}`}>
+                                                Tambah Subdivisi ke {formatDepartmentDisplay(department)}
+                                            </span>
+                                            <button type="button" onClick={() => setShowQuickSub(false)} className="text-slate-400 hover:text-slate-200 cursor-pointer">
+                                                <X className="h-3.5 w-3.5" />
+                                            </button>
+                                        </div>
+                                        {quickSubError && (
+                                            <p className="text-[11px] text-rose-500 font-medium">{quickSubError}</p>
+                                        )}
+                                        <div className="flex items-center gap-2">
+                                            <input
+                                                type="text"
+                                                value={quickSubName}
+                                                onChange={(e) => setQuickSubName(e.target.value)}
+                                                onKeyDown={(e) => {
+                                                    if (e.key === 'Enter') {
+                                                        e.preventDefault();
+                                                        handleQuickCreateSubdivision();
+                                                    }
+                                                }}
+                                                placeholder="cth. Pressing / Dry Clean"
+                                                className={`flex-1 min-w-0 rounded-lg border px-2.5 py-1.5 text-xs ${
+                                                    isDark ? 'bg-slate-950 border-slate-700 text-white' : 'bg-white border-slate-300 text-slate-900'
+                                                }`}
+                                            />
+                                            <button
+                                                type="button"
+                                                onClick={handleQuickCreateSubdivision}
+                                                disabled={quickSubSaving}
+                                                className="inline-flex items-center gap-1 px-3 py-1.5 rounded-lg text-[11px] font-semibold bg-emerald-600 hover:bg-emerald-500 text-white keep-white cursor-pointer disabled:opacity-50 shrink-0"
+                                            >
+                                                {quickSubSaving ? <Loader2 className="h-3 w-3 animate-spin" /> : <Plus className="h-3 w-3" />}
+                                                <span>Tambah</span>
+                                            </button>
+                                        </div>
+                                    </div>
+                                )}
 
                                 {/* Penandaan Supervisor Departemen */}
                                 <div className={`mt-3 p-3 rounded-xl border transition-colors duration-150 ${

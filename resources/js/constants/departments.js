@@ -1,3 +1,59 @@
+import { useState, useEffect } from 'react';
+import {
+    ALL_DEPARTMENTS,
+    DEPARTMENT_SUBDIVISIONS,
+    getDynamicDepartmentsCatalog,
+    getDynamicShortCode,
+    subscribeDepartmentsCatalog,
+} from './staff';
+
+/**
+ * Sync live department colors from the database catalog into DEPARTMENT_COLORS.
+ */
+export function syncDepartmentColorsFromCatalog(catalog) {
+    if (!Array.isArray(catalog)) return;
+    catalog.forEach((d) => {
+        if (!d || !d.name || !d.color_bg) return;
+        const entry = {
+            bg: d.color_bg,
+            text: d.color_text || '#FFFFFF',
+            name: d.name,
+            label: d.display_label || d.name,
+        };
+        const register = (key) => {
+            const k = String(key || '').toLowerCase().trim();
+            if (k) DEPARTMENT_COLORS[k] = entry;
+        };
+        register(d.name);
+        if (d.display_label) register(d.display_label);
+        if (Array.isArray(d.subdivisions)) {
+            d.subdivisions.forEach(register);
+        }
+        if (Array.isArray(d.aliases)) {
+            d.aliases.forEach(register);
+        }
+    });
+}
+
+/**
+ * Reactive hook returning the live departments catalog, active department names, and subdivisions map.
+ */
+export function useDepartmentsCatalog() {
+    const [, setTick] = useState(0);
+
+    useEffect(() => {
+        return subscribeDepartmentsCatalog(() => {
+            setTick((t) => t + 1);
+        });
+    }, []);
+
+    return {
+        catalog: getDynamicDepartmentsCatalog() || [],
+        departments: [...ALL_DEPARTMENTS],
+        subdivisions: { ...DEPARTMENT_SUBDIVISIONS },
+    };
+}
+
 /**
  * Official Resort Department Consolidated Palette
  * 
@@ -187,6 +243,8 @@ export function getDepartmentVeryDarkColor(deptName) {
 
 export function getShortDepartmentName(dept) {
     if (!dept) return '';
+    const dynamicCode = getDynamicShortCode(dept);
+    if (dynamicCode) return dynamicCode;
     const d = dept.trim().toLowerCase();
     const map = {
         'kitchen': 'KTCH',

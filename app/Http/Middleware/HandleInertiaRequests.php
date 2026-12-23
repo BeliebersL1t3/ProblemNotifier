@@ -55,6 +55,9 @@ class HandleInertiaRequests extends Middleware
                     'notify_whatsapp_tickets' => (bool) $user->notify_whatsapp_tickets,
                 ] : null,
             ],
+            'departments_catalog' => function () {
+                return \App\Services\DepartmentService::catalogForFrontend();
+            },
             'active_staff_roster' => function () use ($request) {
                 if (!$request->user()) {
                     return null;
