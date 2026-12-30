@@ -233,10 +233,11 @@ function normalizePhoneNumber(phone) {
     return clean;
 }
 
+const STAFF_PHONES_FILE = path.resolve(__dirname, 'staff_phones.json');
 function loadStaffPhones() {
     try {
-        if (fs.existsSync('staff_phones.json')) {
-            staffPhones = JSON.parse(fs.readFileSync('staff_phones.json', 'utf8'));
+        if (fs.existsSync(STAFF_PHONES_FILE)) {
+            staffPhones = JSON.parse(fs.readFileSync(STAFF_PHONES_FILE, 'utf8'));
         }
     } catch (e) {
         console.error('[Staff] Error loading staff_phones.json:', e.message);
@@ -245,7 +246,7 @@ function loadStaffPhones() {
 
 function saveStaffPhones() {
     try {
-        fs.writeFileSync('staff_phones.json', JSON.stringify(staffPhones, null, 2), 'utf8');
+        fs.writeFileSync(STAFF_PHONES_FILE, JSON.stringify(staffPhones, null, 2), 'utf8');
     } catch (e) {
         console.error('[Staff] Error saving staff_phones.json:', e.message);
     }
@@ -253,11 +254,12 @@ function saveStaffPhones() {
 loadStaffPhones();
 
 // Persistent Device LID <-> Phone Mapping
+const DEVICE_MAPPINGS_FILE = path.resolve(__dirname, 'device_mappings.json');
 let deviceMappings = {};
 function loadDeviceMappings() {
     try {
-        if (fs.existsSync('device_mappings.json')) {
-            deviceMappings = JSON.parse(fs.readFileSync('device_mappings.json', 'utf8'));
+        if (fs.existsSync(DEVICE_MAPPINGS_FILE)) {
+            deviceMappings = JSON.parse(fs.readFileSync(DEVICE_MAPPINGS_FILE, 'utf8'));
         }
     } catch (e) {
         console.error('[DeviceMappings] Error loading device_mappings.json:', e.message);
@@ -266,7 +268,7 @@ function loadDeviceMappings() {
 }
 function saveDeviceMappings() {
     try {
-        fs.writeFileSync('device_mappings.json', JSON.stringify(deviceMappings, null, 2), 'utf8');
+        fs.writeFileSync(DEVICE_MAPPINGS_FILE, JSON.stringify(deviceMappings, null, 2), 'utf8');
     } catch (e) {
         console.error('[DeviceMappings] Error saving device_mappings.json:', e.message);
     }

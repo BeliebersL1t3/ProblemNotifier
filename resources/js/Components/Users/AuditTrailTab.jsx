@@ -20,7 +20,7 @@ export function AuditTrailTab() {
     const [expandedId, setExpandedId] = useState(null);
     const [syncingSheet, setSyncingSheet] = useState(false);
     const [syncNotice, setSyncNotice] = useState(null);
-    const [spreadsheetUrl, setSpreadsheetUrl] = useState('https://docs.google.com/spreadsheets/d/11FJllelJdd37tR9dUnCawgU1iycm6bQOLMgHM2t-z84/edit?usp=sharing');
+    const [spreadsheetUrl, setSpreadsheetUrl] = useState('');
 
     // Filters
     const [searchQuery, setSearchQuery] = useState('');
@@ -888,16 +888,18 @@ export function AuditTrailTab() {
                             <RefreshCw className={`h-4 w-4 ${syncingSheet ? 'animate-spin' : ''}`} />
                             <span>{syncingSheet ? 'Menyinkronkan...' : 'Sinkronkan ke Sheet'}</span>
                         </button>
-                        <a
-                            href={spreadsheetUrl}
-                            target="_blank"
-                            rel="noopener noreferrer"
-                            className="flex-1 lg:flex-initial flex items-center justify-center gap-2 px-4 py-2.5 rounded-xl text-xs font-semibold bg-emerald-600 hover:bg-emerald-500 text-white keep-white shadow-sm transition-colors duration-150 cursor-pointer"
-                            title="Buka Spreadsheet di Tab Baru"
-                        >
-                            <ExternalLink className="h-4 w-4" />
-                            <span>Buka Google Sheet</span>
-                        </a>
+                        {spreadsheetUrl && (
+                            <a
+                                href={spreadsheetUrl}
+                                target="_blank"
+                                rel="noopener noreferrer"
+                                className="flex-1 lg:flex-initial flex items-center justify-center gap-2 px-4 py-2.5 rounded-xl text-xs font-semibold bg-emerald-600 hover:bg-emerald-500 text-white keep-white shadow-sm transition-colors duration-150 cursor-pointer"
+                                title="Buka Spreadsheet di Tab Baru"
+                            >
+                                <ExternalLink className="h-4 w-4" />
+                                <span>Buka Google Sheet</span>
+                            </a>
+                        )}
                     </div>
                 </div>
                 {syncNotice && (

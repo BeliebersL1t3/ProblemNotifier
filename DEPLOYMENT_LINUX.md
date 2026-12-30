@@ -1,6 +1,6 @@
 # Panduan Deployment VPS Linux & Serah Terima Vendor (Ubuntu / Debian)
 
-Dokumen ini berisi panduan resmi deployment **Telunas Issue Tracker** (Laravel 13 + React/Vite + WhatsApp Bot V2) di server **VPS Linux** oleh tim vendor/cloud hosting.
+Dokumen ini berisi panduan resmi deployment **Telunas Issue Tracker** (Laravel 13 + React/Vite + WhatsApp Bot V2) di server **VPS Linux** untuk domain **`telunasissuetracker.web.id`** (~100 pengguna internal).
 
 > **Keputusan Arsitektur (Opsi A — Kontrol Bot dari Dashboard Web):**
 > WhatsApp Bot V2 (`whatsapp-bot/bot-v2.js`) dijalankan di bawah user **`www-data`** (sama dengan PHP-FPM), sehingga tombol **Start / Stop / Restart Bot WA** di dashboard Admin berfungsi normal tanpa konflik kepemilikan proses. Bot mengikat HTTP server strictly ke **`127.0.0.1:3000`** (tidak diekspos ke internet).
@@ -11,9 +11,9 @@ Dokumen ini berisi panduan resmi deployment **Telunas Issue Tracker** (Laravel 1
 
 Pastikan VPS Ubuntu/Debian sudah terinstal:
 - **PHP `>= 8.3`** (wajib sesuai `composer.json` / Laravel 13.8)
-- **Node.js `22 LTS` (`>= 22.5`)** — **WAJIB**, karena `whatsapp-bot/sqliteAuthState.js` memakai modul bawaan **`node:sqlite`** (`DatabaseSync`) yang tidak ada di Node.js 20.
+- **Node.js `22.13+` LTS atau `24 LTS`** — **WAJIB**, karena `whatsapp-bot/sqliteAuthState.js` memakai modul bawaan **`node:sqlite`** (`DatabaseSync`) tanpa flag tambahan (mulai Node 22.13+ / Node 24 LTS) dan frontend memakai Vite 8.
 - **MySQL 8.0+ / MariaDB 10.6+**
-- **Nginx**, **Composer**, **Git**, **`psmisc`** (menyediakan `fuser` untuk menghentikan bot fallback), dan **Certbot** (HTTPS/SSL).
+- **Nginx**, **Composer**, **Git**, **`psmisc`** (menyediakan `fuser`), dan **Certbot** (HTTPS/SSL).
 
 ```bash
 # Update repository
@@ -25,7 +25,7 @@ sudo apt install -y php8.3-fpm php8.3-cli php8.3-mysql php8.3-sqlite3 \
     php8.3-intl php8.3-bcmath composer nginx git psmisc curl \
     certbot python3-certbot-nginx
 
-# Instal Node.js 22 LTS (WAJIB >= 22.5 untuk node:sqlite & Vite 8)
+# Instal Node.js 22 LTS (minimal 22.13+ untuk node:sqlite tanpa flag; atau gunakan setup_24.x)
 curl -fsSL https://deb.nodesource.com/setup_22.x | sudo -E bash -
 sudo apt install -y nodejs
 
@@ -89,11 +89,15 @@ Nilai wajib untuk produksi:
 APP_NAME="Telunas Issue Tracker"
 APP_ENV=production
 APP_DEBUG=false
-APP_URL=https://domain-resmi-telunas.com
+APP_URL=https://telunasissuetracker.web.id
 # Opsional; otomatis fallback ke APP_URL bila kosong
-APP_PUBLIC_URL=https://domain-resmi-telunas.com
+APP_PUBLIC_URL=https://telunasissuetracker.web.id
 # Kosongkan TAILSCALE_URL di server produksi
 TAILSCALE_URL=
+
+LOG_STACK=daily
+LOG_DAILY_DAYS=14
+LOG_LEVEL=info
 
 DB_CONNECTION=mysql
 DB_HOST=127.0.0.1
@@ -104,8 +108,8 @@ DB_PASSWORD=<password-kuat>
 
 SESSION_DRIVER=database
 SESSION_SECURE_COOKIE=true
-# Kosongkan TRUSTED_PROXIES bila VPS langsung ke Nginx.
-# Isi '*' atau daftar CIDR hanya bila di belakang Cloudflare / Load Balancer.
+# Opsi 1 (Direkomendasikan — Nginx VPS langsung + Let's Encrypt): biarkan kosong.
+# Opsi 2 (Cloudflare Proxy awan oranye): isi '*' atau daftar CIDR Cloudflare.
 TRUSTED_PROXIES=
 
 # Generate string acak baru (mis. openssl rand -hex 32)
@@ -132,18 +136,48 @@ sudo -u www-data php artisan migrate --force
 sudo -u www-data php artisan optimize
 ```
 
+> [!WARNING]
+> **JANGAN jalankan `php artisan db:seed` di produksi!**
+> `DatabaseSeeder` berisi seeder akun dan tiket **dummy** (`DepartmentUsersSeeder`, `ApprovalTicketSeeder`).
+>
+> Jika memulai dari database kosong (bukan migrasi dump MySQL lama), buat **1 akun Admin pertama** lewat `php artisan tinker`:
+> ```php
+> \App\Models\User::create([
+>     'name' => 'Admin Telunas',
+>     'staff_name' => 'Admin Telunas',
+>     'email' => 'admin@telunasresorts.com',
+>     'password' => \Illuminate\Support\Facades\Hash::make('GantiPasswordKuat123!'),
+>     'role' => 'admin',
+>     'department' => 'Admin',
+>     'whatsapp_number' => '08xxxxxxxxxx',
+>     'is_active' => true,
+>     'approval_status' => 'approved',
+>     'permissions' => \App\Http\Controllers\UserController::getDefaultPermissions('admin'),
+> ]);
+> ```
+
 > Catatan: jika `APP_DEBUG`, `APP_URL`, atau variabel `.env` diubah kemudian, jalankan ulang `sudo -u www-data php artisan optimize:clear && sudo -u www-data php artisan optimize`.
 
 ---
 
-## 5. Konfigurasi Nginx (Virtual Host + Keamanan)
+## 5. Konfigurasi Jaringan & Nginx (Virtual Host + Keamanan)
 
+### Pilihan Proxy / SSL (~100 Pengguna Internal)
+- **Opsi 1 (Direkomendasikan): Nginx VPS Langsung + Let's Encrypt**
+  - Jika memakai Cloudflare untuk DNS, set status **DNS Only (awan abu-abu)**.
+  - Biarkan `TRUSTED_PROXIES=` kosong di `.env`.
+  - Paling cepat, stabil, dan bebas risiko *redirect loop* atau cache HTML/CSRF dari proxy pihak ketiga.
+- **Opsi 2 (Opsional): Cloudflare Proxy (Awan Oranye) + Nginx VPS**
+  - Dipakai hanya bila butuh WAF / Geo-blocking (mis. batasi ke Indonesia & Singapura).
+  - Wajib: SSL mode **Full (Strict)** (tetap pasang SSL di Nginx, jangan *Flexible*), isi `TRUSTED_PROXIES=*` (atau CIDR resmi Cloudflare), matikan *Rocket Loader*, dan jangan cache halaman HTML maupun `/api/*`.
+
+### Virtual Host Nginx
 Contoh `/etc/nginx/sites-available/telunas`:
 
 ```nginx
 server {
     listen 80;
-    server_name domain-resmi-telunas.com;
+    server_name telunasissuetracker.web.id;
     root /var/www/TelunasIssueTracker/public;
 
     index index.php;
@@ -198,15 +232,16 @@ sudo nginx -t
 sudo systemctl reload nginx
 
 # Pasang SSL Let's Encrypt
-sudo certbot --nginx -d domain-resmi-telunas.com
+sudo certbot --nginx -d telunasissuetracker.web.id
 ```
 
 Pastikan `upload_max_filesize` dan `post_max_size` di `/etc/php/8.3/fpm/php.ini` minimal `25M`, lalu `sudo systemctl reload php8.3-fpm`.
 
 ---
 
-## 6. Crontab (`www-data`) — Scheduler & Auto-Start Bot (Opsi A)
+## 6. Crontab (`www-data`) & Rotasi Log (Opsi A)
 
+### A. Crontab `www-data`
 Jalankan editor crontab milik **`www-data`**:
 ```bash
 sudo crontab -e -u www-data
@@ -224,7 +259,22 @@ Tambahkan baris berikut:
 > **Catatan Antrean (Queue):** Seluruh background dispatch pada `LeanController` menggunakan `->afterResponse()` yang langsung diproses PHP-FPM setelah respons dikirim ke browser, sehingga **tidak wajib** menjalankan daemon `queue:work` terpisah.
 >
 > **Penting (Opsi A):** Jangan menjalankan PM2 auto-respawn sebagai **`root`** jika Admin tetap ingin memakai tombol **Start / Stop / Restart** di dashboard web, karena proses milik `root` tidak bisa dihentikan oleh PHP-FPM (`www-data`) dan PM2 akan langsung menyalakannya lagi setelah tombol Stop ditekan.
-> *(Catatan: apabila vendor tetap mewajibkan PM2, jalankan PM2 sebagai user `www-data`, tetapi tombol Stop di dashboard akan berbenturan dengan auto-restart PM2.)*
+
+### B. Rotasi Log (Cegah Disk VPS Penuh)
+- **Laravel:** sudah otomatis memakai `LOG_STACK=daily` (retensi `LOG_DAILY_DAYS=14` hari).
+- **Bot WA:** tambahkan `/etc/logrotate.d/telunas-bot`:
+```text
+/var/www/TelunasIssueTracker/whatsapp-bot/bot_v2_runtime.log {
+    weekly
+    rotate 4
+    maxsize 20M
+    compress
+    delaycompress
+    missingok
+    notifempty
+    copytruncate
+}
+```
 
 ---
 
@@ -254,11 +304,11 @@ Tambahkan baris berikut:
 
 ## 8. Verifikasi Pasca-Deploy
 
-1. Akses `https://domain-resmi-telunas.com/up` → harus mengembalikan HTTP `200`.
+1. Akses `https://telunasissuetracker.web.id/up` → harus mengembalikan HTTP `200`.
 2. Pastikan `http://IP_VPS:3000/status` **tidak bisa diakses dari luar** (timeout/refused), sementara dari dalam VPS `curl http://127.0.0.1:3000/status` mengembalikan JSON.
 3. Login sebagai Admin lewat `/<ADMIN_LOGIN_SLUG>` → pastikan cookie session aman (`Secure`, `HttpOnly`).
 4. Uji **Bot WA** → klik **Start** dari dashboard → buka tab QR/Pairing → Admin Telunas scan QR dengan HP nomor bot.
 5. Uji upload foto pada 1 isu test → pastikan file muncul di `/uploads/...` dan file `.php` palsu di `/uploads/` mengembalikan `403 Forbidden`.
 6. Pastikan `/sw.js` mengembalikan header `Cache-Control: no-cache, no-store, must-revalidate`.
 7. Cek crontab aktif: `sudo crontab -l -u www-data`.
-8. Cek log Laravel (`storage/logs/laravel.log`) & log Bot (`whatsapp-bot/bot_v2_runtime.log`) bebas error.
+8. Cek log Laravel (`storage/logs/laravel-*.log`) & log Bot (`whatsapp-bot/bot_v2_runtime.log`) bebas error.

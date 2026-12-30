@@ -92,7 +92,7 @@ export default function LeanIndex({
     locations = ['TBR', 'TPI', 'Kantor'], 
     currentUser = null,
     staffDirectory = [],
-    spreadsheetUrl = 'https://docs.google.com/spreadsheets/d/1hF2X6DrcWvOv4h77T_B4pmcNklO2-Zq2CzAiAR-UYIg/edit?usp=sharing',
+    spreadsheetUrl = null,
     monthGids = {},
     needsAutoReconcile = false,
     unconnectedYearAlerts = {},

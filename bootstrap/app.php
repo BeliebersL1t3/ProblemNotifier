@@ -36,7 +36,6 @@ return Application::configure(basePath: dirname(__DIR__))
 
         $middleware->validateCsrfTokens(except: [
             'api/staff-directory',
-            'api/reset-whatsapp-password',
         ]);
 
         $middleware->alias([
