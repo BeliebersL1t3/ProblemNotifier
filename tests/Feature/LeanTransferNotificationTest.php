@@ -24,6 +24,7 @@ class LeanTransferNotificationTest extends TestCase
         Config::set('session.driver', 'array');
         Config::set('services.bot.api_key', 'test-bot-secret');
         Config::set('services.bot.port', 3000);
+        Config::set('telunas.public_url', 'https://msi.taile8cc1e.ts.net');
 
         $sheetMock = $this->createMock(LeanSheetDirectService::class);
         $sheetMock->method('syncIssueTransfer')->willReturn(true);
@@ -587,5 +588,14 @@ class LeanTransferNotificationTest extends TestCase
         $this->assertSame('Andi Eng', $rows[0][10]);
         $this->assertSame('Resolved', $rows[1][8]);
         $this->assertSame('HK', $rows[1][7]);
+    }
+
+    public function test_public_url_helper_falls_back_to_app_url_when_public_url_empty(): void
+    {
+        Config::set('telunas.public_url', '');
+        Config::set('app.url', 'https://tracker.telunasresorts.com');
+
+        $url = TicketNotificationService::getTailscaleAppUrl('/lapangan');
+        $this->assertSame('https://tracker.telunasresorts.com/lapangan', $url);
     }
 }

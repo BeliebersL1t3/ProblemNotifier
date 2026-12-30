@@ -49,11 +49,12 @@ class WhatsAppTemplateService
      */
     public static function registry(): array
     {
-        $sampleLink = 'https://msi.taile8cc1e.ts.net/lapangan?focus=ENG-261223-401';
-        $sampleMap = 'https://msi.taile8cc1e.ts.net/lapangan/peta?focus_map=401';
-        $sampleAudit = 'https://msi.taile8cc1e.ts.net/users';
-        $sampleLogin = 'https://msi.taile8cc1e.ts.net/login';
-        $sampleProfile = 'https://msi.taile8cc1e.ts.net/profile';
+        $sampleBase = rtrim((string) (config('telunas.public_url') ?: config('app.url', 'http://localhost')), '/');
+        $sampleLink = "{$sampleBase}/lapangan?focus=ENG-261223-401";
+        $sampleMap = "{$sampleBase}/lapangan/peta?focus_map=401";
+        $sampleAudit = "{$sampleBase}/users";
+        $sampleLogin = "{$sampleBase}/login";
+        $sampleProfile = "{$sampleBase}/profile";
 
         return [
             // ══════════════════════════════════════════════════════════════════

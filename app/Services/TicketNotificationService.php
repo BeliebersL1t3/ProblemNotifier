@@ -17,7 +17,7 @@ class TicketNotificationService
      */
     public static function getTailscaleAppUrl(?string $path = null): string
     {
-        $base = rtrim((string) config('telunas.public_url', 'https://msi.taile8cc1e.ts.net'), '/');
+        $base = rtrim((string) (config('telunas.public_url') ?: config('app.url', 'http://localhost')), '/');
         if (!empty($path)) {
             $path = '/' . ltrim($path, '/');
             return $base . $path;

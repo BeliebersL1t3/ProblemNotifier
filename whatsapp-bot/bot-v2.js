@@ -51,7 +51,7 @@ function readEnvVar(keys) {
             return String(process.env[key]).trim().replace(/^(['"])(.*)\1$/, '$2');
         }
     }
-    for (const envPath of ['.env', '../.env']) {
+    for (const envPath of [path.resolve(__dirname, '.env'), path.resolve(__dirname, '../.env')]) {
         if (fs.existsSync(envPath)) {
             try {
                 const envContent = fs.readFileSync(envPath, 'utf8');
@@ -70,8 +70,7 @@ function readEnvVar(keys) {
     return '';
 }
 
-const BASE_URL = readEnvVar(['BASE_URL', 'APP_URL']) || 'http://TelunasIssueTracker.test';
-const PUBLIC_URL = (readEnvVar(['TAILSCALE_URL', 'APP_PUBLIC_URL']) || 'https://msi.taile8cc1e.ts.net').replace(/\/+$/, '');
+const BASE_URL = (readEnvVar(['BASE_URL', 'APP_URL']) || 'http://127.0.0.1').replace(/\/+$/, '');
 const BOT_API_KEY = readEnvVar(['BOT_API_KEY']);
 const BOT_PORT = (() => {
     const p = Number(readEnvVar(['BOT_PORT']));
@@ -120,6 +119,8 @@ function normalizeDept(input) {
 }
 
 // ─── Group Configuration ──────────────────────────────────────────────────────
+const CONFIG_FILE = path.resolve(__dirname, 'config.json');
+
 let botConfig = {
     generalGroupId: null,
     departmentGroups: {},
@@ -128,8 +129,8 @@ let botConfig = {
 
 function loadConfig() {
     try {
-        if (fs.existsSync('config.json')) {
-            const raw = JSON.parse(fs.readFileSync('config.json', 'utf8'));
+        if (fs.existsSync(CONFIG_FILE)) {
+            const raw = JSON.parse(fs.readFileSync(CONFIG_FILE, 'utf8'));
             botConfig.generalGroupId = raw.generalGroupId || null;
             botConfig.departmentGroups = raw.departmentGroups || {};
             botConfig.lastKnownBotPhone = raw.lastKnownBotPhone || null;
@@ -141,7 +142,7 @@ function loadConfig() {
 
 function saveConfig() {
     try {
-        fs.writeFileSync('config.json', JSON.stringify(botConfig, null, 2), 'utf8');
+        fs.writeFileSync(CONFIG_FILE, JSON.stringify(botConfig, null, 2), 'utf8');
     } catch (e) {
         console.error('[Config] Error saving config.json:', e.message);
     }
@@ -1332,8 +1333,8 @@ async function startBot() {
     console.log('       Telunas CampusFix WhatsApp Bot V2 Starting    ');
     console.log('====================================================');
 
-    app.listen(BOT_PORT, () => {
-        console.log(`[HTTP Server V2] Listening on port ${BOT_PORT}`);
+    app.listen(BOT_PORT, '127.0.0.1', () => {
+        console.log(`[HTTP Server V2] Listening on http://127.0.0.1:${BOT_PORT}`);
     });
 
     await syncDepartmentsCatalog();
