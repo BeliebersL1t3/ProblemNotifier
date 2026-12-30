@@ -1632,6 +1632,53 @@ class LeanSheetDirectService
     }
 
     /**
+     * Build a lookup index of active (non-trashed) LeanIssues by canonical uppercase ticket code
+     * and collision-free legacy code. When $year is provided, restricts the SQL query to that year
+     * (with a 1-day WIB/UTC boundary buffer). Pass null to load all active issues once for multi-year scans.
+     *
+     * @return array{issues_by_code: array<string, LeanIssue>, canonical_code_map: array<int, string>}
+     */
+    public function buildActiveIssuesIndex(?int $year = null): array
+    {
+        $query = LeanIssue::query();
+        if ($year !== null && $year >= 2020 && $year <= 2100) {
+            $appTz = config('app.timezone', 'UTC');
+            $startAt = Carbon::create($year, 1, 1, 0, 0, 0, 'Asia/Jakarta')->subDay()->setTimezone($appTz);
+            $endAt = Carbon::create($year, 12, 31, 23, 59, 59, 'Asia/Jakarta')->addDay()->setTimezone($appTz);
+            $query->whereBetween('created_at', [$startAt, $endAt]);
+        }
+
+        $activeIssues = $query->get();
+        $issuesByCode = [];
+        $canonicalCodeMap = [];
+        $legacyCandidates = [];
+
+        foreach ($activeIssues as $issue) {
+            $canonical = strtoupper(ltrim(GoogleSheetsSyncService::formatIssueCode($issue), '#'));
+            $canonicalCodeMap[$issue->id] = $canonical;
+            $issuesByCode[$canonical] = $issue;
+
+            $firstDept = is_array($issue->target_departments) ? ($issue->target_departments[0] ?? null) : null;
+            if ($firstDept) {
+                $legacy = strtoupper(ltrim(\App\Http\Controllers\LeanController::formatIssueCodeWithDept($issue, $firstDept), '#'));
+                if ($legacy !== $canonical && !isset($issuesByCode[$legacy])) {
+                    $legacyCandidates[$legacy][] = $issue;
+                }
+            }
+        }
+        foreach ($legacyCandidates as $legacyCode => $matches) {
+            if (count($matches) === 1 && !isset($issuesByCode[$legacyCode])) {
+                $issuesByCode[$legacyCode] = $matches[0];
+            }
+        }
+
+        return [
+            'issues_by_code'     => $issuesByCode,
+            'canonical_code_map' => $canonicalCodeMap,
+        ];
+    }
+
+    /**
      * Pull edits strictly for the 5 safe text columns from a yearly Issues Google Sheet
      * into the database. Always defaults to dry-run preview mode so Admin can review diffs first.
      *
@@ -1643,13 +1690,16 @@ class LeanSheetDirectService
      * - Catatan Penyelesaian (resolution_note)
      *
      * @param  array<int>|null  $onlyIssueIds
+     * @param  array{issues_by_code: array<string, LeanIssue>, canonical_code_map: array<int, string>}|null  $preloadedIssueIndex
      * @return array<string, mixed>
      */
     public function pullSafeEditsFromSheet(
         int $year,
         bool $dryRun = true,
         ?User $actor = null,
-        ?array $onlyIssueIds = null
+        ?array $onlyIssueIds = null,
+        ?string $expectedPreviewHash = null,
+        ?array $preloadedIssueIndex = null
     ): array {
         if (!$this->isSyncEnabled()) {
             return [
@@ -1678,6 +1728,7 @@ class LeanSheetDirectService
                 'dry_run'                   => $dryRun,
                 'year'                      => $year,
                 'spreadsheet_id'            => $targetSheetId,
+                'preview_hash'              => hash('sha256', '[]'),
                 'scanned_rows'              => 0,
                 'matched_issues'            => 0,
                 'changed_count'             => 0,
@@ -1707,30 +1758,10 @@ class LeanSheetDirectService
             ];
         }
 
-        // Index active (non-trashed) issues by canonical uppercase code + collision-free legacy code
-        $activeIssues = LeanIssue::query()->get();
-        $issuesByCode = [];
-        $canonicalCodeMap = [];
-        $legacyCandidates = [];
-
-        foreach ($activeIssues as $issue) {
-            $canonical = strtoupper(ltrim(GoogleSheetsSyncService::formatIssueCode($issue), '#'));
-            $canonicalCodeMap[$issue->id] = $canonical;
-            $issuesByCode[$canonical] = $issue;
-
-            $firstDept = is_array($issue->target_departments) ? ($issue->target_departments[0] ?? null) : null;
-            if ($firstDept) {
-                $legacy = strtoupper(ltrim(\App\Http\Controllers\LeanController::formatIssueCodeWithDept($issue, $firstDept), '#'));
-                if ($legacy !== $canonical && !isset($issuesByCode[$legacy])) {
-                    $legacyCandidates[$legacy][] = $issue;
-                }
-            }
-        }
-        foreach ($legacyCandidates as $legacyCode => $matches) {
-            if (count($matches) === 1 && !isset($issuesByCode[$legacyCode])) {
-                $issuesByCode[$legacyCode] = $matches[0];
-            }
-        }
+        // Reuse preloaded index across multi-year drift scans, otherwise scope SQL strictly to $year
+        $issueIndex = $preloadedIssueIndex ?? $this->buildActiveIssuesIndex($year);
+        $issuesByCode = $issueIndex['issues_by_code'] ?? [];
+        $canonicalCodeMap = $issueIndex['canonical_code_map'] ?? [];
 
         $normalize = static fn ($val): string => trim(str_replace(["\r\n", "\r"], "\n", (string) ($val ?? '')));
         $headers = self::getHeaders();
@@ -1935,6 +1966,21 @@ class LeanSheetDirectService
             }
         }
 
+        $hashItems = array_map(static function (array $item): array {
+            return [
+                'issue_id'       => (int) ($item['issue_id'] ?? 0),
+                'sheet_tab'      => (string) ($item['sheet_tab'] ?? ''),
+                'row_number'     => (int) ($item['row_number'] ?? 0),
+                'changes'        => $item['changes'] ?? [],
+                'locked_changes' => $item['locked_changes'] ?? [],
+            ];
+        }, $plannedItems);
+        usort($hashItems, static fn (array $a, array $b) => $a['issue_id'] <=> $b['issue_id']);
+        $previewHash = hash('sha256', (string) json_encode([
+            'items'         => $hashItems,
+            'header_errors' => $headerErrors,
+        ]));
+
         if ($dryRun) {
             $previewItems = array_map(static function (array $item): array {
                 unset($item['updates']);
@@ -1949,6 +1995,7 @@ class LeanSheetDirectService
                 'dry_run'               => true,
                 'year'                  => $year,
                 'spreadsheet_id'        => $targetSheetId,
+                'preview_hash'          => $previewHash,
                 'scanned_rows'          => $scannedRows,
                 'matched_issues'        => $matchedIssues,
                 'changed_count'         => count($previewItems),
@@ -1958,6 +2005,17 @@ class LeanSheetDirectService
                 'header_errors'         => $headerErrors,
                 'warnings'              => $warnings,
                 'items'                 => $previewItems,
+            ];
+        }
+
+        if ($expectedPreviewHash !== null && $expectedPreviewHash !== '' && !hash_equals($previewHash, $expectedPreviewHash)) {
+            return [
+                'success'       => false,
+                'stale_preview' => true,
+                'dry_run'       => false,
+                'year'          => $year,
+                'preview_hash'  => $previewHash,
+                'message'       => 'Data di Google Sheet telah berubah sejak pratinjau terakhir. Silakan pindai ulang sebelum menerapkan perubahan.',
             ];
         }
 
@@ -1975,6 +2033,7 @@ class LeanSheetDirectService
         $dbUpdatedCount = 0;
         $restoreValueRanges = [];
         $richTextByTab = [];
+        $createdAuditLogs = [];
 
         $prevObserverDisabled = LeanIssueObserver::$disabled;
         LeanIssueObserver::$disabled = true;
@@ -1988,7 +2047,8 @@ class LeanSheetDirectService
                 &$updatedItems,
                 &$dbUpdatedCount,
                 &$restoreValueRanges,
-                &$richTextByTab
+                &$richTextByTab,
+                &$createdAuditLogs
             ) {
                 foreach ($selectedItems as $item) {
                     $locked = LeanIssue::lockForUpdate()->find($item['issue_id']);
@@ -2060,14 +2120,15 @@ class LeanSheetDirectService
                             $auditPayload['restored_locked_columns'] = $item['locked_changes'];
                         }
 
-                        UserAuditLog::record(
+                        $createdAuditLogs[] = UserAuditLog::record(
                             $actor,
                             null,
                             'ISSUE_UPDATED',
                             $auditPayload,
                             null,
                             null,
-                            "#{$item['issue_code']} — {$locked->title}"
+                            "#{$item['issue_code']} — {$locked->title}",
+                            false
                         );
                     }
 
@@ -2078,6 +2139,16 @@ class LeanSheetDirectService
             });
         } finally {
             LeanIssueObserver::$disabled = $prevObserverDisabled;
+        }
+
+        if (!empty($createdAuditLogs)) {
+            app()->terminating(static function () use ($createdAuditLogs) {
+                try {
+                    app(AuditSheetService::class)->appendLogsBatch($createdAuditLogs);
+                } catch (\Throwable $e) {
+                    Log::warning('LeanSheetDirectService::pullSafeEditsFromSheet batch Audit Sheet append failed: ' . $e->getMessage());
+                }
+            });
         }
 
         $restoredSheetRowsCount = 0;

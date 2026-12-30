@@ -611,10 +611,10 @@ function UsersInner({ initialUsers, initialStats }) {
                                 title={lang === 'id' ? 'Klik untuk filter akun yang di-archive' : 'Click to filter archived accounts'}
                             >
                                 <div className={`text-[11px] font-semibold uppercase tracking-wider flex items-center justify-between ${isDark ? 'text-slate-400' : 'text-slate-500'}`}>
-                                    <span>Di-Archive</span>
+                                    <span>{lang === 'id' ? 'Di-Archive' : 'Archived'}</span>
                                     {statusFilter === 'archived' && (
                                         <span className="text-[10px] font-semibold bg-rose-600 text-white keep-white px-1.5 py-0.5 rounded-md">
-                                            Aktif
+                                            {lang === 'id' ? 'Aktif' : 'Active'}
                                         </span>
                                     )}
                                 </div>
@@ -657,9 +657,9 @@ function UsersInner({ initialUsers, initialStats }) {
                                                 : 'text-slate-900'
                                         }`}
                                     >
-                                        <option value="all">Semua Role</option>
+                                        <option value="all">{lang === 'id' ? 'Semua Role' : 'All Roles'}</option>
                                         <option value="admin">Administrator</option>
-                                        <option value="department">User Biasa / Staf</option>
+                                        <option value="department">{lang === 'id' ? 'User Biasa / Staf' : 'Department Staff'}</option>
                                     </select>
 
                                     {/* Department Filter */}
@@ -672,7 +672,7 @@ function UsersInner({ initialUsers, initialStats }) {
                                                 : 'text-slate-900'
                                         }`}
                                     >
-                                        <option value="all">Semua Dept</option>
+                                        <option value="all">{lang === 'id' ? 'Semua Dept' : 'All Depts'}</option>
                                         {DEPARTMENTS.map(d => (
                                             <option key={d} value={d}>{formatDepartmentDisplay(d)}</option>
                                         ))}
@@ -694,7 +694,7 @@ function UsersInner({ initialUsers, initialStats }) {
                                                     : 'text-slate-600 hover:text-slate-900'
                                         }`}
                                     >
-                                        Aktif ({showInitialStatsSkeleton ? '...' : (stats.total_users ?? 0)})
+                                        {lang === 'id' ? 'Aktif' : 'Active'} ({showInitialStatsSkeleton ? '...' : (stats.total_users ?? 0)})
                                     </button>
                                     <button
                                         type="button"
@@ -752,26 +752,38 @@ function UsersInner({ initialUsers, initialStats }) {
                                     <div>
                                         <div className={`font-semibold tracking-tight text-sm sm:text-base flex items-center gap-2 flex-wrap ${isDark ? 'text-white' : 'text-slate-900'}`}>
                                             <span>
-                                                {selectedAdminUsers.length > 0 && selectedDeptUsers.length > 0
-                                                    ? `${selectedUserIds.length} Akun Dipilih (${selectedDeptUsers.length} Staf, ${selectedAdminUsers.length} Admin)`
-                                                    : selectedAdminUsers.length > 0
-                                                        ? `${selectedAdminUsers.length} Akun Administrator Dipilih`
-                                                        : `${selectedDeptUsers.length} Akun Staf Dipilih`}
+                                                {lang === 'id'
+                                                    ? selectedAdminUsers.length > 0 && selectedDeptUsers.length > 0
+                                                        ? `${selectedUserIds.length} Akun Dipilih (${selectedDeptUsers.length} Staf, ${selectedAdminUsers.length} Admin)`
+                                                        : selectedAdminUsers.length > 0
+                                                            ? `${selectedAdminUsers.length} Akun Administrator Dipilih`
+                                                            : `${selectedDeptUsers.length} Akun Staf Dipilih`
+                                                    : selectedAdminUsers.length > 0 && selectedDeptUsers.length > 0
+                                                        ? `${selectedUserIds.length} Accounts Selected (${selectedDeptUsers.length} Staff, ${selectedAdminUsers.length} Admin)`
+                                                        : selectedAdminUsers.length > 0
+                                                            ? `${selectedAdminUsers.length} Administrator Account(s) Selected`
+                                                            : `${selectedDeptUsers.length} Staff Account(s) Selected`}
                                             </span>
                                             <button
                                                 type="button"
                                                 onClick={handleDeselectAll}
                                                 className={`text-xs underline cursor-pointer ${isDark ? 'text-slate-400 hover:text-white' : 'text-slate-600 hover:text-slate-900'}`}
                                             >
-                                                Batalkan
+                                                {lang === 'id' ? 'Batalkan' : 'Cancel'}
                                             </button>
                                         </div>
                                         <p className={`text-xs mt-0.5 ${isDark ? 'text-slate-400' : 'text-slate-600'}`}>
-                                            {statusFilter === 'archived'
-                                                ? 'Pulihkan massal akun yang dipilih agar aktif kembali.'
-                                                : selectedAdminUsers.length > 0
-                                                    ? 'Akun Administrator memiliki hak penuh inheren dan dilindungi dari pembatasan akses.'
-                                                    : 'Ubah izin massal atau archive (soft delete) akun staf terpilih dengan aman.'}
+                                            {lang === 'id'
+                                                ? statusFilter === 'archived'
+                                                    ? 'Pulihkan massal akun yang dipilih agar aktif kembali.'
+                                                    : selectedAdminUsers.length > 0
+                                                        ? 'Akun Administrator memiliki hak penuh inheren dan dilindungi dari pembatasan akses.'
+                                                        : 'Ubah izin massal atau archive (soft delete) akun staf terpilih dengan aman.'
+                                                : statusFilter === 'archived'
+                                                    ? 'Batch restore selected accounts so they become active again.'
+                                                    : selectedAdminUsers.length > 0
+                                                        ? 'Administrator accounts have inherent full access and are protected from restrictions.'
+                                                        : 'Safely update permissions or soft-delete (archive) selected staff accounts.'}
                                         </p>
                                     </div>
                                 </div>
@@ -785,7 +797,11 @@ function UsersInner({ initialUsers, initialStats }) {
                                             className="flex items-center gap-2 px-4 py-2 rounded-xl text-xs font-semibold bg-emerald-600 hover:bg-emerald-500 text-white keep-white transition-colors duration-150 shadow-sm cursor-pointer disabled:opacity-50"
                                         >
                                             <RotateCcw className={`h-4 w-4 ${batchRestoreLoading ? 'animate-spin' : ''}`} />
-                                            <span>{batchRestoreLoading ? 'Memulihkan...' : `Pulihkan ${selectedUserIds.length} Akun`}</span>
+                                            <span>
+                                                {batchRestoreLoading
+                                                    ? (lang === 'id' ? 'Memulihkan...' : 'Restoring...')
+                                                    : (lang === 'id' ? `Pulihkan ${selectedUserIds.length} Akun` : `Restore ${selectedUserIds.length} Account(s)`)}
+                                            </span>
                                         </button>
                                     ) : (
                                         <>
@@ -803,7 +819,7 @@ function UsersInner({ initialUsers, initialStats }) {
                                                 title={selectedDeptUsers.length === 0 ? 'Izin Administrator tidak dapat diubah via matriks staf' : 'Atur hak akses granular staf terpilih'}
                                             >
                                                 <ShieldCheck className="h-4 w-4" />
-                                                <span>Atur Izin...</span>
+                                                <span>{lang === 'id' ? 'Atur Izin...' : 'Permissions...'}</span>
                                             </button>
 
                                             <button
@@ -824,7 +840,7 @@ function UsersInner({ initialUsers, initialStats }) {
                                                 title={effectiveDeleteCount === 0 ? 'Akun yang dipilih dilindungi dari penghapusan massal' : `Archive ${effectiveDeleteCount} akun staf yang dipilih`}
                                             >
                                                 <Trash2 className="h-4 w-4" />
-                                                <span>Hapus / Archive ({effectiveDeleteCount})</span>
+                                                <span>{lang === 'id' ? `Hapus / Archive (${effectiveDeleteCount})` : `Archive (${effectiveDeleteCount})`}</span>
                                             </button>
                                         </>
                                     )}
@@ -1090,11 +1106,11 @@ function UsersInner({ initialUsers, initialStats }) {
                                                     title={isAllSelected ? 'Batalkan semua pilihan' : statusFilter === 'active' ? 'Pilih semua staf departemen (Akun Admin dikecualikan)' : 'Pilih semua akun'}
                                                 />
                                             </th>
-                                            <th className="py-3.5 px-4">Pengguna / Nama Staf</th>
-                                            <th className="py-3.5 px-4">Peran (Role)</th>
-                                            <th className="py-3.5 px-4">Departemen / Unit</th>
+                                            <th className="py-3.5 px-4">{lang === 'id' ? 'Pengguna / Nama Staf' : 'User / Staff Name'}</th>
+                                            <th className="py-3.5 px-4">{lang === 'id' ? 'Peran (Role)' : 'Role'}</th>
+                                            <th className="py-3.5 px-4">{lang === 'id' ? 'Departemen / Unit' : 'Department / Unit'}</th>
                                             <th className="py-3.5 px-4">WhatsApp Bot</th>
-                                            <th className="py-3.5 px-4 text-right">Aksi</th>
+                                            <th className="py-3.5 px-4 text-right">{lang === 'id' ? 'Aksi' : 'Actions'}</th>
                                         </tr>
                                     </thead>
                                     <tbody className={`divide-y ${isDark ? 'divide-slate-800/80' : 'divide-slate-100'}`}>
@@ -1104,7 +1120,7 @@ function UsersInner({ initialUsers, initialStats }) {
                                             <tr>
                                                 <td colSpan={6} className={`py-16 text-center space-y-2 ${isDark ? 'text-slate-400' : 'text-slate-500'}`}>
                                                     <UsersIcon className={`h-8 w-8 mx-auto ${isDark ? 'text-slate-700' : 'text-slate-300'}`} />
-                                                    <div>Tidak ada akun yang sesuai dengan filter.</div>
+                                                    <div>{lang === 'id' ? 'Tidak ada akun yang sesuai dengan filter.' : 'No accounts match the selected filters.'}</div>
                                                 </td>
                                             </tr>
                                         ) : (
@@ -1390,10 +1406,10 @@ function UsersInner({ initialUsers, initialStats }) {
                             </div>
                             <div>
                                 <h3 className={`text-base font-semibold tracking-tight ${isDark ? 'text-white' : 'text-slate-900'}`}>
-                                    Archive (Soft Delete) Akun Massal
+                                    {lang === 'id' ? 'Archive (Soft Delete) Akun Massal' : 'Batch Archive (Soft Delete) Accounts'}
                                 </h3>
                                 <p className={`text-xs ${isDark ? 'text-slate-400' : 'text-slate-500'}`}>
-                                    Konfirmasi penonaktifan akun terpilih
+                                    {lang === 'id' ? 'Konfirmasi penonaktifan akun terpilih' : 'Confirm deactivation of selected accounts'}
                                 </p>
                             </div>
                         </div>
@@ -1448,7 +1464,7 @@ function UsersInner({ initialUsers, initialStats }) {
                                         : 'border-slate-300 bg-white text-slate-700 hover:text-slate-900 hover:bg-slate-100'
                                 }`}
                             >
-                                Batal
+                                {lang === 'id' ? 'Batal' : 'Cancel'}
                             </button>
                             <button
                                 type="button"
@@ -1459,12 +1475,12 @@ function UsersInner({ initialUsers, initialStats }) {
                                 {batchDeleteLoading ? (
                                     <>
                                         <RefreshCw className="h-3.5 w-3.5 animate-spin" />
-                                        <span>Memproses...</span>
+                                        <span>{lang === 'id' ? 'Memproses...' : 'Processing...'}</span>
                                     </>
                                 ) : (
                                     <>
                                         <Trash2 className="h-3.5 w-3.5" />
-                                        <span>Ya, Archive ({effectiveDeleteCount})</span>
+                                        <span>{lang === 'id' ? `Ya, Archive (${effectiveDeleteCount})` : `Yes, Archive (${effectiveDeleteCount})`}</span>
                                     </>
                                 )}
                             </button>

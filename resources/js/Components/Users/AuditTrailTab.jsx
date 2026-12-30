@@ -1,4 +1,4 @@
-import React, { useState, useEffect, useMemo, useCallback, lazy, Suspense } from 'react';
+import React, { useState, useEffect, useMemo, useCallback, useRef, lazy, Suspense } from 'react';
 import axios from 'axios';
 import { 
     Shield, Clock, User, AlertCircle, RefreshCw, ChevronRight, Eye, 
@@ -65,6 +65,7 @@ export function AuditTrailTab({ mode = 'general' }) {
     const [isManageSheetsOpen, setIsManageSheetsOpen] = useState(false);
     const [manageSheetsInitialYear, setManageSheetsInitialYear] = useState('2027');
     const [pullSheetYear, setPullSheetYear] = useState(null);
+    const fetchAbortRef = useRef(null);
 
     const fetchIssueSpreadsheets = useCallback(async () => {
         try {
@@ -120,15 +121,28 @@ export function AuditTrailTab({ mode = 'general' }) {
         );
     }, [yearlySpreadsheets, selectedIssueYear, connectedIssueYears]);
 
-    const fetchLogs = async (period = timeFilter, dateFrom = customDateFrom, dateTo = customDateTo) => {
+    const fetchLogs = useCallback(async (period = timeFilter, dateFrom = customDateFrom, dateTo = customDateTo) => {
+        if (fetchAbortRef.current) {
+            fetchAbortRef.current.abort();
+        }
+        const controller = new AbortController();
+        fetchAbortRef.current = controller;
+
         setLoading(true);
         try {
-            const params = new URLSearchParams({ limit: '300', period });
+            const params = new URLSearchParams({
+                limit: '300',
+                period,
+                scope: isIssuesMode ? 'issues' : 'general',
+            });
             if (period === 'custom') {
                 if (dateFrom) params.set('date_from', dateFrom);
                 if (dateTo) params.set('date_to', dateTo);
             }
-            const res = await axios.get(`/api/user-audit-logs?${params.toString()}`);
+            const res = await axios.get(`/api/user-audit-logs?${params.toString()}`, {
+                signal: controller.signal,
+            });
+            if (controller.signal.aborted) return;
             const data = res.data;
             if (data.success) {
                 setLogs(data.data || []);
@@ -138,15 +152,33 @@ export function AuditTrailTab({ mode = 'general' }) {
                 }
             }
         } catch (e) {
+            if (e?.code === 'ERR_CANCELED' || axios.isCancel?.(e)) {
+                return;
+            }
             console.error('Failed to fetch audit logs:', e);
         } finally {
-            setLoading(false);
+            if (fetchAbortRef.current === controller) {
+                fetchAbortRef.current = null;
+                setLoading(false);
+            }
         }
-    };
+    }, [timeFilter, customDateFrom, customDateTo, isIssuesMode]);
 
     useEffect(() => {
+        if (timeFilter === 'custom' && !customDateFrom && !customDateTo) {
+            return;
+        }
         fetchLogs(timeFilter, customDateFrom, customDateTo);
-    }, [timeFilter, customDateFrom, customDateTo]);
+    }, [timeFilter, customDateFrom, customDateTo, fetchLogs]);
+
+    useEffect(() => {
+        return () => {
+            if (fetchAbortRef.current) {
+                fetchAbortRef.current.abort();
+                fetchAbortRef.current = null;
+            }
+        };
+    }, []);
 
     const reconcileFromSheet = async (force = false) => {
         try {
@@ -155,7 +187,11 @@ export function AuditTrailTab({ mode = 'general' }) {
             if (data?.wipe_blocked) {
                 setSyncNotice({
                     type: 'error',
-                    text: data.message || 'Penghapusan massal dari Spreadsheet ditahan otomatis untuk keamanan. Gunakan tombol Sinkronkan ke Sheet untuk mengonfirmasi.',
+                    text:
+                        data.message ||
+                        (isEn
+                            ? 'Mass deletion from Spreadsheet was paused automatically for safety. Use Sync to Sheet to confirm.'
+                            : 'Penghapusan massal dari Spreadsheet ditahan otomatis untuk keamanan. Gunakan tombol Sinkronkan ke Sheet untuk mengonfirmasi.'),
                 });
                 return;
             }
@@ -163,7 +199,11 @@ export function AuditTrailTab({ mode = 'general' }) {
                 await fetchLogs(timeFilter);
                 setSyncNotice({
                     type: 'success',
-                    text: data.message || `${data.deleted_count} log yang dihapus di Google Audit Spreadsheet ikut dihapus dari Web Audit.`,
+                    text:
+                        data.message ||
+                        (isEn
+                            ? `${data.deleted_count} log(s) deleted in Google Audit Spreadsheet were also removed from Web Audit.`
+                            : `${data.deleted_count} log yang dihapus di Google Audit Spreadsheet ikut dihapus dari Web Audit.`),
                 });
             }
         } catch (err) {
@@ -191,18 +231,28 @@ export function AuditTrailTab({ mode = 'general' }) {
                 await fetchLogs(timeFilter);
                 setSyncNotice({
                     type: 'success',
-                    text: data.message || `Berhasil menyinkronkan ${data.count ?? 0} log audit ke Google Spreadsheet.`,
+                    text:
+                        data.message ||
+                        (isEn
+                            ? `Successfully synced ${data.count ?? 0} audit log(s) to Google Spreadsheet.`
+                            : `Berhasil menyinkronkan ${data.count ?? 0} log audit ke Google Spreadsheet.`),
                 });
             } else {
-                const errText = data?.message || 'Gagal menyinkronkan log audit ke Google Spreadsheet.';
+                const errText =
+                    data?.message ||
+                    (isEn
+                        ? 'Failed to sync audit logs to Google Spreadsheet.'
+                        : 'Gagal menyinkronkan log audit ke Google Spreadsheet.');
                 console.error('Failed to sync audit sheet:', errText);
                 setSyncNotice({ type: 'error', text: errText });
             }
         } catch (err) {
             if (err.response?.status === 409 && err.response?.data?.wipe_blocked && !allowWipeAll) {
-                const countWarn = err.response.data.candidate_count ?? 'seluruh';
+                const countWarn = err.response.data.candidate_count ?? (isEn ? 'all' : 'seluruh');
                 const confirmed = window.confirm(
-                    `PERINGATAN KEAMANAN:\nSeluruh Google Audit Spreadsheet terlihat kosong, sehingga ${countWarn} log audit di Web akan ikut terhapus (soft-delete).\n\nLanjutkan hapus seluruh ${countWarn} log audit ini dari Web?`
+                    isEn
+                        ? `SECURITY WARNING:\nThe Google Audit Spreadsheet appears empty, so ${countWarn} audit log(s) on the Web will also be soft-deleted.\n\nProceed to remove all ${countWarn} audit log(s) from the Web?`
+                        : `PERINGATAN KEAMANAN:\nSeluruh Google Audit Spreadsheet terlihat kosong, sehingga ${countWarn} log audit di Web akan ikut terhapus (soft-delete).\n\nLanjutkan hapus seluruh ${countWarn} log audit ini dari Web?`
                 );
                 if (confirmed) {
                     await handleSyncAuditSheet(true);
@@ -210,11 +260,18 @@ export function AuditTrailTab({ mode = 'general' }) {
                 }
                 setSyncNotice({
                     type: 'error',
-                    text: err.response.data.message || 'Penghapusan massal dibatalkan.',
+                    text:
+                        err.response.data.message ||
+                        (isEn ? 'Mass deletion cancelled.' : 'Penghapusan massal dibatalkan.'),
                 });
                 return;
             }
-            const errText = err.response?.data?.message || err.message || 'Gagal menyinkronkan log audit ke Google Spreadsheet.';
+            const errText =
+                err.response?.data?.message ||
+                err.message ||
+                (isEn
+                    ? 'Failed to sync audit logs to Google Spreadsheet.'
+                    : 'Gagal menyinkronkan log audit ke Google Spreadsheet.');
             console.error('Failed to sync audit sheet:', err);
             setSyncNotice({ type: 'error', text: errText });
         } finally {
@@ -419,16 +476,20 @@ export function AuditTrailTab({ mode = 'general' }) {
         const c = log?.changes || {};
         if (log?.action === 'EMPLOYEES_EXPORTED_TO_SHEET') {
             return c.count !== undefined
-                ? `Seluruh Karyawan (${c.count} akun)`
-                : 'Seluruh Karyawan (Spreadsheet)';
+                ? isEn
+                    ? `All Employees (${c.count} accounts)`
+                    : `Seluruh Karyawan (${c.count} akun)`
+                : isEn
+                    ? 'All Employees (Spreadsheet)'
+                    : 'Seluruh Karyawan (Spreadsheet)';
         }
         if (log?.action === 'BATCH_USERS_SYNCED_FROM_SHEET') {
-            return 'Seluruh Karyawan (Spreadsheet)';
+            return isEn ? 'All Employees (Spreadsheet)' : 'Seluruh Karyawan (Spreadsheet)';
         }
         if (c.account_count !== undefined) {
-            return `${c.account_count} Akun Karyawan`;
+            return isEn ? `${c.account_count} Employee Accounts` : `${c.account_count} Akun Karyawan`;
         }
-        return 'Operasi Sistem / Massal';
+        return isEn ? 'System / Batch Operation' : 'Operasi Sistem / Massal';
     };
 
     const renderInlineDiffSummary = (log) => {
@@ -449,19 +510,23 @@ export function AuditTrailTab({ mode = 'general' }) {
             const previewNames = appliedList.slice(0, 3).map((item) => item?.name).filter(Boolean);
             const extraApplied = Math.max(0, appliedList.length - previewNames.length);
             const hashTooltip = hasSeparatedPass
-                ? `Total ${hashed} password di-hash: ${pwUpdated} ganti password akun lama + ${pwNew} password awal akun baru`
-                : `Total ${hashed} password di-hash`;
+                ? isEn
+                    ? `Total ${hashed} passwords hashed: ${pwUpdated} existing password reset(s) + ${pwNew} new account initial password(s)`
+                    : `Total ${hashed} password di-hash: ${pwUpdated} ganti password akun lama + ${pwNew} password awal akun baru`
+                : isEn
+                    ? `Total ${hashed} passwords hashed`
+                    : `Total ${hashed} password di-hash`;
 
             return (
                 <div className="flex flex-wrap items-center gap-1 mt-1">
                     {created > 0 && (
                         <span className={`px-1.5 py-0.5 rounded text-[10px] font-semibold border ${isDark ? 'bg-emerald-500/15 text-emerald-300 border-emerald-500/30' : 'bg-emerald-50 text-emerald-700 border-emerald-200'}`}>
-                            Baru: {created}{hasSeparatedPass && pwNew > 0 ? ` (${pwNew} pass awal)` : ''}
+                            {isEn ? 'New' : 'Baru'}: {created}{hasSeparatedPass && pwNew > 0 ? (isEn ? ` (${pwNew} init pass)` : ` (${pwNew} pass awal)`) : ''}
                         </span>
                     )}
                     {updated > 0 && (
                         <span className={`px-1.5 py-0.5 rounded text-[10px] font-semibold border ${isDark ? 'bg-sky-500/15 text-sky-300 border-sky-500/30' : 'bg-sky-50 text-sky-700 border-sky-200'}`}>
-                            Diubah: {updated}{hasSeparatedPass && pwUpdated > 0 ? ` (${pwUpdated} ganti pass)` : ''}
+                            {isEn ? 'Updated' : 'Diubah'}: {updated}{hasSeparatedPass && pwUpdated > 0 ? (isEn ? ` (${pwUpdated} pass reset)` : ` (${pwUpdated} ganti pass)`) : ''}
                         </span>
                     )}
                     {hashed > 0 && (
@@ -469,22 +534,26 @@ export function AuditTrailTab({ mode = 'general' }) {
                             className={`px-1.5 py-0.5 rounded text-[10px] font-semibold border ${isDark ? 'bg-amber-500/15 text-amber-300 border-amber-500/30' : 'bg-amber-50 text-amber-700 border-amber-200'}`}
                             title={hashTooltip}
                         >
-                            Total Hash: {hashed}
+                            {isEn ? 'Total Hashed' : 'Total Hash'}: {hashed}
                         </span>
                     )}
                     <span className={`px-1.5 py-0.5 rounded text-[10px] font-medium border ${isDark ? 'bg-slate-800/80 text-slate-300 border-slate-700' : 'bg-slate-100 text-slate-600 border-slate-200'}`}>
                         {created === 0 && updated === 0 && hashed === 0
-                            ? `${skipped} data sesuai (tanpa perubahan)`
-                            : `Tetap: ${skipped}`}
+                            ? isEn
+                                ? `${skipped} matched (no changes)`
+                                : `${skipped} data sesuai (tanpa perubahan)`
+                            : isEn
+                                ? `Unchanged: ${skipped}`
+                                : `Tetap: ${skipped}`}
                     </span>
                     {previewNames.length > 0 && (
                         <span className={`px-1.5 py-0.5 rounded text-[10px] font-medium border truncate max-w-xs ${isDark ? 'bg-slate-800/70 text-slate-200 border-slate-700' : 'bg-white text-slate-700 border-slate-200'}`}>
-                            Akun: {previewNames.join(', ')}{extraApplied > 0 ? `, +${extraApplied} lainnya` : ''}
+                            {isEn ? 'Accounts' : 'Akun'}: {previewNames.join(', ')}{extraApplied > 0 ? (isEn ? `, +${extraApplied} more` : `, +${extraApplied} lainnya`) : ''}
                         </span>
                     )}
                     {errs > 0 && (
                         <span className={`px-1.5 py-0.5 rounded text-[10px] font-bold border ${isDark ? 'bg-rose-500/20 text-rose-300 border-rose-500/40' : 'bg-rose-100 text-rose-700 border-rose-300'}`}>
-                            Galat: {errs}
+                            {isEn ? 'Errors' : 'Galat'}: {errs}
                         </span>
                     )}
                 </div>
@@ -496,7 +565,13 @@ export function AuditTrailTab({ mode = 'general' }) {
             return (
                 <div className="flex flex-wrap items-center gap-1 mt-1">
                     <span className={`px-1.5 py-0.5 rounded text-[10px] font-medium border ${isDark ? 'bg-teal-500/15 text-teal-300 border-teal-500/30' : 'bg-teal-50 text-teal-700 border-teal-200'}`}>
-                        {count !== undefined ? `${count} data dikirim ke Google Sheet` : 'Data dikirim ke Google Sheet'}
+                        {count !== undefined
+                            ? isEn
+                                ? `${count} record(s) exported to Google Sheet`
+                                : `${count} data dikirim ke Google Sheet`
+                            : isEn
+                                ? 'Data exported to Google Sheet'
+                                : 'Data dikirim ke Google Sheet'}
                     </span>
                 </div>
             );

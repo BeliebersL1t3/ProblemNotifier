@@ -1,4 +1,4 @@
-import React, { useState, useEffect, useCallback, useMemo } from 'react';
+import React, { useState, useEffect, useCallback, useMemo, useRef } from 'react';
 import axios from 'axios';
 import { router } from '@inertiajs/react';
 import {
@@ -47,12 +47,27 @@ export function PullIssueSheetEditsModal({
     const [scannedRows, setScannedRows] = useState(0);
     const [matchedIssues, setMatchedIssues] = useState(0);
     const [selectedIds, setSelectedIds] = useState([]);
+    const [previewHash, setPreviewHash] = useState('');
+    const previewAbortRef = useRef(null);
 
     useEffect(() => {
         if (open && year) {
             setActiveYear(Number(year));
         }
     }, [open, year]);
+
+    useEffect(() => {
+        if (!open && previewAbortRef.current) {
+            previewAbortRef.current.abort();
+            previewAbortRef.current = null;
+        }
+        return () => {
+            if (previewAbortRef.current) {
+                previewAbortRef.current.abort();
+                previewAbortRef.current = null;
+            }
+        };
+    }, [open]);
 
     const yearOptions = useMemo(() => {
         const set = new Set();
@@ -66,20 +81,33 @@ export function PullIssueSheetEditsModal({
         return Array.from(set).sort((a, b) => b - a);
     }, [availableYears, activeYear]);
 
-    const runPreviewScan = useCallback(async (targetYear = activeYear) => {
+    const runPreviewScan = useCallback(async (targetYear = activeYear, options = {}) => {
+        const { preserveError = false } = options;
         if (!targetYear) return;
+        if (previewAbortRef.current) {
+            previewAbortRef.current.abort();
+        }
+        const controller = new AbortController();
+        previewAbortRef.current = controller;
+
         setLoading(true);
-        setErrorMsg('');
+        if (!preserveError) setErrorMsg('');
         setSuccessMsg('');
         setItems([]);
         setWarnings([]);
         setHeaderErrors([]);
         setSelectedIds([]);
+        setPreviewHash('');
         try {
-            const res = await axios.post('/lapangan/spreadsheets/pull-edits', {
-                year: Number(targetYear),
-                dry_run: true,
-            });
+            const res = await axios.post(
+                '/lapangan/spreadsheets/pull-edits',
+                {
+                    year: Number(targetYear),
+                    dry_run: true,
+                },
+                { signal: controller.signal }
+            );
+            if (controller.signal.aborted) return;
             if (res.data?.success) {
                 const foundItems = Array.isArray(res.data.items) ? res.data.items : [];
                 setItems(foundItems);
@@ -88,6 +116,7 @@ export function PullIssueSheetEditsModal({
                 setScannedRows(Number(res.data.scanned_rows ?? 0));
                 setMatchedIssues(Number(res.data.matched_issues ?? 0));
                 setSelectedIds(foundItems.map((it) => it.issue_id));
+                setPreviewHash(typeof res.data.preview_hash === 'string' ? res.data.preview_hash : '');
             } else {
                 setErrorMsg(
                     res.data?.message ||
@@ -97,6 +126,9 @@ export function PullIssueSheetEditsModal({
                 );
             }
         } catch (err) {
+            if (err?.code === 'ERR_CANCELED' || axios.isCancel?.(err)) {
+                return;
+            }
             console.error('[PullIssueSheetEditsModal] Dry-run preview failed:', err);
             setErrorMsg(
                 err?.response?.data?.message ||
@@ -105,7 +137,10 @@ export function PullIssueSheetEditsModal({
                         : 'Gagal membaca Google Spreadsheet.')
             );
         } finally {
-            setLoading(false);
+            if (previewAbortRef.current === controller) {
+                previewAbortRef.current = null;
+                setLoading(false);
+            }
         }
     }, [activeYear, isEn]);
 
@@ -146,6 +181,7 @@ export function PullIssueSheetEditsModal({
                 year: Number(activeYear),
                 dry_run: false,
                 issue_ids: selectedIds,
+                expected_preview_hash: previewHash || undefined,
             });
             if (res.data?.success) {
                 const msg =
@@ -158,9 +194,14 @@ export function PullIssueSheetEditsModal({
                 setHeaderErrors(Array.isArray(res.data.header_errors) ? res.data.header_errors : []);
                 setItems([]);
                 setSelectedIds([]);
+                setPreviewHash('');
                 onApplied?.(res.data);
                 if (typeof window !== 'undefined') {
-                    window.dispatchEvent(new CustomEvent('telunas:sheet-drift-updated'));
+                    window.dispatchEvent(
+                        new CustomEvent('telunas:sheet-drift-updated', {
+                            detail: { force: false, year: Number(activeYear) },
+                        })
+                    );
                 }
                 router.reload({ only: ['issues'], preserveScroll: true });
             } else {
@@ -172,6 +213,15 @@ export function PullIssueSheetEditsModal({
                 );
             }
         } catch (err) {
+            if (err?.response?.status === 409 && err?.response?.data?.stale_preview) {
+                setErrorMsg(
+                    isEn
+                        ? 'The Google Sheet changed since your last preview. The preview is being refreshed — please review and apply again.'
+                        : 'Data di Google Sheet telah berubah sejak pratinjau terakhir. Pratinjau sedang dipindai ulang — silakan tinjau kembali sebelum menerapkan.'
+                );
+                await runPreviewScan(activeYear, { preserveError: true });
+                return;
+            }
             console.error('[PullIssueSheetEditsModal] Apply edits failed:', err);
             setErrorMsg(
                 err?.response?.data?.message ||

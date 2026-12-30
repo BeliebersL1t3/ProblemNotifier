@@ -55,12 +55,6 @@ const QUICK_TIME_OPTIONS = [
 
 const getCurrentWibYearStr = () => getWibDateKey(new Date())?.slice(0, 4) || String(new Date().getFullYear());
 
-const getCurrentWibMonthStr = () => {
-    const key = getWibDateKey(new Date());
-    if (!key) return String(new Date().getMonth() + 1);
-    return String(parseInt(key.slice(5, 7), 10));
-};
-
 const getDaysInMonth = (yearNum, monthNum) => {
     const y = Number(yearNum);
     const m = Number(monthNum);
@@ -247,59 +241,6 @@ export function ExportPdfModal({
             }
         }
     }, [selectedYear, customStartMonth, customStartDay, customEndMonth, customEndDay]);
-
-    const handleStartMonthChange = (m) => {
-        setCustomStartMonth(m);
-        if (!m) {
-            setCustomStartDay('');
-            return;
-        }
-        const maxD = getDaysInMonth(parseInt(selectedYear, 10), parseInt(m, 10));
-        if (!customStartDay) {
-            setCustomStartDay('1');
-        } else if (parseInt(customStartDay, 10) > maxD) {
-            setCustomStartDay(String(maxD));
-        }
-    };
-
-    const handleStartDayChange = (d) => {
-        setCustomStartDay(d);
-        if (d && !customStartMonth) {
-            const fallbackMonth = getCurrentWibMonthStr();
-            setCustomStartMonth(fallbackMonth);
-            const maxD = getDaysInMonth(parseInt(selectedYear, 10), parseInt(fallbackMonth, 10));
-            if (parseInt(d, 10) > maxD) {
-                setCustomStartDay(String(maxD));
-            }
-        }
-    };
-
-    const handleEndMonthChange = (m) => {
-        setCustomEndMonth(m);
-        if (!m) {
-            setCustomEndDay('');
-            return;
-        }
-        const maxD = getDaysInMonth(parseInt(selectedYear, 10), parseInt(m, 10));
-        if (!customEndDay) {
-            const defaultDay = customStartMonth === m && customStartDay ? customStartDay : '1';
-            setCustomEndDay(String(Math.min(parseInt(defaultDay, 10) || 1, maxD)));
-        } else if (parseInt(customEndDay, 10) > maxD) {
-            setCustomEndDay(String(maxD));
-        }
-    };
-
-    const handleEndDayChange = (d) => {
-        setCustomEndDay(d);
-        if (d && !customEndMonth) {
-            const fallbackMonth = customStartMonth || getCurrentWibMonthStr();
-            setCustomEndMonth(fallbackMonth);
-            const maxD = getDaysInMonth(parseInt(selectedYear, 10), parseInt(fallbackMonth, 10));
-            if (parseInt(d, 10) > maxD) {
-                setCustomEndDay(String(maxD));
-            }
-        }
-    };
 
     const handleCalendarStartChange = (val) => {
         if (!val) {

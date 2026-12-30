@@ -3401,15 +3401,19 @@ class LeanController extends Controller
         }
 
         $validated = $request->validate([
-            'year'        => 'required|integer|min:2020|max:2100',
-            'dry_run'     => 'nullable|boolean',
-            'issue_ids'   => 'nullable|array',
-            'issue_ids.*' => 'integer',
+            'year'                  => 'required|integer|min:2020|max:2100',
+            'dry_run'               => 'nullable|boolean',
+            'issue_ids'             => 'nullable|array',
+            'issue_ids.*'           => 'integer',
+            'expected_preview_hash' => 'nullable|string|max:128',
         ]);
 
         $year = (int) $validated['year'];
         $dryRun = $request->has('dry_run') ? $request->boolean('dry_run') : true;
         $issueIds = isset($validated['issue_ids']) ? array_map('intval', $validated['issue_ids']) : null;
+        $expectedPreviewHash = isset($validated['expected_preview_hash']) && trim((string) $validated['expected_preview_hash']) !== ''
+            ? trim((string) $validated['expected_preview_hash'])
+            : null;
 
         $service = app(\App\Services\LeanSheetDirectService::class);
 
@@ -3427,13 +3431,17 @@ class LeanController extends Controller
         }
 
         try {
-            $result = $service->pullSafeEditsFromSheet($year, false, $authUser, $issueIds);
+            $result = $service->pullSafeEditsFromSheet($year, false, $authUser, $issueIds, $expectedPreviewHash);
         } finally {
             $lock->release();
         }
 
+        if (!empty($result['stale_preview'])) {
+            return response()->json($result, 409);
+        }
+
         if (!empty($result['success'])) {
-            \App\Services\SheetDriftMonitorService::forgetSnapshot();
+            app(\App\Services\SheetDriftMonitorService::class)->refreshSingleYearInSnapshot($year, false);
         }
 
         return response()->json($result, !empty($result['success']) ? 200 : 422);
@@ -3454,7 +3462,7 @@ class LeanController extends Controller
         }
 
         $force = $request->boolean('refresh', false);
-        $status = app(\App\Services\SheetDriftMonitorService::class)->getStatus($force, true);
+        $status = app(\App\Services\SheetDriftMonitorService::class)->getStatus($force, true, !$force);
 
         return response()->json($status);
     }

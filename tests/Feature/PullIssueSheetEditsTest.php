@@ -516,4 +516,167 @@ class PullIssueSheetEditsTest extends TestCase
         $singleTargets = collect($singleRes->json('data'))->pluck('target_user_name')->all();
         $this->assertSame(['#NEW-3'], $singleTargets);
     }
+
+    public function test_apply_rejects_stale_preview_hash_with_409(): void
+    {
+        $admin = User::factory()->create([
+            'role'            => 'admin',
+            'department'      => 'Admin',
+            'approval_status' => 'approved',
+            'is_active'       => true,
+        ]);
+
+        $issue = LeanIssue::create([
+            'title'              => 'Lampu koridor mati',
+            'description'        => 'Lantai 2 gelap',
+            'location'           => 'Kantor',
+            'target_departments' => ['Engineer'],
+            'reporter_name'      => 'Sari',
+            'reporter_dept'      => 'HR',
+            'status'             => 'open',
+        ]);
+
+        $row = $this->buildBaselineRow($issue);
+        $row[5] = 'Lampu koridor mati total';
+        $capturedBatchUpdates = [];
+        $this->bindFakeSheetService([$row], $capturedBatchUpdates);
+
+        $previewRes = $this->actingAs($admin)
+            ->postJson('/lapangan/spreadsheets/pull-edits', [
+                'year'    => 2026,
+                'dry_run' => true,
+            ])
+            ->assertOk();
+
+        $previewHash = (string) $previewRes->json('preview_hash');
+        $this->assertNotEmpty($previewHash);
+
+        // Simulate concurrent Sheet edit before Admin clicks Apply
+        $mutatedRow = $row;
+        $mutatedRow[5] = 'Lampu koridor dan tangga mati';
+        $this->bindFakeSheetService([$mutatedRow], $capturedBatchUpdates);
+
+        $this->actingAs($admin)
+            ->postJson('/lapangan/spreadsheets/pull-edits', [
+                'year'                  => 2026,
+                'dry_run'               => false,
+                'issue_ids'             => [$issue->id],
+                'expected_preview_hash' => $previewHash,
+            ])
+            ->assertStatus(409)
+            ->assertJsonPath('success', false)
+            ->assertJsonPath('stale_preview', true);
+
+        // Database must remain unchanged
+        $this->assertSame('Lampu koridor mati', $issue->fresh()->title);
+        $this->assertSame(0, UserAuditLog::where('action', 'ISSUE_UPDATED')->count());
+    }
+
+    public function test_apply_multiple_issues_batches_audit_sheet_append_once(): void
+    {
+        $admin = User::factory()->create([
+            'role'            => 'admin',
+            'department'      => 'Admin',
+            'approval_status' => 'approved',
+            'is_active'       => true,
+        ]);
+
+        $issue1 = LeanIssue::create([
+            'title'              => 'Keran bocor 1',
+            'description'        => 'Netes terus',
+            'location'           => 'TPI',
+            'target_departments' => ['Engineer'],
+            'reporter_name'      => 'Andi',
+            'reporter_dept'      => 'HK',
+            'status'             => 'open',
+        ]);
+        $issue2 = LeanIssue::create([
+            'title'              => 'Keran bocor 2',
+            'description'        => 'Netes deras',
+            'location'           => 'TBR',
+            'target_departments' => ['Engineer'],
+            'reporter_name'      => 'Budi',
+            'reporter_dept'      => 'HK',
+            'status'             => 'open',
+        ]);
+
+        $row1 = $this->buildBaselineRow($issue1);
+        $row1[5] = 'Keran bocor 1 diperbarui';
+        $row2 = $this->buildBaselineRow($issue2);
+        $row2[5] = 'Keran bocor 2 diperbarui';
+
+        $capturedBatchUpdates = [];
+        $this->bindFakeSheetService([$row1, $row2], $capturedBatchUpdates);
+
+        $batchCalls = 0;
+        $batchCount = 0;
+        $auditMock = $this->createMock(\App\Services\AuditSheetService::class);
+        $auditMock->expects($this->never())->method('appendLog');
+        $auditMock->expects($this->once())
+            ->method('appendLogsBatch')
+            ->willReturnCallback(function (array $logs) use (&$batchCalls, &$batchCount) {
+                $batchCalls++;
+                $batchCount = count($logs);
+                return true;
+            });
+        $this->app->instance(\App\Services\AuditSheetService::class, $auditMock);
+
+        $this->actingAs($admin)
+            ->postJson('/lapangan/spreadsheets/pull-edits', [
+                'year'      => 2026,
+                'dry_run'   => false,
+                'issue_ids' => [$issue1->id, $issue2->id],
+            ])
+            ->assertOk()
+            ->assertJsonPath('updated_count', 2);
+
+        $this->assertSame(1, $batchCalls);
+        $this->assertSame(2, $batchCount);
+    }
+
+    public function test_audit_logs_endpoint_filters_scope_and_uses_wib_today_preset(): void
+    {
+        $admin = User::factory()->create([
+            'role'            => 'admin',
+            'staff_name'      => 'Phillip Admin',
+            'department'      => 'Admin',
+            'approval_status' => 'approved',
+            'is_active'       => true,
+        ]);
+
+        $appTz = config('app.timezone', 'UTC');
+        $nowWib = \Illuminate\Support\Carbon::now('Asia/Jakarta');
+
+        $issueLog = UserAuditLog::create([
+            'admin_id'         => $admin->id,
+            'admin_name'       => 'Phillip Admin',
+            'action'           => 'ISSUE_UPDATED',
+            'target_user_name' => '#ENG-1',
+            'changes'          => ['issue_code' => 'ENG-1'],
+        ]);
+        $issueLog->created_at = $nowWib->copy()->startOfDay()->addMinutes(5)->setTimezone($appTz);
+        $issueLog->save();
+
+        $generalLog = UserAuditLog::create([
+            'admin_id'         => $admin->id,
+            'admin_name'       => 'Phillip Admin',
+            'action'           => 'USER_UPDATED',
+            'target_user_name' => 'Budi Staff',
+            'changes'          => [],
+        ]);
+        $generalLog->created_at = $nowWib->copy()->subDays(2)->setTimezone($appTz);
+        $generalLog->save();
+
+        $issuesRes = $this->actingAs($admin)
+            ->getJson('/api/user-audit-logs?scope=issues&period=today')
+            ->assertOk()
+            ->assertJsonPath('total_count', 1);
+        $this->assertSame(['#ENG-1'], collect($issuesRes->json('data'))->pluck('target_user_name')->all());
+
+        $generalRes = $this->actingAs($admin)
+            ->getJson('/api/user-audit-logs?scope=general&period=all')
+            ->assertOk()
+            ->assertJsonPath('total_count', 1);
+        $this->assertSame(['Budi Staff'], collect($generalRes->json('data'))->pluck('target_user_name')->all());
+    }
 }

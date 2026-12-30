@@ -91,9 +91,9 @@ export function SheetDriftBanner({ isDark = false, lang = 'id' }) {
     useEffect(() => {
         loadDrift(false);
 
-        const handleDriftUpdated = () => {
+        const handleDriftUpdated = (event) => {
             sharedDriftCache = { data: null, fetchedAt: 0 };
-            loadDrift(true);
+            loadDrift(Boolean(event?.detail?.force));
         };
         window.addEventListener('telunas:sheet-drift-updated', handleDriftUpdated);
         return () => window.removeEventListener('telunas:sheet-drift-updated', handleDriftUpdated);

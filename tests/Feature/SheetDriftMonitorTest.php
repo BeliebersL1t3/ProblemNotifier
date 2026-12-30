@@ -211,4 +211,96 @@ class SheetDriftMonitorTest extends TestCase
         $this->assertSame(0, $exit);
         $this->assertStringContainsString('severity=none', Artisan::output());
     }
+
+    public function test_clean_scan_auto_resolves_unread_drift_bell_notifications_and_single_year_refresh_preserves_other_years(): void
+    {
+        Http::fake(['*' => Http::response(['success' => true], 200)]);
+
+        $admin = User::factory()->create([
+            'role'            => 'admin',
+            'staff_name'      => 'Phillip Admin',
+            'department'      => 'Admin',
+            'approval_status' => 'approved',
+            'is_active'       => true,
+            'whatsapp_number' => '081234567890',
+        ]);
+
+        $drift2026 = [
+            'success'               => true,
+            'dry_run'               => true,
+            'year'                  => 2026,
+            'changed_count'         => 1,
+            'allowed_changed_count' => 1,
+            'locked_restore_count'  => 0,
+            'header_error_count'    => 0,
+            'header_errors'         => [],
+            'items'                 => [['issue_id' => 1, 'issue_code' => 'ENG-1', 'changes' => ['Judul' => ['from' => 'A', 'to' => 'B']], 'locked_changes' => []]],
+        ];
+        $drift2025 = [
+            'success'               => true,
+            'dry_run'               => true,
+            'year'                  => 2025,
+            'changed_count'         => 1,
+            'allowed_changed_count' => 0,
+            'locked_restore_count'  => 1,
+            'header_error_count'    => 0,
+            'header_errors'         => [],
+            'items'                 => [['issue_id' => 2, 'issue_code' => 'IT-2', 'changes' => [], 'locked_changes' => ['Status' => ['sheet' => 'Open', 'restore_to' => 'Pending']]]],
+        ];
+
+        $this->bindFakeSheetServiceForYears([
+            2025 => $drift2025,
+            2026 => $drift2026,
+        ]);
+
+        // Initial full scan creates 1 unread notification
+        $this->actingAs($admin)
+            ->getJson('/lapangan/spreadsheets/drift-status?refresh=1')
+            ->assertOk()
+            ->assertJsonPath('severity', 'warning')
+            ->assertJsonPath('affected_years', [2026, 2025]);
+
+        $this->assertSame(1, DashboardNotification::where('type', 'sheet_drift_alert')->where('is_read', false)->count());
+
+        // Single-year refresh for 2026 only should scan ONLY 2026 and keep 2025 drift intact
+        $calledYears = [];
+        $mock = $this->getMockBuilder(LeanSheetDirectService::class)
+            ->onlyMethods(['getYearlySpreadsheets', 'pullSafeEditsFromSheet'])
+            ->getMock();
+        $mock->method('getYearlySpreadsheets')->willReturn([
+            '2025' => ['year' => 2025, 'spreadsheet_id' => 'sheet-2025', 'title' => 'Telunas Issues 2025'],
+            '2026' => ['year' => 2026, 'spreadsheet_id' => 'sheet-2026', 'title' => 'Telunas Issues 2026'],
+        ]);
+        $mock->method('pullSafeEditsFromSheet')->willReturnCallback(function (int $year) use (&$calledYears) {
+            $calledYears[] = $year;
+            return [
+                'success'               => true,
+                'dry_run'               => true,
+                'year'                  => $year,
+                'changed_count'         => 0,
+                'allowed_changed_count' => 0,
+                'locked_restore_count'  => 0,
+                'header_error_count'    => 0,
+                'header_errors'         => [],
+                'items'                 => [],
+            ];
+        });
+        $this->app->instance(LeanSheetDirectService::class, $mock);
+
+        $updated = app(SheetDriftMonitorService::class)->refreshSingleYearInSnapshot(2026, false);
+        $this->assertSame([2026], $calledYears);
+        $this->assertNotNull($updated);
+        $this->assertSame([2025], $updated['affected_years']);
+        $this->assertSame(1, $updated['total_locked_rows']);
+        $this->assertSame(0, $updated['total_allowed_rows']);
+        // Unread notification stays unread because 2025 still has drift
+        $this->assertSame(1, DashboardNotification::where('type', 'sheet_drift_alert')->where('is_read', false)->count());
+
+        // Now refresh 2025 to clean -> snapshot becomes clean and unread notification auto-resolves
+        $final = app(SheetDriftMonitorService::class)->refreshSingleYearInSnapshot(2025, false);
+        $this->assertNotNull($final);
+        $this->assertFalse($final['has_drift']);
+        $this->assertSame('none', $final['severity']);
+        $this->assertSame(0, DashboardNotification::where('type', 'sheet_drift_alert')->where('is_read', false)->count());
+    }
 }

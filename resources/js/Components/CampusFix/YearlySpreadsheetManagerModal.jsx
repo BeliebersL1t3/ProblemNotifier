@@ -190,7 +190,11 @@ export function YearlySpreadsheetManagerModal({
                     onConnected?.(null);
                 }
                 if (typeof window !== 'undefined') {
-                    window.dispatchEvent(new CustomEvent('telunas:sheet-drift-updated'));
+                    window.dispatchEvent(
+                        new CustomEvent('telunas:sheet-drift-updated', {
+                            detail: { force: true },
+                        })
+                    );
                 }
             } else {
                 setSheetConnectMessage({

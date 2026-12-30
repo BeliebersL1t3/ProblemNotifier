@@ -19,6 +19,16 @@ use Inertia\Inertia;
 
 class UserController extends Controller
 {
+    private const ISSUE_AUDIT_SCOPE_ACTIONS = [
+        'ISSUE_UPDATED',
+        'ISSUE_REOPENED',
+        'ISSUE_DELETED',
+        'ISSUE_DELETE_REQUESTED',
+        'ISSUE_DELETE_REQUEST_REJECTED',
+        'SPREADSHEET_CONNECTED',
+        'SHEETS_FULL_SYNC',
+    ];
+
     /**
      * Trigger real-time staff roster reload in WhatsApp Bot V2 (non-blocking).
      */
@@ -1148,8 +1158,22 @@ class UserController extends Controller
         $this->ensureAdmin();
 
         $limit = min((int) $request->input('limit', 200), 1000);
+        $scope = trim((string) $request->input('scope', ''));
+        $appTz = config('app.timezone', 'UTC');
 
-        $query = UserAuditLog::with(['admin', 'targetUser']);
+        $query = UserAuditLog::with([
+            'admin:id,name,staff_name,email,role,department',
+            'targetUser:id,name,staff_name,email,role,department',
+        ]);
+
+        $totalQuery = UserAuditLog::query();
+        if ($scope === 'issues') {
+            $query->whereIn('action', self::ISSUE_AUDIT_SCOPE_ACTIONS);
+            $totalQuery->whereIn('action', self::ISSUE_AUDIT_SCOPE_ACTIONS);
+        } elseif ($scope === 'general') {
+            $query->whereNotIn('action', self::ISSUE_AUDIT_SCOPE_ACTIONS);
+            $totalQuery->whereNotIn('action', self::ISSUE_AUDIT_SCOPE_ACTIONS);
+        }
 
         $period = $request->input('period', 'all');
         $dateFrom = trim((string) $request->input('date_from', ''));
@@ -1159,7 +1183,6 @@ class UserController extends Controller
         $validTo = $isValidDate($dateTo) ? $dateTo : null;
 
         if ($period === 'custom' || $validFrom !== null || $validTo !== null) {
-            $appTz = config('app.timezone', 'UTC');
             if ($validFrom !== null && $validTo !== null) {
                 $startStr = $validFrom <= $validTo ? $validFrom : $validTo;
                 $endStr = $validFrom <= $validTo ? $validTo : $validFrom;
@@ -1173,12 +1196,13 @@ class UserController extends Controller
                 $query->whereBetween('created_at', [$startAt, $endAt]);
             }
         } else {
+            $wibNow = \Illuminate\Support\Carbon::now('Asia/Jakarta');
             match ($period) {
-                'today'   => $query->where('created_at', '>=', now()->startOfDay()),
-                'week'    => $query->where('created_at', '>=', now()->subDays(7)->startOfDay()),
-                'month'   => $query->where('created_at', '>=', now()->subDays(30)->startOfDay()),
-                '6months' => $query->where('created_at', '>=', now()->subMonths(6)->startOfDay()),
-                'year'    => $query->where('created_at', '>=', now()->subYear()->startOfDay()),
+                'today'   => $query->where('created_at', '>=', $wibNow->copy()->startOfDay()->setTimezone($appTz)),
+                'week'    => $query->where('created_at', '>=', $wibNow->copy()->subDays(7)->startOfDay()->setTimezone($appTz)),
+                'month'   => $query->where('created_at', '>=', $wibNow->copy()->subDays(30)->startOfDay()->setTimezone($appTz)),
+                '6months' => $query->where('created_at', '>=', $wibNow->copy()->subMonths(6)->startOfDay()->setTimezone($appTz)),
+                'year'    => $query->where('created_at', '>=', $wibNow->copy()->subYear()->startOfDay()->setTimezone($appTz)),
                 default   => null,
             };
         }
@@ -1255,7 +1279,7 @@ class UserController extends Controller
         return response()->json([
             'success'         => true,
             'data'            => $logs,
-            'total_count'     => UserAuditLog::count(),
+            'total_count'     => $totalQuery->count(),
             'filtered_count'  => $filteredCount,
             'spreadsheet_url' => $auditSheet->getSpreadsheetUrl(),
             'spreadsheet_id'  => $auditSheet->getSpreadsheetId(),
