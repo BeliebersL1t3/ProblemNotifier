@@ -1435,28 +1435,53 @@ export default function LeanInteractiveMapView({
                                                         <span>{isEn ? 'Custom Date Range' : 'Rentang Tanggal Khusus'}</span>
                                                     </div>
                                                     <div className="grid grid-cols-2 gap-1.5">
-                                                        <input
-                                                            type="date"
-                                                            value={customStartDate}
-                                                            onChange={(e) => {
-                                                                setCustomStartDate(e.target.value);
-                                                                setTimeFilter('custom');
-                                                                if (isolatedIssueId) handleClearIsolation();
-                                                            }}
-                                                            className="w-full rounded-xl px-2 py-1.5 text-[11px] border focus:ring-1 focus:ring-emerald-500 focus:outline-none bg-slate-50 border-slate-200 text-slate-900"
-                                                        />
-                                                        <input
-                                                            type="date"
-                                                            value={customEndDate}
-                                                            onChange={(e) => {
-                                                                setCustomEndDate(e.target.value);
-                                                                setTimeFilter('custom');
-                                                                if (isolatedIssueId) handleClearIsolation();
-                                                            }}
-                                                            className="w-full rounded-xl px-2 py-1.5 text-[11px] border focus:ring-1 focus:ring-emerald-500 focus:outline-none bg-slate-50 border-slate-200 text-slate-900"
-                                                        />
+                                                        <label className="flex flex-col gap-1 min-w-0">
+                                                            <span className="text-[10px] font-semibold text-slate-600">
+                                                                {isEn ? 'Date / From' : 'Tanggal / Dari'}
+                                                            </span>
+                                                            <input
+                                                                type="date"
+                                                                value={customStartDate}
+                                                                onChange={(e) => {
+                                                                    setCustomStartDate(e.target.value);
+                                                                    setTimeFilter('custom');
+                                                                    if (isolatedIssueId) handleClearIsolation();
+                                                                }}
+                                                                style={{ colorScheme: 'light' }}
+                                                                className="w-full rounded-xl px-2 py-1.5 text-[11px] border focus:ring-1 focus:ring-emerald-500 focus:outline-none bg-slate-50 border-slate-200 text-slate-900"
+                                                            />
+                                                        </label>
+                                                        <label className="flex flex-col gap-1 min-w-0">
+                                                            <span className="text-[10px] font-semibold text-slate-600">
+                                                                {isEn ? 'To (Optional)' : 'Sampai (Opsional)'}
+                                                            </span>
+                                                            <input
+                                                                type="date"
+                                                                value={customEndDate}
+                                                                onChange={(e) => {
+                                                                    setCustomEndDate(e.target.value);
+                                                                    setTimeFilter('custom');
+                                                                    if (isolatedIssueId) handleClearIsolation();
+                                                                }}
+                                                                style={{ colorScheme: 'light' }}
+                                                                className="w-full rounded-xl px-2 py-1.5 text-[11px] border focus:ring-1 focus:ring-emerald-500 focus:outline-none bg-slate-50 border-slate-200 text-slate-900"
+                                                            />
+                                                        </label>
                                                     </div>
-                                                    <div className="flex justify-end">
+                                                    <div className="flex items-center justify-end gap-1.5">
+                                                        {(customStartDate || customEndDate) && (
+                                                            <button
+                                                                type="button"
+                                                                onClick={() => {
+                                                                    setCustomStartDate('');
+                                                                    setCustomEndDate('');
+                                                                    if (timeFilter === 'custom') setTimeFilter('all');
+                                                                }}
+                                                                className="px-2.5 py-1 rounded-lg bg-slate-100 hover:bg-slate-200 text-slate-700 text-[11px] font-semibold transition-colors cursor-pointer"
+                                                            >
+                                                                {isEn ? 'Clear Dates' : 'Hapus Tanggal'}
+                                                            </button>
+                                                        )}
                                                         <button
                                                             type="button"
                                                             onClick={() => setOpenFilterMenu(null)}

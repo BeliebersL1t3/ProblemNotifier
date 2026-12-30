@@ -1152,14 +1152,36 @@ class UserController extends Controller
         $query = UserAuditLog::with(['admin', 'targetUser']);
 
         $period = $request->input('period', 'all');
-        match ($period) {
-            'today'   => $query->where('created_at', '>=', now()->startOfDay()),
-            'week'    => $query->where('created_at', '>=', now()->subDays(7)->startOfDay()),
-            'month'   => $query->where('created_at', '>=', now()->subDays(30)->startOfDay()),
-            '6months' => $query->where('created_at', '>=', now()->subMonths(6)->startOfDay()),
-            'year'    => $query->where('created_at', '>=', now()->subYear()->startOfDay()),
-            default   => null,
-        };
+        $dateFrom = trim((string) $request->input('date_from', ''));
+        $dateTo = trim((string) $request->input('date_to', ''));
+        $isValidDate = static fn (string $val): bool => preg_match('/^\d{4}-\d{2}-\d{2}$/', $val) === 1;
+        $validFrom = $isValidDate($dateFrom) ? $dateFrom : null;
+        $validTo = $isValidDate($dateTo) ? $dateTo : null;
+
+        if ($period === 'custom' || $validFrom !== null || $validTo !== null) {
+            $appTz = config('app.timezone', 'UTC');
+            if ($validFrom !== null && $validTo !== null) {
+                $startStr = $validFrom <= $validTo ? $validFrom : $validTo;
+                $endStr = $validFrom <= $validTo ? $validTo : $validFrom;
+                $startAt = \Illuminate\Support\Carbon::createFromFormat('Y-m-d', $startStr, 'Asia/Jakarta')->startOfDay()->setTimezone($appTz);
+                $endAt = \Illuminate\Support\Carbon::createFromFormat('Y-m-d', $endStr, 'Asia/Jakarta')->endOfDay()->setTimezone($appTz);
+                $query->whereBetween('created_at', [$startAt, $endAt]);
+            } elseif ($validFrom !== null || $validTo !== null) {
+                $singleStr = $validFrom ?? $validTo;
+                $startAt = \Illuminate\Support\Carbon::createFromFormat('Y-m-d', $singleStr, 'Asia/Jakarta')->startOfDay()->setTimezone($appTz);
+                $endAt = \Illuminate\Support\Carbon::createFromFormat('Y-m-d', $singleStr, 'Asia/Jakarta')->endOfDay()->setTimezone($appTz);
+                $query->whereBetween('created_at', [$startAt, $endAt]);
+            }
+        } else {
+            match ($period) {
+                'today'   => $query->where('created_at', '>=', now()->startOfDay()),
+                'week'    => $query->where('created_at', '>=', now()->subDays(7)->startOfDay()),
+                'month'   => $query->where('created_at', '>=', now()->subDays(30)->startOfDay()),
+                '6months' => $query->where('created_at', '>=', now()->subMonths(6)->startOfDay()),
+                'year'    => $query->where('created_at', '>=', now()->subYear()->startOfDay()),
+                default   => null,
+            };
+        }
 
         if ($action = $request->input('action')) {
             if ($action === 'password') {

@@ -460,4 +460,60 @@ class PullIssueSheetEditsTest extends TestCase
         $this->assertStringContainsString('Status: Aktif -> Nonaktif', $deptSummary);
         $this->assertStringContainsString('(4 staf disinkronkan)', $deptSummary);
     }
+
+    public function test_audit_logs_endpoint_supports_custom_wib_date_range_and_single_date(): void
+    {
+        $admin = User::factory()->create([
+            'role'            => 'admin',
+            'staff_name'      => 'Phillip Admin',
+            'department'      => 'Admin',
+            'approval_status' => 'approved',
+            'is_active'       => true,
+        ]);
+
+        $appTz = config('app.timezone', 'UTC');
+        $logOld = UserAuditLog::create([
+            'admin_id'         => $admin->id,
+            'admin_name'       => 'Phillip Admin',
+            'action'           => 'ISSUE_UPDATED',
+            'target_user_name' => '#OLD-1',
+            'changes'          => ['issue_code' => 'OLD-1'],
+        ]);
+        $logOld->created_at = \Illuminate\Support\Carbon::createFromFormat('Y-m-d H:i:s', '2026-12-05 10:00:00', 'Asia/Jakarta')->setTimezone($appTz);
+        $logOld->save();
+
+        $logInRange = UserAuditLog::create([
+            'admin_id'         => $admin->id,
+            'admin_name'       => 'Phillip Admin',
+            'action'           => 'ISSUE_UPDATED',
+            'target_user_name' => '#MID-2',
+            'changes'          => ['issue_code' => 'MID-2'],
+        ]);
+        $logInRange->created_at = \Illuminate\Support\Carbon::createFromFormat('Y-m-d H:i:s', '2026-12-12 23:30:00', 'Asia/Jakarta')->setTimezone($appTz);
+        $logInRange->save();
+
+        $logLate = UserAuditLog::create([
+            'admin_id'         => $admin->id,
+            'admin_name'       => 'Phillip Admin',
+            'action'           => 'ISSUE_UPDATED',
+            'target_user_name' => '#NEW-3',
+            'changes'          => ['issue_code' => 'NEW-3'],
+        ]);
+        $logLate->created_at = \Illuminate\Support\Carbon::createFromFormat('Y-m-d H:i:s', '2026-12-20 08:00:00', 'Asia/Jakarta')->setTimezone($appTz);
+        $logLate->save();
+
+        $rangeRes = $this->actingAs($admin)
+            ->getJson('/api/user-audit-logs?period=custom&date_from=2026-12-10&date_to=2026-12-15')
+            ->assertOk()
+            ->assertJsonPath('success', true);
+        $rangeTargets = collect($rangeRes->json('data'))->pluck('target_user_name')->all();
+        $this->assertSame(['#MID-2'], $rangeTargets);
+
+        $singleRes = $this->actingAs($admin)
+            ->getJson('/api/user-audit-logs?period=custom&date_from=2026-12-20')
+            ->assertOk()
+            ->assertJsonPath('success', true);
+        $singleTargets = collect($singleRes->json('data'))->pluck('target_user_name')->all();
+        $this->assertSame(['#NEW-3'], $singleTargets);
+    }
 }

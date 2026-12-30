@@ -53,7 +53,9 @@ export function AuditTrailTab({ mode = 'general' }) {
     // Filters
     const [searchQuery, setSearchQuery] = useState('');
     const [actionFilter, setActionFilter] = useState('all');
-    const [timeFilter, setTimeFilter] = useState('all'); // 'today' | 'week' | 'month' | '6months' | 'year' | 'all'
+    const [timeFilter, setTimeFilter] = useState('all'); // 'today' | 'week' | 'month' | '6months' | 'year' | 'custom' | 'all'
+    const [customDateFrom, setCustomDateFrom] = useState('');
+    const [customDateTo, setCustomDateTo] = useState('');
 
     // Yearly Issues Spreadsheet Controls (moved here into Admin Panel)
     const [yearlySpreadsheets, setYearlySpreadsheets] = useState({});
@@ -117,10 +119,15 @@ export function AuditTrailTab({ mode = 'general' }) {
         );
     }, [yearlySpreadsheets, selectedIssueYear, connectedIssueYears]);
 
-    const fetchLogs = async (period = timeFilter) => {
+    const fetchLogs = async (period = timeFilter, dateFrom = customDateFrom, dateTo = customDateTo) => {
         setLoading(true);
         try {
-            const res = await axios.get(`/api/user-audit-logs?limit=300&period=${period}`);
+            const params = new URLSearchParams({ limit: '300', period });
+            if (period === 'custom') {
+                if (dateFrom) params.set('date_from', dateFrom);
+                if (dateTo) params.set('date_to', dateTo);
+            }
+            const res = await axios.get(`/api/user-audit-logs?${params.toString()}`);
             const data = res.data;
             if (data.success) {
                 setLogs(data.data || []);
@@ -137,8 +144,8 @@ export function AuditTrailTab({ mode = 'general' }) {
     };
 
     useEffect(() => {
-        fetchLogs(timeFilter);
-    }, [timeFilter]);
+        fetchLogs(timeFilter, customDateFrom, customDateTo);
+    }, [timeFilter, customDateFrom, customDateTo]);
 
     const reconcileFromSheet = async (force = false) => {
         try {
@@ -254,6 +261,22 @@ export function AuditTrailTab({ mode = 'general' }) {
                 if (timeFilter === 'month' && logTime < now - 30 * 24 * 60 * 60 * 1000) return false;
                 if (timeFilter === '6months' && logTime < now - 182 * 24 * 60 * 60 * 1000) return false;
                 if (timeFilter === 'year' && logTime < now - 365 * 24 * 60 * 60 * 1000) return false;
+                if (timeFilter === 'custom' && (customDateFrom || customDateTo)) {
+                    const ymd = new Intl.DateTimeFormat('en-CA', {
+                        timeZone: 'Asia/Jakarta',
+                        year: 'numeric',
+                        month: '2-digit',
+                        day: '2-digit',
+                    }).format(new Date(log.created_at));
+                    if (customDateFrom && customDateTo) {
+                        const minD = customDateFrom <= customDateTo ? customDateFrom : customDateTo;
+                        const maxD = customDateFrom <= customDateTo ? customDateTo : customDateFrom;
+                        if (ymd < minD || ymd > maxD) return false;
+                    } else {
+                        const singleD = customDateFrom || customDateTo;
+                        if (ymd !== singleD) return false;
+                    }
+                }
             }
 
             // Action filter
@@ -315,7 +338,7 @@ export function AuditTrailTab({ mode = 'general' }) {
 
             return true;
         });
-    }, [scopedLogs, isIssuesMode, actionFilter, searchQuery, timeFilter]);
+    }, [scopedLogs, isIssuesMode, actionFilter, searchQuery, timeFilter, customDateFrom, customDateTo]);
 
     // Statistics computation
     const stats = useMemo(() => {
@@ -1408,9 +1431,16 @@ export function AuditTrailTab({ mode = 'general' }) {
                         {/* Time Period Filter */}
                         <select
                             value={timeFilter}
-                            onChange={(e) => setTimeFilter(e.target.value)}
+                            onChange={(e) => {
+                                const next = e.target.value;
+                                setTimeFilter(next);
+                                if (next !== 'custom') {
+                                    setCustomDateFrom('');
+                                    setCustomDateTo('');
+                                }
+                            }}
                             aria-label="Rentang Waktu Audit"
-                            className={`w-full sm:w-44 px-3.5 py-2.5 rounded-xl border text-xs font-semibold focus:outline-none cursor-pointer ${
+                            className={`w-full sm:w-52 px-3.5 py-2.5 rounded-xl border text-xs font-semibold focus:outline-none cursor-pointer ${
                                 isDark
                                     ? 'bg-slate-950 border-slate-700 text-white focus:border-emerald-500'
                                     : 'bg-white border-slate-300 text-slate-900 focus:border-emerald-600'
@@ -1422,6 +1452,7 @@ export function AuditTrailTab({ mode = 'general' }) {
                             <option value="month">1 Bulan Terakhir</option>
                             <option value="6months">6 Bulan Terakhir</option>
                             <option value="year">1 Tahun Terakhir</option>
+                            <option value="custom">Tanggal Spesifik / Rentang</option>
                         </select>
 
                         {/* Action Filter */}
@@ -1480,6 +1511,69 @@ export function AuditTrailTab({ mode = 'general' }) {
                         </button>
                     </div>
                 </div>
+
+                {timeFilter === 'custom' && (
+                    <div className={`pt-2.5 border-t flex flex-col sm:flex-row sm:items-end justify-between gap-2.5 ${
+                        isDark ? 'border-slate-800' : 'border-slate-200'
+                    }`}>
+                        <div className="flex flex-col sm:flex-row sm:items-end gap-2.5 flex-wrap">
+                            <label className="flex flex-col gap-1 min-w-[160px]">
+                                <span className={`text-[10px] font-bold uppercase tracking-wider flex items-center gap-1 ${
+                                    isDark ? 'text-slate-400' : 'text-slate-500'
+                                }`}>
+                                    <Calendar className="w-3 h-3 text-emerald-500" />
+                                    Tanggal / Dari (WIB)
+                                </span>
+                                <input
+                                    type="date"
+                                    value={customDateFrom}
+                                    onChange={(e) => setCustomDateFrom(e.target.value)}
+                                    style={{ colorScheme: isDark ? 'dark' : 'light' }}
+                                    className={`px-3 py-2 rounded-xl border text-xs font-medium focus:outline-none focus:ring-2 focus:ring-emerald-500/30 ${
+                                        isDark
+                                            ? 'bg-slate-950 border-slate-700 text-slate-100'
+                                            : 'bg-slate-50 border-slate-300 text-slate-900'
+                                    }`}
+                                />
+                            </label>
+                            <label className="flex flex-col gap-1 min-w-[160px]">
+                                <span className={`text-[10px] font-bold uppercase tracking-wider flex items-center gap-1 ${
+                                    isDark ? 'text-slate-400' : 'text-slate-500'
+                                }`}>
+                                    <Calendar className="w-3 h-3 text-emerald-500" />
+                                    Sampai (Opsional)
+                                </span>
+                                <input
+                                    type="date"
+                                    value={customDateTo}
+                                    onChange={(e) => setCustomDateTo(e.target.value)}
+                                    style={{ colorScheme: isDark ? 'dark' : 'light' }}
+                                    className={`px-3 py-2 rounded-xl border text-xs font-medium focus:outline-none focus:ring-2 focus:ring-emerald-500/30 ${
+                                        isDark
+                                            ? 'bg-slate-950 border-slate-700 text-slate-100'
+                                            : 'bg-slate-50 border-slate-300 text-slate-900'
+                                    }`}
+                                />
+                            </label>
+                        </div>
+                        {(customDateFrom || customDateTo) && (
+                            <button
+                                type="button"
+                                onClick={() => {
+                                    setCustomDateFrom('');
+                                    setCustomDateTo('');
+                                }}
+                                className={`px-3 py-2 rounded-xl border text-xs font-semibold transition-colors cursor-pointer self-start sm:self-end ${
+                                    isDark
+                                        ? 'bg-slate-800 hover:bg-slate-700 border-slate-700 text-slate-200'
+                                        : 'bg-slate-100 hover:bg-slate-200 border-slate-300 text-slate-700'
+                                }`}
+                            >
+                                Hapus Tanggal
+                            </button>
+                        )}
+                    </div>
+                )}
             </div>
 
             {/* 4. Logs List: Desktop Table & Mobile Cards */}

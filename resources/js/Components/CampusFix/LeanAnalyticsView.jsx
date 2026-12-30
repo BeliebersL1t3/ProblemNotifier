@@ -578,6 +578,8 @@ export function LeanAnalyticsView({
 
     // 1. Time / Month Filter
     const [timeRange, setTimeRange] = useState('all');
+    const [customStartDate, setCustomStartDate] = useState('');
+    const [customEndDate, setCustomEndDate] = useState('');
 
     // Map timeRange selection to canonical Indonesian Google Sheets tab name (for monthGids lookup)
     const activeMonthName = useMemo(() => {
@@ -789,13 +791,24 @@ export function LeanAnalyticsView({
             } else if (timeRange === '30d') {
                 const diffMs = nowMs - issueDate.getTime();
                 return diffMs <= 30 * 24 * 60 * 60 * 1000;
+            } else if (timeRange === 'custom_date') {
+                if (customStartDate && customEndDate) {
+                    const minD = customStartDate <= customEndDate ? customStartDate : customEndDate;
+                    const maxD = customStartDate <= customEndDate ? customEndDate : customStartDate;
+                    return parts.ymd >= minD && parts.ymd <= maxD;
+                }
+                const singleD = customStartDate || customEndDate;
+                if (singleD) {
+                    return parts.ymd === singleD;
+                }
+                return true;
             } else if (timeRange.startsWith('month_')) {
                 const mNum = parseInt(timeRange.replace('month_', ''), 10);
                 return parts.month === mNum;
             }
             return true;
         });
-    }, [issues, timeRange, selectedYear, todayWibKey, fiveMinBucket]);
+    }, [issues, timeRange, selectedYear, todayWibKey, fiveMinBucket, customStartDate, customEndDate]);
 
     // KPI Metrics calculation
     const stats = useMemo(() => {
@@ -1874,7 +1887,18 @@ export function LeanAnalyticsView({
                             <select
                                 id="analytics-year-filter"
                                 value={selectedYear}
-                                onChange={(e) => setSelectedYear(e.target.value)}
+                                onChange={(e) => {
+                                    const nextYr = e.target.value;
+                                    setSelectedYear(nextYr);
+                                    if (nextYr !== 'all') {
+                                        if (customStartDate && !customStartDate.startsWith(`${nextYr}-`)) {
+                                            setCustomStartDate('');
+                                        }
+                                        if (customEndDate && !customEndDate.startsWith(`${nextYr}-`)) {
+                                            setCustomEndDate('');
+                                        }
+                                    }
+                                }}
                                 className={`w-full lg:w-auto text-xs font-semibold rounded-xl pl-3 pr-9 py-2 border shadow-sm cursor-pointer transition-colors duration-150 focus:ring-1 focus:ring-emerald-500 truncate liquid-glass-control ${
                                     isDark ? 'bg-slate-800 border-slate-700 text-slate-200' : 'bg-white border-slate-300 text-slate-800'
                                 }`}
@@ -1904,7 +1928,14 @@ export function LeanAnalyticsView({
                             <select
                                 id="analytics-period-filter"
                                 value={timeRange}
-                                onChange={(e) => setTimeRange(e.target.value)}
+                                onChange={(e) => {
+                                    const next = e.target.value;
+                                    setTimeRange(next);
+                                    if (next !== 'custom_date') {
+                                        setCustomStartDate('');
+                                        setCustomEndDate('');
+                                    }
+                                }}
                                 className={`w-full lg:w-auto text-xs font-semibold rounded-xl pl-3 pr-9 py-2 border shadow-sm cursor-pointer transition-colors duration-150 focus:ring-1 focus:ring-emerald-500 truncate liquid-glass-control ${
                                     isDark ? 'bg-slate-800 border-slate-700 text-slate-200' : 'bg-white border-slate-300 text-slate-800'
                                 }`}
@@ -1913,6 +1944,7 @@ export function LeanAnalyticsView({
                                 <option value="today">{isEn ? 'Today' : 'Hari Ini'}</option>
                                 <option value="7d">{isEn ? 'Last 7 Days' : '7 Hari Terakhir'}</option>
                                 <option value="30d">{isEn ? 'Last 30 Days' : '30 Hari Terakhir'}</option>
+                                <option value="custom_date">{isEn ? 'Specific Date / Range' : 'Tanggal Spesifik / Rentang'}</option>
                                 <optgroup label={isEn ? 'Monthly Filter' : 'Filter Bulanan'}>
                                     <option value="month_1">{isEn ? 'Month 01 - January' : 'Bulan 01 - Januari'}</option>
                                     <option value="month_2">{isEn ? 'Month 02 - February' : 'Bulan 02 - Februari'}</option>
@@ -1950,6 +1982,73 @@ export function LeanAnalyticsView({
                         </div>
                     )}
                 </div>
+
+                {timeRange === 'custom_date' && (
+                    <div className={`mt-3 pt-3 border-t flex flex-col sm:flex-row sm:items-end justify-between gap-2.5 ${
+                        isDark ? 'border-slate-700/70' : 'border-slate-200'
+                    }`}>
+                        <div className="flex flex-col sm:flex-row sm:items-end gap-2.5 flex-wrap">
+                            <label className="flex flex-col gap-1 min-w-[160px]">
+                                <span className={`text-[10px] font-bold uppercase tracking-wider flex items-center gap-1 ${
+                                    isDark ? 'text-slate-400' : 'text-slate-500'
+                                }`}>
+                                    <Calendar className="w-3 h-3 text-emerald-500" />
+                                    {isEn ? 'Date / From (WIB)' : 'Tanggal / Dari (WIB)'}
+                                </span>
+                                <input
+                                    type="date"
+                                    value={customStartDate}
+                                    min={selectedYear !== 'all' ? `${selectedYear}-01-01` : undefined}
+                                    max={selectedYear !== 'all' ? `${selectedYear}-12-31` : undefined}
+                                    onChange={(e) => setCustomStartDate(e.target.value)}
+                                    style={{ colorScheme: isDark ? 'dark' : 'light' }}
+                                    className={`px-3 py-1.5 rounded-xl border text-xs font-medium focus:outline-none focus:ring-1 focus:ring-emerald-500 ${
+                                        isDark
+                                            ? 'bg-slate-900 border-slate-700 text-slate-100'
+                                            : 'bg-white border-slate-300 text-slate-900'
+                                    }`}
+                                />
+                            </label>
+                            <label className="flex flex-col gap-1 min-w-[160px]">
+                                <span className={`text-[10px] font-bold uppercase tracking-wider flex items-center gap-1 ${
+                                    isDark ? 'text-slate-400' : 'text-slate-500'
+                                }`}>
+                                    <Calendar className="w-3 h-3 text-emerald-500" />
+                                    {isEn ? 'To (Optional)' : 'Sampai (Opsional)'}
+                                </span>
+                                <input
+                                    type="date"
+                                    value={customEndDate}
+                                    min={selectedYear !== 'all' ? `${selectedYear}-01-01` : undefined}
+                                    max={selectedYear !== 'all' ? `${selectedYear}-12-31` : undefined}
+                                    onChange={(e) => setCustomEndDate(e.target.value)}
+                                    style={{ colorScheme: isDark ? 'dark' : 'light' }}
+                                    className={`px-3 py-1.5 rounded-xl border text-xs font-medium focus:outline-none focus:ring-1 focus:ring-emerald-500 ${
+                                        isDark
+                                            ? 'bg-slate-900 border-slate-700 text-slate-100'
+                                            : 'bg-white border-slate-300 text-slate-900'
+                                    }`}
+                                />
+                            </label>
+                        </div>
+                        {(customStartDate || customEndDate) && (
+                            <button
+                                type="button"
+                                onClick={() => {
+                                    setCustomStartDate('');
+                                    setCustomEndDate('');
+                                }}
+                                className={`px-3 py-1.5 rounded-xl border text-xs font-semibold transition-colors cursor-pointer self-start sm:self-end ${
+                                    isDark
+                                        ? 'bg-slate-800 hover:bg-slate-700 border-slate-700 text-slate-200'
+                                        : 'bg-slate-100 hover:bg-slate-200 border-slate-300 text-slate-700'
+                                }`}
+                            >
+                                {isEn ? 'Clear Dates' : 'Hapus Tanggal'}
+                            </button>
+                        )}
+                    </div>
+                )}
             </div>
 
             {/* ========================================================= */}

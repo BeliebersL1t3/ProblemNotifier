@@ -301,6 +301,38 @@ export function ExportPdfModal({
         }
     };
 
+    const handleCalendarStartChange = (val) => {
+        if (!val) {
+            setCustomStartMonth('');
+            setCustomStartDay('');
+            return;
+        }
+        const mMatch = val.match(/^(\d{4})-(\d{2})-(\d{2})$/);
+        if (!mMatch) return;
+        const monthNum = parseInt(mMatch[2], 10);
+        const dayNum = parseInt(mMatch[3], 10);
+        const maxD = getDaysInMonth(parseInt(selectedYear, 10), monthNum);
+        setCustomStartMonth(String(monthNum));
+        setCustomStartDay(String(Math.min(Math.max(1, dayNum), maxD)));
+        setSelectedTimeRange('custom_date');
+    };
+
+    const handleCalendarEndChange = (val) => {
+        if (!val) {
+            setCustomEndMonth('');
+            setCustomEndDay('');
+            return;
+        }
+        const mMatch = val.match(/^(\d{4})-(\d{2})-(\d{2})$/);
+        if (!mMatch) return;
+        const monthNum = parseInt(mMatch[2], 10);
+        const dayNum = parseInt(mMatch[3], 10);
+        const maxD = getDaysInMonth(parseInt(selectedYear, 10), monthNum);
+        setCustomEndMonth(String(monthNum));
+        setCustomEndDay(String(Math.min(Math.max(1, dayNum), maxD)));
+        setSelectedTimeRange('custom_date');
+    };
+
     const clearCustomDates = () => {
         setCustomStartMonth('');
         setCustomStartDay('');
@@ -1763,78 +1795,46 @@ export function ExportPdfModal({
                                                 </p>
                                             </div>
 
-                                            {/* Start Date (Month + Day only) */}
-                                            <div className="space-y-1">
-                                                <span className={`block text-[10px] font-semibold ${isDark ? 'text-slate-300' : 'text-slate-600'}`}>
-                                                    {isEn ? 'Date / From' : 'Tanggal / Dari'}
-                                                </span>
-                                                <div className="grid grid-cols-2 gap-1.5">
-                                                    <select
-                                                        value={customStartMonth}
-                                                        onChange={(e) => handleStartMonthChange(e.target.value)}
-                                                        aria-label={isEn ? 'Start month' : 'Bulan awal'}
+                                            {/* Start & End Date (Native Calendar locked to selectedYear) */}
+                                            <div className="grid grid-cols-1 sm:grid-cols-2 gap-1.5">
+                                                <label className="flex flex-col gap-1 min-w-0">
+                                                    <span className={`text-[10px] font-semibold ${isDark ? 'text-slate-300' : 'text-slate-600'}`}>
+                                                        {isEn ? 'Date / From' : 'Tanggal / Dari'}
+                                                    </span>
+                                                    <input
+                                                        type="date"
+                                                        value={customStartKey || ''}
+                                                        min={`${selectedYear}-01-01`}
+                                                        max={`${selectedYear}-12-31`}
+                                                        onChange={(e) => handleCalendarStartChange(e.target.value)}
+                                                        aria-label={isEn ? 'Start date' : 'Tanggal awal'}
                                                         style={{ colorScheme: isDark ? 'dark' : 'light' }}
-                                                        className={compactNativeSelectClass}
-                                                    >
-                                                        <option value="">{isEn ? '— Month —' : '— Bulan —'}</option>
-                                                        {MONTH_OPTIONS_TIME_FILTER.map((m) => (
-                                                            <option key={`pdf-sm-${m.value}`} value={m.value}>
-                                                                {isEn ? m.fullEn : m.fullId}
-                                                            </option>
-                                                        ))}
-                                                    </select>
-                                                    <select
-                                                        value={customStartDay}
-                                                        onChange={(e) => handleStartDayChange(e.target.value)}
-                                                        aria-label={isEn ? 'Start day' : 'Tanggal awal'}
+                                                        className={`w-full rounded-lg border px-2 py-1 text-[11px] font-medium focus:outline-none focus:ring-1 focus:ring-emerald-500 ${
+                                                            isDark
+                                                                ? 'bg-slate-950/70 border-white/15 text-slate-100'
+                                                                : 'bg-slate-50 border-slate-200 text-slate-800'
+                                                        }`}
+                                                    />
+                                                </label>
+                                                <label className="flex flex-col gap-1 min-w-0">
+                                                    <span className={`text-[10px] font-semibold ${isDark ? 'text-slate-300' : 'text-slate-600'}`}>
+                                                        {isEn ? 'To (Optional)' : 'Sampai (Opsional)'}
+                                                    </span>
+                                                    <input
+                                                        type="date"
+                                                        value={customEndKey || ''}
+                                                        min={`${selectedYear}-01-01`}
+                                                        max={`${selectedYear}-12-31`}
+                                                        onChange={(e) => handleCalendarEndChange(e.target.value)}
+                                                        aria-label={isEn ? 'End date' : 'Tanggal akhir'}
                                                         style={{ colorScheme: isDark ? 'dark' : 'light' }}
-                                                        className={compactNativeSelectClass}
-                                                    >
-                                                        <option value="">{isEn ? '— Day —' : '— Tgl —'}</option>
-                                                        {startDayOptions.map((d) => (
-                                                            <option key={`pdf-sd-${d}`} value={d}>
-                                                                {String(d).padStart(2, '0')}
-                                                            </option>
-                                                        ))}
-                                                    </select>
-                                                </div>
-                                            </div>
-
-                                            {/* End Date (Month + Day only, optional) */}
-                                            <div className="space-y-1">
-                                                <span className={`block text-[10px] font-semibold ${isDark ? 'text-slate-300' : 'text-slate-600'}`}>
-                                                    {isEn ? 'To (Optional)' : 'Sampai (Opsional)'}
-                                                </span>
-                                                <div className="grid grid-cols-2 gap-1.5">
-                                                    <select
-                                                        value={customEndMonth}
-                                                        onChange={(e) => handleEndMonthChange(e.target.value)}
-                                                        aria-label={isEn ? 'End month' : 'Bulan akhir'}
-                                                        style={{ colorScheme: isDark ? 'dark' : 'light' }}
-                                                        className={compactNativeSelectClass}
-                                                    >
-                                                        <option value="">{isEn ? '— Month —' : '— Bulan —'}</option>
-                                                        {MONTH_OPTIONS_TIME_FILTER.map((m) => (
-                                                            <option key={`pdf-em-${m.value}`} value={m.value}>
-                                                                {isEn ? m.fullEn : m.fullId}
-                                                            </option>
-                                                        ))}
-                                                    </select>
-                                                    <select
-                                                        value={customEndDay}
-                                                        onChange={(e) => handleEndDayChange(e.target.value)}
-                                                        aria-label={isEn ? 'End day' : 'Tanggal akhir'}
-                                                        style={{ colorScheme: isDark ? 'dark' : 'light' }}
-                                                        className={compactNativeSelectClass}
-                                                    >
-                                                        <option value="">{isEn ? '— Day —' : '— Tgl —'}</option>
-                                                        {endDayOptions.map((d) => (
-                                                            <option key={`pdf-ed-${d}`} value={d}>
-                                                                {String(d).padStart(2, '0')}
-                                                            </option>
-                                                        ))}
-                                                    </select>
-                                                </div>
+                                                        className={`w-full rounded-lg border px-2 py-1 text-[11px] font-medium focus:outline-none focus:ring-1 focus:ring-emerald-500 ${
+                                                            isDark
+                                                                ? 'bg-slate-950/70 border-white/15 text-slate-100'
+                                                                : 'bg-slate-50 border-slate-200 text-slate-800'
+                                                        }`}
+                                                    />
+                                                </label>
                                             </div>
 
                                             {(customStartKey || customEndKey) && (
