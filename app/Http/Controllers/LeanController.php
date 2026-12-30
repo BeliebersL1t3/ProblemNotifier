@@ -3383,6 +3383,55 @@ class LeanController extends Controller
     }
 
     /**
+     * Manual trigger to preview (dry_run=true) or apply (dry_run=false) safe text-only edits
+     * from a connected yearly Google Spreadsheet into LeanIssue records (Admin only, Option 1).
+     */
+    public function pullSpreadsheetEdits(Request $request)
+    {
+        $authUser = $request->user();
+        if (!$authUser || !$authUser->isAdmin()) {
+            return response()->json([
+                'success' => false,
+                'message' => 'Hanya Administrator yang dapat menarik perubahan dari Google Spreadsheet.',
+            ], 403);
+        }
+
+        $validated = $request->validate([
+            'year'        => 'required|integer|min:2020|max:2100',
+            'dry_run'     => 'nullable|boolean',
+            'issue_ids'   => 'nullable|array',
+            'issue_ids.*' => 'integer',
+        ]);
+
+        $year = (int) $validated['year'];
+        $dryRun = $request->has('dry_run') ? $request->boolean('dry_run') : true;
+        $issueIds = isset($validated['issue_ids']) ? array_map('intval', $validated['issue_ids']) : null;
+
+        $service = app(\App\Services\LeanSheetDirectService::class);
+
+        if ($dryRun) {
+            $result = $service->pullSafeEditsFromSheet($year, true, $authUser);
+            return response()->json($result, !empty($result['success']) ? 200 : 422);
+        }
+
+        $lock = Cache::lock("lean_sheets_pull_{$year}", 60);
+        if (!$lock->get()) {
+            return response()->json([
+                'success' => false,
+                'message' => 'Proses tarik perubahan dari Sheet sedang berjalan. Mohon tunggu sebentar.',
+            ], 409);
+        }
+
+        try {
+            $result = $service->pullSafeEditsFromSheet($year, false, $authUser, $issueIds);
+        } finally {
+            $lock->release();
+        }
+
+        return response()->json($result, !empty($result['success']) ? 200 : 422);
+    }
+
+    /**
      * Format human-readable issue codes using a configurable Carbon date format.
      */
     private static function buildIssueCodeWithDateFormat($issue, ?string $dept, string $dateFormat): string

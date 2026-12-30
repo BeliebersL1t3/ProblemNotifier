@@ -3,12 +3,16 @@
 namespace App\Services;
 
 use App\Models\LeanIssue;
+use App\Models\User;
+use App\Models\UserAuditLog;
+use App\Observers\LeanIssueObserver;
 use Google\Client;
 use Google\Service\Sheets;
 use Google\Service\Sheets\BatchUpdateSpreadsheetRequest;
 use Google\Service\Sheets\ValueRange;
 use Illuminate\Support\Carbon;
 use Illuminate\Support\Facades\Cache;
+use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Log;
 
 class LeanSheetDirectService
@@ -1624,5 +1628,337 @@ class LeanSheetDirectService
         } catch (\Throwable $e) {
             Log::warning("Failed applying transfer history rich-text colors on sheet {$spreadsheetId}: " . $e->getMessage());
         }
+    }
+
+    /**
+     * Pull edits strictly for the 5 safe text columns from a yearly Issues Google Sheet
+     * into the database. Always defaults to dry-run preview mode so Admin can review diffs first.
+     *
+     * Whitelisted columns (Option 1):
+     * - Judul (title)
+     * - Deskripsi (description)
+     * - Lokasi (location)
+     * - Alasan Pending (pending_reason)
+     * - Catatan Penyelesaian (resolution_note)
+     *
+     * @param  array<int>|null  $onlyIssueIds
+     * @return array<string, mixed>
+     */
+    public function pullSafeEditsFromSheet(
+        int $year,
+        bool $dryRun = true,
+        ?User $actor = null,
+        ?array $onlyIssueIds = null
+    ): array {
+        if (!$this->isSyncEnabled()) {
+            return [
+                'success' => false,
+                'message' => 'Sinkronisasi Google Sheets sedang dinonaktifkan.',
+            ];
+        }
+
+        $targetSheetId = $this->getSpreadsheetIdForYear($year);
+        if (!$targetSheetId) {
+            return [
+                'success' => false,
+                'message' => "Spreadsheet untuk tahun {$year} belum terhubung.",
+            ];
+        }
+
+        $monthGids = $this->getMonthGids($targetSheetId);
+        $activeMonths = array_values(array_filter(
+            self::MONTH_NAMES,
+            fn (string $month) => array_key_exists($month, $monthGids)
+        ));
+
+        if (empty($activeMonths)) {
+            return [
+                'success'        => true,
+                'dry_run'        => $dryRun,
+                'year'           => $year,
+                'spreadsheet_id' => $targetSheetId,
+                'scanned_rows'   => 0,
+                'matched_issues' => 0,
+                'changed_count'  => 0,
+                'updated_count'  => 0,
+                'warnings'       => ['Belum ada tab bulanan yang ditemukan di Spreadsheet tahun ' . $year . '.'],
+                'items'          => [],
+            ];
+        }
+
+        $service = $this->getSheetsService();
+        $ranges = array_map(fn (string $month) => "'{$month}'!A2:S", $activeMonths);
+
+        try {
+            $batchResp = $service->spreadsheets_values->batchGet($targetSheetId, [
+                'ranges' => $ranges,
+            ]);
+        } catch (\Throwable $e) {
+            Log::error("LeanSheetDirectService::pullSafeEditsFromSheet batchGet failed for year {$year}: " . $e->getMessage());
+            return [
+                'success' => false,
+                'message' => 'Gagal membaca data dari Google Spreadsheet: ' . $e->getMessage(),
+            ];
+        }
+
+        // Index active (non-trashed) issues by canonical uppercase code + collision-free legacy code
+        $activeIssues = LeanIssue::query()->get();
+        $issuesByCode = [];
+        $canonicalCodeMap = [];
+        $legacyCandidates = [];
+
+        foreach ($activeIssues as $issue) {
+            $canonical = strtoupper(ltrim(GoogleSheetsSyncService::formatIssueCode($issue), '#'));
+            $canonicalCodeMap[$issue->id] = $canonical;
+            $issuesByCode[$canonical] = $issue;
+
+            $firstDept = is_array($issue->target_departments) ? ($issue->target_departments[0] ?? null) : null;
+            if ($firstDept) {
+                $legacy = strtoupper(ltrim(\App\Http\Controllers\LeanController::formatIssueCodeWithDept($issue, $firstDept), '#'));
+                if ($legacy !== $canonical && !isset($issuesByCode[$legacy])) {
+                    $legacyCandidates[$legacy][] = $issue;
+                }
+            }
+        }
+        foreach ($legacyCandidates as $legacyCode => $matches) {
+            if (count($matches) === 1 && !isset($issuesByCode[$legacyCode])) {
+                $issuesByCode[$legacyCode] = $matches[0];
+            }
+        }
+
+        $normalize = static fn ($val): string => trim(str_replace(["\r\n", "\r"], "\n", (string) ($val ?? '')));
+
+        $valueRanges = $batchResp->getValueRanges() ?: [];
+        $scannedRows = 0;
+        $matchedIssues = 0;
+        $seenIssueIds = [];
+        $warnings = [];
+        $plannedItems = [];
+
+        foreach ($valueRanges as $idx => $vr) {
+            $tabTitle = $activeMonths[$idx] ?? 'Unknown';
+            $rawRange = method_exists($vr, 'getRange') ? (string) $vr->getRange() : '';
+            if ($rawRange !== '' && str_contains($rawRange, '!')) {
+                $rangeTab = trim(explode('!', $rawRange, 2)[0], " '\"");
+                if ($rangeTab !== '') {
+                    $tabTitle = $rangeTab;
+                }
+            }
+
+            $rows = $vr->getValues() ?: [];
+            foreach ($rows as $r => $row) {
+                $rowNumber = $r + 2;
+                $rawCode = strtoupper(ltrim($normalize($row[0] ?? ''), '#'));
+                if ($rawCode === '') {
+                    continue;
+                }
+
+                $scannedRows++;
+
+                $statusCell = $normalize($row[8] ?? '');
+                $activeFlag = $normalize($row[18] ?? '1');
+
+                // Skip historical transfer rows & inactive rows (Option 1 locks delete/status to Dashboard)
+                if (
+                    preg_match('/^Dialihkan\s*\(/i', $statusCell) === 1
+                    || preg_match('/\(H\d+\)$/i', $rawCode) === 1
+                    || $activeFlag === '0'
+                ) {
+                    continue;
+                }
+
+                $issue = $issuesByCode[$rawCode] ?? null;
+                if (!$issue || isset($seenIssueIds[$issue->id])) {
+                    continue;
+                }
+
+                $seenIssueIds[$issue->id] = true;
+                $matchedIssues++;
+
+                $canonicalCode = $canonicalCodeMap[$issue->id];
+                $updates = [];
+                $humanDiffs = [];
+
+                // 1. Judul (title) — strip leading "[Limpahan dari ...]" display prefix
+                $sheetTitleRaw = $normalize($row[5] ?? '');
+                $sheetTitle = trim((string) preg_replace('/^\[Limpahan dari [^\]]+\]\s*/i', '', $sheetTitleRaw));
+                $dbTitle = $normalize($issue->title);
+                if ($sheetTitle === '' || $sheetTitle === '-') {
+                    $warnings[] = "#{$canonicalCode} ({$tabTitle} baris {$rowNumber}): Judul kosong di Sheet, diabaikan.";
+                } else {
+                    $sheetTitleClamped = mb_substr($sheetTitle, 0, 255);
+                    if ($sheetTitleClamped !== $dbTitle) {
+                        $updates['title'] = $sheetTitleClamped;
+                        $humanDiffs['Judul'] = ['from' => $dbTitle !== '' ? $dbTitle : '(Kosong)', 'to' => $sheetTitleClamped];
+                    }
+                }
+
+                // 2. Deskripsi (description)
+                $sheetDesc = $normalize($row[6] ?? '');
+                $dbDesc = $normalize($issue->description);
+                $sheetDescEffective = ($sheetDesc === '-' && $dbDesc === '') ? '' : $sheetDesc;
+                $sheetDescClamped = mb_substr($sheetDescEffective, 0, 5000);
+                if ($sheetDescClamped !== $dbDesc) {
+                    $updates['description'] = $sheetDescClamped;
+                    $humanDiffs['Deskripsi'] = ['from' => $dbDesc !== '' ? $dbDesc : '(Kosong)', 'to' => $sheetDescClamped !== '' ? $sheetDescClamped : '(Kosong)'];
+                }
+
+                // 3. Lokasi (location)
+                $sheetLoc = $normalize($row[4] ?? '');
+                $dbLoc = $normalize($issue->location);
+                if ($sheetLoc === '' || $sheetLoc === '-') {
+                    $warnings[] = "#{$canonicalCode} ({$tabTitle} baris {$rowNumber}): Lokasi kosong di Sheet, diabaikan.";
+                } else {
+                    $sheetLocClamped = mb_substr($sheetLoc, 0, 255);
+                    if ($sheetLocClamped !== $dbLoc) {
+                        $updates['location'] = $sheetLocClamped;
+                        $humanDiffs['Lokasi'] = ['from' => $dbLoc !== '' ? $dbLoc : '(Kosong)', 'to' => $sheetLocClamped];
+                    }
+                }
+
+                // 4. Alasan Pending (pending_reason)
+                $sheetPending = $normalize($row[9] ?? '');
+                $dbPending = $normalize($issue->pending_reason);
+                if ($dbPending === '' && strtolower((string) $issue->status) === 'pending') {
+                    $dbPending = $normalize(preg_replace('/^Pending:\s*/i', '', (string) ($issue->resolution_note ?? '')));
+                }
+                $sheetPendingClamped = mb_substr($sheetPending, 0, 1000);
+                if ($sheetPendingClamped !== $dbPending) {
+                    $updates['pending_reason'] = $sheetPendingClamped !== '' ? $sheetPendingClamped : null;
+                    $humanDiffs['Alasan Pending'] = ['from' => $dbPending !== '' ? $dbPending : '(Kosong)', 'to' => $sheetPendingClamped !== '' ? $sheetPendingClamped : '(Kosong)'];
+                }
+
+                // 5. Catatan Penyelesaian (resolution_note)
+                $sheetResNote = $normalize($row[15] ?? '');
+                $dbResNote = $normalize($issue->resolution_note);
+                $sheetResNoteClamped = mb_substr($sheetResNote, 0, 2000);
+                if ($sheetResNoteClamped !== $dbResNote) {
+                    $updates['resolution_note'] = $sheetResNoteClamped !== '' ? $sheetResNoteClamped : null;
+                    $humanDiffs['Catatan Penyelesaian'] = ['from' => $dbResNote !== '' ? $dbResNote : '(Kosong)', 'to' => $sheetResNoteClamped !== '' ? $sheetResNoteClamped : '(Kosong)'];
+                }
+
+                if (!empty($updates)) {
+                    $plannedItems[] = [
+                        'issue_id'   => $issue->id,
+                        'issue_code' => $canonicalCode,
+                        'title'      => $issue->title,
+                        'sheet_tab'  => $tabTitle,
+                        'row_number' => $rowNumber,
+                        'updates'    => $updates,
+                        'changes'    => $humanDiffs,
+                    ];
+                }
+            }
+        }
+
+        if ($dryRun) {
+            $previewItems = array_map(static function (array $item): array {
+                unset($item['updates']);
+                return $item;
+            }, $plannedItems);
+
+            return [
+                'success'        => true,
+                'dry_run'        => true,
+                'year'           => $year,
+                'spreadsheet_id' => $targetSheetId,
+                'scanned_rows'   => $scannedRows,
+                'matched_issues' => $matchedIssues,
+                'changed_count'  => count($previewItems),
+                'warnings'       => $warnings,
+                'items'          => $previewItems,
+            ];
+        }
+
+        $filterSet = is_array($onlyIssueIds)
+            ? array_fill_keys(array_map('intval', $onlyIssueIds), true)
+            : null;
+
+        $selectedItems = array_values(array_filter(
+            $plannedItems,
+            fn (array $item) => $filterSet === null || isset($filterSet[(int) $item['issue_id']])
+        ));
+
+        $actorName = $actor ? ($actor->staff_name ?: $actor->name) : 'Admin';
+        $updatedItems = [];
+
+        $prevObserverDisabled = LeanIssueObserver::$disabled;
+        LeanIssueObserver::$disabled = true;
+
+        try {
+            DB::transaction(function () use ($selectedItems, $actor, $actorName, $year, &$updatedItems) {
+                foreach ($selectedItems as $item) {
+                    $locked = LeanIssue::lockForUpdate()->find($item['issue_id']);
+                    if (!$locked) {
+                        continue;
+                    }
+
+                    foreach ($item['updates'] as $col => $val) {
+                        if (!in_array($col, ['title', 'description', 'location', 'pending_reason', 'resolution_note'], true)) {
+                            continue;
+                        }
+                        $locked->{$col} = $val;
+                    }
+
+                    $changedFieldsLabel = implode(', ', array_keys($item['changes']));
+                    $locked->addProgressLog(
+                        'edited',
+                        $actorName,
+                        'Admin',
+                        "Data teks diperbarui dari Google Sheet ({$year} • {$item['sheet_tab']} #{$item['row_number']}): {$changedFieldsLabel}.",
+                        [
+                            'source'        => 'google_sheet_pull',
+                            'year'          => $year,
+                            'sheet_tab'     => $item['sheet_tab'],
+                            'row_number'    => $item['row_number'],
+                            'changes'       => $item['changes'],
+                            'actor_user_id' => $actor?->id,
+                        ]
+                    );
+
+                    $locked->save();
+                    // Keep synced flag clean because values just originated from the Sheet
+                    $locked->markSheetsSynced();
+
+                    UserAuditLog::record(
+                        $actor,
+                        null,
+                        'ISSUE_UPDATED',
+                        [
+                            'issue_id'   => $locked->id,
+                            'issue_code' => $item['issue_code'],
+                            'title'      => $locked->title,
+                            'location'   => $locked->location,
+                            'source'     => "Google Sheet ({$year} • {$item['sheet_tab']} #{$item['row_number']})",
+                            'changes'    => $item['changes'],
+                        ],
+                        null,
+                        null,
+                        "#{$item['issue_code']} — {$locked->title}"
+                    );
+
+                    $cleanItem = $item;
+                    unset($cleanItem['updates']);
+                    $updatedItems[] = $cleanItem;
+                }
+            });
+        } finally {
+            LeanIssueObserver::$disabled = $prevObserverDisabled;
+        }
+
+        $updatedCount = count($updatedItems);
+
+        return [
+            'success'        => true,
+            'dry_run'        => false,
+            'year'           => $year,
+            'spreadsheet_id' => $targetSheetId,
+            'updated_count'  => $updatedCount,
+            'warnings'       => $warnings,
+            'items'          => $updatedItems,
+            'message'        => $updatedCount > 0
+                ? "Berhasil menerapkan perubahan teks dari Google Sheet untuk {$updatedCount} isu dan tercatat di Audit Trail."
+                : 'Tidak ada perubahan yang diterapkan.',
+        ];
     }
 }

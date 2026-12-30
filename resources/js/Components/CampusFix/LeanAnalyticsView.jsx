@@ -66,6 +66,7 @@ import {
     PlusCircle,
     ChevronRight,
     ArrowRightLeft,
+    DownloadCloud,
 } from 'lucide-react';
 import axios from 'axios';
 import { getEtaBadgeInfo, formatEtaDisplayWib } from '@/Components/CampusFix/EtaPickerField';
@@ -75,6 +76,11 @@ import { formatDepartmentDisplay } from '@/constants/staff';
 
 const ExportPdfModal = lazy(() =>
     import('@/Components/CampusFix/ExportPdfModal').then((m) => ({ default: m.ExportPdfModal }))
+);
+const PullIssueSheetEditsModal = lazy(() =>
+    import('@/Components/CampusFix/PullIssueSheetEditsModal').then((m) => ({
+        default: m.PullIssueSheetEditsModal,
+    }))
 );
 
 const DEPARTMENT_COLORS = {
@@ -746,6 +752,7 @@ export function LeanAnalyticsView({
     const [perfModalAgeFilter, setPerfModalAgeFilter] = useState('all'); // 'all' | 'overdue_eta' | 'over_7d' | 'over_3d'
     const [isDownloadingPdf, setIsDownloadingPdf] = useState(false);
     const [isExportPdfModalOpen, setIsExportPdfModalOpen] = useState(false);
+    const [pullSheetYear, setPullSheetYear] = useState(null);
     const [nowMs, setNowMs] = useState(() => Date.now());
 
     // 6. Yearly Spreadsheets Management State
@@ -2194,6 +2201,31 @@ export function LeanAnalyticsView({
                                     >
                                         <Settings className="w-4 h-4 shrink-0" />
                                         <span className="truncate">{isEn ? 'Manage Sheets' : 'Kelola Sheet'}</span>
+                                    </button>
+
+                                    {/* Tombol Tarik Edit Aman dari Sheet Isu (Khusus Admin - Opsi 1) */}
+                                    <button
+                                        type="button"
+                                        onClick={() =>
+                                            setPullSheetYear(
+                                                selectedYear !== 'all'
+                                                    ? Number(selectedYear)
+                                                    : new Date().getFullYear()
+                                            )
+                                        }
+                                        className={`w-full lg:w-auto inline-flex items-center justify-center gap-1.5 px-3 py-2.5 lg:px-3.5 lg:py-2 rounded-xl text-xs font-semibold border shadow-sm transition-colors duration-150 cursor-pointer ${
+                                            isDark
+                                                ? 'bg-slate-800 hover:bg-slate-700 text-sky-300 border-slate-700'
+                                                : 'bg-white hover:bg-sky-50 text-sky-700 border-sky-200'
+                                        }`}
+                                        title={
+                                            isEn
+                                                ? 'Preview and pull safe text edits from Issues Google Sheet'
+                                                : 'Pratinjau & tarik perubahan teks aman dari Google Sheet Isu'
+                                        }
+                                    >
+                                        <DownloadCloud className="w-4 h-4 shrink-0" />
+                                        <span className="truncate">{isEn ? 'Pull Sheet Edits' : 'Tarik Edit Sheet'}</span>
                                     </button>
                                 </>
                             )}
@@ -5177,6 +5209,19 @@ export function LeanAnalyticsView({
                                             </div>
 
                                             <div className="flex items-center gap-2 self-end sm:self-center">
+                                                <button
+                                                    type="button"
+                                                    onClick={() => setPullSheetYear(Number(year))}
+                                                    className={`inline-flex items-center gap-1 px-3 py-1.5 rounded-lg border font-semibold text-xs transition-colors duration-150 cursor-pointer ${
+                                                        isDark
+                                                            ? 'bg-sky-500/15 hover:bg-sky-500/25 border-sky-500/40 text-sky-300'
+                                                            : 'bg-sky-50 hover:bg-sky-100 border-sky-300 text-sky-700'
+                                                    }`}
+                                                    title={isEn ? `Preview safe text edits from ${year} Sheet` : `Tinjau perubahan teks aman dari Sheet ${year}`}
+                                                >
+                                                    <DownloadCloud className="w-3 h-3" />
+                                                    <span>{isEn ? 'Pull Edits' : 'Tarik Edit'}</span>
+                                                </button>
                                                 <a
                                                     href={info.url}
                                                     target="_blank"
@@ -5207,6 +5252,21 @@ export function LeanAnalyticsView({
                         </div>
                     </div>
                 </div>
+            )}
+
+            {/* PULL SAFE EDITS FROM ISSUES GOOGLE SHEET MODAL (OPTION 1 - ADMIN ONLY) */}
+            {isAdmin && pullSheetYear !== null && (
+                <Suspense fallback={null}>
+                    <PullIssueSheetEditsModal
+                        open={pullSheetYear !== null}
+                        onOpenChange={(isOpen) => {
+                            if (!isOpen) setPullSheetYear(null);
+                        }}
+                        year={pullSheetYear}
+                        isDark={isDark}
+                        lang={lang}
+                    />
+                </Suspense>
             )}
 
             {/* OFFICIAL TELUNAS LANDSCAPE PDF EXPORT MODAL WITH LIVE PREVIEW */}

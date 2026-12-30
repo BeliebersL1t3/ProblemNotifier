@@ -1280,6 +1280,15 @@ export function AuditDiffViewer({ log }) {
                         )}
                     </div>
 
+                    {changes.source && (
+                        <div className={`px-3 py-1.5 rounded-lg border text-[11px] flex items-center gap-2 ${
+                            isDark ? 'bg-emerald-950/20 border-emerald-500/30 text-emerald-300' : 'bg-emerald-50 border-emerald-200 text-emerald-800'
+                        }`}>
+                            <FileSpreadsheet className="h-3.5 w-3.5 text-emerald-500 shrink-0" />
+                            <span>Sumber: <strong>{changes.source}</strong></span>
+                        </div>
+                    )}
+
                     <div className="grid grid-cols-1 sm:grid-cols-3 gap-2 text-[11px]">
                         <div className={`p-2 rounded-lg border ${isDark ? 'bg-slate-900 border-slate-800' : 'bg-slate-50 border-slate-200'}`}>
                             <span className={`block text-[10px] ${isDark ? 'text-slate-400' : 'text-slate-500'}`}>Kode Tiket</span>
