@@ -22,7 +22,7 @@ class AuditSheetService
 
     public function __construct()
     {
-        $this->spreadsheetId = (string) config('services.google.audit_spreadsheet_id', '11FJllelJdd37tR9dUnCawgU1iycm6bQOLMgHM2t-z84');
+        $this->spreadsheetId = trim((string) config('services.google.audit_spreadsheet_id', ''));
     }
 
     /**
@@ -53,7 +53,9 @@ class AuditSheetService
 
     public function getSpreadsheetUrl(): string
     {
-        return "https://docs.google.com/spreadsheets/d/{$this->spreadsheetId}/edit?usp=sharing";
+        return $this->spreadsheetId !== ''
+            ? "https://docs.google.com/spreadsheets/d/{$this->spreadsheetId}/edit?usp=sharing"
+            : '';
     }
 
     public static function getHeaders(): array

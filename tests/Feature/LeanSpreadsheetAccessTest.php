@@ -97,6 +97,8 @@ class LeanSpreadsheetAccessTest extends TestCase
 
     public function test_admin_receives_official_spreadsheet_url_on_dashboard(): void
     {
+        config(['services.google.lean_spreadsheet_id' => 'test-lean-spreadsheet-id']);
+
         $adminUser = $this->makeUser('admin');
 
         $response = $this->actingAs($adminUser)->get('/lapangan');

@@ -722,8 +722,10 @@ class LeanController extends Controller
         }
 
         $isAdmin = $authUser->isAdmin();
-        $spreadsheetId = config('services.google.lean_spreadsheet_id') ?: '1hF2X6DrcWvOv4h77T_B4pmcNklO2-Zq2CzAiAR-UYIg';
-        $spreadsheetUrl = $isAdmin ? "https://docs.google.com/spreadsheets/d/{$spreadsheetId}/edit?usp=sharing" : null;
+        $spreadsheetId = trim((string) config('services.google.lean_spreadsheet_id', ''));
+        $spreadsheetUrl = ($isAdmin && $spreadsheetId !== '')
+            ? "https://docs.google.com/spreadsheets/d/{$spreadsheetId}/edit?usp=sharing"
+            : null;
 
         if ($view === 'analytics') {
             return [
@@ -3332,7 +3334,7 @@ class LeanController extends Controller
             'success' => true,
             'data' => $configs,
             'yearly_spreadsheets' => $configs,
-            'bot_email' => 'campusfix-bot@campusfix-504605.iam.gserviceaccount.com',
+            'bot_email' => \App\Services\LeanSheetDirectService::getServiceAccountEmail(),
         ]);
     }
 

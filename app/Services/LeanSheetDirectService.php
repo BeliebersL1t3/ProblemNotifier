@@ -38,7 +38,26 @@ class LeanSheetDirectService
 
     public function __construct()
     {
-        $this->spreadsheetId = (string) config('services.google.lean_spreadsheet_id', '1hF2X6DrcWvOv4h77T_B4pmcNklO2-Zq2CzAiAR-UYIg');
+        $this->spreadsheetId = trim((string) config('services.google.lean_spreadsheet_id', ''));
+    }
+
+    /**
+     * Resolve Google Service Account email dynamically from credentials JSON, falling back to config.
+     */
+    public static function getServiceAccountEmail(): string
+    {
+        $credentialsPath = storage_path((string) config('services.google.credentials_path', 'app/google-credentials.json'));
+        if (is_file($credentialsPath)) {
+            $raw = @file_get_contents($credentialsPath);
+            if ($raw !== false) {
+                $decoded = json_decode($raw, true);
+                if (is_array($decoded) && !empty($decoded['client_email'])) {
+                    return trim((string) $decoded['client_email']);
+                }
+            }
+        }
+
+        return trim((string) config('services.google.service_account_email', ''));
     }
 
     /**
@@ -69,7 +88,9 @@ class LeanSheetDirectService
 
     public function getSpreadsheetUrl(): string
     {
-        return "https://docs.google.com/spreadsheets/d/{$this->spreadsheetId}/edit?usp=sharing";
+        return $this->spreadsheetId !== ''
+            ? "https://docs.google.com/spreadsheets/d/{$this->spreadsheetId}/edit?usp=sharing"
+            : '';
     }
 
     public static function extractSpreadsheetId(string $input): ?string
@@ -106,7 +127,7 @@ class LeanSheetDirectService
             }
         }
 
-        if (!isset($configs['2026'])) {
+        if (!isset($configs['2026']) && $this->spreadsheetId !== '') {
             $configs['2026'] = [
                 'year' => 2026,
                 'spreadsheet_id' => $this->spreadsheetId,
@@ -124,10 +145,10 @@ class LeanSheetDirectService
     {
         $year = $year ?: (int) date('Y');
         $configs = $this->getYearlySpreadsheets();
-        if (isset($configs[(string) $year]['spreadsheet_id'])) {
+        if (!empty($configs[(string) $year]['spreadsheet_id'])) {
             return $configs[(string) $year]['spreadsheet_id'];
         }
-        if ($year === 2026) {
+        if ($year === 2026 && $this->spreadsheetId !== '') {
             return $this->spreadsheetId;
         }
         return null;
@@ -188,9 +209,13 @@ class LeanSheetDirectService
             $sheetTitle = $meta->getProperties()->getTitle() ?: "Telunas Lean Issues - {$year}";
         } catch (\Throwable $e) {
             Log::error("Failed to access Google Spreadsheet {$sheetId}: " . $e->getMessage());
+            $botEmail = self::getServiceAccountEmail();
+            $emailHint = $botEmail !== ''
+                ? "email bot: {$botEmail}"
+                : 'email Service Account di storage/app/google-credentials.json';
             return [
                 'success' => false,
-                'message' => 'Gagal mengakses Google Spreadsheet. Pastikan file telah di-share ke email bot: campusfix-bot@campusfix-504605.iam.gserviceaccount.com sebagai Editor.',
+                'message' => "Gagal mengakses Google Spreadsheet. Pastikan file telah di-share ke {$emailHint} sebagai Editor.",
                 'error_detail' => $e->getMessage(),
             ];
         }

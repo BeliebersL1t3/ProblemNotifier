@@ -60,7 +60,7 @@ export function AuditTrailTab({ mode = 'general' }) {
 
     // Yearly Issues Spreadsheet Controls (moved here into Admin Panel)
     const [yearlySpreadsheets, setYearlySpreadsheets] = useState({});
-    const [botEmail, setBotEmail] = useState('campusfix-bot@campusfix-504605.iam.gserviceaccount.com');
+    const [botEmail, setBotEmail] = useState('');
     const [selectedIssueYear, setSelectedIssueYear] = useState(() => String(new Date().getFullYear()));
     const [isManageSheetsOpen, setIsManageSheetsOpen] = useState(false);
     const [manageSheetsInitialYear, setManageSheetsInitialYear] = useState('2027');

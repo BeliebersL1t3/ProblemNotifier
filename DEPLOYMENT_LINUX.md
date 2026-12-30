@@ -249,7 +249,7 @@ sudo crontab -e -u www-data
 
 Tambahkan baris berikut:
 ```cron
-# Wajib: menjalankan lean:reconcile-sheets, lean:check-escalations, lean:flush-wa-notifications, session:prune, queue:prune-batches
+# Wajib: menjalankan lean:reconcile-sheets, lean:check-sheet-drift (tiap jam), lean:check-escalations, lean:flush-wa-notifications, session:prune, queue:prune-batches
 * * * * * cd /var/www/TelunasIssueTracker && php artisan schedule:run >> /dev/null 2>&1
 
 # Opsional (Opsi A): otomatis menyalakan Bot WA V2 setelah VPS reboot di bawah user www-data
@@ -312,3 +312,4 @@ Tambahkan baris berikut:
 6. Pastikan `/sw.js` mengembalikan header `Cache-Control: no-cache, no-store, must-revalidate`.
 7. Cek crontab aktif: `sudo crontab -l -u www-data`.
 8. Cek log Laravel (`storage/logs/laravel-*.log`) & log Bot (`whatsapp-bot/bot_v2_runtime.log`) bebas error.
+9. Uji deteksi integritas Google Sheet: `sudo -u www-data php artisan lean:check-sheet-drift --force` dan pastikan **Panel Admin → Audit & Sheet Isu** menampilkan daftar Sheet tahunan serta email Service Account dari `storage/app/google-credentials.json`.

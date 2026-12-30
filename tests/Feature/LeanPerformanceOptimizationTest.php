@@ -118,6 +118,8 @@ class LeanPerformanceOptimizationTest extends TestCase
 
     public function test_analytics_page_omits_staff_directory_and_needs_auto_reconcile(): void
     {
+        config(['services.google.lean_spreadsheet_id' => 'test-lean-spreadsheet-id']);
+
         $mock = $this->createMock(LeanSheetDirectService::class);
         $mock->method('getMonthGids')->willReturn(['December' => 12345]);
         $mock->method('getUnconnectedYearsWithPendingIssues')->willReturn([]);

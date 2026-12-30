@@ -25,7 +25,7 @@ export function YearlySpreadsheetManagerModal({
     onOpenChange,
     initialYear = '2027',
     yearlySpreadsheets = {},
-    botEmail = 'campusfix-bot@campusfix-504605.iam.gserviceaccount.com',
+    botEmail = '',
     isDark = false,
     lang = 'id',
     onConnected,
@@ -147,6 +147,7 @@ export function YearlySpreadsheetManagerModal({
     }, [newSheetYear, selectableConnectionYears, yearlySpreadsheets, isEn]);
 
     const handleCopyBotEmail = () => {
+        if (!botEmail) return;
         navigator.clipboard?.writeText(botEmail);
         setCopiedBotEmail(true);
         setTimeout(() => setCopiedBotEmail(false), 2500);
@@ -321,16 +322,19 @@ export function YearlySpreadsheetManagerModal({
 
                         <div className="flex items-center gap-2 pt-1">
                             <div
-                                className={`flex-1 font-mono text-[11px] px-3 py-2 rounded-lg border truncate select-all ${
+                                className={`flex-1 font-mono text-[11px] px-3 py-2 rounded-lg border truncate ${botEmail ? 'select-all' : 'italic opacity-75'} ${
                                     isDark ? 'bg-slate-950 border-slate-700 text-emerald-400' : 'bg-white border-slate-300 text-emerald-700'
                                 }`}
                             >
-                                {botEmail}
+                                {botEmail || (isEn ? 'Service Account email from google-credentials.json' : 'Email Service Account di google-credentials.json')}
                             </div>
                             <button
                                 type="button"
                                 onClick={handleCopyBotEmail}
-                                className={`shrink-0 flex items-center gap-1.5 px-3 py-2 rounded-lg font-semibold text-xs transition-colors duration-150 cursor-pointer ${
+                                disabled={!botEmail}
+                                className={`shrink-0 flex items-center gap-1.5 px-3 py-2 rounded-lg font-semibold text-xs transition-colors duration-150 ${
+                                    !botEmail ? 'opacity-50 cursor-not-allowed' : 'cursor-pointer'
+                                } ${
                                     copiedBotEmail
                                         ? 'bg-emerald-600 text-white'
                                         : isDark
