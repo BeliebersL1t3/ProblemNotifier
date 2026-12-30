@@ -538,7 +538,7 @@ export function PullIssueSheetEditsModal({
                                                                     : 'bg-slate-100 border-slate-200 text-slate-600'
                                                             }`}
                                                         >
-                                                            {item.sheet_tab} • Baris #{item.row_number}
+                                                            {item.sheet_tab} • {isEn ? 'Row' : 'Baris'} #{item.row_number}
                                                         </span>
                                                         {changeEntries.length > 0 && (
                                                             <span
@@ -606,7 +606,7 @@ export function PullIssueSheetEditsModal({
                                                                     {isEn ? 'Dashboard (Before)' : 'Dashboard (Sebelum)'}
                                                                 </span>
                                                                 <p className="whitespace-pre-wrap break-words text-[11px] leading-relaxed">
-                                                                    {diff?.from || '(Kosong)'}
+                                                                    {diff?.from || (isEn ? '(Empty)' : '(Kosong)')}
                                                                 </p>
                                                             </div>
                                                             <div
@@ -631,7 +631,7 @@ export function PullIssueSheetEditsModal({
                                                                     {isEn ? 'Google Sheet (After)' : 'Google Sheet (Sesudah)'}
                                                                 </span>
                                                                 <p className="whitespace-pre-wrap break-words text-[11px] font-medium leading-relaxed">
-                                                                    {diff?.to || '(Kosong)'}
+                                                                    {diff?.to || (isEn ? '(Empty)' : '(Kosong)')}
                                                                 </p>
                                                             </div>
                                                         </div>
@@ -691,7 +691,7 @@ export function PullIssueSheetEditsModal({
                                                                             : 'Diubah di Sheet (Tidak Diizinkan)'}
                                                                     </span>
                                                                     <p className="whitespace-pre-wrap break-words text-[11px] line-through opacity-90 leading-relaxed">
-                                                                        {diff?.sheet || '(Kosong)'}
+                                                                        {diff?.sheet || (isEn ? '(Empty)' : '(Kosong)')}
                                                                     </p>
                                                                 </div>
                                                                 <div
@@ -718,7 +718,7 @@ export function PullIssueSheetEditsModal({
                                                                             : 'Dikembalikan (Data Dashboard)'}
                                                                     </span>
                                                                     <p className="whitespace-pre-wrap break-words text-[11px] font-medium leading-relaxed">
-                                                                        {diff?.restore_to || '(Kosong)'}
+                                                                        {diff?.restore_to || (isEn ? '(Empty)' : '(Kosong)')}
                                                                     </p>
                                                                 </div>
                                                             </div>

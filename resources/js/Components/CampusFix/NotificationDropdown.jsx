@@ -16,7 +16,8 @@ import {
 import { useNotificationFeed } from '@/hooks/useNotificationFeed';
 
 export default function NotificationDropdown({ isMobile = false, themeVariant = 'default', isDark = false }) {
-    const { t } = useLanguage();
+    const { t, lang } = useLanguage();
+    const isEn = lang === 'en';
     const [isOpen, setIsOpen] = useState(false);
     const [activeTab, setActiveTab] = useState('tickets'); // 'tickets' | 'issues'
     const { data, markAsRead, markAllAsRead } = useNotificationFeed();
@@ -354,7 +355,7 @@ export default function NotificationDropdown({ isMobile = false, themeVariant = 
                             data.tickets.length === 0 ? (
                                 <div className={`p-8 text-center space-y-2 ${isDark ? 'text-slate-400' : 'text-slate-500'}`}>
                                     <Ticket className={`w-8 h-8 mx-auto ${isDark ? 'text-slate-700' : 'text-slate-300'}`} />
-                                    <p className="text-xs">Belum ada tiket permohonan.</p>
+                                    <p className="text-xs">{isEn ? 'No notifications yet.' : 'Belum ada tiket permohonan.'}</p>
                                 </div>
                             ) : (
                                 data.tickets.map((item) => (
@@ -410,13 +411,13 @@ export default function NotificationDropdown({ isMobile = false, themeVariant = 
                                                                      ? 'text-emerald-300 hover:text-white bg-emerald-500/15 hover:bg-emerald-500/25'
                                                                      : 'text-emerald-700 hover:text-emerald-900 bg-emerald-100 hover:bg-emerald-200/70'
                                                              }`}
-                                                             title="Tandai sudah dibaca"
+                                                             title={isEn ? 'Mark as read' : 'Tandai sudah dibaca'}
                                                          >
-                                                             <Check className="w-2.5 h-2.5" /> Tandai baca
+                                                             <Check className="w-2.5 h-2.5" /> {isEn ? 'Mark read' : 'Tandai baca'}
                                                          </button>
                                                      ) : (
                                                          <span className={`text-[10px] flex items-center gap-0.5 font-medium ${isDark ? 'text-slate-500' : 'text-slate-400'}`}>
-                                                             <Check className="w-2.5 h-2.5 opacity-60" /> Dibaca
+                                                             <Check className="w-2.5 h-2.5 opacity-60" /> {isEn ? 'Read' : 'Dibaca'}
                                                          </span>
                                                      )}
                                                      {item.link && (
@@ -432,12 +433,12 @@ export default function NotificationDropdown({ isMobile = false, themeVariant = 
                                                              }`}
                                                          >
                                                              {item.type === 'sheet_drift_alert' || item.link.includes('open_sheet_pull')
-                                                                 ? 'Tinjau Sheet'
+                                                                 ? (isEn ? 'Review Sheet' : 'Tinjau Sheet')
                                                                  : item.link.includes('profile')
-                                                                 ? 'Lihat Profil'
+                                                                 ? (isEn ? 'View Profile' : 'Lihat Profil')
                                                                  : item.link.includes('users')
-                                                                 ? 'Kelola Akun'
-                                                                 : 'Lihat Tiket'} <ExternalLink className="w-2.5 h-2.5" />
+                                                                 ? (isEn ? 'Manage Accounts' : 'Kelola Akun')
+                                                                 : (isEn ? 'View Ticket' : 'Lihat Tiket')} <ExternalLink className="w-2.5 h-2.5" />
                                                          </Link>
                                                      )}
                                                  </div>

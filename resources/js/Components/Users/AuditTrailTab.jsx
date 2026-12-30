@@ -41,6 +41,7 @@ const ISSUE_SCOPE_ACTIONS = [
 export function AuditTrailTab({ mode = 'general' }) {
     const isIssuesMode = mode === 'issues';
     const { lang } = useLanguage();
+    const isEn = lang === 'en';
     const { isDark } = useLeanTheme();
     const [logs, setLogs] = useState([]);
     const [totalCount, setTotalCount] = useState(0);
@@ -519,13 +520,15 @@ export function AuditTrailTab({ mode = 'general' }) {
                     )}
                     {changedFields.length > 0 && (
                         <span className={`px-1.5 py-0.5 rounded text-[10px] font-medium border truncate max-w-xs ${isDark ? 'bg-slate-800/80 text-slate-300 border-slate-700' : 'bg-slate-100 text-slate-700 border-slate-200'}`} title={changedFields.join(', ')}>
-                            {isFromSheet ? 'Teks ditarik' : 'Diubah'}: {changedFields.join(', ')}
+                            {isFromSheet
+                                ? (isEn ? 'Pulled text' : 'Teks ditarik')
+                                : (isEn ? 'Changed' : 'Diubah')}: {changedFields.join(', ')}
                         </span>
                     )}
                     {restoredFields.length > 0 && (
                         <span className={`inline-flex items-center gap-1 px-1.5 py-0.5 rounded text-[10px] font-semibold border truncate max-w-xs ${isDark ? 'bg-amber-500/15 text-amber-300 border-amber-500/30' : 'bg-amber-50 text-amber-900 border-amber-300'}`} title={restoredFields.join(', ')}>
                             <RotateCcw className="h-2.5 w-2.5 shrink-0" />
-                            <span className="truncate">Dipulihkan di Sheet: {restoredFields.join(', ')}</span>
+                            <span className="truncate">{isEn ? 'Restored in Sheet' : 'Dipulihkan di Sheet'}: {restoredFields.join(', ')}</span>
                         </span>
                     )}
                 </div>
@@ -543,7 +546,7 @@ export function AuditTrailTab({ mode = 'general' }) {
                     )}
                     {c.reason && (
                         <span className={`px-1.5 py-0.5 rounded text-[10px] font-medium border truncate max-w-xs ${isDark ? 'bg-slate-800/80 text-slate-300 border-slate-700' : 'bg-slate-100 text-slate-700 border-slate-200'}`} title={c.reason}>
-                            Alasan: {c.reason}
+                            {isEn ? 'Reason' : 'Alasan'}: {c.reason}
                         </span>
                     )}
                 </div>
@@ -556,12 +559,12 @@ export function AuditTrailTab({ mode = 'general' }) {
                 <div className="flex flex-wrap items-center gap-1 mt-1">
                     {c.rejected_requester && (
                         <span className={`px-1.5 py-0.5 rounded text-[10px] font-semibold border ${isDark ? 'bg-slate-700/80 text-slate-200 border-slate-600' : 'bg-slate-100 text-slate-700 border-slate-300'}`}>
-                            Pemohon: {c.rejected_requester}
+                            {isEn ? 'Requester' : 'Pemohon'}: {c.rejected_requester}
                         </span>
                     )}
                     {c.rejection_reason && (
                         <span className={`px-1.5 py-0.5 rounded text-[10px] font-medium border truncate max-w-xs ${isDark ? 'bg-slate-800/80 text-slate-300 border-slate-700' : 'bg-slate-100 text-slate-700 border-slate-200'}`} title={c.rejection_reason}>
-                            Alasan: {c.rejection_reason}
+                            {isEn ? 'Reason' : 'Alasan'}: {c.rejection_reason}
                         </span>
                     )}
                 </div>
@@ -579,7 +582,7 @@ export function AuditTrailTab({ mode = 'general' }) {
                     )}
                     {c.deletion_reason && (
                         <span className={`px-1.5 py-0.5 rounded text-[10px] font-medium border truncate max-w-xs ${isDark ? 'bg-slate-800/80 text-slate-300 border-slate-700' : 'bg-slate-100 text-slate-700 border-slate-200'}`} title={c.deletion_reason}>
-                            Alasan: {c.deletion_reason}
+                            {isEn ? 'Reason' : 'Alasan'}: {c.deletion_reason}
                         </span>
                     )}
                 </div>
@@ -597,7 +600,7 @@ export function AuditTrailTab({ mode = 'general' }) {
                     )}
                     {c.reason && (
                         <span className={`px-1.5 py-0.5 rounded text-[10px] font-medium border truncate max-w-xs ${isDark ? 'bg-slate-800/80 text-slate-300 border-slate-700' : 'bg-slate-100 text-slate-700 border-slate-200'}`} title={c.reason}>
-                            Alasan: {c.reason}
+                            {isEn ? 'Reason' : 'Alasan'}: {c.reason}
                         </span>
                     )}
                 </div>
@@ -609,7 +612,7 @@ export function AuditTrailTab({ mode = 'general' }) {
             return (
                 <div className="flex flex-wrap items-center gap-1 mt-1">
                     <span className={`px-1.5 py-0.5 rounded text-[10px] font-semibold border ${isDark ? 'bg-indigo-500/15 text-indigo-300 border-indigo-500/30' : 'bg-indigo-50 text-indigo-700 border-indigo-200'}`}>
-                        Tahun {c.year || '-'} {c.spreadsheet_id ? `• ${String(c.spreadsheet_id).slice(0, 12)}...` : ''}
+                        {isEn ? 'Year' : 'Tahun'} {c.year || '-'} {c.spreadsheet_id ? `• ${String(c.spreadsheet_id).slice(0, 12)}...` : ''}
                     </span>
                 </div>
             );
@@ -620,7 +623,9 @@ export function AuditTrailTab({ mode = 'general' }) {
             return (
                 <div className="flex flex-wrap items-center gap-1 mt-1">
                     <span className={`px-1.5 py-0.5 rounded text-[10px] font-semibold border ${isDark ? 'bg-teal-500/15 text-teal-300 border-teal-500/30' : 'bg-teal-50 text-teal-700 border-teal-200'}`}>
-                        {c.total_issues !== undefined && c.total_issues !== null ? `${c.total_issues} tiket disinkronkan` : 'Sinkronisasi Penuh'}
+                        {c.total_issues !== undefined && c.total_issues !== null
+                            ? `${c.total_issues} ${isEn ? 'tickets synced' : 'tiket disinkronkan'}`
+                            : (isEn ? 'Full Sync' : 'Sinkronisasi Penuh')}
                     </span>
                 </div>
             );
@@ -970,7 +975,7 @@ export function AuditTrailTab({ mode = 'general' }) {
                     return (
                         <span className={`px-2.5 py-0.5 rounded-md text-[11px] font-bold border inline-flex items-center gap-1.5 ${isDark ? 'bg-amber-500/20 text-amber-200 border-amber-500/40' : 'bg-amber-100 text-amber-900 border-amber-300'}`}>
                             <FileSpreadsheet className="h-3 w-3 text-amber-500 shrink-0" />
-                            <span>Tarik &amp; Restore Sheet</span>
+                            <span>{isEn ? 'Pull & Restore Sheet' : 'Tarik & Restore Sheet'}</span>
                         </span>
                     );
                 }
@@ -978,7 +983,7 @@ export function AuditTrailTab({ mode = 'general' }) {
                     return (
                         <span className={`px-2.5 py-0.5 rounded-md text-[11px] font-bold border inline-flex items-center gap-1.5 ${isDark ? 'bg-amber-500/20 text-amber-300 border-amber-500/40' : 'bg-amber-100 text-amber-900 border-amber-300'}`}>
                             <RotateCcw className="h-3 w-3 text-amber-500 shrink-0" />
-                            <span>Restore Sheet Isu</span>
+                            <span>{isEn ? 'Issue Sheet Restore' : 'Restore Sheet Isu'}</span>
                         </span>
                     );
                 }
@@ -986,14 +991,14 @@ export function AuditTrailTab({ mode = 'general' }) {
                     return (
                         <span className={`px-2.5 py-0.5 rounded-md text-[11px] font-bold border inline-flex items-center gap-1.5 ${isDark ? 'bg-emerald-500/20 text-emerald-300 border-emerald-500/40' : 'bg-emerald-100 text-emerald-800 border-emerald-200'}`}>
                             <FileSpreadsheet className="h-3 w-3 text-emerald-500 shrink-0" />
-                            <span>Tarik Edit Sheet</span>
+                            <span>{isEn ? 'Pull Sheet Edits' : 'Tarik Edit Sheet'}</span>
                         </span>
                     );
                 }
                 return (
                     <span className={`px-2.5 py-0.5 rounded-md text-[11px] font-bold border inline-flex items-center gap-1.5 ${isDark ? 'bg-sky-500/20 text-sky-300 border-sky-500/40' : 'bg-sky-100 text-sky-800 border-sky-200'}`}>
                         <Sliders className="h-3 w-3 text-sky-500 shrink-0" />
-                        <span>Tiket Diperbarui</span>
+                        <span>{isEn ? 'Ticket Updated' : 'Tiket Diperbarui'}</span>
                     </span>
                 );
             }
@@ -1001,112 +1006,112 @@ export function AuditTrailTab({ mode = 'general' }) {
                 return (
                     <span className={`px-2.5 py-0.5 rounded-md text-[11px] font-bold border inline-flex items-center gap-1.5 ${isDark ? 'bg-amber-500/20 text-amber-300 border-amber-500/40' : 'bg-amber-100 text-amber-800 border-amber-200'}`}>
                         <AlertCircle className="h-3 w-3 text-amber-500" />
-                        <span>Pengajuan Hapus Tiket</span>
+                        <span>{isEn ? 'Delete Requested' : 'Pengajuan Hapus Tiket'}</span>
                     </span>
                 );
             case 'ISSUE_DELETE_REQUEST_REJECTED':
                 return (
                     <span className={`px-2.5 py-0.5 rounded-md text-[11px] font-bold border inline-flex items-center gap-1.5 ${isDark ? 'bg-orange-500/20 text-orange-300 border-orange-500/40' : 'bg-orange-100 text-orange-800 border-orange-200'}`}>
                         <Shield className="h-3 w-3 text-orange-500" />
-                        <span>Hapus Tiket Ditolak</span>
+                        <span>{isEn ? 'Delete Rejected' : 'Hapus Tiket Ditolak'}</span>
                     </span>
                 );
             case 'ISSUE_DELETED':
                 return (
                     <span className={`px-2.5 py-0.5 rounded-md text-[11px] font-bold border inline-flex items-center gap-1.5 ${isDark ? 'bg-rose-500/20 text-rose-300 border-rose-500/40' : 'bg-rose-100 text-rose-800 border-rose-200'}`}>
                         <ShieldAlert className="h-3 w-3 text-rose-500" />
-                        <span>Tiket Dihapus</span>
+                        <span>{isEn ? 'Ticket Deleted' : 'Tiket Dihapus'}</span>
                     </span>
                 );
             case 'ISSUE_REOPENED':
                 return (
                     <span className={`px-2.5 py-0.5 rounded-md text-[11px] font-bold border inline-flex items-center gap-1.5 ${isDark ? 'bg-amber-500/20 text-amber-300 border-amber-500/40' : 'bg-amber-100 text-amber-800 border-amber-200'}`}>
                         <RefreshCw className="h-3 w-3 text-amber-500" />
-                        <span>Tiket Dibuka Kembali</span>
+                        <span>{isEn ? 'Ticket Reopened' : 'Tiket Dibuka Kembali'}</span>
                     </span>
                 );
             case 'SPREADSHEET_CONNECTED':
                 return (
                     <span className={`px-2.5 py-0.5 rounded-md text-[11px] font-bold border inline-flex items-center gap-1.5 ${isDark ? 'bg-indigo-500/20 text-indigo-300 border-indigo-500/40' : 'bg-indigo-100 text-indigo-800 border-indigo-200'}`}>
                         <FileSpreadsheet className="h-3 w-3 text-indigo-500" />
-                        <span>Sheet Dihubungkan</span>
+                        <span>{isEn ? 'Sheet Connected' : 'Sheet Dihubungkan'}</span>
                     </span>
                 );
             case 'SHEETS_FULL_SYNC':
                 return (
                     <span className={`px-2.5 py-0.5 rounded-md text-[11px] font-bold border inline-flex items-center gap-1.5 ${isDark ? 'bg-teal-500/20 text-teal-300 border-teal-500/40' : 'bg-teal-100 text-teal-800 border-teal-200'}`}>
                         <Database className="h-3 w-3 text-teal-500" />
-                        <span>Sync Penuh Sheet</span>
+                        <span>{isEn ? 'Full Sheet Sync' : 'Sync Penuh Sheet'}</span>
                     </span>
                 );
             case 'wa_template_updated':
                 return (
                     <span className={`px-2.5 py-0.5 rounded-md text-[11px] font-bold border inline-flex items-center gap-1.5 ${isDark ? 'bg-emerald-500/20 text-emerald-300 border-emerald-500/40' : 'bg-emerald-100 text-emerald-800 border-emerald-200'}`}>
                         <MessageSquare className="h-3 w-3 text-emerald-500" />
-                        <span>Template WA Diubah</span>
+                        <span>{isEn ? 'WA Template Updated' : 'Template WA Diubah'}</span>
                     </span>
                 );
             case 'wa_template_toggled':
                 return (
                     <span className={`px-2.5 py-0.5 rounded-md text-[11px] font-bold border inline-flex items-center gap-1.5 ${isDark ? 'bg-sky-500/20 text-sky-300 border-sky-500/40' : 'bg-sky-100 text-sky-800 border-sky-200'}`}>
                         <MessageSquare className="h-3 w-3 text-sky-500" />
-                        <span>Toggle Template WA</span>
+                        <span>{isEn ? 'WA Template Toggled' : 'Toggle Template WA'}</span>
                     </span>
                 );
             case 'wa_template_reset':
                 return (
                     <span className={`px-2.5 py-0.5 rounded-md text-[11px] font-bold border inline-flex items-center gap-1.5 ${isDark ? 'bg-amber-500/20 text-amber-300 border-amber-500/40' : 'bg-amber-100 text-amber-800 border-amber-200'}`}>
                         <MessageSquare className="h-3 w-3 text-amber-500" />
-                        <span>Template WA Direset</span>
+                        <span>{isEn ? 'WA Template Reset' : 'Template WA Direset'}</span>
                     </span>
                 );
             case 'wa_templates_reset_all':
                 return (
                     <span className={`px-2.5 py-0.5 rounded-md text-[11px] font-bold border inline-flex items-center gap-1.5 ${isDark ? 'bg-amber-500/20 text-amber-300 border-amber-500/40' : 'bg-amber-100 text-amber-800 border-amber-200'}`}>
                         <RefreshCw className="h-3 w-3 text-amber-500" />
-                        <span>Reset Semua Template WA</span>
+                        <span>{isEn ? 'All WA Templates Reset' : 'Reset Semua Template WA'}</span>
                     </span>
                 );
             case 'department_created':
                 return (
                     <span className={`px-2.5 py-0.5 rounded-md text-[11px] font-bold border inline-flex items-center gap-1.5 ${isDark ? 'bg-emerald-500/20 text-emerald-300 border-emerald-500/40' : 'bg-emerald-100 text-emerald-800 border-emerald-200'}`}>
                         <Building2 className="h-3 w-3 text-emerald-500" />
-                        <span>Departemen Dibuat</span>
+                        <span>{isEn ? 'Department Created' : 'Departemen Dibuat'}</span>
                     </span>
                 );
             case 'department_updated':
                 return (
                     <span className={`px-2.5 py-0.5 rounded-md text-[11px] font-bold border inline-flex items-center gap-1.5 ${isDark ? 'bg-sky-500/20 text-sky-300 border-sky-500/40' : 'bg-sky-100 text-sky-800 border-sky-200'}`}>
                         <Building2 className="h-3 w-3 text-sky-500" />
-                        <span>Departemen Diubah</span>
+                        <span>{isEn ? 'Department Updated' : 'Departemen Diubah'}</span>
                     </span>
                 );
             case 'department_deleted':
                 return (
                     <span className={`px-2.5 py-0.5 rounded-md text-[11px] font-bold border inline-flex items-center gap-1.5 ${isDark ? 'bg-rose-500/20 text-rose-300 border-rose-500/40' : 'bg-rose-100 text-rose-800 border-rose-200'}`}>
                         <Building2 className="h-3 w-3 text-rose-500" />
-                        <span>Departemen Dihapus</span>
+                        <span>{isEn ? 'Department Deleted' : 'Departemen Dihapus'}</span>
                     </span>
                 );
             case 'subdivision_added':
                 return (
                     <span className={`px-2.5 py-0.5 rounded-md text-[11px] font-bold border inline-flex items-center gap-1.5 ${isDark ? 'bg-emerald-500/20 text-emerald-300 border-emerald-500/40' : 'bg-emerald-100 text-emerald-800 border-emerald-200'}`}>
                         <Tag className="h-3 w-3 text-emerald-500" />
-                        <span>Subdivisi Ditambah</span>
+                        <span>{isEn ? 'Subdivision Added' : 'Subdivisi Ditambah'}</span>
                     </span>
                 );
             case 'subdivision_renamed':
                 return (
                     <span className={`px-2.5 py-0.5 rounded-md text-[11px] font-bold border inline-flex items-center gap-1.5 ${isDark ? 'bg-sky-500/20 text-sky-300 border-sky-500/40' : 'bg-sky-100 text-sky-800 border-sky-200'}`}>
                         <Tag className="h-3 w-3 text-sky-500" />
-                        <span>Subdivisi Diubah</span>
+                        <span>{isEn ? 'Subdivision Renamed' : 'Subdivisi Diubah'}</span>
                     </span>
                 );
             case 'subdivision_removed':
                 return (
                     <span className={`px-2.5 py-0.5 rounded-md text-[11px] font-bold border inline-flex items-center gap-1.5 ${isDark ? 'bg-rose-500/20 text-rose-300 border-rose-500/40' : 'bg-rose-100 text-rose-800 border-rose-200'}`}>
                         <Tag className="h-3 w-3 text-rose-500" />
-                        <span>Subdivisi Dihapus</span>
+                        <span>{isEn ? 'Subdivision Removed' : 'Subdivisi Dihapus'}</span>
                     </span>
                 );
             default:
@@ -1117,13 +1122,13 @@ export function AuditTrailTab({ mode = 'general' }) {
     const getMonthLabel = (dateStr) => {
         if (!dateStr) return '';
         const d = new Date(dateStr);
-        return d.toLocaleDateString('id-ID', { month: 'long', year: 'numeric' });
+        return d.toLocaleDateString(isEn ? 'en-US' : 'id-ID', { month: 'long', year: 'numeric' });
     };
 
     const formatDate = (dateStr) => {
         if (!dateStr) return '-';
         const d = new Date(dateStr);
-        return d.toLocaleString('id-ID', {
+        return d.toLocaleString(isEn ? 'en-US' : 'id-ID', {
             day: 'numeric',
             month: 'short',
             year: 'numeric',
@@ -1265,7 +1270,9 @@ export function AuditTrailTab({ mode = 'general' }) {
                                 </span>
                             </div>
                             <p className={`text-xs mt-0.5 ${isDark ? 'text-slate-400' : 'text-slate-600'}`}>
-                                Setiap perubahan profil staf, reset password, dan hak akses tersinkron dua arah dengan Google Cloud Spreadsheet (termasuk penghapusan baris dari Sheet).
+                                {isEn
+                                    ? 'All staff profile updates, password resets, and permission changes sync two-way with Google Cloud Spreadsheet (including row deletions from Sheet).'
+                                    : 'Setiap perubahan profil staf, reset password, dan hak akses tersinkron dua arah dengan Google Cloud Spreadsheet (termasuk penghapusan baris dari Sheet).'}
                             </p>
                         </div>
                     </div>
@@ -1280,10 +1287,14 @@ export function AuditTrailTab({ mode = 'general' }) {
                                     ? 'bg-slate-900 hover:bg-slate-800 text-emerald-300 border-emerald-500/40'
                                     : 'bg-white hover:bg-emerald-50 text-emerald-700 border-emerald-300'
                             }`}
-                            title="Sinkronkan dua arah: tarik penghapusan dari Google Spreadsheet dan tulis ulang log aktif"
+                            title={isEn ? 'Two-way sync: pull deletions from Google Spreadsheet and rewrite active logs' : 'Sinkronkan dua arah: tarik penghapusan dari Google Spreadsheet dan tulis ulang log aktif'}
                         >
                             <RefreshCw className={`h-4 w-4 ${syncingSheet ? 'animate-spin' : ''}`} />
-                            <span>{syncingSheet ? 'Menyinkronkan...' : 'Sinkronkan ke Sheet'}</span>
+                            <span>
+                                {syncingSheet
+                                    ? (isEn ? 'Syncing...' : 'Menyinkronkan...')
+                                    : (isEn ? 'Sync to Sheet' : 'Sinkronkan ke Sheet')}
+                            </span>
                         </button>
                         {spreadsheetUrl && (
                             <a
@@ -1291,10 +1302,10 @@ export function AuditTrailTab({ mode = 'general' }) {
                                 target="_blank"
                                 rel="noopener noreferrer"
                                 className="flex-1 lg:flex-initial flex items-center justify-center gap-2 px-4 py-2.5 rounded-xl text-xs font-semibold bg-emerald-600 hover:bg-emerald-500 text-white keep-white shadow-sm transition-colors duration-150 cursor-pointer"
-                                title="Buka Spreadsheet di Tab Baru"
+                                title={isEn ? 'Open Spreadsheet in New Tab' : 'Buka Spreadsheet di Tab Baru'}
                             >
                                 <ExternalLink className="h-4 w-4" />
-                                <span>Buka Google Sheet</span>
+                                <span>{isEn ? 'Open Google Sheet' : 'Buka Google Sheet'}</span>
                             </a>
                         )}
                     </div>
@@ -1316,7 +1327,7 @@ export function AuditTrailTab({ mode = 'general' }) {
                             onClick={() => setSyncNotice(null)}
                             className="text-[11px] font-bold opacity-70 hover:opacity-100 cursor-pointer shrink-0"
                         >
-                            Tutup
+                            {isEn ? 'Dismiss' : 'Tutup'}
                         </button>
                     </div>
                 )}
@@ -1327,7 +1338,7 @@ export function AuditTrailTab({ mode = 'general' }) {
             <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-5 gap-3">
                 <div className={`rounded-xl border p-3.5 space-y-1 ${isDark ? 'border-slate-800 bg-slate-900/80' : 'border-slate-200 bg-white/90 shadow-xs'}`}>
                     <div className={`text-[11px] font-semibold uppercase tracking-wider flex items-center justify-between ${isDark ? 'text-slate-400' : 'text-slate-500'}`}>
-                        <span>{isIssuesMode ? 'Total Log Isu' : 'Total Log'}</span>
+                        <span>{isIssuesMode ? (isEn ? 'Total Issue Logs' : 'Total Log Isu') : (isEn ? 'Total Logs' : 'Total Log')}</span>
                         <Database className={`h-3.5 w-3.5 ${isDark ? 'text-slate-400' : 'text-slate-500'}`} />
                     </div>
                     <div className={`text-2xl font-semibold tracking-tight tabular-nums leading-none pt-0.5 ${isDark ? 'text-white' : 'text-slate-900'}`}>{stats.total}</div>
@@ -1335,7 +1346,7 @@ export function AuditTrailTab({ mode = 'general' }) {
 
                 <div className={`rounded-xl border p-3.5 space-y-1 ${isDark ? 'border-slate-800 bg-slate-900/80' : 'border-slate-200 bg-white/90 shadow-xs'}`}>
                     <div className={`text-[11px] font-semibold uppercase tracking-wider flex items-center justify-between ${isDark ? 'text-emerald-400' : 'text-emerald-700'}`}>
-                        <span>24 Jam Terakhir</span>
+                        <span>{isEn ? 'Last 24 Hours' : '24 Jam Terakhir'}</span>
                         <Clock className={`h-3.5 w-3.5 ${isDark ? 'text-emerald-400' : 'text-emerald-600'}`} />
                     </div>
                     <div className={`text-2xl font-semibold tracking-tight tabular-nums leading-none pt-0.5 ${isDark ? 'text-emerald-400' : 'text-emerald-700'}`}>{stats.count24h}</div>
@@ -1345,7 +1356,7 @@ export function AuditTrailTab({ mode = 'general' }) {
                     <>
                         <div className={`rounded-xl border p-3.5 space-y-1 ${isDark ? 'border-slate-800 bg-slate-900/80' : 'border-slate-200 bg-white/90 shadow-xs'}`}>
                             <div className={`text-[11px] font-semibold uppercase tracking-wider flex items-center justify-between ${isDark ? 'text-amber-400' : 'text-amber-700'}`}>
-                                <span>Tarik / Restore Sheet</span>
+                                <span>{isEn ? 'Sheet Pull / Restore' : 'Tarik / Restore Sheet'}</span>
                                 <RotateCcw className={`h-3.5 w-3.5 ${isDark ? 'text-amber-400' : 'text-amber-600'}`} />
                             </div>
                             <div className={`text-2xl font-semibold tracking-tight tabular-nums leading-none pt-0.5 ${isDark ? 'text-amber-400' : 'text-amber-700'}`}>{stats.countSheetPullRestore}</div>
@@ -1353,7 +1364,7 @@ export function AuditTrailTab({ mode = 'general' }) {
 
                         <div className={`rounded-xl border p-3.5 space-y-1 ${isDark ? 'border-slate-800 bg-slate-900/80' : 'border-slate-200 bg-white/90 shadow-xs'}`}>
                             <div className={`text-[11px] font-semibold uppercase tracking-wider flex items-center justify-between ${isDark ? 'text-rose-400' : 'text-rose-700'}`}>
-                                <span>Hapus / Pengajuan</span>
+                                <span>{isEn ? 'Deletes / Requests' : 'Hapus / Pengajuan'}</span>
                                 <ShieldAlert className={`h-3.5 w-3.5 ${isDark ? 'text-rose-400' : 'text-rose-600'}`} />
                             </div>
                             <div className={`text-2xl font-semibold tracking-tight tabular-nums leading-none pt-0.5 ${isDark ? 'text-rose-400' : 'text-rose-700'}`}>{stats.countDeletions}</div>
@@ -1363,7 +1374,7 @@ export function AuditTrailTab({ mode = 'general' }) {
                     <>
                         <div className={`rounded-xl border p-3.5 space-y-1 ${isDark ? 'border-slate-800 bg-slate-900/80' : 'border-slate-200 bg-white/90 shadow-xs'}`}>
                             <div className={`text-[11px] font-semibold uppercase tracking-wider flex items-center justify-between ${isDark ? 'text-sky-400' : 'text-sky-700'}`}>
-                                <span>Perubahan Izin</span>
+                                <span>{isEn ? 'Permission Changes' : 'Perubahan Izin'}</span>
                                 <Sliders className={`h-3.5 w-3.5 ${isDark ? 'text-sky-400' : 'text-sky-600'}`} />
                             </div>
                             <div className={`text-2xl font-semibold tracking-tight tabular-nums leading-none pt-0.5 ${isDark ? 'text-sky-400' : 'text-sky-700'}`}>{stats.countPerms}</div>
@@ -1371,7 +1382,7 @@ export function AuditTrailTab({ mode = 'general' }) {
 
                         <div className={`rounded-xl border p-3.5 space-y-1 ${isDark ? 'border-slate-800 bg-slate-900/80' : 'border-slate-200 bg-white/90 shadow-xs'}`}>
                             <div className={`text-[11px] font-semibold uppercase tracking-wider flex items-center justify-between ${isDark ? 'text-amber-400' : 'text-amber-700'}`}>
-                                <span>Reset Password</span>
+                                <span>{isEn ? 'Password Resets' : 'Reset Password'}</span>
                                 <KeyRound className={`h-3.5 w-3.5 ${isDark ? 'text-amber-400' : 'text-amber-600'}`} />
                             </div>
                             <div className={`text-2xl font-semibold tracking-tight tabular-nums leading-none pt-0.5 ${isDark ? 'text-amber-400' : 'text-amber-700'}`}>{stats.countPass}</div>
@@ -1381,7 +1392,7 @@ export function AuditTrailTab({ mode = 'general' }) {
 
                 <div className={`rounded-xl border p-3.5 space-y-1 col-span-2 sm:col-span-1 ${isDark ? 'border-slate-800 bg-slate-900/80' : 'border-slate-200 bg-white/90 shadow-xs'}`}>
                     <div className={`text-[11px] font-semibold uppercase tracking-wider flex items-center justify-between ${isDark ? 'text-emerald-300' : 'text-emerald-700'}`}>
-                        <span>Admin Teraktif</span>
+                        <span>{isEn ? 'Most Active Admin' : 'Admin Teraktif'}</span>
                         <User className={`h-3.5 w-3.5 ${isDark ? 'text-emerald-400' : 'text-emerald-600'}`} />
                     </div>
                     <div className={`text-sm font-semibold truncate pt-0.5 ${isDark ? 'text-white' : 'text-slate-900'}`} title={stats.topAdmin}>
@@ -1404,8 +1415,8 @@ export function AuditTrailTab({ mode = 'general' }) {
                             onChange={(e) => setSearchQuery(e.target.value)}
                             placeholder={
                                 isIssuesMode
-                                    ? 'Cari kode isu, judul, sumber sheet, admin, IP...'
-                                    : 'Cari nama akun staf, admin pelaksana, template WA, IP...'
+                                    ? (isEn ? 'Search issue code, title, sheet source, admin, IP...' : 'Cari kode isu, judul, sumber sheet, admin, IP...')
+                                    : (isEn ? 'Search staff name, acting admin, WA template, IP...' : 'Cari nama akun staf, admin pelaksana, template WA, IP...')
                             }
                             className={`w-full pl-10 pr-4 py-2.5 rounded-xl border text-xs focus:outline-none focus:ring-2 focus:ring-emerald-500/30 transition-colors duration-150 ${
                                 isDark
@@ -1439,27 +1450,27 @@ export function AuditTrailTab({ mode = 'general' }) {
                                     setCustomDateTo('');
                                 }
                             }}
-                            aria-label="Rentang Waktu Audit"
+                            aria-label={isEn ? 'Audit Time Range' : 'Rentang Waktu Audit'}
                             className={`w-full sm:w-52 px-3.5 py-2.5 rounded-xl border text-xs font-semibold focus:outline-none cursor-pointer ${
                                 isDark
                                     ? 'bg-slate-950 border-slate-700 text-white focus:border-emerald-500'
                                     : 'bg-white border-slate-300 text-slate-900 focus:border-emerald-600'
                             }`}
                         >
-                            <option value="all">Semua Waktu</option>
-                            <option value="today">Hari Ini</option>
-                            <option value="week">1 Minggu Terakhir</option>
-                            <option value="month">1 Bulan Terakhir</option>
-                            <option value="6months">6 Bulan Terakhir</option>
-                            <option value="year">1 Tahun Terakhir</option>
-                            <option value="custom">Tanggal Spesifik / Rentang</option>
+                            <option value="all">{isEn ? 'All Time' : 'Semua Waktu'}</option>
+                            <option value="today">{isEn ? 'Today' : 'Hari Ini'}</option>
+                            <option value="week">{isEn ? 'Last 1 Week' : '1 Minggu Terakhir'}</option>
+                            <option value="month">{isEn ? 'Last 1 Month' : '1 Bulan Terakhir'}</option>
+                            <option value="6months">{isEn ? 'Last 6 Months' : '6 Bulan Terakhir'}</option>
+                            <option value="year">{isEn ? 'Last 1 Year' : '1 Tahun Terakhir'}</option>
+                            <option value="custom">{isEn ? 'Specific Date / Range' : 'Tanggal Spesifik / Rentang'}</option>
                         </select>
 
                         {/* Action Filter */}
                         <select
                             value={actionFilter}
                             onChange={(e) => setActionFilter(e.target.value)}
-                            aria-label="Filter Tipe Aksi"
+                            aria-label={isEn ? 'Action Type Filter' : 'Filter Tipe Aksi'}
                             className={`w-full sm:w-52 px-3.5 py-2.5 rounded-xl border text-xs font-semibold focus:outline-none cursor-pointer ${
                                 isDark
                                     ? 'bg-slate-950 border-slate-700 text-white focus:border-emerald-500'
@@ -1468,23 +1479,23 @@ export function AuditTrailTab({ mode = 'general' }) {
                         >
                             {isIssuesMode ? (
                                 <>
-                                    <option value="all">Semua Aktivitas Isu &amp; Sheet</option>
-                                    <option value="sheet_pull_restore">Tarik / Restore Sheet</option>
-                                    <option value="issue_edit_dashboard">Edit Tiket di Dashboard</option>
-                                    <option value="reopen">Tiket Dibuka Kembali (Reopen)</option>
-                                    <option value="deletion">Hapus / Pengajuan Hapus</option>
-                                    <option value="sheet_sync">Koneksi &amp; Sync Penuh Sheet</option>
+                                    <option value="all">{isEn ? 'All Issue & Sheet Activity' : 'Semua Aktivitas Isu & Sheet'}</option>
+                                    <option value="sheet_pull_restore">{isEn ? 'Sheet Pull / Restore' : 'Tarik / Restore Sheet'}</option>
+                                    <option value="issue_edit_dashboard">{isEn ? 'Dashboard Ticket Edit' : 'Edit Tiket di Dashboard'}</option>
+                                    <option value="reopen">{isEn ? 'Ticket Reopened' : 'Tiket Dibuka Kembali (Reopen)'}</option>
+                                    <option value="deletion">{isEn ? 'Delete / Delete Requests' : 'Hapus / Pengajuan Hapus'}</option>
+                                    <option value="sheet_sync">{isEn ? 'Sheet Connection & Full Sync' : 'Koneksi & Sync Penuh Sheet'}</option>
                                 </>
                             ) : (
                                 <>
-                                    <option value="all">Semua Tipe Aksi</option>
-                                    <option value="profile_permission">Perubahan Izin / Profil</option>
-                                    <option value="password">Reset Password</option>
-                                    <option value="created">User Baru Dibuat</option>
-                                    <option value="archive">Di-Archive (Soft Delete)</option>
-                                    <option value="restore">Dipulihkan</option>
-                                    <option value="sheet_sync">Sync Spreadsheet Karyawan</option>
-                                    <option value="config">Konfigurasi (WA &amp; Dept)</option>
+                                    <option value="all">{isEn ? 'All Action Types' : 'Semua Tipe Aksi'}</option>
+                                    <option value="profile_permission">{isEn ? 'Permission / Profile Changes' : 'Perubahan Izin / Profil'}</option>
+                                    <option value="password">{isEn ? 'Password Resets' : 'Reset Password'}</option>
+                                    <option value="created">{isEn ? 'New Users Created' : 'User Baru Dibuat'}</option>
+                                    <option value="archive">{isEn ? 'Archived (Soft Delete)' : 'Di-Archive (Soft Delete)'}</option>
+                                    <option value="restore">{isEn ? 'Restored' : 'Dipulihkan'}</option>
+                                    <option value="sheet_sync">{isEn ? 'Employee Sheet Sync' : 'Sync Spreadsheet Karyawan'}</option>
+                                    <option value="config">{isEn ? 'Config (WA & Dept)' : 'Konfigurasi (WA & Dept)'}</option>
                                 </>
                             )}
                         </select>
@@ -1500,7 +1511,7 @@ export function AuditTrailTab({ mode = 'general' }) {
                                 }
                             }}
                             disabled={loading}
-                            title="Segarkan Log Audit"
+                            title={isEn ? 'Refresh Audit Logs' : 'Segarkan Log Audit'}
                             className={`p-2.5 rounded-xl border transition-colors duration-150 cursor-pointer shrink-0 ${
                                 isDark
                                     ? 'bg-slate-950 border-slate-700 text-slate-300 hover:text-white hover:bg-slate-800'
@@ -1522,7 +1533,7 @@ export function AuditTrailTab({ mode = 'general' }) {
                                     isDark ? 'text-slate-400' : 'text-slate-500'
                                 }`}>
                                     <Calendar className="w-3 h-3 text-emerald-500" />
-                                    Tanggal / Dari (WIB)
+                                    {isEn ? 'Date / From (WIB)' : 'Tanggal / Dari (WIB)'}
                                 </span>
                                 <input
                                     type="date"
@@ -1541,7 +1552,7 @@ export function AuditTrailTab({ mode = 'general' }) {
                                     isDark ? 'text-slate-400' : 'text-slate-500'
                                 }`}>
                                     <Calendar className="w-3 h-3 text-emerald-500" />
-                                    Sampai (Opsional)
+                                    {isEn ? 'To (Optional)' : 'Sampai (Opsional)'}
                                 </span>
                                 <input
                                     type="date"
@@ -1569,7 +1580,7 @@ export function AuditTrailTab({ mode = 'general' }) {
                                         : 'bg-slate-100 hover:bg-slate-200 border-slate-300 text-slate-700'
                                 }`}
                             >
-                                Hapus Tanggal
+                                {isEn ? 'Clear Dates' : 'Hapus Tanggal'}
                             </button>
                         )}
                     </div>
@@ -1584,11 +1595,13 @@ export function AuditTrailTab({ mode = 'general' }) {
                     isDark ? 'border-slate-800 bg-slate-900/70' : 'border-slate-200 bg-white/90'
                 }`}>
                     <Shield className={`h-10 w-10 mx-auto ${isDark ? 'text-slate-600' : 'text-slate-300'}`} />
-                    <p className={`text-sm font-bold ${isDark ? 'text-white' : 'text-slate-900'}`}>Tidak ada log audit yang cocok</p>
+                    <p className={`text-sm font-bold ${isDark ? 'text-white' : 'text-slate-900'}`}>
+                        {isEn ? 'No matching audit logs' : 'Tidak ada log audit yang cocok'}
+                    </p>
                     <p className={`text-xs ${isDark ? 'text-slate-400' : 'text-slate-500'}`}>
-                        {searchQuery || actionFilter !== 'all' 
-                            ? 'Coba sesuaikan kata kunci pencarian atau reset filter aksi.' 
-                            : 'Belum ada aktivitas keamanan yang tercatat di sistem.'}
+                        {searchQuery || actionFilter !== 'all'
+                            ? (isEn ? 'Try adjusting your search query or resetting the action filter.' : 'Coba sesuaikan kata kunci pencarian atau reset filter aksi.')
+                            : (isEn ? 'No activity logs have been recorded yet.' : 'Belum ada aktivitas keamanan yang tercatat di sistem.')}
                     </p>
                 </div>
             ) : (
@@ -1604,12 +1617,12 @@ export function AuditTrailTab({ mode = 'general' }) {
                                         ? 'border-slate-800 bg-slate-950/70 text-slate-400'
                                         : 'border-slate-200 bg-slate-50 text-slate-600'
                                 }`}>
-                                    <th className="py-3.5 px-4 w-48">Waktu (WIB)</th>
-                                    <th className="py-3.5 px-4 w-52">Tipe Aksi</th>
-                                    <th className="py-3.5 px-4">Pengguna Target</th>
-                                    <th className="py-3.5 px-4">Admin Pelaksana</th>
-                                    <th className="py-3.5 px-4 w-32">Alamat IP</th>
-                                    <th className="py-3.5 px-4 text-right w-44">Rincian Perubahan</th>
+                                    <th className="py-3.5 px-4 w-48">{isEn ? 'Time (WIB)' : 'Waktu (WIB)'}</th>
+                                    <th className="py-3.5 px-4 w-52">{isEn ? 'Action Type' : 'Tipe Aksi'}</th>
+                                    <th className="py-3.5 px-4">{isIssuesMode ? (isEn ? 'Target Ticket / Sheet' : 'Target Tiket / Sheet') : (isEn ? 'Target User / Item' : 'Pengguna Target')}</th>
+                                    <th className="py-3.5 px-4">{isEn ? 'Acting Admin' : 'Admin Pelaksana'}</th>
+                                    <th className="py-3.5 px-4 w-32">{isEn ? 'IP Address' : 'Alamat IP'}</th>
+                                    <th className="py-3.5 px-4 text-right w-44">{isEn ? 'Change Details' : 'Rincian Perubahan'}</th>
                                 </tr>
                             </thead>
                             <tbody className={`divide-y text-xs ${isDark ? 'divide-slate-800/70' : 'divide-slate-200'}`}>
@@ -1630,7 +1643,7 @@ export function AuditTrailTab({ mode = 'general' }) {
                                                                 isDark ? 'text-emerald-400' : 'text-emerald-700'
                                                             }`}>
                                                                 <Calendar className="h-3.5 w-3.5" />
-                                                                <span>Periode: {logMonth}</span>
+                                                                <span>{isEn ? 'Period' : 'Periode'}: {logMonth}</span>
                                                                 <div className={`flex-1 h-px ${isDark ? 'bg-slate-800' : 'bg-emerald-200'}`} />
                                                             </div>
                                                         </td>
@@ -1676,7 +1689,7 @@ export function AuditTrailTab({ mode = 'general' }) {
                                                         }`}
                                                     >
                                                         <Eye className="h-3.5 w-3.5" />
-                                                        <span>Lihat Detail</span>
+                                                        <span>{isEn ? 'View Details' : 'Lihat Detail'}</span>
                                                         <ChevronRight className="h-3.5 w-3.5" />
                                                     </button>
                                                 </td>
@@ -1707,7 +1720,7 @@ export function AuditTrailTab({ mode = 'general' }) {
                                                 isDark ? 'text-emerald-400' : 'text-emerald-700'
                                             }`}>
                                                 <Calendar className="h-3.5 w-3.5" />
-                                                <span>Periode: {logMonth}</span>
+                                                <span>{isEn ? 'Period' : 'Periode'}: {logMonth}</span>
                                                 <div className={`flex-1 h-px ${isDark ? 'bg-slate-800' : 'bg-slate-200'}`} />
                                             </div>
                                         )}
@@ -1727,7 +1740,7 @@ export function AuditTrailTab({ mode = 'general' }) {
                                                     </div>
                                                     {renderInlineDiffSummary(log)}
                                                     <div className={`text-xs ${isDark ? 'text-slate-400' : 'text-slate-600'}`}>
-                                                        Oleh: <strong className={isDark ? 'text-emerald-300' : 'text-emerald-700'}>{log.admin_name}</strong>
+                                                        {isEn ? 'By' : 'Oleh'}: <strong className={isDark ? 'text-emerald-300' : 'text-emerald-700'}>{log.admin_name}</strong>
                                                     </div>
                                                 </div>
 
@@ -1758,7 +1771,7 @@ export function AuditTrailTab({ mode = 'general' }) {
                                                 >
                                                     <span className="inline-flex items-center gap-1.5">
                                                         <Eye className="h-3.5 w-3.5" />
-                                                        <span>Lihat Detail Perubahan</span>
+                                                        <span>{isEn ? 'View Change Details' : 'Lihat Detail Perubahan'}</span>
                                                     </span>
                                                     <ChevronRight className="h-4 w-4" />
                                                 </button>

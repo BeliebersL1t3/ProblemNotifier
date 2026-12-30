@@ -17,6 +17,7 @@ import {
 } from 'lucide-react';
 import { AuditDiffViewer } from './AuditDiffViewer';
 import { useLeanTheme } from '@/hooks/useLeanTheme';
+import { useLanguage } from '@/context/LanguageContext';
 
 export function AuditDetailModal({
     open,
@@ -31,6 +32,8 @@ export function AuditDetailModal({
     onNext,
 }) {
     const { isDark } = useLeanTheme();
+    const { lang } = useLanguage();
+    const isEn = lang === 'en';
 
     const canGoPrev = currentIndex > 0;
     const canGoNext = currentIndex >= 0 && currentIndex < totalCount - 1;
@@ -70,14 +73,14 @@ export function AuditDetailModal({
                                     isDark ? 'text-white' : 'text-slate-900'
                                 }`}
                             >
-                                {targetName || log.target_user_name || 'Perubahan Admin'}
+                                {targetName || log.target_user_name || (isEn ? 'Admin Activity' : 'Perubahan Admin')}
                             </DialogTitle>
                             <DialogDescription
                                 className={`text-xs ${
                                     isDark ? 'text-slate-400' : 'text-slate-500'
                                 }`}
                             >
-                                Rincian Perubahan Aktivitas Admin
+                                {isEn ? 'Admin Activity Change Details' : 'Rincian Perubahan Aktivitas Admin'}
                             </DialogDescription>
                         </DialogHeader>
 
@@ -111,7 +114,7 @@ export function AuditDetailModal({
                                             isDark ? 'text-slate-400' : 'text-slate-500'
                                         }`}
                                     >
-                                        Admin Pelaksana
+                                        {isEn ? 'Acting Admin' : 'Admin Pelaksana'}
                                     </span>
                                     <span
                                         className={`block text-xs font-semibold truncate ${
@@ -145,7 +148,7 @@ export function AuditDetailModal({
                                             isDark ? 'text-slate-400' : 'text-slate-500'
                                         }`}
                                     >
-                                        Waktu (WIB)
+                                        {isEn ? 'Timestamp (WIB)' : 'Waktu (WIB)'}
                                     </span>
                                     <span
                                         className={`block text-xs font-mono font-semibold truncate ${
@@ -179,7 +182,7 @@ export function AuditDetailModal({
                                             isDark ? 'text-slate-400' : 'text-slate-500'
                                         }`}
                                     >
-                                        Alamat IP
+                                        {isEn ? 'IP Address' : 'Alamat IP'}
                                     </span>
                                     <span
                                         className={`block text-xs font-mono font-semibold truncate ${
@@ -215,10 +218,10 @@ export function AuditDetailModal({
                                             ? 'bg-slate-800 hover:bg-slate-700 border-slate-700 text-slate-200'
                                             : 'bg-white hover:bg-slate-100 border-slate-300 text-slate-700'
                                     }`}
-                                    title="Log Sebelumnya"
+                                    title={isEn ? 'Previous Log' : 'Log Sebelumnya'}
                                 >
                                     <ChevronLeft className="h-3.5 w-3.5" />
-                                    <span className="hidden sm:inline">Sebelumnya</span>
+                                    <span className="hidden sm:inline">{isEn ? 'Previous' : 'Sebelumnya'}</span>
                                 </button>
                                 <span
                                     className={`text-[11px] font-mono tabular-nums px-1.5 ${
@@ -236,9 +239,9 @@ export function AuditDetailModal({
                                             ? 'bg-slate-800 hover:bg-slate-700 border-slate-700 text-slate-200'
                                             : 'bg-white hover:bg-slate-100 border-slate-300 text-slate-700'
                                     }`}
-                                    title="Log Berikutnya"
+                                    title={isEn ? 'Next Log' : 'Log Berikutnya'}
                                 >
-                                    <span className="hidden sm:inline">Berikutnya</span>
+                                    <span className="hidden sm:inline">{isEn ? 'Next' : 'Berikutnya'}</span>
                                     <ChevronRight className="h-3.5 w-3.5" />
                                 </button>
                             </div>
@@ -248,7 +251,7 @@ export function AuditDetailModal({
                                 onClick={() => onOpenChange?.(false)}
                                 className="px-4 py-1.5 rounded-xl text-xs font-semibold bg-emerald-600 hover:bg-emerald-500 text-white keep-white transition-colors shadow-sm cursor-pointer"
                             >
-                                Tutup
+                                {isEn ? 'Close' : 'Tutup'}
                             </button>
                         </DialogFooter>
                     </>

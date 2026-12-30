@@ -6,6 +6,7 @@ import {
     MessageSquare, Plus, Tag, Lock
 } from 'lucide-react';
 import { useLeanTheme } from '@/hooks/useLeanTheme';
+import { useLanguage } from '@/context/LanguageContext';
 
 const FIELD_CONFIG = {
     name: { label: 'Nama Akun', icon: User },
@@ -172,6 +173,8 @@ export function extractDifferences(changes) {
 
 export function AuditDiffViewer({ log }) {
     const { isDark } = useLeanTheme();
+    const { lang } = useLanguage();
+    const isEn = lang === 'en';
     const [showRaw, setShowRaw] = useState(false);
     const [showPassword, setShowPassword] = useState(false);
 
@@ -779,7 +782,7 @@ export function AuditDiffViewer({ log }) {
                     }`}
                 >
                     <Code className="h-3 w-3" />
-                    <span>{showRaw ? 'Sembunyikan JSON Teknis' : 'Lihat Data JSON Mentah'}</span>
+                    <span>{showRaw ? (isEn ? 'Hide Technical JSON' : 'Sembunyikan JSON Teknis') : (isEn ? 'View Raw JSON Data' : 'Lihat Data JSON Mentah')}</span>
                 </button>
             </div>
 
@@ -1264,12 +1267,12 @@ export function AuditDiffViewer({ log }) {
             : [];
         const isFromSheet = String(changes.source || '').toLowerCase().includes('google sheet') || restoredLocked.length > 0;
         const headerTitle = isFromSheet && fieldEntries.length > 0 && restoredLocked.length > 0
-            ? 'Tarik Edit & Restore Kolom Google Sheet'
+            ? (isEn ? 'Pull & Restore Google Sheet Columns' : 'Tarik Edit & Restore Kolom Google Sheet')
             : isFromSheet && restoredLocked.length > 0
-            ? 'Restore Kolom Terkunci di Google Sheet'
+            ? (isEn ? 'Restore Locked Columns in Google Sheet' : 'Restore Kolom Terkunci di Google Sheet')
             : isFromSheet && fieldEntries.length > 0
-            ? 'Tarik Edit Teks dari Google Sheet'
-            : 'Perubahan Data Tiket Isu';
+            ? (isEn ? 'Pull Safe Text Edits from Google Sheet' : 'Tarik Edit Teks dari Google Sheet')
+            : (isEn ? 'Issue Ticket Data Changes' : 'Perubahan Data Tiket Isu');
         const headerAccentClass = isFromSheet && restoredLocked.length > 0
             ? isDark ? 'text-amber-300' : 'text-amber-900'
             : isFromSheet && fieldEntries.length > 0
@@ -1311,17 +1314,17 @@ export function AuditDiffViewer({ log }) {
                             isDark ? 'bg-emerald-950/20 border-emerald-500/30 text-emerald-300' : 'bg-emerald-50 border-emerald-200 text-emerald-800'
                         }`}>
                             <FileSpreadsheet className="h-3.5 w-3.5 text-emerald-500 shrink-0" />
-                            <span>Sumber: <strong>{changes.source}</strong></span>
+                            <span>{isEn ? 'Source:' : 'Sumber:'} <strong>{changes.source}</strong></span>
                         </div>
                     )}
 
                     <div className="grid grid-cols-1 sm:grid-cols-3 gap-2 text-[11px]">
                         <div className={`p-2 rounded-lg border ${isDark ? 'bg-slate-900 border-slate-800' : 'bg-slate-50 border-slate-200'}`}>
-                            <span className={`block text-[10px] ${isDark ? 'text-slate-400' : 'text-slate-500'}`}>Kode Tiket</span>
+                            <span className={`block text-[10px] ${isDark ? 'text-slate-400' : 'text-slate-500'}`}>{isEn ? 'Ticket Code' : 'Kode Tiket'}</span>
                             <span className={`font-mono font-bold ${isDark ? 'text-white' : 'text-slate-900'}`}>#{changes.issue_code || changes.issue_id || '-'}</span>
                         </div>
                         <div className={`p-2 rounded-lg border sm:col-span-2 ${isDark ? 'bg-slate-900 border-slate-800' : 'bg-slate-50 border-slate-200'}`}>
-                            <span className={`block text-[10px] ${isDark ? 'text-slate-400' : 'text-slate-500'}`}>Judul &amp; Lokasi</span>
+                            <span className={`block text-[10px] ${isDark ? 'text-slate-400' : 'text-slate-500'}`}>{isEn ? 'Title & Location' : 'Judul & Lokasi'}</span>
                             <span className={`font-semibold ${isDark ? 'text-slate-100' : 'text-slate-800'}`}>
                                 {changes.title || '-'}{changes.location ? ` • ${changes.location}` : ''}
                             </span>
@@ -1332,17 +1335,18 @@ export function AuditDiffViewer({ log }) {
                         <div className={`p-2.5 rounded-lg border text-xs ${
                             isDark ? 'bg-slate-900 border-slate-800 text-slate-300' : 'bg-slate-50 border-slate-200 text-slate-600'
                         }`}>
-                            Tidak ada rincian field yang tercatat.
+                            {isEn ? 'No field change details recorded.' : 'Tidak ada rincian field yang tercatat.'}
                         </div>
                     ) : fieldEntries.length > 0 ? (
                         <div className="space-y-2">
                             {fieldEntries.map(([fieldName, diffVal]) => {
+                                const emptyLbl = isEn ? '(Empty)' : '(Kosong)';
                                 const beforeText = typeof diffVal === 'object' && diffVal !== null
-                                    ? String(diffVal.from ?? '(Kosong)')
-                                    : '(Kosong)';
+                                    ? String(diffVal.from ?? emptyLbl)
+                                    : emptyLbl;
                                 const afterText = typeof diffVal === 'object' && diffVal !== null
-                                    ? String(diffVal.to ?? '(Kosong)')
-                                    : String(diffVal ?? '(Kosong)');
+                                    ? String(diffVal.to ?? emptyLbl)
+                                    : String(diffVal ?? emptyLbl);
                                 return (
                                     <div key={fieldName} className="space-y-1">
                                         <span className={`text-[11px] font-semibold ${isDark ? 'text-slate-300' : 'text-slate-700'}`}>
@@ -1352,8 +1356,8 @@ export function AuditDiffViewer({ log }) {
                                             <div className={`p-2.5 rounded-lg border space-y-0.5 ${
                                                 isDark ? 'bg-rose-950/20 border-rose-500/20 text-rose-100' : 'bg-rose-50 border-rose-200 text-rose-900'
                                             }`}>
-                                                <span className={`block text-[9px] font-bold uppercase tracking-wider ${isDark ? 'text-rose-400/80' : 'text-rose-700'}`}>Sebelum</span>
-                                                <p className="whitespace-pre-wrap break-words text-[11px] leading-relaxed">{beforeText || '(Kosong)'}</p>
+                                                <span className={`block text-[9px] font-bold uppercase tracking-wider ${isDark ? 'text-rose-400/80' : 'text-rose-700'}`}>{isEn ? 'Before' : 'Sebelum'}</span>
+                                                <p className="whitespace-pre-wrap break-words text-[11px] leading-relaxed">{beforeText || emptyLbl}</p>
                                             </div>
                                             <div className={`flex justify-center pt-3 ${isDark ? 'text-emerald-400' : 'text-emerald-600'}`}>
                                                 <ArrowRight className="h-4 w-4 rotate-90 sm:rotate-0" />
@@ -1361,8 +1365,8 @@ export function AuditDiffViewer({ log }) {
                                             <div className={`p-2.5 rounded-lg border space-y-0.5 ${
                                                 isDark ? 'bg-emerald-950/20 border-emerald-500/30 text-emerald-100' : 'bg-emerald-50 border-emerald-200 text-emerald-900'
                                             }`}>
-                                                <span className={`block text-[9px] font-bold uppercase tracking-wider ${isDark ? 'text-emerald-400/80' : 'text-emerald-700'}`}>Sesudah</span>
-                                                <p className="whitespace-pre-wrap break-words text-[11px] font-medium leading-relaxed">{afterText || '(Kosong)'}</p>
+                                                <span className={`block text-[9px] font-bold uppercase tracking-wider ${isDark ? 'text-emerald-400/80' : 'text-emerald-700'}`}>{isEn ? 'After' : 'Sesudah'}</span>
+                                                <p className="whitespace-pre-wrap break-words text-[11px] font-medium leading-relaxed">{afterText || emptyLbl}</p>
                                             </div>
                                         </div>
                                     </div>
@@ -1377,12 +1381,13 @@ export function AuditDiffViewer({ log }) {
                         }`}>
                             <div className={`flex items-center gap-1.5 text-[11px] font-bold ${isDark ? 'text-amber-300' : 'text-amber-900'}`}>
                                 <RotateCcw className="h-3.5 w-3.5 text-amber-500 shrink-0" />
-                                <span>Kolom Terkunci Dikembalikan di Google Sheet ({restoredLocked.length})</span>
+                                <span>{isEn ? `Locked Columns Restored in Google Sheet (${restoredLocked.length})` : `Kolom Terkunci Dikembalikan di Google Sheet (${restoredLocked.length})`}</span>
                             </div>
                             <div className="space-y-2">
                                 {restoredLocked.map(([colName, val]) => {
-                                    const sheetVal = typeof val === 'object' && val !== null ? String(val.sheet ?? '(Kosong)') : String(val ?? '(Kosong)');
-                                    const restoreVal = typeof val === 'object' && val !== null ? String(val.restore_to ?? '(Kosong)') : '(Sesuai Dashboard)';
+                                    const emptyLbl = isEn ? '(Empty)' : '(Kosong)';
+                                    const sheetVal = typeof val === 'object' && val !== null ? String(val.sheet ?? emptyLbl) : String(val ?? emptyLbl);
+                                    const restoreVal = typeof val === 'object' && val !== null ? String(val.restore_to ?? emptyLbl) : (isEn ? '(Matches Dashboard)' : '(Sesuai Dashboard)');
                                     return (
                                         <div key={colName} className="space-y-1">
                                             <span className={`text-[11px] font-semibold inline-flex items-center gap-1 ${isDark ? 'text-amber-200' : 'text-amber-900'}`}>
@@ -1393,8 +1398,8 @@ export function AuditDiffViewer({ log }) {
                                                 <div className={`p-2 rounded-lg border space-y-0.5 ${
                                                     isDark ? 'bg-rose-950/25 border-rose-500/25 text-rose-100' : 'bg-rose-50 border-rose-200 text-rose-900'
                                                 }`}>
-                                                    <span className={`block text-[9px] font-bold uppercase tracking-wider ${isDark ? 'text-rose-400/90' : 'text-rose-700'}`}>Diubah di Sheet</span>
-                                                    <p className="whitespace-pre-wrap break-words text-[11px] line-through opacity-90 leading-relaxed">{sheetVal || '(Kosong)'}</p>
+                                                    <span className={`block text-[9px] font-bold uppercase tracking-wider ${isDark ? 'text-rose-400/90' : 'text-rose-700'}`}>{isEn ? 'Changed in Sheet' : 'Diubah di Sheet'}</span>
+                                                    <p className="whitespace-pre-wrap break-words text-[11px] line-through opacity-90 leading-relaxed">{sheetVal || emptyLbl}</p>
                                                 </div>
                                                 <div className={`flex justify-center pt-2.5 ${isDark ? 'text-amber-400' : 'text-amber-600'}`}>
                                                     <ArrowRight className="h-4 w-4 rotate-90 sm:rotate-0" />
@@ -1402,8 +1407,8 @@ export function AuditDiffViewer({ log }) {
                                                 <div className={`p-2 rounded-lg border space-y-0.5 ${
                                                     isDark ? 'bg-sky-950/25 border-sky-500/30 text-sky-100' : 'bg-sky-50 border-sky-200 text-sky-900'
                                                 }`}>
-                                                    <span className={`block text-[9px] font-bold uppercase tracking-wider ${isDark ? 'text-sky-400/90' : 'text-sky-700'}`}>Dikembalikan ke Dashboard</span>
-                                                    <p className="whitespace-pre-wrap break-words text-[11px] font-medium leading-relaxed">{restoreVal || '(Kosong)'}</p>
+                                                    <span className={`block text-[9px] font-bold uppercase tracking-wider ${isDark ? 'text-sky-400/90' : 'text-sky-700'}`}>{isEn ? 'Restored to Dashboard' : 'Dikembalikan ke Dashboard'}</span>
+                                                    <p className="whitespace-pre-wrap break-words text-[11px] font-medium leading-relaxed">{restoreVal || emptyLbl}</p>
                                                 </div>
                                             </div>
                                         </div>
@@ -1429,34 +1434,34 @@ export function AuditDiffViewer({ log }) {
                     <div className="flex flex-wrap items-center justify-between gap-2">
                         <div className={`flex items-center gap-2 font-bold ${isDark ? 'text-amber-300' : 'text-amber-800'}`}>
                             <RotateCcw className="h-4 w-4 shrink-0" />
-                            <span>Tiket Isu Dibuka Kembali (Reopen)</span>
+                            <span>{isEn ? 'Issue Ticket Reopened' : 'Tiket Isu Dibuka Kembali (Reopen)'}</span>
                         </div>
                         {changes.reopen_count && (
                             <span className={`px-2 py-0.5 rounded-full text-[10px] font-bold border ${
                                 isDark ? 'bg-amber-500/20 text-amber-200 border-amber-500/40' : 'bg-white text-amber-800 border-amber-300'
                             }`}>
-                                Dibuka kembali ke-{changes.reopen_count}
+                                {isEn ? `Reopen #${changes.reopen_count}` : `Dibuka kembali ke-${changes.reopen_count}`}
                             </span>
                         )}
                     </div>
                     <div className="grid grid-cols-1 sm:grid-cols-2 gap-2 text-[11px]">
                         <div className={`p-2 rounded-lg border ${isDark ? 'bg-slate-950 border-slate-800' : 'bg-white border-amber-200'}`}>
-                            <span className={`block text-[10px] ${isDark ? 'text-slate-400' : 'text-slate-500'}`}>Kode Tiket</span>
+                            <span className={`block text-[10px] ${isDark ? 'text-slate-400' : 'text-slate-500'}`}>{isEn ? 'Ticket Code' : 'Kode Tiket'}</span>
                             <span className={`font-mono font-bold ${isDark ? 'text-white' : 'text-slate-900'}`}>#{changes.issue_code || changes.issue_id || '-'}</span>
                         </div>
                         <div className={`p-2 rounded-lg border ${isDark ? 'bg-slate-950 border-slate-800' : 'bg-white border-amber-200'}`}>
-                            <span className={`block text-[10px] ${isDark ? 'text-slate-400' : 'text-slate-500'}`}>Departemen Tujuan</span>
+                            <span className={`block text-[10px] ${isDark ? 'text-slate-400' : 'text-slate-500'}`}>{isEn ? 'Target Department' : 'Departemen Tujuan'}</span>
                             <span className={`font-semibold ${isDark ? 'text-amber-200' : 'text-amber-900'}`}>{depts.length > 0 ? depts.join(', ') : '-'}</span>
                         </div>
                     </div>
                     {changes.title && (
                         <div className={`text-[11px] font-semibold ${isDark ? 'text-slate-100' : 'text-slate-900'}`}>
-                            Judul: {changes.title}
+                            {isEn ? 'Title:' : 'Judul:'} {changes.title}
                         </div>
                     )}
                     {changes.reason && (
                         <div className={`p-2.5 rounded-lg border text-[11px] ${isDark ? 'bg-slate-950 border-slate-800 text-amber-100' : 'bg-white border-amber-200 text-amber-950'}`}>
-                            <span className={`block text-[10px] font-semibold mb-0.5 ${isDark ? 'text-amber-400' : 'text-amber-700'}`}>Alasan Dibuka Kembali:</span>
+                            <span className={`block text-[10px] font-semibold mb-0.5 ${isDark ? 'text-amber-400' : 'text-amber-700'}`}>{isEn ? 'Reopen Reason:' : 'Alasan Dibuka Kembali:'}</span>
                             <p className="whitespace-pre-wrap break-words leading-relaxed">{changes.reason}</p>
                         </div>
                     )}
@@ -1478,23 +1483,23 @@ export function AuditDiffViewer({ log }) {
                     <div className="flex flex-wrap items-center justify-between gap-2">
                         <div className={`flex items-center gap-2 font-bold ${isDark ? 'text-rose-300' : 'text-rose-800'}`}>
                             <Trash2 className="h-4 w-4 shrink-0" />
-                            <span>Tiket Isu Dihapus (Soft Delete)</span>
+                            <span>{isEn ? 'Issue Ticket Deleted (Soft Delete)' : 'Tiket Isu Dihapus (Soft Delete)'}</span>
                         </div>
                         {changes.status_at_deletion && (
                             <span className={`px-2 py-0.5 rounded-full text-[10px] font-bold border ${
                                 isDark ? 'bg-rose-500/20 text-rose-200 border-rose-500/40' : 'bg-white text-rose-800 border-rose-300'
                             }`}>
-                                Status saat dihapus: {changes.status_at_deletion} ({changes.age_minutes ?? 0}m)
+                                {isEn ? 'Status at deletion:' : 'Status saat dihapus:'} {changes.status_at_deletion} ({changes.age_minutes ?? 0}m)
                             </span>
                         )}
                     </div>
                     <div className="grid grid-cols-1 sm:grid-cols-2 gap-2 text-[11px]">
                         <div className={`p-2 rounded-lg border ${isDark ? 'bg-slate-950 border-slate-800' : 'bg-white border-rose-200'}`}>
-                            <span className={`block text-[10px] ${isDark ? 'text-slate-400' : 'text-slate-500'}`}>Kode Tiket</span>
+                            <span className={`block text-[10px] ${isDark ? 'text-slate-400' : 'text-slate-500'}`}>{isEn ? 'Ticket Code' : 'Kode Tiket'}</span>
                             <span className={`font-mono font-bold ${isDark ? 'text-white' : 'text-slate-900'}`}>#{changes.issue_code || changes.issue_id || '-'}</span>
                         </div>
                         <div className={`p-2 rounded-lg border ${isDark ? 'bg-slate-950 border-slate-800' : 'bg-white border-rose-200'}`}>
-                            <span className={`block text-[10px] ${isDark ? 'text-slate-400' : 'text-slate-500'}`}>Lokasi &amp; Departemen</span>
+                            <span className={`block text-[10px] ${isDark ? 'text-slate-400' : 'text-slate-500'}`}>{isEn ? 'Location & Department' : 'Lokasi & Departemen'}</span>
                             <span className={`font-semibold ${isDark ? 'text-slate-100' : 'text-slate-800'}`}>
                                 {changes.location || '-'}{depts.length > 0 ? ` • ${depts.join(', ')}` : ''}
                             </span>
@@ -1502,12 +1507,12 @@ export function AuditDiffViewer({ log }) {
                     </div>
                     {changes.title && (
                         <div className={`text-[11px] font-semibold ${isDark ? 'text-slate-100' : 'text-slate-900'}`}>
-                            Judul: {changes.title}
+                            {isEn ? 'Title:' : 'Judul:'} {changes.title}
                         </div>
                     )}
                     {deleteReason && (
                         <div className={`p-2.5 rounded-lg border text-[11px] ${isDark ? 'bg-slate-950 border-slate-800 text-rose-100' : 'bg-white border-rose-200 text-rose-950'}`}>
-                            <span className={`block text-[10px] font-semibold mb-0.5 ${isDark ? 'text-rose-400' : 'text-rose-700'}`}>Alasan Penghapusan:</span>
+                            <span className={`block text-[10px] font-semibold mb-0.5 ${isDark ? 'text-rose-400' : 'text-rose-700'}`}>{isEn ? 'Deletion Reason:' : 'Alasan Penghapusan:'}</span>
                             <p className="whitespace-pre-wrap break-words leading-relaxed">{deleteReason}</p>
                         </div>
                     )}
@@ -1534,16 +1539,16 @@ export function AuditDiffViewer({ log }) {
                             : isDark ? 'text-amber-300' : 'text-amber-800'
                     }`}>
                         <Shield className="h-4 w-4 shrink-0" />
-                        <span>{isRejected ? 'Pengajuan Hapus Tiket Ditolak Admin' : 'Pengajuan Hapus Tiket ke Admin'}</span>
+                        <span>{isRejected ? (isEn ? 'Ticket Delete Request Rejected by Admin' : 'Pengajuan Hapus Tiket Ditolak Admin') : (isEn ? 'Ticket Delete Request to Admin' : 'Pengajuan Hapus Tiket ke Admin')}</span>
                     </div>
                     <div className="grid grid-cols-1 sm:grid-cols-2 gap-2 text-[11px]">
                         <div className={`p-2 rounded-lg border ${isDark ? 'bg-slate-950 border-slate-800' : 'bg-white border-slate-200'}`}>
-                            <span className={`block text-[10px] ${isDark ? 'text-slate-400' : 'text-slate-500'}`}>Kode Tiket</span>
+                            <span className={`block text-[10px] ${isDark ? 'text-slate-400' : 'text-slate-500'}`}>{isEn ? 'Ticket Code' : 'Kode Tiket'}</span>
                             <span className={`font-mono font-bold ${isDark ? 'text-white' : 'text-slate-900'}`}>#{changes.issue_code || changes.issue_id || '-'}</span>
                         </div>
                         <div className={`p-2 rounded-lg border ${isDark ? 'bg-slate-950 border-slate-800' : 'bg-white border-slate-200'}`}>
                             <span className={`block text-[10px] ${isDark ? 'text-slate-400' : 'text-slate-500'}`}>
-                                {isRejected ? 'Pemohon yang Ditolak' : 'Status / Lokasi'}
+                                {isRejected ? (isEn ? 'Rejected Requester' : 'Pemohon yang Ditolak') : (isEn ? 'Status / Location' : 'Status / Lokasi')}
                             </span>
                             <span className={`font-semibold ${isDark ? 'text-slate-100' : 'text-slate-800'}`}>
                                 {isRejected
@@ -1554,19 +1559,19 @@ export function AuditDiffViewer({ log }) {
                     </div>
                     {changes.title && (
                         <div className={`text-[11px] font-semibold ${isDark ? 'text-slate-100' : 'text-slate-900'}`}>
-                            Judul: {changes.title}
+                            {isEn ? 'Title:' : 'Judul:'} {changes.title}
                         </div>
                     )}
                     {isRejected && changes.original_request_reason && (
                         <div className={`p-2.5 rounded-lg border text-[11px] ${isDark ? 'bg-slate-950 border-slate-800 text-slate-300' : 'bg-white border-slate-200 text-slate-700'}`}>
-                            <span className="block text-[10px] font-semibold mb-0.5 opacity-80">Alasan Pengajuan Awal:</span>
+                            <span className="block text-[10px] font-semibold mb-0.5 opacity-80">{isEn ? 'Original Request Reason:' : 'Alasan Pengajuan Awal:'}</span>
                             <p className="whitespace-pre-wrap break-words leading-relaxed">{changes.original_request_reason}</p>
                         </div>
                     )}
                     {reasonText && (
                         <div className={`p-2.5 rounded-lg border text-[11px] ${isDark ? 'bg-slate-950 border-slate-800 text-slate-100' : 'bg-white border-slate-200 text-slate-900'}`}>
                             <span className="block text-[10px] font-semibold mb-0.5 opacity-80">
-                                {isRejected ? 'Alasan Penolakan Admin:' : 'Alasan Pengajuan Hapus:'}
+                                {isRejected ? (isEn ? 'Admin Rejection Reason:' : 'Alasan Penolakan Admin:') : (isEn ? 'Delete Request Reason:' : 'Alasan Pengajuan Hapus:')}
                             </span>
                             <p className="whitespace-pre-wrap break-words leading-relaxed">{reasonText}</p>
                         </div>
@@ -1587,19 +1592,19 @@ export function AuditDiffViewer({ log }) {
                 }`}>
                     <div className={`flex items-center gap-2 font-bold ${isDark ? 'text-teal-300' : 'text-teal-800'}`}>
                         <FileSpreadsheet className="h-4 w-4 shrink-0" />
-                        <span>{isConnected ? 'Google Spreadsheet Tahunan Dihubungkan' : 'Sinkronisasi Penuh Google Sheets'}</span>
+                        <span>{isConnected ? (isEn ? 'Yearly Google Spreadsheet Connected' : 'Google Spreadsheet Tahunan Dihubungkan') : (isEn ? 'Full Google Sheets Sync' : 'Sinkronisasi Penuh Google Sheets')}</span>
                     </div>
                     {isConnected ? (
                         <div className="space-y-1 text-[11px]">
-                            <div>Tahun Operasional: <strong>{changes.year || '-'}</strong></div>
+                            <div>{isEn ? 'Operating Year:' : 'Tahun Operasional:'} <strong>{changes.year || '-'}</strong></div>
                             {changes.spreadsheet_id && <div className="font-mono text-[10px] break-all opacity-80">ID: {changes.spreadsheet_id}</div>}
                             {changes.url && <div className="font-mono text-[10px] break-all opacity-80">URL: {changes.url}</div>}
                         </div>
                     ) : (
                         <div className="space-y-1 text-[11px]">
-                            <div>Status: <strong>{changes.success ? 'Berhasil' : 'Gagal'}</strong></div>
+                            <div>Status: <strong>{changes.success ? (isEn ? 'Success' : 'Berhasil') : (isEn ? 'Failed' : 'Gagal')}</strong></div>
                             {changes.total_issues !== null && changes.total_issues !== undefined && (
-                                <div>Total Isu Disinkronkan: <strong>{changes.total_issues}</strong></div>
+                                <div>{isEn ? 'Total Issues Synced:' : 'Total Isu Disinkronkan:'} <strong>{changes.total_issues}</strong></div>
                             )}
                             {changes.message && <p className="opacity-90">{changes.message}</p>}
                         </div>
@@ -1763,7 +1768,7 @@ export function AuditDiffViewer({ log }) {
                     }`}
                 >
                     <Code className="h-3 w-3" />
-                    <span>{showRaw ? 'Sembunyikan JSON Teknis' : 'Lihat Data JSON Mentah'}</span>
+                    <span>{showRaw ? (isEn ? 'Hide Technical JSON' : 'Sembunyikan JSON Teknis') : (isEn ? 'View Raw JSON Data' : 'Lihat Data JSON Mentah')}</span>
                 </button>
             </div>
 
