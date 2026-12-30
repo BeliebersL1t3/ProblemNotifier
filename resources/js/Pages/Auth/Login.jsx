@@ -11,18 +11,23 @@ import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import {
     AlertTriangle,
     Bug,
+    Check,
     CheckCircle2,
+    Copy,
     KeyRound,
     Loader2,
     LogIn,
     Power,
+    QrCode,
     Search,
     Shield,
+    Smartphone,
     Users,
 } from 'lucide-react';
 
 const MAX_BOT_POLL_ATTEMPTS = 12;
 const BOT_POLL_INTERVAL_MS = 2000;
+const BOT_PAIRING_POLL_INTERVAL_MS = 3000;
 
 export default function Login({
     status,
@@ -33,6 +38,8 @@ export default function Login({
     botRecoveryRawStatus = null,
     botRecoveryMessage = null,
     botRecoveryExpiresAt = 0,
+    botRecoveryQr = null,
+    botRecoveryPairingCode = null,
     serverNow = 0,
     devDebugAuthEnabled = false,
     devDebugAccounts = [],
@@ -58,6 +65,14 @@ export default function Login({
         canRecoverBot && botRecoveryState === 'needs_pairing' ? 'needs_pairing' : 'idle'
     );
     const [recoveryMessage, setRecoveryMessage] = useState(null);
+    const [recoveryQr, setRecoveryQr] = useState(() => botRecoveryQr || null);
+    const [recoveryPairingCode, setRecoveryPairingCode] = useState(() => botRecoveryPairingCode || null);
+    const [recoveryPairingPhone, setRecoveryPairingPhone] = useState(null);
+    const [pairingTab, setPairingTab] = useState('qr'); // 'qr' | 'code'
+    const [pairingPhoneInput, setPairingPhoneInput] = useState('');
+    const [pairingSubmitting, setPairingSubmitting] = useState(false);
+    const [pairingError, setPairingError] = useState('');
+    const [copiedPairCode, setCopiedPairCode] = useState(false);
     const [clockAnchor, setClockAnchor] = useState(() => ({
         clientTs: Math.floor(Date.now() / 1000),
         serverTs: Number(serverNow) || Math.floor(Date.now() / 1000),
@@ -107,17 +122,22 @@ export default function Login({
             setRecoveryPhase('idle');
             setCurrentRawStatus(null);
             setRecoveryMessage(null);
+            setRecoveryQr(null);
+            setRecoveryPairingCode(null);
+            setRecoveryPairingPhone(null);
         } else if (botRecoveryState === 'needs_pairing') {
             setRecoveryPhase('needs_pairing');
             setCurrentRawStatus(botRecoveryRawStatus || 'needs_pairing');
+            setRecoveryQr(botRecoveryQr || null);
+            setRecoveryPairingCode(botRecoveryPairingCode || null);
             setRecoveryMessage(
                 botRecoveryMessage ||
                 (isEn
-                    ? 'The bot is running, but its WhatsApp session is disconnected or unpaired. Restore via server CLI (node bot-v2.js) or set LOGIN_OTP_ENABLED=false in .env for emergency recovery.'
-                    : 'Bot menyala namun sesi WhatsApp terputus atau belum ter-pair. Pulihkan sesi via CLI server (node bot-v2.js) atau ubah LOGIN_OTP_ENABLED=false di .env untuk pemulihan darurat.')
+                    ? 'The bot is running, but its WhatsApp session is not linked yet. Scan the QR code or use a pairing code below.'
+                    : 'Bot menyala namun sesi WhatsApp belum tertaut. Scan QR Code atau gunakan kode pairing di bawah.')
             );
         }
-    }, [canRecoverBot, botRecoveryState, botRecoveryRawStatus, botRecoveryMessage, botRecoveryExpiresAt, serverNow, stopPolling, isEn]);
+    }, [canRecoverBot, botRecoveryState, botRecoveryRawStatus, botRecoveryMessage, botRecoveryExpiresAt, botRecoveryQr, botRecoveryPairingCode, serverNow, stopPolling, isEn]);
 
     useEffect(() => {
         if (!canRecoverBot || !botRecoveryExpiresAt) {
@@ -164,6 +184,9 @@ export default function Login({
                 stopPolling();
                 setRecoveryPhase('needs_pairing');
                 setCurrentRawStatus(payload.raw_status || 'needs_pairing');
+                setRecoveryQr(typeof payload.qr === 'string' ? payload.qr : null);
+                setRecoveryPairingCode(typeof payload.pairing_code === 'string' ? payload.pairing_code : null);
+                setRecoveryPairingPhone(typeof payload.pairing_phone === 'string' ? payload.pairing_phone : null);
                 setRecoveryMessage(payload.message);
                 return;
             }
@@ -272,6 +295,9 @@ export default function Login({
             if (payload.status === 'needs_pairing') {
                 setRecoveryPhase('needs_pairing');
                 setCurrentRawStatus(payload.raw_status || 'needs_pairing');
+                setRecoveryQr(typeof payload.qr === 'string' ? payload.qr : null);
+                setRecoveryPairingCode(typeof payload.pairing_code === 'string' ? payload.pairing_code : null);
+                setRecoveryPairingPhone(typeof payload.pairing_phone === 'string' ? payload.pairing_phone : null);
                 setRecoveryMessage(payload.message);
                 return;
             }
@@ -330,6 +356,136 @@ export default function Login({
                 setBotStarting(false);
             }
         }
+    };
+
+    // Keep polling QR/pairing state and automatically send OTP once WhatsApp connects
+    useEffect(() => {
+        if (!isAdminPortal || !isRecoveryActive || recoveryPhase !== 'needs_pairing') {
+            return undefined;
+        }
+
+        let cancelled = false;
+        let timer = null;
+
+        const pollPairing = async () => {
+            if (cancelled || !isMountedRef.current) return;
+            try {
+                const res = await axios.get(route('login.bot.status'));
+                if (cancelled || !isMountedRef.current) return;
+                const payload = res.data || {};
+
+                if (payload.status === 'otp_sent' && payload.redirect) {
+                    setRecoveryPhase('otp_sent');
+                    setCurrentRawStatus('connected');
+                    setRecoveryQr(null);
+                    setRecoveryMessage(
+                        payload.message ||
+                            (isEnRef.current
+                                ? 'Bot connected and OTP sent! Redirecting...'
+                                : 'Bot terhubung dan OTP terkirim! Mengalihkan...')
+                    );
+                    router.visit(payload.redirect);
+                    return;
+                }
+
+                if (payload.status === 'needs_pairing') {
+                    setCurrentRawStatus(payload.raw_status || 'needs_pairing');
+                    if (payload.qr !== undefined) {
+                        setRecoveryQr(typeof payload.qr === 'string' ? payload.qr : null);
+                    }
+                    if (payload.pairing_code !== undefined) {
+                        setRecoveryPairingCode(typeof payload.pairing_code === 'string' ? payload.pairing_code : null);
+                    }
+                    if (payload.pairing_phone !== undefined) {
+                        setRecoveryPairingPhone(typeof payload.pairing_phone === 'string' ? payload.pairing_phone : null);
+                    }
+                }
+            } catch (err) {
+                const httpStatus = err.response?.status;
+                if (httpStatus === 403 || httpStatus === 419) {
+                    setRecoveryPhase('expired');
+                    setRecoveryMessage(
+                        err.response?.data?.message ||
+                            (isEnRef.current
+                                ? 'Admin bot recovery session has expired. Please re-enter your Admin email & password.'
+                                : 'Sesi pemulihan bot telah berakhir. Silakan masukkan ulang email & password Admin.')
+                    );
+                    return;
+                }
+                console.warn('[LoginBotRecovery] Pairing QR refresh failed:', err);
+            }
+
+            if (!cancelled && isMountedRef.current) {
+                timer = setTimeout(pollPairing, BOT_PAIRING_POLL_INTERVAL_MS);
+            }
+        };
+
+        timer = setTimeout(pollPairing, BOT_PAIRING_POLL_INTERVAL_MS);
+        return () => {
+            cancelled = true;
+            if (timer) clearTimeout(timer);
+        };
+    }, [isAdminPortal, isRecoveryActive, recoveryPhase]);
+
+    const handleRequestRecoveryPairing = async () => {
+        const cleanPhone = pairingPhoneInput.trim();
+        if (!cleanPhone || cleanPhone.length < 8) {
+            setPairingError(
+                isEn
+                    ? 'Enter a valid bot WhatsApp number (e.g. 081234567890).'
+                    : 'Masukkan nomor WhatsApp bot yang valid (contoh: 081234567890).'
+            );
+            return;
+        }
+
+        setPairingSubmitting(true);
+        setPairingError('');
+        try {
+            const res = await axios.post(route('login.bot.pair'), { phone: cleanPhone });
+            const payload = res.data || {};
+            if (payload.status === 'otp_sent' && payload.redirect) {
+                setRecoveryPhase('otp_sent');
+                router.visit(payload.redirect);
+                return;
+            }
+            if (payload.success && payload.pairing_code) {
+                setRecoveryPairingCode(payload.pairing_code);
+                setRecoveryPairingPhone(payload.phone || cleanPhone);
+            } else {
+                setPairingError(
+                    payload.message ||
+                        (isEn ? 'Failed requesting pairing code.' : 'Gagal meminta kode pairing.')
+                );
+            }
+        } catch (err) {
+            const httpStatus = err.response?.status;
+            if (httpStatus === 403 || httpStatus === 419) {
+                setRecoveryPhase('expired');
+                setRecoveryMessage(
+                    err.response?.data?.message ||
+                        (isEn
+                            ? 'Admin bot recovery session has expired. Please re-enter your Admin email & password.'
+                            : 'Sesi pemulihan bot telah berakhir. Silakan masukkan ulang email & password Admin.')
+                );
+                return;
+            }
+            console.error('[LoginBotRecovery] Request pairing code failed:', err);
+            setPairingError(
+                err.response?.data?.message ||
+                    (isEn ? 'Failed requesting pairing code.' : 'Gagal meminta kode pairing dari server.')
+            );
+        } finally {
+            if (isMountedRef.current) {
+                setPairingSubmitting(false);
+            }
+        }
+    };
+
+    const handleCopyPairCode = () => {
+        if (!recoveryPairingCode) return;
+        navigator.clipboard?.writeText(recoveryPairingCode.replace(/[^a-zA-Z0-9]/g, ''));
+        setCopiedPairCode(true);
+        setTimeout(() => setCopiedPairCode(false), 2000);
     };
 
     const submit = (e) => {
@@ -747,14 +903,121 @@ export default function Login({
                         </div>
                         <p className="mt-0.5 leading-relaxed">{recoveryMessage}</p>
 
-                        {(currentRawStatus === 'logged_out' || currentRawStatus === 'qr_ready') && (
-                            <div className="mt-2.5 pt-2 border-t border-rose-300/30 text-[11px] space-y-1 text-rose-100">
-                                <p className="font-semibold text-white">{isEn ? 'Options to proceed:' : 'Opsi untuk melanjutkan:'}</p>
-                                <p>1. {isEn ? 'Pair WhatsApp again: open terminal ' : 'Tautkan WhatsApp: buka terminal '}<code>node bot-v2.js</code> {isEn ? 'and scan QR code via WhatsApp > Linked Devices.' : 'dan scan QR di menu Perangkat Tertaut WA.'}</p>
-                                {devDebugAuthEnabled && (
-                                    <p>2. {isEn ? 'Debug bypass: click blue ' : 'Bypass dev: klik tombol biru '}<strong>[➔ Masuk]</strong> {isEn ? 'button on the right panel to login directly without OTP.' : 'pada panel akun debug di kanan untuk langsung masuk tanpa OTP.'}</p>
+                        {(recoveryPhase === 'needs_pairing' || currentRawStatus === 'logged_out' || currentRawStatus === 'qr_ready' || currentRawStatus === 'pairing_ready' || currentRawStatus === 'unlinked') && isRecoveryActive && (
+                            <div className="mt-3 pt-3 border-t border-white/20 space-y-3">
+                                <div className="grid grid-cols-2 gap-1.5 bg-black/20 p-1 rounded-xl">
+                                    <button
+                                        type="button"
+                                        onClick={() => setPairingTab('qr')}
+                                        className={`flex items-center justify-center gap-1.5 px-2.5 py-1.5 rounded-lg text-[11px] font-semibold transition cursor-pointer ${
+                                            pairingTab === 'qr'
+                                                ? 'bg-white text-slate-900 shadow-xs'
+                                                : 'text-white/80 hover:text-white hover:bg-white/10'
+                                        }`}
+                                    >
+                                        <QrCode className="w-3.5 h-3.5 shrink-0" />
+                                        <span>{isEn ? 'Scan QR Code' : 'Scan QR Code'}</span>
+                                    </button>
+                                    <button
+                                        type="button"
+                                        onClick={() => setPairingTab('code')}
+                                        className={`flex items-center justify-center gap-1.5 px-2.5 py-1.5 rounded-lg text-[11px] font-semibold transition cursor-pointer ${
+                                            pairingTab === 'code'
+                                                ? 'bg-white text-slate-900 shadow-xs'
+                                                : 'text-white/80 hover:text-white hover:bg-white/10'
+                                        }`}
+                                    >
+                                        <Smartphone className="w-3.5 h-3.5 shrink-0" />
+                                        <span>{isEn ? 'Pairing Code' : 'Kode Pairing'}</span>
+                                    </button>
+                                </div>
+
+                                {pairingTab === 'qr' ? (
+                                    <div className="flex flex-col items-center gap-2 text-center">
+                                        {typeof recoveryQr === 'string' && recoveryQr.startsWith('data:image/') ? (
+                                            <div className="bg-white p-2.5 rounded-2xl shadow-lg border border-white/60">
+                                                <img
+                                                    src={recoveryQr}
+                                                    alt="WhatsApp Bot QR Code"
+                                                    className="w-44 h-44 sm:w-48 sm:h-48 object-contain"
+                                                />
+                                            </div>
+                                        ) : (
+                                            <div className="w-44 h-44 sm:w-48 sm:h-48 rounded-2xl bg-black/25 border border-white/20 flex flex-col items-center justify-center gap-2 px-3 text-white/85">
+                                                <Loader2 className="w-6 h-6 animate-spin text-amber-300" />
+                                                <span className="text-[11px] leading-snug">
+                                                    {isEn
+                                                        ? 'Waiting for QR Code from WhatsApp Bot...'
+                                                        : 'Menunggu QR Code dari Bot WhatsApp...'}
+                                                </span>
+                                            </div>
+                                        )}
+                                        <p className="text-[11px] leading-relaxed text-white/90">
+                                            {isEn
+                                                ? 'Open WhatsApp on the bot phone → Linked Devices → Link a Device → scan this QR. OTP will be sent automatically once connected.'
+                                                : 'Buka WhatsApp HP Bot → Perangkat Tertaut → Tautkan Perangkat → Scan QR ini. OTP akan dikirim otomatis setelah terhubung.'}
+                                        </p>
+                                    </div>
+                                ) : (
+                                    <div className="space-y-2.5">
+                                        <div className="flex gap-1.5">
+                                            <input
+                                                type="text"
+                                                value={pairingPhoneInput}
+                                                onChange={(e) => setPairingPhoneInput(e.target.value)}
+                                                onKeyDown={(e) => {
+                                                    if (e.key === 'Enter') {
+                                                        e.preventDefault();
+                                                        handleRequestRecoveryPairing();
+                                                    }
+                                                }}
+                                                placeholder={isEn ? 'Bot WA number (08xx...)' : 'Nomor WA bot (08xx...)'}
+                                                className="flex-1 min-w-0 rounded-xl border border-white/25 bg-black/25 px-3 py-2 text-xs text-white placeholder-white/55 focus:border-emerald-300 focus:outline-none"
+                                            />
+                                            <button
+                                                type="button"
+                                                onClick={handleRequestRecoveryPairing}
+                                                disabled={pairingSubmitting}
+                                                className="shrink-0 inline-flex items-center gap-1 rounded-xl bg-emerald-500 hover:bg-emerald-400 px-3 py-2 text-[11px] font-bold text-white transition cursor-pointer disabled:opacity-60"
+                                            >
+                                                {pairingSubmitting ? <Loader2 className="w-3.5 h-3.5 animate-spin" /> : <KeyRound className="w-3.5 h-3.5" />}
+                                                <span>{isEn ? 'Get Code' : 'Buat Kode'}</span>
+                                            </button>
+                                        </div>
+                                        {pairingError && (
+                                            <p className="text-[11px] text-rose-200 font-medium">{pairingError}</p>
+                                        )}
+                                        {recoveryPairingCode && (
+                                            <div className="rounded-xl bg-black/30 border border-white/20 p-2.5 text-center space-y-1.5">
+                                                <div className="text-[10px] uppercase tracking-wider text-white/75">
+                                                    {recoveryPairingPhone
+                                                        ? `${isEn ? 'Pairing code for' : 'Kode pairing untuk'} ${recoveryPairingPhone}`
+                                                        : (isEn ? '8-Digit Pairing Code' : 'Kode Pairing 8-Digit')}
+                                                </div>
+                                                <div className="flex items-center justify-center gap-2">
+                                                    <span className="font-mono text-xl font-bold tracking-widest text-emerald-300 select-all">
+                                                        {recoveryPairingCode}
+                                                    </span>
+                                                    <button
+                                                        type="button"
+                                                        onClick={handleCopyPairCode}
+                                                        className="p-1.5 rounded-lg bg-white/15 hover:bg-white/25 text-white cursor-pointer"
+                                                        title={isEn ? 'Copy code' : 'Salin kode'}
+                                                    >
+                                                        {copiedPairCode ? <Check className="w-3.5 h-3.5 text-emerald-300" /> : <Copy className="w-3.5 h-3.5" />}
+                                                    </button>
+                                                </div>
+                                            </div>
+                                        )}
+                                    </div>
                                 )}
-                                <p>3. {isEn ? 'Emergency disable OTP: set ' : 'Darurat: atur '}<code>LOGIN_OTP_ENABLED=false</code> {isEn ? 'in .env file.' : 'di file .env.'}</p>
+
+                                <div className="pt-2 border-t border-white/15 text-[10px] space-y-0.5 text-white/80">
+                                    {devDebugAuthEnabled && (
+                                        <p>{isEn ? 'Dev bypass: click [➔ Login] on the right debug panel.' : 'Bypass dev: klik tombol [➔ Masuk] di panel debug kanan.'}</p>
+                                    )}
+                                    <p>{isEn ? 'Emergency fallback: set ' : 'Darurat: atur '}<code>LOGIN_OTP_ENABLED=false</code> {isEn ? 'in .env file.' : 'di file .env.'}</p>
+                                </div>
                             </div>
                         )}
                     </div>

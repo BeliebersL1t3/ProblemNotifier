@@ -307,7 +307,7 @@ Tambahkan baris berikut:
 1. Akses `https://telunasissuetracker.web.id/up` → harus mengembalikan HTTP `200`.
 2. Pastikan `http://IP_VPS:3000/status` **tidak bisa diakses dari luar** (timeout/refused), sementara dari dalam VPS `curl http://127.0.0.1:3000/status` mengembalikan JSON.
 3. Login sebagai Admin lewat `/<ADMIN_LOGIN_SLUG>` → pastikan cookie session aman (`Secure`, `HttpOnly`).
-4. Uji **Bot WA** → klik **Start** dari dashboard → buka tab QR/Pairing → Admin Telunas scan QR dengan HP nomor bot.
+4. Uji **Bot WA** → buka `/<ADMIN_LOGIN_SLUG>`, login dengan email & password Admin pertama → klik **Aktifkan Bot** → langsung **scan QR Code** (atau pakai tab **Kode Pairing**) yang muncul di halaman login menggunakan HP nomor bot → begitu terhubung, OTP otomatis terkirim ke WA Admin (tidak perlu SSH).
 5. Uji upload foto pada 1 isu test → pastikan file muncul di `/uploads/...` dan file `.php` palsu di `/uploads/` mengembalikan `403 Forbidden`.
 6. Pastikan `/sw.js` mengembalikan header `Cache-Control: no-cache, no-store, must-revalidate`.
 7. Cek crontab aktif: `sudo crontab -l -u www-data`.

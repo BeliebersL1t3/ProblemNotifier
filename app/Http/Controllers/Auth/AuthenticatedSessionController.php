@@ -106,9 +106,11 @@ class AuthenticatedSessionController extends Controller
             'canRecoverBot'        => false,
             'botRecoveryState'     => null,
             'botRecoveryRawStatus' => null,
-            'botRecoveryMessage'   => null,
-            'botRecoveryExpiresAt' => 0,
-            'serverNow'            => now()->timestamp,
+            'botRecoveryMessage'     => null,
+            'botRecoveryExpiresAt'   => 0,
+            'botRecoveryQr'          => null,
+            'botRecoveryPairingCode' => null,
+            'serverNow'              => now()->timestamp,
             'devDebugAuthEnabled'  => $devDebugEnabled,
             'devDebugAccounts'     => $devDebugEnabled ? $this->getDevDebugAccounts() : [],
             'isAdminPortal'        => false,
@@ -122,22 +124,28 @@ class AuthenticatedSessionController extends Controller
     public function createAdmin(Request $request): Response
     {
         $recoveryMeta = LoginOtpController::getValidBotRecoveryMeta($request);
-        $botInspection = $recoveryMeta !== null
-            ? app(WhatsAppBotLauncher::class)->inspectStatus()
+        $botLauncher = $recoveryMeta !== null ? app(WhatsAppBotLauncher::class) : null;
+        $botInspection = $botLauncher !== null
+            ? $botLauncher->inspectStatus()
+            : null;
+        $botAuthState = ($botLauncher !== null && ($botInspection['state'] ?? null) === 'needs_pairing')
+            ? $botLauncher->fetchAuthState()
             : null;
 
         $devDebugEnabled = $this->isDevDebugAuthEnabled();
 
         return Inertia::render('Auth/Login', [
-            'canResetPassword'     => false,
-            'canRegister'          => false,
-            'status'               => session('status'),
-            'canRecoverBot'        => $recoveryMeta !== null,
-            'botRecoveryState'     => $botInspection['state'] ?? null,
-            'botRecoveryRawStatus' => $botInspection['raw_status'] ?? null,
-            'botRecoveryMessage'   => $botInspection['message'] ?? null,
-            'botRecoveryExpiresAt' => $recoveryMeta['expires_at'] ?? 0,
-            'serverNow'            => now()->timestamp,
+            'canResetPassword'       => false,
+            'canRegister'            => false,
+            'status'                 => session('status'),
+            'canRecoverBot'          => $recoveryMeta !== null,
+            'botRecoveryState'       => $botInspection['state'] ?? null,
+            'botRecoveryRawStatus'   => $botInspection['raw_status'] ?? null,
+            'botRecoveryMessage'     => $botInspection['message'] ?? null,
+            'botRecoveryExpiresAt'   => $recoveryMeta['expires_at'] ?? 0,
+            'botRecoveryQr'          => $botAuthState['qr'] ?? null,
+            'botRecoveryPairingCode' => $botAuthState['pairingCode'] ?? null,
+            'serverNow'              => now()->timestamp,
             'devDebugAuthEnabled'  => $devDebugEnabled,
             'devDebugAccounts'     => $devDebugEnabled ? $this->getDevDebugAccounts() : [],
             'isAdminPortal'        => true,

@@ -569,6 +569,7 @@ class AuthenticationTest extends TestCase
                     'raw_status' => 'qr_ready',
                     'message'    => 'Bot butuh pairing ulang.',
                 ]);
+            $mock->shouldReceive('fetchAuthState')->andReturn(null);
             $mock->shouldNotReceive('start');
         });
 
@@ -681,5 +682,88 @@ class AuthenticationTest extends TestCase
             'email'    => $staff->email,
             'password' => 'password',
         ])->assertSessionMissing(LoginOtpController::BOT_RECOVERY_SESSION_KEY);
+    }
+
+    public function test_admin_bot_recovery_exposes_qr_and_allows_pairing_code_only_for_verified_admin(): void
+    {
+        Http::fake([
+            '*/notify-direct' => Http::response(['error' => 'Not connected'], 503),
+        ]);
+
+        // 1. Unauthenticated caller cannot request pairing code
+        $this->postJson('/login/bot-pair', ['phone' => '081234567890'])
+            ->assertStatus(403);
+
+        $fakeQr = 'data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAAB';
+
+        $this->mock(WhatsAppBotLauncher::class, function (MockInterface $mock) use ($fakeQr) {
+            $mock->shouldReceive('inspectStatus')
+                ->andReturn([
+                    'reachable'  => true,
+                    'connected'  => false,
+                    'state'      => 'needs_pairing',
+                    'raw_status' => 'qr_ready',
+                    'message'    => 'Scan QR untuk menautkan WhatsApp Bot.',
+                ]);
+            $mock->shouldReceive('fetchAuthState')
+                ->andReturn([
+                    'qr'           => $fakeQr,
+                    'pairingCode'  => null,
+                    'pairingPhone' => null,
+                    'status'       => 'qr_ready',
+                ]);
+            $mock->shouldReceive('requestPairingCode')
+                ->once()
+                ->with('081234567890')
+                ->andReturn([
+                    'success'     => true,
+                    'pairingCode' => 'ABCD-1234',
+                    'phone'       => '6281234567890',
+                ]);
+        });
+
+        $admin = User::factory()->create([
+            'role'            => 'admin',
+            'whatsapp_number' => '08113861133',
+            'is_active'       => true,
+            'approval_status' => 'approved',
+        ]);
+
+        // 2. Credential-verified Admin gets recovery session
+        $this->from('/telunas123454321/login')->post('/telunas123454321/login', [
+            'email'    => $admin->email,
+            'password' => 'password',
+        ])->assertSessionHas(LoginOtpController::BOT_RECOVERY_SESSION_KEY);
+
+        // 3. Admin portal receives QR code on page load
+        $this->get('/telunas123454321/login')
+            ->assertOk()
+            ->assertInertia(fn (Assert $page) => $page
+                ->component('Auth/Login')
+                ->where('canRecoverBot', true)
+                ->where('botRecoveryState', 'needs_pairing')
+                ->where('botRecoveryQr', $fakeQr)
+            );
+
+        // 4. Regular /login stays completely sterile (no QR leaked)
+        $this->get('/login')
+            ->assertOk()
+            ->assertInertia(fn (Assert $page) => $page
+                ->component('Auth/Login')
+                ->where('canRecoverBot', false)
+                ->where('botRecoveryQr', null)
+            );
+
+        // 5. Polling bot-status returns QR payload
+        $this->getJson('/login/bot-status')
+            ->assertOk()
+            ->assertJsonPath('status', 'needs_pairing')
+            ->assertJsonPath('qr', $fakeQr);
+
+        // 6. Verified Admin can request an 8-digit pairing code
+        $this->postJson('/login/bot-pair', ['phone' => '081234567890'])
+            ->assertOk()
+            ->assertJsonPath('success', true)
+            ->assertJsonPath('pairing_code', 'ABCD-1234');
     }
 }

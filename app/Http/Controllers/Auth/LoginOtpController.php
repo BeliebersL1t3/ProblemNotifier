@@ -339,11 +339,15 @@ class LoginOtpController extends Controller
         }
 
         if ($status['state'] === 'needs_pairing') {
+            $authState = $launcher->fetchAuthState();
             return response()->json([
-                'status'     => 'needs_pairing',
-                'state'      => 'needs_pairing',
-                'raw_status' => $status['raw_status'] ?? 'needs_pairing',
-                'message'    => $status['message'] ?? __('telunas.bot_needs_pairing_recovery'),
+                'status'        => 'needs_pairing',
+                'state'         => 'needs_pairing',
+                'raw_status'    => $status['raw_status'] ?? 'needs_pairing',
+                'message'       => $status['message'] ?? __('telunas.bot_needs_pairing_recovery'),
+                'qr'            => $authState['qr'] ?? null,
+                'pairing_code'  => $authState['pairingCode'] ?? null,
+                'pairing_phone' => $authState['pairingPhone'] ?? null,
             ]);
         }
 
@@ -369,11 +373,15 @@ class LoginOtpController extends Controller
             }
 
             if ($launchResult['state'] === 'needs_pairing') {
+                $authState = $launcher->fetchAuthState();
                 return response()->json([
-                    'status'     => 'needs_pairing',
-                    'state'      => 'needs_pairing',
-                    'raw_status' => $launchResult['raw_status'] ?? 'needs_pairing',
-                    'message'    => $launchResult['message'] ?? __('telunas.bot_needs_pairing_recovery'),
+                    'status'        => 'needs_pairing',
+                    'state'         => 'needs_pairing',
+                    'raw_status'    => $launchResult['raw_status'] ?? 'needs_pairing',
+                    'message'       => $launchResult['message'] ?? __('telunas.bot_needs_pairing_recovery'),
+                    'qr'            => $authState['qr'] ?? null,
+                    'pairing_code'  => $authState['pairingCode'] ?? null,
+                    'pairing_phone' => $authState['pairingPhone'] ?? null,
                 ]);
             }
 
@@ -425,11 +433,15 @@ class LoginOtpController extends Controller
         }
 
         if ($status['state'] === 'needs_pairing') {
+            $authState = $launcher->fetchAuthState();
             return response()->json([
-                'status'     => 'needs_pairing',
-                'state'      => 'needs_pairing',
-                'raw_status' => $status['raw_status'] ?? 'needs_pairing',
-                'message'    => $status['message'] ?? __('telunas.bot_needs_pairing_recovery'),
+                'status'        => 'needs_pairing',
+                'state'         => 'needs_pairing',
+                'raw_status'    => $status['raw_status'] ?? 'needs_pairing',
+                'message'       => $status['message'] ?? __('telunas.bot_needs_pairing_recovery'),
+                'qr'            => $authState['qr'] ?? null,
+                'pairing_code'  => $authState['pairingCode'] ?? null,
+                'pairing_phone' => $authState['pairingPhone'] ?? null,
             ]);
         }
 
@@ -437,6 +449,58 @@ class LoginOtpController extends Controller
             'status'  => $status['state'],
             'state'   => $status['state'],
             'message' => $status['message'],
+        ]);
+    }
+
+    /**
+     * Request an 8-digit WhatsApp pairing code during Admin login recovery.
+     */
+    public function requestBotPairingForRecovery(Request $request, WhatsAppBotLauncher $launcher): JsonResponse
+    {
+        $resolved = $this->resolveAuthorizedRecoveryContext($request);
+        if ($resolved instanceof JsonResponse) {
+            return $resolved;
+        }
+
+        /** @var User $user */
+        $user = $resolved['user'];
+        $recovery = $resolved['recovery'];
+
+        $validated = $request->validate([
+            'phone' => ['required', 'string', 'min:8', 'max:25'],
+        ]);
+
+        $status = $launcher->inspectStatus();
+        if ($status['connected']) {
+            return $this->completeBotRecoveryWithOtp($request, $user, (bool) ($recovery['remember'] ?? false));
+        }
+
+        if (!$status['reachable']) {
+            return response()->json([
+                'success' => false,
+                'message' => 'Bot WhatsApp belum aktif. Klik "Aktifkan Bot" terlebih dahulu.',
+            ], 422);
+        }
+
+        $phone = trim((string) $validated['phone']);
+        $result = $launcher->requestPairingCode($phone);
+
+        if (empty($result['success'])) {
+            return response()->json([
+                'success' => false,
+                'message' => $result['message'] ?? 'Gagal meminta kode pairing dari Bot WhatsApp.',
+            ], 422);
+        }
+
+        Log::info('[LoginBotRecovery] Admin requested WhatsApp pairing code prior to OTP.', [
+            'user_id' => $user->id,
+            'email'   => $user->email,
+        ]);
+
+        return response()->json([
+            'success'      => true,
+            'pairing_code' => $result['pairingCode'],
+            'phone'        => $result['phone'] ?? $phone,
         ]);
     }
 

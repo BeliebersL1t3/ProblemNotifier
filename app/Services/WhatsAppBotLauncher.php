@@ -184,5 +184,106 @@ class WhatsAppBotLauncher
             'message'         => __('telunas.bot_launch_v2_ok'),
         ];
     }
+
+    /**
+     * Build authenticated header array for local Bot V2 HTTP API calls.
+     *
+     * @return array<string, string>
+     */
+    private function botApiHeaders(): array
+    {
+        return [
+            'X-Bot-Key' => (string) config('services.bot.api_key', ''),
+        ];
+    }
+
+    /**
+     * Fetch Bot V2 pairing/QR auth state for a verified Admin recovery session.
+     *
+     * @return array{qr: ?string, pairingCode: ?string, pairingPhone: ?string, status: ?string}|null
+     */
+    public function fetchAuthState(): ?array
+    {
+        $port = $this->port();
+        $headers = $this->botApiHeaders();
+
+        foreach (["http://127.0.0.1:{$port}/auth-state", "http://localhost:{$port}/auth-state"] as $url) {
+            try {
+                $response = Http::withHeaders($headers)
+                    ->connectTimeout(1)
+                    ->timeout(2)
+                    ->get($url);
+
+                if ($response->successful()) {
+                    $data = $response->json();
+                    if (!is_array($data)) {
+                        continue;
+                    }
+
+                    return [
+                        'qr'           => isset($data['qr']) && is_string($data['qr']) ? $data['qr'] : null,
+                        'pairingCode'  => isset($data['pairingCode']) && is_string($data['pairingCode']) ? $data['pairingCode'] : null,
+                        'pairingPhone' => isset($data['pairingPhone']) && is_string($data['pairingPhone']) ? $data['pairingPhone'] : null,
+                        'status'       => isset($data['status']) && is_string($data['status']) ? $data['status'] : null,
+                    ];
+                }
+            } catch (\Throwable $e) {
+                Log::info("[WhatsAppBotLauncher] auth-state probe {$url} unavailable: " . $e->getMessage());
+            }
+        }
+
+        return null;
+    }
+
+    /**
+     * Request an 8-digit WhatsApp pairing code from Bot V2 for a verified Admin recovery session.
+     *
+     * @return array{success: bool, pairingCode?: string, phone?: string, message?: string}
+     */
+    public function requestPairingCode(string $phone): array
+    {
+        $port = $this->port();
+        $headers = $this->botApiHeaders();
+
+        foreach (["http://127.0.0.1:{$port}/request-pairing-code", "http://localhost:{$port}/request-pairing-code"] as $url) {
+            try {
+                $response = Http::withHeaders($headers)
+                    ->connectTimeout(2)
+                    ->timeout(15)
+                    ->post($url, ['phone' => $phone]);
+
+                $data = $response->json();
+                if ($response->successful() && is_array($data) && !empty($data['success']) && !empty($data['pairingCode'])) {
+                    return [
+                        'success'     => true,
+                        'pairingCode' => (string) $data['pairingCode'],
+                        'phone'       => (string) ($data['phone'] ?? $phone),
+                    ];
+                }
+
+                $errMsg = is_array($data)
+                    ? (string) ($data['error'] ?? $data['message'] ?? 'Gagal meminta kode pairing dari Bot WhatsApp.')
+                    : 'Gagal meminta kode pairing dari Bot WhatsApp.';
+
+                Log::warning('[WhatsAppBotLauncher] request-pairing-code rejected.', [
+                    'url'    => $url,
+                    'status' => $response->status(),
+                    'error'  => $errMsg,
+                ]);
+
+                return [
+                    'success' => false,
+                    'message' => $errMsg,
+                ];
+            } catch (\Throwable $e) {
+                Log::warning("[WhatsAppBotLauncher] request-pairing-code probe {$url} failed: " . $e->getMessage());
+            }
+        }
+
+        return [
+            'success' => false,
+            'message' => 'Tidak dapat menghubungi layanan Bot WhatsApp lokal untuk membuat kode pairing.',
+        ];
+    }
 }
 

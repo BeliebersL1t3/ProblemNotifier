@@ -52,6 +52,10 @@ Route::middleware('guest')->group(function () {
         ->middleware('throttle:30,1')
         ->name('login.bot.status');
 
+    Route::post('login/bot-pair', [LoginOtpController::class, 'requestBotPairingForRecovery'])
+        ->middleware('throttle:6,1')
+        ->name('login.bot.pair');
+
     Route::get('login/otp', [LoginOtpController::class, 'show'])
         ->name('login.otp');
 
