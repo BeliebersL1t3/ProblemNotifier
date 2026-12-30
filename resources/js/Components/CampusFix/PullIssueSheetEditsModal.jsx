@@ -334,8 +334,8 @@ export function PullIssueSheetEditsModal({
                                 <p className="font-semibold">{successMsg}</p>
                                 <p className="text-[11px] opacity-85">
                                     {isEn
-                                        ? 'All applied changes are logged under Admin Panel → Audit & Sheets (filter: Issue Changes).'
-                                        : 'Seluruh perubahan otomatis tercatat di Panel Admin → Audit & Sheets (filter: Perubahan Isu).'}
+                                        ? 'All applied changes are logged under Admin Panel → Issues Audit & Sheets.'
+                                        : 'Seluruh perubahan otomatis tercatat di Panel Admin → Audit & Sheet Isu.'}
                                 </p>
                             </div>
                         </div>

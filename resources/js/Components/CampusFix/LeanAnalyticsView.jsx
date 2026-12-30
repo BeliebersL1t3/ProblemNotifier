@@ -1844,7 +1844,7 @@ export function LeanAnalyticsView({
                         type="button"
                         onClick={() => {
                             const firstYr = Object.keys(unconnectedYearAlerts)[0] || '';
-                            router.visit(`/users?tab=audit&open_manage_sheets=1${firstYr ? `&sheet_year=${firstYr}` : ''}`);
+                            router.visit(`/users?tab=issue-audit&open_manage_sheets=1${firstYr ? `&sheet_year=${firstYr}` : ''}`);
                         }}
                         className="px-4 py-2 rounded-xl bg-amber-500 hover:bg-amber-400 text-slate-950 font-semibold text-xs shrink-0 transition-colors duration-150 flex items-center gap-1.5 shadow-sm cursor-pointer"
                     >

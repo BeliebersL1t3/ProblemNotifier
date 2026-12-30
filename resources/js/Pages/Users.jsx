@@ -88,9 +88,9 @@ function UsersInner({ initialUsers, initialStats }) {
     const [activeMainTab, setActiveMainTab] = useState(() => {
         if (typeof window === 'undefined') return 'users';
         const tabParam = new URLSearchParams(window.location.search).get('tab');
-        if (tabParam === 'wa-templates' || tabParam === 'audit' || tabParam === 'departments') return tabParam;
+        if (tabParam === 'wa-templates' || tabParam === 'audit' || tabParam === 'departments' || tabParam === 'issue-audit') return tabParam;
         return 'users';
-    }); // 'users' | 'audit' | 'wa-templates' | 'departments'
+    }); // 'users' | 'audit' | 'wa-templates' | 'departments' | 'issue-audit'
 
     const switchMainTab = (nextTab) => {
         setActiveMainTab(nextTab);
@@ -486,6 +486,21 @@ function UsersInner({ initialUsers, initialStats }) {
                     >
                         <Building2 className={`h-4 w-4 shrink-0 ${activeMainTab === 'departments' ? 'text-white' : 'text-emerald-500'}`} />
                         <span className="truncate">{lang === 'id' ? 'Departemen' : 'Departments'}</span>
+                    </button>
+
+                    <button
+                        type="button"
+                        onClick={() => switchMainTab('issue-audit')}
+                        className={`col-span-2 sm:col-span-1 flex items-center justify-center sm:justify-start gap-1.5 sm:gap-2 px-3 sm:px-4 py-2.5 rounded-xl text-xs sm:text-sm font-semibold transition-colors duration-150 cursor-pointer border ${
+                            activeMainTab === 'issue-audit'
+                                ? 'bg-emerald-600 border-emerald-500 text-white keep-white shadow-sm'
+                                : isDark
+                                    ? 'liquid-glass-subtle text-slate-300 hover:text-white'
+                                    : 'liquid-glass-subtle text-slate-600 hover:text-slate-900'
+                        }`}
+                    >
+                        <FileSpreadsheet className={`h-4 w-4 shrink-0 ${activeMainTab === 'issue-audit' ? 'text-white' : 'text-sky-500'}`} />
+                        <span className="truncate">{lang === 'id' ? 'Audit & Sheet Isu' : 'Issues Audit & Sheets'}</span>
                     </button>
                 </div>
 
@@ -1301,9 +1316,13 @@ function UsersInner({ initialUsers, initialStats }) {
                     <Suspense fallback={<AuditTrailSkeleton isDark={isDark} />}>
                         <DepartmentsTab isDark={isDark} lang={lang} showToast={showToast} onCatalogChanged={fetchUsers} />
                     </Suspense>
+                ) : activeMainTab === 'issue-audit' ? (
+                    <Suspense fallback={<AuditTrailSkeleton isDark={isDark} />}>
+                        <AuditTrailTab key="audit-issues" mode="issues" />
+                    </Suspense>
                 ) : (
                     <Suspense fallback={<AuditTrailSkeleton isDark={isDark} />}>
-                        <AuditTrailTab />
+                        <AuditTrailTab key="audit-general" mode="general" />
                     </Suspense>
                 )}
             </main>

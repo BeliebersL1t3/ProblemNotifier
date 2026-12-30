@@ -32,7 +32,14 @@ const ISSUE_ACTIONS = [
     'ISSUE_DELETE_REQUEST_REJECTED',
 ];
 
-export function AuditTrailTab() {
+const ISSUE_SCOPE_ACTIONS = [
+    ...ISSUE_ACTIONS,
+    'SPREADSHEET_CONNECTED',
+    'SHEETS_FULL_SYNC',
+];
+
+export function AuditTrailTab({ mode = 'general' }) {
+    const isIssuesMode = mode === 'issues';
     const { lang } = useLanguage();
     const { isDark } = useLeanTheme();
     const [logs, setLogs] = useState([]);
@@ -76,12 +83,13 @@ export function AuditTrailTab() {
     }, [selectedIssueYear]);
 
     useEffect(() => {
+        if (!isIssuesMode) return;
         fetchIssueSpreadsheets();
-    }, []); // eslint-disable-line react-hooks/exhaustive-deps
+    }, [isIssuesMode]); // eslint-disable-line react-hooks/exhaustive-deps
 
     // Auto-open Kelola Sheet modal when arriving from deep link (?open_manage_sheets=1&sheet_year=YYYY)
     useEffect(() => {
-        if (typeof window === 'undefined') return;
+        if (!isIssuesMode || typeof window === 'undefined') return;
         const params = new URLSearchParams(window.location.search);
         if (params.get('open_manage_sheets') !== '1') return;
         const yearParam = params.get('sheet_year');
@@ -93,7 +101,7 @@ export function AuditTrailTab() {
         params.delete('sheet_year');
         const nextQuery = params.toString();
         window.history.replaceState({}, '', `${window.location.pathname}${nextQuery ? `?${nextQuery}` : ''}${window.location.hash || ''}`);
-    }, []);
+    }, [isIssuesMode]);
 
     const connectedIssueYears = useMemo(
         () => Object.keys(yearlySpreadsheets || {}).sort((a, b) => Number(b) - Number(a)),
@@ -156,8 +164,9 @@ export function AuditTrailTab() {
     };
 
     useEffect(() => {
+        if (isIssuesMode) return;
         reconcileFromSheet(false);
-    }, []);
+    }, [isIssuesMode]);
 
     const handleSyncAuditSheet = async (allowWipeAll = false) => {
         setSyncingSheet(true);
@@ -205,12 +214,38 @@ export function AuditTrailTab() {
         }
     };
 
+    const getIssueUpdateSheetMeta = (log) => {
+        const c = log?.changes || {};
+        const sourceStr = String(c.source || '');
+        const changedFields =
+            c.changes && typeof c.changes === 'object' && !Array.isArray(c.changes)
+                ? Object.keys(c.changes)
+                : [];
+        const restoredFields =
+            c.restored_locked_columns &&
+            typeof c.restored_locked_columns === 'object' &&
+            !Array.isArray(c.restored_locked_columns)
+                ? Object.keys(c.restored_locked_columns)
+                : [];
+        const isFromSheet = sourceStr.toLowerCase().includes('google sheet') || restoredFields.length > 0;
+        return { sourceStr, changedFields, restoredFields, isFromSheet };
+    };
+
+    // Scope logs cleanly between general Admin/User/Config audit and Issues/Sheet audit
+    const scopedLogs = useMemo(() => {
+        return logs.filter((log) =>
+            isIssuesMode
+                ? ISSUE_SCOPE_ACTIONS.includes(log.action)
+                : !ISSUE_SCOPE_ACTIONS.includes(log.action)
+        );
+    }, [logs, isIssuesMode]);
+
     // Filtered logs
     const filteredLogs = useMemo(() => {
         const now = Date.now();
         const startOfToday = new Date().setHours(0, 0, 0, 0);
 
-        return logs.filter(log => {
+        return scopedLogs.filter(log => {
             // Time range filter (client-side fallback / local verification)
             if (timeFilter !== 'all' && log.created_at) {
                 const logTime = new Date(log.created_at).getTime();
@@ -223,20 +258,27 @@ export function AuditTrailTab() {
 
             // Action filter
             if (actionFilter !== 'all') {
-                const isMixedPassAndProfile = log.action === 'PASSWORD_UPDATED_VIA_SHEET_SYNC'
-                    && extractDifferences(log?.changes).some((d) => d.type !== 'password');
-                const isUserUpdatedWithPass = log.action === 'USER_UPDATED'
-                    && Boolean(log?.changes?.after?.password_reset);
+                if (isIssuesMode) {
+                    const { isFromSheet } = getIssueUpdateSheetMeta(log);
+                    if (actionFilter === 'sheet_pull_restore' && !(log.action === 'ISSUE_UPDATED' && isFromSheet)) return false;
+                    if (actionFilter === 'issue_edit_dashboard' && !(log.action === 'ISSUE_UPDATED' && !isFromSheet)) return false;
+                    if (actionFilter === 'reopen' && log.action !== 'ISSUE_REOPENED') return false;
+                    if (actionFilter === 'deletion' && !['ISSUE_DELETED', 'ISSUE_DELETE_REQUESTED', 'ISSUE_DELETE_REQUEST_REJECTED'].includes(log.action)) return false;
+                    if (actionFilter === 'sheet_sync' && !['SPREADSHEET_CONNECTED', 'SHEETS_FULL_SYNC'].includes(log.action)) return false;
+                } else {
+                    const isMixedPassAndProfile = log.action === 'PASSWORD_UPDATED_VIA_SHEET_SYNC'
+                        && extractDifferences(log?.changes).some((d) => d.type !== 'password');
+                    const isUserUpdatedWithPass = log.action === 'USER_UPDATED'
+                        && Boolean(log?.changes?.after?.password_reset);
 
-                if (actionFilter === 'password' && !['PASSWORD_RESET', 'PASSWORD_SELF_RESET', 'PASSWORD_UPDATED_VIA_SHEET_SYNC'].includes(log.action) && !isUserUpdatedWithPass) return false;
-                if (actionFilter === 'profile_permission' && !['USER_UPDATED', 'USER_UPDATED_VIA_SHEET_SYNC', 'PERMISSIONS_UPDATED', 'BATCH_PERMISSIONS_UPDATED', 'USER_PERMISSIONS_BATCH_UPDATED'].includes(log.action) && !isMixedPassAndProfile) return false;
-                if (actionFilter === 'created' && !['USER_CREATED', 'USER_CREATED_VIA_SHEET_SYNC'].includes(log.action)) return false;
-                if (actionFilter === 'archive' && !['USER_ARCHIVED', 'BATCH_USERS_ARCHIVED'].includes(log.action)) return false;
-                if (actionFilter === 'restore' && !['USER_RESTORED', 'BATCH_USERS_RESTORED'].includes(log.action)) return false;
-                if (actionFilter === 'sheet_sync' && !['PASSWORD_UPDATED_VIA_SHEET_SYNC', 'USER_UPDATED_VIA_SHEET_SYNC', 'USER_CREATED_VIA_SHEET_SYNC', 'BATCH_USERS_SYNCED_FROM_SHEET', 'EMPLOYEES_EXPORTED_TO_SHEET'].includes(log.action)) return false;
-                if (actionFilter === 'issues' && !ISSUE_ACTIONS.includes(log.action)) return false;
-                if (actionFilter === 'operations' && ![...ISSUE_ACTIONS, 'SPREADSHEET_CONNECTED', 'SHEETS_FULL_SYNC'].includes(log.action)) return false;
-                if (actionFilter === 'config' && !['wa_template_updated', 'wa_template_toggled', 'wa_template_reset', 'wa_templates_reset_all', 'department_created', 'department_updated', 'department_deleted', 'subdivision_added', 'subdivision_renamed', 'subdivision_removed'].includes(log.action)) return false;
+                    if (actionFilter === 'password' && !['PASSWORD_RESET', 'PASSWORD_SELF_RESET', 'PASSWORD_UPDATED_VIA_SHEET_SYNC'].includes(log.action) && !isUserUpdatedWithPass) return false;
+                    if (actionFilter === 'profile_permission' && !['USER_UPDATED', 'USER_UPDATED_VIA_SHEET_SYNC', 'PERMISSIONS_UPDATED', 'BATCH_PERMISSIONS_UPDATED', 'USER_PERMISSIONS_BATCH_UPDATED'].includes(log.action) && !isMixedPassAndProfile) return false;
+                    if (actionFilter === 'created' && !['USER_CREATED', 'USER_CREATED_VIA_SHEET_SYNC'].includes(log.action)) return false;
+                    if (actionFilter === 'archive' && !['USER_ARCHIVED', 'BATCH_USERS_ARCHIVED'].includes(log.action)) return false;
+                    if (actionFilter === 'restore' && !['USER_RESTORED', 'BATCH_USERS_RESTORED'].includes(log.action)) return false;
+                    if (actionFilter === 'sheet_sync' && !['PASSWORD_UPDATED_VIA_SHEET_SYNC', 'USER_UPDATED_VIA_SHEET_SYNC', 'USER_CREATED_VIA_SHEET_SYNC', 'BATCH_USERS_SYNCED_FROM_SHEET', 'EMPLOYEES_EXPORTED_TO_SHEET'].includes(log.action)) return false;
+                    if (actionFilter === 'config' && !['wa_template_updated', 'wa_template_toggled', 'wa_template_reset', 'wa_templates_reset_all', 'department_created', 'department_updated', 'department_deleted', 'subdivision_added', 'subdivision_renamed', 'subdivision_removed'].includes(log.action)) return false;
+                }
             }
 
             // Search query
@@ -273,7 +315,7 @@ export function AuditTrailTab() {
 
             return true;
         });
-    }, [logs, actionFilter, searchQuery, timeFilter]);
+    }, [scopedLogs, isIssuesMode, actionFilter, searchQuery, timeFilter]);
 
     // Statistics computation
     const stats = useMemo(() => {
@@ -284,27 +326,40 @@ export function AuditTrailTab() {
         let countPerms = 0;
         let countPass = 0;
         let countArchive = 0;
+        let countSheetPullRestore = 0;
+        let countDeletions = 0;
         const adminCounts = {};
 
-        logs.forEach(log => {
+        scopedLogs.forEach(log => {
             const createdAt = new Date(log.created_at);
             if (createdAt >= past24h) {
                 count24h++;
             }
-            const isMixedPassProfile = log.action === 'PASSWORD_UPDATED_VIA_SHEET_SYNC'
-                && extractDifferences(log?.changes).some((d) => d.type !== 'password');
-            const isWebPasswordReset = log.action === 'USER_UPDATED'
-                && Boolean(log?.changes?.after?.password_reset);
 
-            if (['USER_UPDATED', 'USER_UPDATED_VIA_SHEET_SYNC', 'PERMISSIONS_UPDATED', 'BATCH_PERMISSIONS_UPDATED', 'USER_PERMISSIONS_BATCH_UPDATED'].includes(log.action) || isMixedPassProfile) {
-                countPerms++;
+            if (isIssuesMode) {
+                if (log.action === 'ISSUE_UPDATED' && getIssueUpdateSheetMeta(log).isFromSheet) {
+                    countSheetPullRestore++;
+                }
+                if (['ISSUE_DELETED', 'ISSUE_DELETE_REQUESTED', 'ISSUE_DELETE_REQUEST_REJECTED'].includes(log.action)) {
+                    countDeletions++;
+                }
+            } else {
+                const isMixedPassProfile = log.action === 'PASSWORD_UPDATED_VIA_SHEET_SYNC'
+                    && extractDifferences(log?.changes).some((d) => d.type !== 'password');
+                const isWebPasswordReset = log.action === 'USER_UPDATED'
+                    && Boolean(log?.changes?.after?.password_reset);
+
+                if (['USER_UPDATED', 'USER_UPDATED_VIA_SHEET_SYNC', 'PERMISSIONS_UPDATED', 'BATCH_PERMISSIONS_UPDATED', 'USER_PERMISSIONS_BATCH_UPDATED'].includes(log.action) || isMixedPassProfile) {
+                    countPerms++;
+                }
+                if (['PASSWORD_RESET', 'PASSWORD_SELF_RESET', 'PASSWORD_UPDATED_VIA_SHEET_SYNC'].includes(log.action) || isWebPasswordReset) {
+                    countPass++;
+                }
+                if (['USER_ARCHIVED', 'BATCH_USERS_ARCHIVED'].includes(log.action)) {
+                    countArchive++;
+                }
             }
-            if (['PASSWORD_RESET', 'PASSWORD_SELF_RESET', 'PASSWORD_UPDATED_VIA_SHEET_SYNC'].includes(log.action) || isWebPasswordReset) {
-                countPass++;
-            }
-            if (['USER_ARCHIVED', 'BATCH_USERS_ARCHIVED'].includes(log.action)) {
-                countArchive++;
-            }
+
             if (log.admin_name) {
                 adminCounts[log.admin_name] = (adminCounts[log.admin_name] || 0) + 1;
             }
@@ -321,31 +376,16 @@ export function AuditTrailTab() {
         });
 
         return {
-            total: totalCount || logs.length,
+            total: scopedLogs.length,
             count24h,
             countPerms,
             countPass,
             countArchive,
+            countSheetPullRestore,
+            countDeletions,
             topAdmin,
         };
-    }, [logs, totalCount]);
-
-    const getIssueUpdateSheetMeta = (log) => {
-        const c = log?.changes || {};
-        const sourceStr = String(c.source || '');
-        const changedFields =
-            c.changes && typeof c.changes === 'object' && !Array.isArray(c.changes)
-                ? Object.keys(c.changes)
-                : [];
-        const restoredFields =
-            c.restored_locked_columns &&
-            typeof c.restored_locked_columns === 'object' &&
-            !Array.isArray(c.restored_locked_columns)
-                ? Object.keys(c.restored_locked_columns)
-                : [];
-        const isFromSheet = sourceStr.toLowerCase().includes('google sheet') || restoredFields.length > 0;
-        return { sourceStr, changedFields, restoredFields, isFromSheet };
-    };
+    }, [scopedLogs, isIssuesMode]);
 
     const getDisplayTargetName = (log) => {
         const raw = (log?.target_user_name || '').trim();
@@ -1072,7 +1112,8 @@ export function AuditTrailTab() {
 
     return (
         <div className="space-y-5 animate-in fade-in duration-200">
-            {/* 0. Google Spreadsheet Isu Tahunan Controls (Admin Panel Only) */}
+            {/* 0. Google Spreadsheet Isu Tahunan Controls (Issues Audit Mode Only) */}
+            {isIssuesMode && (
             <div className={`rounded-2xl border p-4 sm:p-5 shadow-md ${
                 isDark
                     ? 'border-sky-500/35 bg-gradient-to-r from-sky-950/35 via-slate-900 to-slate-800/80'
@@ -1114,7 +1155,7 @@ export function AuditTrailTab() {
                                 value={selectedIssueYear}
                                 onChange={(e) => setSelectedIssueYear(e.target.value)}
                                 aria-label={lang === 'en' ? 'Select Issues Sheet Year' : 'Pilih Tahun Sheet Isu'}
-                                className={`h-9 px-3 rounded-xl text-xs font-bold font-mono border shadow-sm cursor-pointer ${
+                                className={`h-9 pl-3 pr-8 rounded-xl text-xs font-bold font-mono border shadow-sm cursor-pointer ${
                                     isDark
                                         ? 'bg-slate-900 border-slate-700 text-emerald-300'
                                         : 'bg-white border-slate-300 text-emerald-800'
@@ -1168,8 +1209,10 @@ export function AuditTrailTab() {
                     </div>
                 </div>
             </div>
+            )}
 
-            {/* 1. Google Spreadsheet Connection & Live Sync Card */}
+            {/* 1. Google Spreadsheet Connection & Live Sync Card (General Audit Mode Only) */}
+            {!isIssuesMode && (
             <div className={`rounded-2xl border p-4 sm:p-5 shadow-md ${
                 isDark
                     ? 'border-emerald-500/40 bg-gradient-to-r from-emerald-950/40 via-slate-900 to-slate-800/80'
@@ -1255,12 +1298,13 @@ export function AuditTrailTab() {
                     </div>
                 )}
             </div>
+            )}
 
             {/* 2. Mini Audit Dashboard Metrik */}
             <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-5 gap-3">
                 <div className={`rounded-xl border p-3.5 space-y-1 ${isDark ? 'border-slate-800 bg-slate-900/80' : 'border-slate-200 bg-white/90 shadow-xs'}`}>
                     <div className={`text-[11px] font-semibold uppercase tracking-wider flex items-center justify-between ${isDark ? 'text-slate-400' : 'text-slate-500'}`}>
-                        <span>Total Log</span>
+                        <span>{isIssuesMode ? 'Total Log Isu' : 'Total Log'}</span>
                         <Database className={`h-3.5 w-3.5 ${isDark ? 'text-slate-400' : 'text-slate-500'}`} />
                     </div>
                     <div className={`text-2xl font-semibold tracking-tight tabular-nums leading-none pt-0.5 ${isDark ? 'text-white' : 'text-slate-900'}`}>{stats.total}</div>
@@ -1274,21 +1318,43 @@ export function AuditTrailTab() {
                     <div className={`text-2xl font-semibold tracking-tight tabular-nums leading-none pt-0.5 ${isDark ? 'text-emerald-400' : 'text-emerald-700'}`}>{stats.count24h}</div>
                 </div>
 
-                <div className={`rounded-xl border p-3.5 space-y-1 ${isDark ? 'border-slate-800 bg-slate-900/80' : 'border-slate-200 bg-white/90 shadow-xs'}`}>
-                    <div className={`text-[11px] font-semibold uppercase tracking-wider flex items-center justify-between ${isDark ? 'text-sky-400' : 'text-sky-700'}`}>
-                        <span>Perubahan Izin</span>
-                        <Sliders className={`h-3.5 w-3.5 ${isDark ? 'text-sky-400' : 'text-sky-600'}`} />
-                    </div>
-                    <div className={`text-2xl font-semibold tracking-tight tabular-nums leading-none pt-0.5 ${isDark ? 'text-sky-400' : 'text-sky-700'}`}>{stats.countPerms}</div>
-                </div>
+                {isIssuesMode ? (
+                    <>
+                        <div className={`rounded-xl border p-3.5 space-y-1 ${isDark ? 'border-slate-800 bg-slate-900/80' : 'border-slate-200 bg-white/90 shadow-xs'}`}>
+                            <div className={`text-[11px] font-semibold uppercase tracking-wider flex items-center justify-between ${isDark ? 'text-amber-400' : 'text-amber-700'}`}>
+                                <span>Tarik / Restore Sheet</span>
+                                <RotateCcw className={`h-3.5 w-3.5 ${isDark ? 'text-amber-400' : 'text-amber-600'}`} />
+                            </div>
+                            <div className={`text-2xl font-semibold tracking-tight tabular-nums leading-none pt-0.5 ${isDark ? 'text-amber-400' : 'text-amber-700'}`}>{stats.countSheetPullRestore}</div>
+                        </div>
 
-                <div className={`rounded-xl border p-3.5 space-y-1 ${isDark ? 'border-slate-800 bg-slate-900/80' : 'border-slate-200 bg-white/90 shadow-xs'}`}>
-                    <div className={`text-[11px] font-semibold uppercase tracking-wider flex items-center justify-between ${isDark ? 'text-amber-400' : 'text-amber-700'}`}>
-                        <span>Reset Password</span>
-                        <KeyRound className={`h-3.5 w-3.5 ${isDark ? 'text-amber-400' : 'text-amber-600'}`} />
-                    </div>
-                    <div className={`text-2xl font-semibold tracking-tight tabular-nums leading-none pt-0.5 ${isDark ? 'text-amber-400' : 'text-amber-700'}`}>{stats.countPass}</div>
-                </div>
+                        <div className={`rounded-xl border p-3.5 space-y-1 ${isDark ? 'border-slate-800 bg-slate-900/80' : 'border-slate-200 bg-white/90 shadow-xs'}`}>
+                            <div className={`text-[11px] font-semibold uppercase tracking-wider flex items-center justify-between ${isDark ? 'text-rose-400' : 'text-rose-700'}`}>
+                                <span>Hapus / Pengajuan</span>
+                                <ShieldAlert className={`h-3.5 w-3.5 ${isDark ? 'text-rose-400' : 'text-rose-600'}`} />
+                            </div>
+                            <div className={`text-2xl font-semibold tracking-tight tabular-nums leading-none pt-0.5 ${isDark ? 'text-rose-400' : 'text-rose-700'}`}>{stats.countDeletions}</div>
+                        </div>
+                    </>
+                ) : (
+                    <>
+                        <div className={`rounded-xl border p-3.5 space-y-1 ${isDark ? 'border-slate-800 bg-slate-900/80' : 'border-slate-200 bg-white/90 shadow-xs'}`}>
+                            <div className={`text-[11px] font-semibold uppercase tracking-wider flex items-center justify-between ${isDark ? 'text-sky-400' : 'text-sky-700'}`}>
+                                <span>Perubahan Izin</span>
+                                <Sliders className={`h-3.5 w-3.5 ${isDark ? 'text-sky-400' : 'text-sky-600'}`} />
+                            </div>
+                            <div className={`text-2xl font-semibold tracking-tight tabular-nums leading-none pt-0.5 ${isDark ? 'text-sky-400' : 'text-sky-700'}`}>{stats.countPerms}</div>
+                        </div>
+
+                        <div className={`rounded-xl border p-3.5 space-y-1 ${isDark ? 'border-slate-800 bg-slate-900/80' : 'border-slate-200 bg-white/90 shadow-xs'}`}>
+                            <div className={`text-[11px] font-semibold uppercase tracking-wider flex items-center justify-between ${isDark ? 'text-amber-400' : 'text-amber-700'}`}>
+                                <span>Reset Password</span>
+                                <KeyRound className={`h-3.5 w-3.5 ${isDark ? 'text-amber-400' : 'text-amber-600'}`} />
+                            </div>
+                            <div className={`text-2xl font-semibold tracking-tight tabular-nums leading-none pt-0.5 ${isDark ? 'text-amber-400' : 'text-amber-700'}`}>{stats.countPass}</div>
+                        </div>
+                    </>
+                )}
 
                 <div className={`rounded-xl border p-3.5 space-y-1 col-span-2 sm:col-span-1 ${isDark ? 'border-slate-800 bg-slate-900/80' : 'border-slate-200 bg-white/90 shadow-xs'}`}>
                     <div className={`text-[11px] font-semibold uppercase tracking-wider flex items-center justify-between ${isDark ? 'text-emerald-300' : 'text-emerald-700'}`}>
@@ -1313,7 +1379,11 @@ export function AuditTrailTab() {
                             type="text"
                             value={searchQuery}
                             onChange={(e) => setSearchQuery(e.target.value)}
-                            placeholder="Cari kode isu, nama akun staf, admin pelaksana, IP..."
+                            placeholder={
+                                isIssuesMode
+                                    ? 'Cari kode isu, judul, sumber sheet, admin, IP...'
+                                    : 'Cari nama akun staf, admin pelaksana, template WA, IP...'
+                            }
                             className={`w-full pl-10 pr-4 py-2.5 rounded-xl border text-xs focus:outline-none focus:ring-2 focus:ring-emerald-500/30 transition-colors duration-150 ${
                                 isDark
                                     ? 'bg-slate-950 border-slate-700 text-white placeholder-slate-500 focus:border-emerald-500'
@@ -1365,23 +1435,38 @@ export function AuditTrailTab() {
                                     : 'bg-white border-slate-300 text-slate-900 focus:border-emerald-600'
                             }`}
                         >
-                            <option value="all">Semua Tipe Aksi</option>
-                            <option value="issues">Perubahan Isu</option>
-                            <option value="profile_permission">Perubahan Izin / Profil</option>
-                            <option value="password">Reset Password</option>
-                            <option value="created">User Baru Dibuat</option>
-                            <option value="archive">Di-Archive (Soft Delete)</option>
-                            <option value="restore">Dipulihkan</option>
-                            <option value="sheet_sync">Sinkronisasi Spreadsheet</option>
-                            <option value="operations">Operasional (Tiket &amp; Sheet)</option>
-                            <option value="config">Konfigurasi (WA &amp; Dept)</option>
+                            {isIssuesMode ? (
+                                <>
+                                    <option value="all">Semua Aktivitas Isu &amp; Sheet</option>
+                                    <option value="sheet_pull_restore">Tarik / Restore Sheet</option>
+                                    <option value="issue_edit_dashboard">Edit Tiket di Dashboard</option>
+                                    <option value="reopen">Tiket Dibuka Kembali (Reopen)</option>
+                                    <option value="deletion">Hapus / Pengajuan Hapus</option>
+                                    <option value="sheet_sync">Koneksi &amp; Sync Penuh Sheet</option>
+                                </>
+                            ) : (
+                                <>
+                                    <option value="all">Semua Tipe Aksi</option>
+                                    <option value="profile_permission">Perubahan Izin / Profil</option>
+                                    <option value="password">Reset Password</option>
+                                    <option value="created">User Baru Dibuat</option>
+                                    <option value="archive">Di-Archive (Soft Delete)</option>
+                                    <option value="restore">Dipulihkan</option>
+                                    <option value="sheet_sync">Sync Spreadsheet Karyawan</option>
+                                    <option value="config">Konfigurasi (WA &amp; Dept)</option>
+                                </>
+                            )}
                         </select>
 
                         <button
                             type="button"
                             onClick={() => {
                                 fetchLogs(timeFilter);
-                                reconcileFromSheet(true);
+                                if (isIssuesMode) {
+                                    fetchIssueSpreadsheets();
+                                } else {
+                                    reconcileFromSheet(true);
+                                }
                             }}
                             disabled={loading}
                             title="Segarkan Log Audit"
@@ -1624,7 +1709,7 @@ export function AuditTrailTab() {
                 );
             })()}
 
-            {isManageSheetsOpen && (
+            {isIssuesMode && isManageSheetsOpen && (
                 <Suspense fallback={null}>
                     <YearlySpreadsheetManagerModal
                         open={isManageSheetsOpen}
@@ -1646,7 +1731,7 @@ export function AuditTrailTab() {
                 </Suspense>
             )}
 
-            {pullSheetYear !== null && (
+            {isIssuesMode && pullSheetYear !== null && (
                 <Suspense fallback={null}>
                     <PullIssueSheetEditsModal
                         open={pullSheetYear !== null}
