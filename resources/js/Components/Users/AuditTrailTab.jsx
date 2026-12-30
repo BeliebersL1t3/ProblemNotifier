@@ -1,12 +1,13 @@
 import React, { useState, useEffect, useMemo } from 'react';
 import axios from 'axios';
 import { 
-    Shield, Clock, User, AlertCircle, RefreshCw, ChevronDown, ChevronRight, 
+    Shield, Clock, User, AlertCircle, RefreshCw, ChevronRight, Eye, 
     Activity, FileSpreadsheet, ExternalLink, CheckCircle2, Search, Filter, 
     Calendar, KeyRound, ShieldAlert, Sliders, ArrowUpRight, ArrowDownRight,
     Database, Layers, MessageSquare, Building2, Tag
 } from 'lucide-react';
-import { AuditDiffViewer, extractDifferences } from './AuditDiffViewer';
+import { extractDifferences } from './AuditDiffViewer';
+import { AuditDetailModal } from './AuditDetailModal';
 import { useLanguage } from '@/context/LanguageContext';
 import { useLeanTheme } from '@/hooks/useLeanTheme';
 import { AuditTrailSkeleton } from '@/Components/CampusFix/SkeletonUI';
@@ -17,7 +18,7 @@ export function AuditTrailTab() {
     const [logs, setLogs] = useState([]);
     const [totalCount, setTotalCount] = useState(0);
     const [loading, setLoading] = useState(false);
-    const [expandedId, setExpandedId] = useState(null);
+    const [selectedLogId, setSelectedLogId] = useState(null);
     const [syncingSheet, setSyncingSheet] = useState(false);
     const [syncNotice, setSyncNotice] = useState(null);
     const [spreadsheetUrl, setSpreadsheetUrl] = useState('');
@@ -1110,7 +1111,6 @@ export function AuditTrailTab() {
                                         if (showDivider) {
                                             currentMonth = logMonth;
                                         }
-                                        const isExpanded = expandedId === log.id;
                                         return (
                                             <React.Fragment key={log.id}>
                                                 {showDivider && (
@@ -1126,7 +1126,10 @@ export function AuditTrailTab() {
                                                         </td>
                                                     </tr>
                                                 )}
-                                                <tr className={`transition-colors ${isDark ? 'hover:bg-slate-800/40' : 'hover:bg-slate-50'}`}>
+                                                <tr
+                                                    onClick={() => setSelectedLogId(log.id)}
+                                                    className={`transition-colors cursor-pointer ${isDark ? 'hover:bg-slate-800/50' : 'hover:bg-slate-50'}`}
+                                                >
                                                     <td className={`py-3.5 px-4 font-mono text-[11px] whitespace-nowrap ${isDark ? 'text-slate-400' : 'text-slate-500'}`}>
                                                         <div className="flex items-center gap-1.5">
                                                             <Clock className={`h-3.5 w-3.5 ${isDark ? 'text-emerald-400' : 'text-emerald-600'}`} />
@@ -1150,45 +1153,24 @@ export function AuditTrailTab() {
                                                     {log.ip_address || '-'}
                                                 </td>
                                                 <td className="py-3.5 px-4 text-right">
-                                                    {log.changes ? (
-                                                        <button
-                                                            type="button"
-                                                            onClick={() => setExpandedId(isExpanded ? null : log.id)}
-                                                            className={`inline-flex items-center gap-1 px-2.5 py-1 rounded-lg text-xs font-semibold border transition-colors duration-150 cursor-pointer ${
-                                                                isDark
-                                                                    ? 'bg-slate-950 hover:bg-slate-800 text-emerald-300 border-slate-700'
-                                                                    : 'bg-slate-50 hover:bg-emerald-50 text-emerald-700 border-slate-300 hover:border-emerald-300'
-                                                            }`}
-                                                        >
-                                                            <span>{isExpanded ? 'Tutup' : 'Lihat Diff'}</span>
-                                                            {isExpanded ? <ChevronDown className="h-3.5 w-3.5" /> : <ChevronRight className="h-3.5 w-3.5" />}
-                                                        </button>
-                                                    ) : (
-                                                        <span className="text-slate-400 text-[11px]">-</span>
-                                                    )}
+                                                    <button
+                                                        type="button"
+                                                        onClick={(e) => {
+                                                            e.stopPropagation();
+                                                            setSelectedLogId(log.id);
+                                                        }}
+                                                        className={`inline-flex items-center gap-1.5 px-2.5 py-1 rounded-lg text-xs font-semibold border transition-colors duration-150 cursor-pointer ${
+                                                            isDark
+                                                                ? 'bg-slate-950 hover:bg-slate-800 text-emerald-300 border-slate-700'
+                                                                : 'bg-slate-50 hover:bg-emerald-50 text-emerald-700 border-slate-300 hover:border-emerald-300'
+                                                        }`}
+                                                    >
+                                                        <Eye className="h-3.5 w-3.5" />
+                                                        <span>Lihat Detail</span>
+                                                        <ChevronRight className="h-3.5 w-3.5" />
+                                                    </button>
                                                 </td>
                                             </tr>
-
-                                            {/* Expandable diff row */}
-                                            {isExpanded && log.changes && (
-                                                <tr className={`border-b ${isDark ? 'bg-slate-950/80 border-slate-800' : 'bg-slate-50 border-slate-200'}`}>
-                                                    <td colSpan={6} className="p-4 sm:p-5">
-                                                        <div className={`rounded-xl border p-4 space-y-2 ${
-                                                            isDark ? 'border-slate-800 bg-slate-900/90' : 'border-slate-200 bg-white'
-                                                        }`}>
-                                                            <div className={`flex items-center justify-between pb-2 border-b ${isDark ? 'border-slate-800' : 'border-slate-200'}`}>
-                                                                <span className={`text-xs font-bold ${isDark ? 'text-white' : 'text-slate-900'}`}>
-                                                                    Detail Komparasi Perubahan Akun: {log.target_user_name}
-                                                                </span>
-                                                                <span className={`text-[11px] ${isDark ? 'text-slate-400' : 'text-slate-500'}`}>
-                                                                    Dicatat oleh {log.admin_name} ({formatDate(log.created_at)})
-                                                                </span>
-                                                            </div>
-                                                            <AuditDiffViewer log={log} />
-                                                        </div>
-                                                    </td>
-                                                </tr>
-                                            )}
                                         </React.Fragment>
                                     );
                                 });
@@ -1202,7 +1184,6 @@ export function AuditTrailTab() {
                         {(() => {
                             let mobileCurrentMonth = null;
                             return filteredLogs.map(log => {
-                                const isExpanded = expandedId === log.id;
                                 const logMonth = getMonthLabel(log.created_at);
                                 const showDivider = logMonth && logMonth !== mobileCurrentMonth;
                                 if (showDivider) {
@@ -1220,9 +1201,12 @@ export function AuditTrailTab() {
                                                 <div className={`flex-1 h-px ${isDark ? 'bg-slate-800' : 'bg-slate-200'}`} />
                                             </div>
                                         )}
-                                        <div 
-                                            className={`rounded-2xl border p-4 space-y-2.5 shadow-sm ${
-                                                isDark ? 'border-slate-800 bg-slate-900/90' : 'border-slate-200 bg-white/95'
+                                        <div
+                                            onClick={() => setSelectedLogId(log.id)}
+                                            className={`rounded-2xl border p-4 space-y-2.5 shadow-sm cursor-pointer transition-colors ${
+                                                isDark
+                                                    ? 'border-slate-800 bg-slate-900/90 hover:bg-slate-800/70'
+                                                    : 'border-slate-200 bg-white/95 hover:bg-slate-50'
                                             }`}
                                         >
                                             <div className="flex items-start justify-between gap-2">
@@ -1250,27 +1234,25 @@ export function AuditTrailTab() {
                                                 </div>
                                             </div>
 
-                                            {/* Diff toggle */}
-                                            {log.changes && (
-                                                <div className={`pt-1 border-t ${isDark ? 'border-slate-800' : 'border-slate-200'}`}>
-                                                    <button
-                                                        type="button"
-                                                        onClick={() => setExpandedId(isExpanded ? null : log.id)}
-                                                        className={`w-full flex items-center justify-between text-xs font-semibold py-1 cursor-pointer ${
-                                                            isDark ? 'text-emerald-400 hover:text-emerald-300' : 'text-emerald-700 hover:text-emerald-800'
-                                                        }`}
-                                                    >
-                                                        <span>{isExpanded ? 'Sembunyikan Rincian' : 'Lihat Rincian Perubahan'}</span>
-                                                        {isExpanded ? <ChevronDown className="h-4 w-4" /> : <ChevronRight className="h-4 w-4" />}
-                                                    </button>
-
-                                                    {isExpanded && (
-                                                        <div className={`mt-2 pt-2 border-t animate-in fade-in duration-200 ${isDark ? 'border-slate-800' : 'border-slate-200'}`}>
-                                                            <AuditDiffViewer log={log} />
-                                                        </div>
-                                                    )}
-                                                </div>
-                                            )}
+                                            {/* Detail popup trigger */}
+                                            <div className={`pt-1.5 border-t ${isDark ? 'border-slate-800' : 'border-slate-200'}`}>
+                                                <button
+                                                    type="button"
+                                                    onClick={(e) => {
+                                                        e.stopPropagation();
+                                                        setSelectedLogId(log.id);
+                                                    }}
+                                                    className={`w-full flex items-center justify-between text-xs font-semibold py-1 cursor-pointer ${
+                                                        isDark ? 'text-emerald-400 hover:text-emerald-300' : 'text-emerald-700 hover:text-emerald-800'
+                                                    }`}
+                                                >
+                                                    <span className="inline-flex items-center gap-1.5">
+                                                        <Eye className="h-3.5 w-3.5" />
+                                                        <span>Lihat Detail Perubahan</span>
+                                                    </span>
+                                                    <ChevronRight className="h-4 w-4" />
+                                                </button>
+                                            </div>
                                         </div>
                                     </React.Fragment>
                                 );
@@ -1279,6 +1261,37 @@ export function AuditTrailTab() {
                     </div>
                 </div>
             )}
+
+            {(() => {
+                const selectedLogIndex = selectedLogId
+                    ? filteredLogs.findIndex((l) => l.id === selectedLogId)
+                    : -1;
+                const selectedLog = selectedLogIndex >= 0 ? filteredLogs[selectedLogIndex] : null;
+                return (
+                    <AuditDetailModal
+                        open={Boolean(selectedLog)}
+                        onOpenChange={(isOpen) => {
+                            if (!isOpen) setSelectedLogId(null);
+                        }}
+                        log={selectedLog}
+                        actionBadge={selectedLog ? getActionBadge(selectedLog) : null}
+                        targetName={selectedLog ? getDisplayTargetName(selectedLog) : ''}
+                        formattedDate={selectedLog ? formatDate(selectedLog.created_at) : ''}
+                        currentIndex={selectedLogIndex}
+                        totalCount={filteredLogs.length}
+                        onPrev={() => {
+                            if (selectedLogIndex > 0) {
+                                setSelectedLogId(filteredLogs[selectedLogIndex - 1].id);
+                            }
+                        }}
+                        onNext={() => {
+                            if (selectedLogIndex >= 0 && selectedLogIndex < filteredLogs.length - 1) {
+                                setSelectedLogId(filteredLogs[selectedLogIndex + 1].id);
+                            }
+                        }}
+                    />
+                );
+            })()}
         </div>
     );
 }
