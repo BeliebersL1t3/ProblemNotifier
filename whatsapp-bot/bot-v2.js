@@ -77,6 +77,7 @@ const BOT_PORT = (() => {
     return Number.isInteger(p) && p > 0 && p <= 65535 ? p : 3000;
 })();
 const ANNOUNCE_NUMBER_CHANGE = String(readEnvVar(['BOT_ANNOUNCE_NUMBER_CHANGE']) || 'false').trim().toLowerCase() === 'true';
+const AUTO_DISCOVER_GROUPS = String(readEnvVar(['BOT_AUTO_DISCOVER_GROUPS']) || 'false').trim().toLowerCase() === 'true';
 
 if (!BOT_API_KEY) {
     console.warn('[Security Warning] BOT_API_KEY is not set in .env! Endpoint sensitif akan menolak akses dan sinkronisasi CSRF Laravel dapat gagal.');
@@ -531,9 +532,33 @@ process.on('uncaughtException', (err) => {
     console.error('[Process UncaughtException]', err);
 });
 
+function matchesDepartmentSubject(lowerSubject, dept) {
+    const deptKey = String(dept.key || '').trim().toLowerCase();
+    const deptName = String(dept.name || '').trim().toLowerCase();
+    const deptCode = String(dept.code || '').trim().toLowerCase();
+
+    if (!lowerSubject) return false;
+    if (lowerSubject === deptKey || lowerSubject === deptName || lowerSubject === deptCode) {
+        return true;
+    }
+
+    const escapeRegex = (s) => s.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+    const candidates = [deptKey, deptName, deptCode].filter(Boolean);
+    for (const token of candidates) {
+        const boundaryRegex = new RegExp(`(?:^|[^a-z0-9])${escapeRegex(token)}(?:$|[^a-z0-9])`, 'i');
+        if (boundaryRegex.test(lowerSubject)) {
+            return true;
+        }
+    }
+    return false;
+}
+
 // ─── Group Auto-Discovery & Number Migration Helpers ──────────────────────────
 async function syncCommunityGroups(sock) {
     try {
+        const configuredGroupIds = new Set(
+            [botConfig.generalGroupId, ...Object.values(botConfig.departmentGroups || {})].filter(Boolean)
+        );
         const allGroups = await sock.groupFetchAllParticipating();
         const groupList = Object.values(allGroups);
         const matched = [];
@@ -541,9 +566,10 @@ async function syncCommunityGroups(sock) {
         for (const group of groupList) {
             const subject = (group.subject || '').trim();
             const lowerSubject = subject.toLowerCase();
+            const isConfigured = configuredGroupIds.has(group.id);
 
-            // Auto-index participants LIDs <-> Phone numbers
-            if (Array.isArray(group.participants)) {
+            // Only index participant LIDs for explicitly configured groups unless auto-discovery is enabled
+            if ((AUTO_DISCOVER_GROUPS || isConfigured) && Array.isArray(group.participants)) {
                 for (const p of group.participants) {
                     const pPhone = String(p.id || '').replace(/[^0-9]/g, '');
                     const pLid = p.lid ? String(p.lid).replace(/[^0-9]/g, '') : null;
@@ -554,44 +580,46 @@ async function syncCommunityGroups(sock) {
                 }
             }
 
-            // 1. Broadcast / General Group
+            if (!AUTO_DISCOVER_GROUPS) {
+                if (isConfigured) {
+                    matched.push(`Configured: "${subject}"`);
+                }
+                continue;
+            }
+
+            // 1. Broadcast / General Group (never overwrite an already-configured group ID)
             if (
-                lowerSubject === 'issue broadcast' ||
-                lowerSubject.includes('issue broadcast') ||
-                lowerSubject.includes('broadcast') ||
-                lowerSubject === 'general' ||
-                lowerSubject.includes('pengumuman') ||
-                lowerSubject === 'telunas resort issue report'
+                !botConfig.generalGroupId && (
+                    lowerSubject === 'issue broadcast' ||
+                    lowerSubject.includes('issue broadcast') ||
+                    lowerSubject === 'general' ||
+                    lowerSubject === 'telunas resort issue report'
+                )
             ) {
                 botConfig.generalGroupId = group.id;
+                configuredGroupIds.add(group.id);
                 matched.push(`Broadcast: "${subject}"`);
                 continue;
             }
 
-            // 2. Official Department Groups
-            let matchedDept = false;
+            // 2. Official Department Groups (strict word-boundary match; never overwrite existing IDs)
             for (const dept of OFFICIAL_DEPARTMENTS) {
-                const deptKey = dept.key.toLowerCase();
-                const deptName = dept.name.toLowerCase();
-                const deptCode = dept.code.toLowerCase();
-                if (
-                    lowerSubject === deptKey ||
-                    lowerSubject === deptName ||
-                    lowerSubject === deptCode ||
-                    lowerSubject.includes(deptKey) ||
-                    lowerSubject.includes(deptName)
-                ) {
+                if (botConfig.departmentGroups[dept.key]) {
+                    continue;
+                }
+                if (matchesDepartmentSubject(lowerSubject, dept)) {
                     botConfig.departmentGroups[dept.key] = group.id;
+                    configuredGroupIds.add(group.id);
                     matched.push(`${dept.name}: "${subject}"`);
-                    matchedDept = true;
                     break;
                 }
             }
-            if (matchedDept) continue;
         }
 
         saveDeviceMappings();
-        saveConfig();
+        if (AUTO_DISCOVER_GROUPS) {
+            saveConfig();
+        }
         return { success: true, count: matched.length, summary: matched.join('\n') };
     } catch (err) {
         console.error('[Group Sync Error]', err.message);

@@ -118,6 +118,8 @@ BOT_API_KEY=<string-acak-panjang>
 BOT_PORT=3000
 # Biarkan false agar saat pairing awal / ganti nomor tidak otomatis broadcast ke seluruh grup Telunas
 BOT_ANNOUNCE_NUMBER_CHANGE=false
+# Biarkan false agar bot hanya mengirim ke ID grup resmi yang tertulis di whatsapp-bot/config.json
+BOT_AUTO_DISCOVER_GROUPS=false
 # Opsional bila bot perlu memanggil Laravel lewat HTTP lokal
 # BASE_URL=http://127.0.0.1
 
