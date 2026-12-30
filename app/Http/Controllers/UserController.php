@@ -1194,8 +1194,24 @@ class UserController extends Controller
                     'BATCH_USERS_SYNCED_FROM_SHEET',
                     'EMPLOYEES_EXPORTED_TO_SHEET',
                 ]);
+            } elseif ($action === 'issues') {
+                $query->whereIn('action', [
+                    'ISSUE_UPDATED',
+                    'ISSUE_REOPENED',
+                    'ISSUE_DELETED',
+                    'ISSUE_DELETE_REQUESTED',
+                    'ISSUE_DELETE_REQUEST_REJECTED',
+                ]);
             } elseif ($action === 'operations') {
-                $query->whereIn('action', ['ISSUE_DELETED', 'ISSUE_REOPENED', 'SPREADSHEET_CONNECTED', 'SHEETS_FULL_SYNC']);
+                $query->whereIn('action', [
+                    'ISSUE_UPDATED',
+                    'ISSUE_DELETED',
+                    'ISSUE_REOPENED',
+                    'ISSUE_DELETE_REQUESTED',
+                    'ISSUE_DELETE_REQUEST_REJECTED',
+                    'SPREADSHEET_CONNECTED',
+                    'SHEETS_FULL_SYNC',
+                ]);
             }
         }
 

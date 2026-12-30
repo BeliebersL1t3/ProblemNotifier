@@ -1,4 +1,5 @@
 import React, { useMemo, useState, useEffect, useCallback, useRef, lazy, Suspense } from 'react';
+import { createPortal } from 'react-dom';
 import {
     ResponsiveContainer,
     BarChart,
@@ -66,6 +67,7 @@ import {
     PlusCircle,
     ChevronRight,
     ArrowRightLeft,
+    DownloadCloud,
 } from 'lucide-react';
 import axios from 'axios';
 import { getEtaBadgeInfo, formatEtaDisplayWib } from '@/Components/CampusFix/EtaPickerField';
@@ -75,6 +77,11 @@ import { formatDepartmentDisplay } from '@/constants/staff';
 
 const ExportPdfModal = lazy(() =>
     import('@/Components/CampusFix/ExportPdfModal').then((m) => ({ default: m.ExportPdfModal }))
+);
+const PullIssueSheetEditsModal = lazy(() =>
+    import('@/Components/CampusFix/PullIssueSheetEditsModal').then((m) => ({
+        default: m.PullIssueSheetEditsModal,
+    }))
 );
 
 const DEPARTMENT_COLORS = {
@@ -746,6 +753,7 @@ export function LeanAnalyticsView({
     const [perfModalAgeFilter, setPerfModalAgeFilter] = useState('all'); // 'all' | 'overdue_eta' | 'over_7d' | 'over_3d'
     const [isDownloadingPdf, setIsDownloadingPdf] = useState(false);
     const [isExportPdfModalOpen, setIsExportPdfModalOpen] = useState(false);
+    const [pullSheetYear, setPullSheetYear] = useState(null);
     const [nowMs, setNowMs] = useState(() => Date.now());
 
     // 6. Yearly Spreadsheets Management State
@@ -2194,6 +2202,31 @@ export function LeanAnalyticsView({
                                     >
                                         <Settings className="w-4 h-4 shrink-0" />
                                         <span className="truncate">{isEn ? 'Manage Sheets' : 'Kelola Sheet'}</span>
+                                    </button>
+
+                                    {/* Tombol Tarik Edit Aman dari Sheet Isu (Khusus Admin - Opsi 1) */}
+                                    <button
+                                        type="button"
+                                        onClick={() =>
+                                            setPullSheetYear(
+                                                selectedYear !== 'all'
+                                                    ? Number(selectedYear)
+                                                    : new Date().getFullYear()
+                                            )
+                                        }
+                                        className={`w-full lg:w-auto inline-flex items-center justify-center gap-1.5 px-3 py-2.5 lg:px-3.5 lg:py-2 rounded-xl text-xs font-semibold border shadow-sm transition-colors duration-150 cursor-pointer ${
+                                            isDark
+                                                ? 'bg-slate-800 hover:bg-slate-700 text-sky-300 border-slate-700'
+                                                : 'bg-white hover:bg-sky-50 text-sky-700 border-sky-200'
+                                        }`}
+                                        title={
+                                            isEn
+                                                ? 'Preview and pull safe text edits from Issues Google Sheet'
+                                                : 'Pratinjau & tarik perubahan teks aman dari Google Sheet Isu'
+                                        }
+                                    >
+                                        <DownloadCloud className="w-4 h-4 shrink-0" />
+                                        <span className="truncate">{isEn ? 'Pull Sheet Edits' : 'Tarik Edit Sheet'}</span>
                                     </button>
                                 </>
                             )}
@@ -4804,17 +4837,25 @@ export function LeanAnalyticsView({
             )}
 
             {/* YEARLY GOOGLE SPREADSHEET MANAGER MODAL (KHUSUS ADMIN) */}
-            {isAdmin && isSpreadsheetModalOpen && (
-                <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/60 backdrop-blur-sm animate-in fade-in duration-200">
+            {isAdmin && isSpreadsheetModalOpen && typeof document !== 'undefined' && createPortal(
+                <div
+                    className="fixed inset-0 z-[70] flex items-center justify-center p-3 sm:p-4 bg-black/60 backdrop-blur-sm animate-in fade-in duration-200"
+                    onClick={() => setIsSpreadsheetModalOpen(false)}
+                >
                     <div
-                        className={`border rounded-2xl max-w-2xl w-full p-5 max-h-[90vh] flex flex-col shadow-2xl overflow-hidden ${
+                        className={`border rounded-2xl max-w-2xl w-full max-h-[88vh] flex flex-col shadow-2xl overflow-hidden ${
                             isDark ? 'bg-slate-900 border-slate-700/80 text-white' : 'bg-white border-slate-200 text-slate-900'
                         }`}
+                        onClick={(e) => e.stopPropagation()}
                     >
                         {/* Header */}
-                        <div className="flex items-center justify-between pb-3.5 border-b border-slate-700/60 shrink-0">
+                        <div className={`flex items-center justify-between px-5 py-4 border-b shrink-0 ${
+                            isDark ? 'border-slate-700/70' : 'border-slate-200'
+                        }`}>
                             <div className="flex items-center gap-2.5">
-                                <div className="w-8 h-8 rounded-xl bg-emerald-500/20 text-emerald-400 flex items-center justify-center shrink-0">
+                                <div className={`w-8 h-8 rounded-xl flex items-center justify-center shrink-0 ${
+                                    isDark ? 'bg-emerald-500/20 text-emerald-400' : 'bg-emerald-100 text-emerald-700'
+                                }`}>
                                     <FileSpreadsheet className="w-4 h-4" />
                                 </div>
                                 <div>
@@ -4831,7 +4872,7 @@ export function LeanAnalyticsView({
                             <button
                                 type="button"
                                 onClick={() => setIsSpreadsheetModalOpen(false)}
-                                className={`p-1.5 rounded-lg transition-colors ${
+                                className={`p-1.5 rounded-lg transition-colors cursor-pointer ${
                                     isDark ? 'text-slate-400 hover:text-white hover:bg-slate-800' : 'text-slate-500 hover:text-slate-900 hover:bg-slate-100'
                                 }`}
                             >
@@ -4840,7 +4881,7 @@ export function LeanAnalyticsView({
                         </div>
 
                         {/* Modal Body (Scrollable) */}
-                        <div className="py-4 overflow-y-auto space-y-4 flex-1 text-xs pr-1">
+                        <div className="px-5 py-4 overflow-y-auto min-h-0 space-y-4 flex-1 text-xs">
                             {/* Alert Message if any */}
                             {sheetConnectMessage && (
                                 <div
@@ -4869,18 +4910,18 @@ export function LeanAnalyticsView({
                                     isDark ? 'bg-slate-800/60 border-slate-700/70' : 'bg-slate-50 border-slate-200'
                                 }`}
                             >
-                                <div className="flex items-center gap-1.5 font-bold text-emerald-400">
+                                <div className={`flex items-center gap-1.5 font-bold ${isDark ? 'text-emerald-400' : 'text-emerald-700'}`}>
                                     <Info className="w-3.5 h-3.5" />
                                     <span>{isEn ? 'How to Add a Yearly Spreadsheet:' : 'Panduan Menghubungkan Spreadsheet Baru:'}</span>
                                 </div>
                                 <ol className="list-decimal list-inside space-y-1.5 text-[11px] leading-relaxed opacity-90">
                                     <li>
                                         {isEn ? 'Create a new Google Sheet in your personal Google Drive (e.g. named ' : 'Buat file Google Sheet baru di Google Drive Anda (contoh: '}
-                                        <span className="font-semibold text-emerald-300">Telunas Issue Tracker - 2025</span>).
+                                        <span className={`font-semibold ${isDark ? 'text-emerald-300' : 'text-emerald-700'}`}>Telunas Issue Tracker - 2025</span>).
                                     </li>
                                     <li>
                                         {isEn ? "Click 'Share' on your Google Sheet and invite this Service Account bot as " : "Klik tombol 'Share' (Bagikan) dan tambahkan bot Service Account ini sebagai "}
-                                        <span className="font-bold underline text-amber-300">Editor</span>:
+                                        <span className={`font-bold underline ${isDark ? 'text-amber-300' : 'text-amber-700'}`}>Editor</span>:
                                     </li>
                                 </ol>
 
@@ -5165,23 +5206,39 @@ export function LeanAnalyticsView({
                                                     <span className={`text-[10px] ${isDark ? 'text-slate-400' : 'text-slate-500'}`}>
                                                         12 {isEn ? 'monthly tabs ready' : 'tab bulanan siap'}
                                                         {info.synced_issues_count !== undefined && (
-                                                            <span className="ml-1 text-emerald-400 font-semibold">
+                                                            <span className={`ml-1 font-semibold ${isDark ? 'text-emerald-400' : 'text-emerald-700'}`}>
                                                                 ({info.synced_issues_count} {isEn ? 'issues synced' : 'tiket disinkronkan'})
                                                             </span>
                                                         )}
                                                     </span>
                                                 </div>
-                                                <div className="text-[10px] font-mono text-slate-400 truncate max-w-md">
+                                                <div className={`text-[10px] font-mono truncate max-w-md ${isDark ? 'text-slate-400' : 'text-slate-500'}`}>
                                                     ID: {info.spreadsheet_id}
                                                 </div>
                                             </div>
 
                                             <div className="flex items-center gap-2 self-end sm:self-center">
+                                                <button
+                                                    type="button"
+                                                    onClick={() => {
+                                                        setIsSpreadsheetModalOpen(false);
+                                                        setPullSheetYear(Number(year));
+                                                    }}
+                                                    className={`inline-flex items-center gap-1 px-3 py-1.5 rounded-lg border font-semibold text-xs transition-colors duration-150 cursor-pointer ${
+                                                        isDark
+                                                            ? 'bg-sky-500/15 hover:bg-sky-500/25 border-sky-500/40 text-sky-300'
+                                                            : 'bg-sky-50 hover:bg-sky-100 border-sky-300 text-sky-700'
+                                                    }`}
+                                                    title={isEn ? `Preview safe text edits from ${year} Sheet` : `Tinjau perubahan teks aman dari Sheet ${year}`}
+                                                >
+                                                    <DownloadCloud className="w-3 h-3" />
+                                                    <span>{isEn ? 'Pull Edits' : 'Tarik Edit'}</span>
+                                                </button>
                                                 <a
                                                     href={info.url}
                                                     target="_blank"
                                                     rel="noopener noreferrer"
-                                                    className="inline-flex items-center gap-1 px-3 py-1.5 rounded-lg bg-emerald-600 hover:bg-emerald-500 text-white font-semibold text-xs transition-colors duration-150"
+                                                    className="inline-flex items-center gap-1 px-3 py-1.5 rounded-lg bg-emerald-600 hover:bg-emerald-500 text-white keep-white font-semibold text-xs transition-colors duration-150"
                                                 >
                                                     <span>{isEn ? 'Open Sheet' : 'Buka Sheet'}</span>
                                                     <ExternalLink className="w-3 h-3" />
@@ -5194,11 +5251,13 @@ export function LeanAnalyticsView({
                         </div>
 
                         {/* Footer */}
-                        <div className="pt-3 border-t border-slate-700/60 flex justify-end shrink-0">
+                        <div className={`px-5 py-3.5 border-t flex justify-end shrink-0 ${
+                            isDark ? 'border-slate-700/70' : 'border-slate-200'
+                        }`}>
                             <button
                                 type="button"
                                 onClick={() => setIsSpreadsheetModalOpen(false)}
-                                className={`px-4 py-2 rounded-xl text-xs font-semibold transition-colors duration-150 ${
+                                className={`px-4 py-2 rounded-xl text-xs font-semibold transition-colors duration-150 cursor-pointer ${
                                     isDark ? 'bg-slate-800 hover:bg-slate-700 text-white' : 'bg-slate-200 hover:bg-slate-300 text-slate-800'
                                 }`}
                             >
@@ -5206,7 +5265,29 @@ export function LeanAnalyticsView({
                             </button>
                         </div>
                     </div>
-                </div>
+                </div>,
+                document.body
+            )}
+
+            {/* PULL SAFE EDITS FROM ISSUES GOOGLE SHEET MODAL (OPTION 1 - ADMIN ONLY) */}
+            {isAdmin && pullSheetYear !== null && (
+                <Suspense fallback={null}>
+                    <PullIssueSheetEditsModal
+                        open={pullSheetYear !== null}
+                        onOpenChange={(isOpen) => {
+                            if (!isOpen) setPullSheetYear(null);
+                        }}
+                        year={pullSheetYear}
+                        availableYears={
+                            Object.keys(yearlySpreadsheets || {}).length > 0
+                                ? Object.keys(yearlySpreadsheets)
+                                : availableYears
+                        }
+                        onYearChange={(nextYear) => setPullSheetYear(nextYear)}
+                        isDark={isDark}
+                        lang={lang}
+                    />
+                </Suspense>
             )}
 
             {/* OFFICIAL TELUNAS LANDSCAPE PDF EXPORT MODAL WITH LIVE PREVIEW */}

@@ -1216,6 +1216,28 @@ class LeanController extends Controller
         }
 
         $editedIssue = $lockedIssue->fresh();
+        try {
+            $issueCode = self::formatIssueCode($editedIssue);
+            UserAuditLog::record(
+                $user,
+                null,
+                'ISSUE_UPDATED',
+                [
+                    'issue_id'    => $editedIssue->id,
+                    'issue_code'  => $issueCode,
+                    'title'       => $editedIssue->title,
+                    'location'    => $editedIssue->location,
+                    'edit_number' => $newEditCount,
+                    'changes'     => $changes,
+                ],
+                null,
+                null,
+                "#{$issueCode} — {$editedIssue->title}"
+            );
+        } catch (\Throwable $e) {
+            Log::warning("Failed recording ISSUE_UPDATED audit log for issue #{$editedIssue->id}: " . $e->getMessage());
+        }
+
         dispatch(function () use ($editedIssue, $actorName, $actorDept, $newEditCount, $changes, $imageChanged) {
             try {
                 $this->notifyGroupsEdited($editedIssue, $actorName, $actorDept, $newEditCount, $changes, $imageChanged);
@@ -3358,6 +3380,55 @@ class LeanController extends Controller
         }
 
         return response()->json($result, $result['success'] ? 200 : 422);
+    }
+
+    /**
+     * Manual trigger to preview (dry_run=true) or apply (dry_run=false) safe text-only edits
+     * from a connected yearly Google Spreadsheet into LeanIssue records (Admin only, Option 1).
+     */
+    public function pullSpreadsheetEdits(Request $request)
+    {
+        $authUser = $request->user();
+        if (!$authUser || !$authUser->isAdmin()) {
+            return response()->json([
+                'success' => false,
+                'message' => 'Hanya Administrator yang dapat menarik perubahan dari Google Spreadsheet.',
+            ], 403);
+        }
+
+        $validated = $request->validate([
+            'year'        => 'required|integer|min:2020|max:2100',
+            'dry_run'     => 'nullable|boolean',
+            'issue_ids'   => 'nullable|array',
+            'issue_ids.*' => 'integer',
+        ]);
+
+        $year = (int) $validated['year'];
+        $dryRun = $request->has('dry_run') ? $request->boolean('dry_run') : true;
+        $issueIds = isset($validated['issue_ids']) ? array_map('intval', $validated['issue_ids']) : null;
+
+        $service = app(\App\Services\LeanSheetDirectService::class);
+
+        if ($dryRun) {
+            $result = $service->pullSafeEditsFromSheet($year, true, $authUser);
+            return response()->json($result, !empty($result['success']) ? 200 : 422);
+        }
+
+        $lock = Cache::lock("lean_sheets_pull_{$year}", 60);
+        if (!$lock->get()) {
+            return response()->json([
+                'success' => false,
+                'message' => 'Proses tarik perubahan dari Sheet sedang berjalan. Mohon tunggu sebentar.',
+            ], 409);
+        }
+
+        try {
+            $result = $service->pullSafeEditsFromSheet($year, false, $authUser, $issueIds);
+        } finally {
+            $lock->release();
+        }
+
+        return response()->json($result, !empty($result['success']) ? 200 : 422);
     }
 
     /**

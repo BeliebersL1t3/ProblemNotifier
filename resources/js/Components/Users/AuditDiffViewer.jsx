@@ -2,7 +2,8 @@ import React, { useState } from 'react';
 import { 
     ArrowRight, User, Mail, Phone, Shield, Building2, Sliders, 
     KeyRound, CheckCircle2, XCircle, Code, Info,
-    RotateCcw, Trash2, Eye, EyeOff, FileSpreadsheet
+    RotateCcw, Trash2, Eye, EyeOff, FileSpreadsheet,
+    MessageSquare, Plus, Tag, Lock
 } from 'lucide-react';
 import { useLeanTheme } from '@/hooks/useLeanTheme';
 
@@ -767,6 +768,33 @@ export function AuditDiffViewer({ log }) {
         );
     }
 
+    const renderRawJsonToggle = () => (
+        <>
+            <div className="pt-1 text-right">
+                <button
+                    type="button"
+                    onClick={() => setShowRaw(!showRaw)}
+                    className={`inline-flex items-center gap-1 text-[10px] transition-colors cursor-pointer ${
+                        isDark ? 'text-slate-400 hover:text-emerald-300' : 'text-slate-500 hover:text-emerald-700'
+                    }`}
+                >
+                    <Code className="h-3 w-3" />
+                    <span>{showRaw ? 'Sembunyikan JSON Teknis' : 'Lihat Data JSON Mentah'}</span>
+                </button>
+            </div>
+
+            {showRaw && (
+                <div className={`mt-1 p-2.5 rounded-lg border text-[10px] font-mono overflow-x-auto ${
+                    isDark ? 'bg-slate-950 border-slate-800 text-slate-200' : 'bg-slate-900 border-slate-700 text-slate-100'
+                }`}>
+                    <pre className="whitespace-pre-wrap leading-relaxed">
+                        {JSON.stringify(changes, null, 2)}
+                    </pre>
+                </div>
+            )}
+        </>
+    );
+
     if (log.action === 'EMPLOYEES_EXPORTED_TO_SHEET') {
         return (
             <div className={`p-3.5 rounded-xl border text-xs space-y-2 ${
@@ -784,6 +812,777 @@ export function AuditDiffViewer({ log }) {
                         ID Spreadsheet: {changes.spreadsheet_id}
                     </div>
                 )}
+            </div>
+        );
+    }
+
+    // WhatsApp template edits & toggles
+    if (log.action === 'wa_template_updated' || log.action === 'wa_template_toggled') {
+        const hasStatusChange = Boolean(changes.is_enabled && typeof changes.is_enabled === 'object');
+        const hasBodyChange = Boolean(changes.body && typeof changes.body === 'object');
+        const formatWaStatus = (val) => {
+            const active = val === 'aktif' || val === true || val === 1;
+            return active ? (
+                <span className={`inline-flex items-center gap-1 px-2 py-0.5 rounded text-[10px] font-bold border ${
+                    isDark ? 'bg-emerald-500/20 text-emerald-300 border-emerald-500/30' : 'bg-emerald-100 text-emerald-800 border-emerald-200'
+                }`}>
+                    <CheckCircle2 className="h-3 w-3" /> Aktif
+                </span>
+            ) : (
+                <span className={`inline-flex items-center gap-1 px-2 py-0.5 rounded text-[10px] font-bold border ${
+                    isDark ? 'bg-rose-500/20 text-rose-300 border-rose-500/30' : 'bg-rose-100 text-rose-800 border-rose-200'
+                }`}>
+                    <XCircle className="h-3 w-3" /> Nonaktif
+                </span>
+            );
+        };
+
+        return (
+            <div className="space-y-2.5 pt-1">
+                <div className={`p-3 rounded-xl border space-y-3 ${
+                    isDark ? 'bg-slate-950 border-slate-800' : 'bg-white border-slate-200'
+                }`}>
+                    <div className={`flex items-center gap-2 text-xs font-bold ${isDark ? 'text-emerald-300' : 'text-emerald-800'}`}>
+                        <div className={`p-1 rounded-md ${isDark ? 'bg-emerald-500/15 text-emerald-400' : 'bg-emerald-100 text-emerald-700'}`}>
+                            <MessageSquare className="h-3.5 w-3.5" />
+                        </div>
+                        <span>Perubahan Template Pesan WhatsApp</span>
+                    </div>
+
+                    {!hasStatusChange && !hasBodyChange && (
+                        <div className={`p-2.5 rounded-lg border text-xs ${
+                            isDark ? 'bg-slate-900 border-slate-800 text-slate-300' : 'bg-slate-50 border-slate-200 text-slate-600'
+                        }`}>
+                            Template disimpan tanpa perubahan teks maupun status.
+                        </div>
+                    )}
+
+                    {hasStatusChange && (
+                        <div className="space-y-1.5">
+                            <span className={`text-[11px] font-semibold ${isDark ? 'text-slate-300' : 'text-slate-700'}`}>
+                                Status Notifikasi
+                            </span>
+                            <div className="grid grid-cols-1 sm:grid-cols-[1fr_auto_1fr] items-center gap-2">
+                                <div className={`p-2.5 rounded-lg border space-y-1 ${
+                                    isDark ? 'bg-rose-950/20 border-rose-500/20' : 'bg-rose-50 border-rose-200'
+                                }`}>
+                                    <span className={`block text-[9px] font-bold uppercase tracking-wider ${isDark ? 'text-rose-400/80' : 'text-rose-700'}`}>
+                                        Sebelum
+                                    </span>
+                                    {formatWaStatus(changes.is_enabled.from)}
+                                </div>
+                                <div className={`flex justify-center ${isDark ? 'text-emerald-400' : 'text-emerald-600'}`}>
+                                    <ArrowRight className="h-4 w-4 rotate-90 sm:rotate-0" />
+                                </div>
+                                <div className={`p-2.5 rounded-lg border space-y-1 ${
+                                    isDark ? 'bg-emerald-950/20 border-emerald-500/30' : 'bg-emerald-50 border-emerald-200'
+                                }`}>
+                                    <span className={`block text-[9px] font-bold uppercase tracking-wider ${isDark ? 'text-emerald-400/80' : 'text-emerald-700'}`}>
+                                        Sesudah
+                                    </span>
+                                    {formatWaStatus(changes.is_enabled.to)}
+                                </div>
+                            </div>
+                        </div>
+                    )}
+
+                    {hasBodyChange && (
+                        <div className="space-y-1.5">
+                            <span className={`text-[11px] font-semibold ${isDark ? 'text-slate-300' : 'text-slate-700'}`}>
+                                Teks Pesan (Cuplikan Perubahan)
+                            </span>
+                            <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
+                                <div className={`p-3 rounded-lg border space-y-1.5 ${
+                                    isDark ? 'bg-rose-950/20 border-rose-500/25' : 'bg-rose-50/80 border-rose-200'
+                                }`}>
+                                    <span className={`block text-[9px] font-bold uppercase tracking-wider ${isDark ? 'text-rose-400/90' : 'text-rose-700'}`}>
+                                        Sebelum
+                                    </span>
+                                    <p className={`whitespace-pre-wrap break-words font-mono text-[11px] leading-relaxed ${
+                                        isDark ? 'text-rose-100' : 'text-rose-900'
+                                    }`}>
+                                        {changes.body.from || '(Kosong)'}
+                                    </p>
+                                </div>
+                                <div className={`p-3 rounded-lg border space-y-1.5 ${
+                                    isDark ? 'bg-emerald-950/20 border-emerald-500/30' : 'bg-emerald-50/80 border-emerald-200'
+                                }`}>
+                                    <span className={`block text-[9px] font-bold uppercase tracking-wider ${isDark ? 'text-emerald-400/90' : 'text-emerald-700'}`}>
+                                        Sesudah
+                                    </span>
+                                    <p className={`whitespace-pre-wrap break-words font-mono text-[11px] leading-relaxed ${
+                                        isDark ? 'text-emerald-100' : 'text-emerald-900'
+                                    }`}>
+                                        {changes.body.to || '(Kosong)'}
+                                    </p>
+                                </div>
+                            </div>
+                        </div>
+                    )}
+                </div>
+                {renderRawJsonToggle()}
+            </div>
+        );
+    }
+
+    // WhatsApp template reset (single or all)
+    if (log.action === 'wa_template_reset' || log.action === 'wa_templates_reset_all') {
+        const isAll = log.action === 'wa_templates_reset_all';
+        return (
+            <div className="space-y-2 pt-1">
+                <div className={`p-3.5 rounded-xl border text-xs space-y-2 ${
+                    isDark ? 'bg-amber-950/20 border-amber-500/30' : 'bg-amber-50 border-amber-200'
+                }`}>
+                    <div className={`flex items-center gap-2 font-bold ${isDark ? 'text-amber-300' : 'text-amber-800'}`}>
+                        <RotateCcw className="h-4 w-4 shrink-0" />
+                        <span>{isAll ? 'Reset Semua Template Pesan WhatsApp' : 'Reset Template Pesan WhatsApp ke Default'}</span>
+                    </div>
+                    <p className={`text-[11px] leading-relaxed ${isDark ? 'text-amber-100/90' : 'text-amber-900/90'}`}>
+                        {isAll ? (
+                            <>Sebanyak <strong>{changes.reset_count ?? 0} template kustom</strong> telah dikembalikan ke format bawaan sistem.</>
+                        ) : (
+                            <>Template <code className="px-1.5 py-0.5 rounded bg-black/10 font-mono">{changes.key || '-'}</code> dikembalikan ke teks &amp; status bawaan sistem.</>
+                        )}
+                    </p>
+                </div>
+                {renderRawJsonToggle()}
+            </div>
+        );
+    }
+
+    // Department created
+    if (log.action === 'department_created') {
+        const subs = Array.isArray(changes.subdivisions) ? changes.subdivisions : [];
+        return (
+            <div className="space-y-2 pt-1">
+                <div className={`p-3.5 rounded-xl border text-xs space-y-3 ${
+                    isDark ? 'bg-emerald-950/20 border-emerald-500/30' : 'bg-emerald-50/70 border-emerald-200'
+                }`}>
+                    <div className={`flex items-center gap-2 font-bold ${isDark ? 'text-emerald-300' : 'text-emerald-800'}`}>
+                        <Plus className="h-4 w-4 shrink-0" />
+                        <span>Departemen Baru Ditambahkan</span>
+                    </div>
+                    <div className="grid grid-cols-1 sm:grid-cols-3 gap-2 text-[11px]">
+                        <div className={`p-2 rounded-lg border ${isDark ? 'bg-slate-950 border-slate-800' : 'bg-white border-slate-200'}`}>
+                            <span className={`block text-[10px] ${isDark ? 'text-slate-400' : 'text-slate-500'}`}>Nama Sistem</span>
+                            <span className={`font-semibold ${isDark ? 'text-white' : 'text-slate-900'}`}>{changes.name || '-'}</span>
+                        </div>
+                        <div className={`p-2 rounded-lg border ${isDark ? 'bg-slate-950 border-slate-800' : 'bg-white border-slate-200'}`}>
+                            <span className={`block text-[10px] ${isDark ? 'text-slate-400' : 'text-slate-500'}`}>Label Tampilan</span>
+                            <span className={`font-semibold ${isDark ? 'text-emerald-300' : 'text-emerald-800'}`}>{changes.display_label || changes.name || '-'}</span>
+                        </div>
+                        <div className={`p-2 rounded-lg border ${isDark ? 'bg-slate-950 border-slate-800' : 'bg-white border-slate-200'}`}>
+                            <span className={`block text-[10px] ${isDark ? 'text-slate-400' : 'text-slate-500'}`}>Kode Singkat</span>
+                            <span className={`font-mono font-bold ${isDark ? 'text-white' : 'text-slate-900'}`}>{changes.short_code || '-'}</span>
+                        </div>
+                    </div>
+                    {subs.length > 0 && (
+                        <div className="space-y-1">
+                            <span className={`block text-[10px] ${isDark ? 'text-slate-400' : 'text-slate-500'}`}>Subdivisi ({subs.length}):</span>
+                            <div className="flex flex-wrap gap-1.5">
+                                {subs.map((sub, idx) => (
+                                    <span key={idx} className={`px-2 py-0.5 rounded-md text-[10px] font-medium border ${
+                                        isDark ? 'bg-emerald-500/15 text-emerald-300 border-emerald-500/30' : 'bg-white text-emerald-800 border-emerald-200'
+                                    }`}>
+                                        {sub}
+                                    </span>
+                                ))}
+                            </div>
+                        </div>
+                    )}
+                </div>
+                {renderRawJsonToggle()}
+            </div>
+        );
+    }
+
+    // Department updated
+    if (log.action === 'department_updated') {
+        const before = changes.before || {};
+        const after = changes.after || {};
+        const fields = [
+            { key: 'display_label', label: 'Label Tampilan', type: 'text' },
+            { key: 'short_code', label: 'Kode Singkat', type: 'mono' },
+            { key: 'color_bg', label: 'Warna Badge', type: 'color' },
+            { key: 'is_active', label: 'Status Departemen', type: 'status' },
+        ];
+        const changedFields = fields.filter((f) => before[f.key] !== after[f.key]);
+        const beforeSubs = Array.isArray(before.subdivisions) ? before.subdivisions : [];
+        const afterSubs = Array.isArray(after.subdivisions) ? after.subdivisions : [];
+        const subsChanged = JSON.stringify(beforeSubs) !== JSON.stringify(afterSubs);
+        const addedSubs = afterSubs.filter((s) => !beforeSubs.includes(s));
+        const removedSubs = beforeSubs.filter((s) => !afterSubs.includes(s));
+
+        return (
+            <div className="space-y-2.5 pt-1">
+                <div className={`p-3.5 rounded-xl border space-y-3 ${
+                    isDark ? 'bg-slate-950 border-slate-800' : 'bg-white border-slate-200'
+                }`}>
+                    <div className="flex flex-wrap items-center justify-between gap-2">
+                        <div className={`flex items-center gap-2 text-xs font-bold ${isDark ? 'text-sky-300' : 'text-sky-800'}`}>
+                            <div className={`p-1 rounded-md ${isDark ? 'bg-sky-500/15 text-sky-400' : 'bg-sky-100 text-sky-700'}`}>
+                                <Building2 className="h-3.5 w-3.5" />
+                            </div>
+                            <span>Pembaruan Pengaturan Departemen</span>
+                        </div>
+                        {Number(changes.synced_users) > 0 && (
+                            <span className={`px-2 py-0.5 rounded-full text-[10px] font-semibold border ${
+                                isDark ? 'bg-sky-500/15 text-sky-300 border-sky-500/30' : 'bg-sky-50 text-sky-800 border-sky-200'
+                            }`}>
+                                {changes.synced_users} akun staf ikut diperbarui otomatis
+                            </span>
+                        )}
+                    </div>
+
+                    {changedFields.length === 0 && !subsChanged && (
+                        <div className={`p-2.5 rounded-lg border text-xs ${
+                            isDark ? 'bg-slate-900 border-slate-800 text-slate-300' : 'bg-slate-50 border-slate-200 text-slate-600'
+                        }`}>
+                            Disimpan tanpa perubahan nilai pada pengaturan departemen.
+                        </div>
+                    )}
+
+                    {changedFields.map((f) => {
+                        const renderVal = (val) => {
+                            if (f.type === 'color') {
+                                return (
+                                    <span className="inline-flex items-center gap-2 font-mono text-[11px] font-semibold">
+                                        <span
+                                            className="w-3.5 h-3.5 rounded-full border border-black/20 shrink-0"
+                                            style={{ backgroundColor: val || '#607D8B' }}
+                                        />
+                                        <span>{val || '-'}</span>
+                                    </span>
+                                );
+                            }
+                            if (f.type === 'status') {
+                                const active = Boolean(val);
+                                return (
+                                    <span className={`inline-flex items-center gap-1 px-2 py-0.5 rounded text-[10px] font-bold border ${
+                                        active
+                                            ? isDark ? 'bg-emerald-500/20 text-emerald-300 border-emerald-500/30' : 'bg-emerald-100 text-emerald-800 border-emerald-200'
+                                            : isDark ? 'bg-rose-500/20 text-rose-300 border-rose-500/30' : 'bg-rose-100 text-rose-800 border-rose-200'
+                                    }`}>
+                                        {active ? 'Aktif' : 'Nonaktif'}
+                                    </span>
+                                );
+                            }
+                            return (
+                                <span className={`text-[11px] ${f.type === 'mono' ? 'font-mono font-bold' : 'font-semibold'}`}>
+                                    {val || '(Kosong)'}
+                                </span>
+                            );
+                        };
+
+                        return (
+                            <div key={f.key} className="space-y-1">
+                                <span className={`text-[11px] font-semibold ${isDark ? 'text-slate-300' : 'text-slate-700'}`}>
+                                    {f.label}
+                                </span>
+                                <div className="grid grid-cols-1 sm:grid-cols-[1fr_auto_1fr] items-center gap-2">
+                                    <div className={`p-2 rounded-lg border space-y-0.5 ${
+                                        isDark ? 'bg-rose-950/20 border-rose-500/20 text-rose-200' : 'bg-rose-50 border-rose-200 text-rose-900'
+                                    }`}>
+                                        <span className={`block text-[9px] font-bold uppercase tracking-wider ${isDark ? 'text-rose-400/80' : 'text-rose-700'}`}>Sebelum</span>
+                                        {renderVal(before[f.key])}
+                                    </div>
+                                    <div className={`flex justify-center ${isDark ? 'text-emerald-400' : 'text-emerald-600'}`}>
+                                        <ArrowRight className="h-4 w-4 rotate-90 sm:rotate-0" />
+                                    </div>
+                                    <div className={`p-2 rounded-lg border space-y-0.5 ${
+                                        isDark ? 'bg-emerald-950/20 border-emerald-500/30 text-emerald-200' : 'bg-emerald-50 border-emerald-200 text-emerald-900'
+                                    }`}>
+                                        <span className={`block text-[9px] font-bold uppercase tracking-wider ${isDark ? 'text-emerald-400/80' : 'text-emerald-700'}`}>Sesudah</span>
+                                        {renderVal(after[f.key])}
+                                    </div>
+                                </div>
+                            </div>
+                        );
+                    })}
+
+                    {subsChanged && (
+                        <div className="space-y-1.5">
+                            <span className={`text-[11px] font-semibold ${isDark ? 'text-slate-300' : 'text-slate-700'}`}>
+                                Daftar Subdivisi
+                            </span>
+                            <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
+                                <div className={`p-2.5 rounded-lg border space-y-1.5 ${
+                                    isDark ? 'bg-rose-950/20 border-rose-500/20' : 'bg-rose-50 border-rose-200'
+                                }`}>
+                                    <span className={`block text-[9px] font-bold uppercase tracking-wider ${isDark ? 'text-rose-400/80' : 'text-rose-700'}`}>
+                                        Sebelum ({beforeSubs.length})
+                                    </span>
+                                    <div className="flex flex-wrap gap-1">
+                                        {beforeSubs.map((sub, idx) => {
+                                            const removed = removedSubs.includes(sub);
+                                            return (
+                                                <span key={idx} className={`px-2 py-0.5 rounded text-[10px] font-medium border ${
+                                                    removed
+                                                        ? isDark ? 'bg-rose-500/25 text-rose-200 border-rose-400/40 line-through' : 'bg-rose-100 text-rose-800 border-rose-300 line-through'
+                                                        : isDark ? 'bg-slate-900 text-slate-300 border-slate-700' : 'bg-white text-slate-700 border-slate-200'
+                                                }`}>
+                                                    {sub}
+                                                </span>
+                                            );
+                                        })}
+                                    </div>
+                                </div>
+                                <div className={`p-2.5 rounded-lg border space-y-1.5 ${
+                                    isDark ? 'bg-emerald-950/20 border-emerald-500/30' : 'bg-emerald-50 border-emerald-200'
+                                }`}>
+                                    <span className={`block text-[9px] font-bold uppercase tracking-wider ${isDark ? 'text-emerald-400/80' : 'text-emerald-700'}`}>
+                                        Sesudah ({afterSubs.length})
+                                    </span>
+                                    <div className="flex flex-wrap gap-1">
+                                        {afterSubs.map((sub, idx) => {
+                                            const added = addedSubs.includes(sub);
+                                            return (
+                                                <span key={idx} className={`px-2 py-0.5 rounded text-[10px] font-medium border ${
+                                                    added
+                                                        ? isDark ? 'bg-emerald-500/25 text-emerald-200 border-emerald-400/40 font-bold' : 'bg-emerald-100 text-emerald-800 border-emerald-300 font-bold'
+                                                        : isDark ? 'bg-slate-900 text-slate-300 border-slate-700' : 'bg-white text-slate-700 border-slate-200'
+                                                }`}>
+                                                    {added ? `+ ${sub}` : sub}
+                                                </span>
+                                            );
+                                        })}
+                                    </div>
+                                </div>
+                            </div>
+                        </div>
+                    )}
+                </div>
+                {renderRawJsonToggle()}
+            </div>
+        );
+    }
+
+    // Department deleted
+    if (log.action === 'department_deleted') {
+        return (
+            <div className="space-y-2 pt-1">
+                <div className={`p-3.5 rounded-xl border text-xs space-y-2 ${
+                    isDark ? 'bg-rose-950/20 border-rose-500/30' : 'bg-rose-50 border-rose-200'
+                }`}>
+                    <div className={`flex items-center gap-2 font-bold ${isDark ? 'text-rose-300' : 'text-rose-800'}`}>
+                        <Trash2 className="h-4 w-4 shrink-0" />
+                        <span>Departemen Dihapus Permanen</span>
+                    </div>
+                    <p className={`text-[11px] ${isDark ? 'text-rose-100/90' : 'text-rose-900'}`}>
+                        Departemen <strong>{changes.display_label || changes.name || '-'}</strong>{' '}
+                        {changes.name && changes.display_label && changes.name !== changes.display_label && (
+                            <span className="font-mono text-[10px] opacity-80">({changes.name})</span>
+                        )}{' '}
+                        telah dihapus dari katalog sistem.
+                    </p>
+                </div>
+                {renderRawJsonToggle()}
+            </div>
+        );
+    }
+
+    // Subdivision added / renamed / removed
+    if (['subdivision_added', 'subdivision_renamed', 'subdivision_removed'].includes(log.action)) {
+        const isAdded = log.action === 'subdivision_added';
+        const isRenamed = log.action === 'subdivision_renamed';
+        return (
+            <div className="space-y-2 pt-1">
+                <div className={`p-3.5 rounded-xl border text-xs space-y-2.5 ${
+                    isAdded
+                        ? isDark ? 'bg-emerald-950/20 border-emerald-500/30' : 'bg-emerald-50/70 border-emerald-200'
+                        : isRenamed
+                        ? isDark ? 'bg-sky-950/20 border-sky-500/30' : 'bg-sky-50/70 border-sky-200'
+                        : isDark ? 'bg-rose-950/20 border-rose-500/30' : 'bg-rose-50/70 border-rose-200'
+                }`}>
+                    <div className={`flex items-center gap-2 font-bold ${
+                        isAdded
+                            ? isDark ? 'text-emerald-300' : 'text-emerald-800'
+                            : isRenamed
+                            ? isDark ? 'text-sky-300' : 'text-sky-800'
+                            : isDark ? 'text-rose-300' : 'text-rose-800'
+                    }`}>
+                        <Tag className="h-4 w-4 shrink-0" />
+                        <span>
+                            {isAdded
+                                ? 'Subdivisi Ditambahkan'
+                                : isRenamed
+                                ? 'Subdivisi Diubah Namanya'
+                                : 'Subdivisi Dihapus'}
+                        </span>
+                    </div>
+                    <div className={`text-[11px] ${isDark ? 'text-slate-300' : 'text-slate-700'}`}>
+                        Departemen: <strong>{changes.department || '-'}</strong>
+                    </div>
+
+                    {isRenamed ? (
+                        <div className="grid grid-cols-1 sm:grid-cols-[1fr_auto_1fr] items-center gap-2">
+                            <div className={`p-2 rounded-lg border ${isDark ? 'bg-rose-950/20 border-rose-500/20 text-rose-200' : 'bg-white border-rose-200 text-rose-900'}`}>
+                                <span className={`block text-[9px] font-bold uppercase tracking-wider ${isDark ? 'text-rose-400/80' : 'text-rose-700'}`}>Sebelum</span>
+                                <span className="font-mono text-[11px] line-through">{changes.from || '-'}</span>
+                            </div>
+                            <div className={`flex justify-center ${isDark ? 'text-sky-400' : 'text-sky-600'}`}>
+                                <ArrowRight className="h-4 w-4 rotate-90 sm:rotate-0" />
+                            </div>
+                            <div className={`p-2 rounded-lg border ${isDark ? 'bg-emerald-950/20 border-emerald-500/30 text-emerald-200' : 'bg-white border-emerald-200 text-emerald-900'}`}>
+                                <span className={`block text-[9px] font-bold uppercase tracking-wider ${isDark ? 'text-emerald-400/80' : 'text-emerald-700'}`}>Sesudah</span>
+                                <span className="font-mono text-[11px] font-semibold">{changes.to || '-'}</span>
+                            </div>
+                        </div>
+                    ) : (
+                        <div className={`inline-flex items-center gap-1.5 px-2.5 py-1 rounded-lg border font-semibold text-[11px] ${
+                            isAdded
+                                ? isDark ? 'bg-emerald-500/15 text-emerald-300 border-emerald-500/30' : 'bg-white text-emerald-800 border-emerald-300'
+                                : isDark ? 'bg-rose-500/15 text-rose-300 border-rose-500/30' : 'bg-white text-rose-800 border-rose-300'
+                        }`}>
+                            <span>{isAdded ? `+ ${changes.subdivision}` : `- ${changes.subdivision}`}</span>
+                        </div>
+                    )}
+
+                    {Number(changes.synced_users) > 0 && (
+                        <p className={`text-[11px] ${isDark ? 'text-sky-300' : 'text-sky-800'}`}>
+                            {changes.synced_users} akun staf ikut diperbarui otomatis.
+                        </p>
+                    )}
+                    {Number(changes.affected_users) > 0 && (
+                        <p className={`text-[11px] ${isDark ? 'text-amber-300' : 'text-amber-800'}`}>
+                            Catatan: {changes.affected_users} akun staf sebelumnya tercatat pada subdivisi ini.
+                        </p>
+                    )}
+                </div>
+                {renderRawJsonToggle()}
+            </div>
+        );
+    }
+
+    // Issue edited / updated
+    if (log.action === 'ISSUE_UPDATED') {
+        const fieldEntries = changes.changes && typeof changes.changes === 'object'
+            ? Object.entries(changes.changes)
+            : [];
+        const restoredLocked = changes.restored_locked_columns && typeof changes.restored_locked_columns === 'object' && !Array.isArray(changes.restored_locked_columns)
+            ? Object.entries(changes.restored_locked_columns)
+            : [];
+        return (
+            <div className="space-y-2.5 pt-1">
+                <div className={`p-3.5 rounded-xl border space-y-3 ${
+                    isDark ? 'bg-slate-950 border-slate-800' : 'bg-white border-slate-200'
+                }`}>
+                    <div className="flex flex-wrap items-center justify-between gap-2">
+                        <div className={`flex items-center gap-2 text-xs font-bold ${isDark ? 'text-sky-300' : 'text-sky-800'}`}>
+                            <div className={`p-1 rounded-md ${isDark ? 'bg-sky-500/15 text-sky-400' : 'bg-sky-100 text-sky-700'}`}>
+                                <Sliders className="h-3.5 w-3.5" />
+                            </div>
+                            <span>Perubahan Data Tiket Isu</span>
+                        </div>
+                        {changes.edit_number && (
+                            <span className={`px-2 py-0.5 rounded-full text-[10px] font-semibold border ${
+                                isDark ? 'bg-sky-500/15 text-sky-300 border-sky-500/30' : 'bg-sky-50 text-sky-800 border-sky-200'
+                            }`}>
+                                Edit #{changes.edit_number}
+                            </span>
+                        )}
+                    </div>
+
+                    {changes.source && (
+                        <div className={`px-3 py-1.5 rounded-lg border text-[11px] flex items-center gap-2 ${
+                            isDark ? 'bg-emerald-950/20 border-emerald-500/30 text-emerald-300' : 'bg-emerald-50 border-emerald-200 text-emerald-800'
+                        }`}>
+                            <FileSpreadsheet className="h-3.5 w-3.5 text-emerald-500 shrink-0" />
+                            <span>Sumber: <strong>{changes.source}</strong></span>
+                        </div>
+                    )}
+
+                    <div className="grid grid-cols-1 sm:grid-cols-3 gap-2 text-[11px]">
+                        <div className={`p-2 rounded-lg border ${isDark ? 'bg-slate-900 border-slate-800' : 'bg-slate-50 border-slate-200'}`}>
+                            <span className={`block text-[10px] ${isDark ? 'text-slate-400' : 'text-slate-500'}`}>Kode Tiket</span>
+                            <span className={`font-mono font-bold ${isDark ? 'text-white' : 'text-slate-900'}`}>#{changes.issue_code || changes.issue_id || '-'}</span>
+                        </div>
+                        <div className={`p-2 rounded-lg border sm:col-span-2 ${isDark ? 'bg-slate-900 border-slate-800' : 'bg-slate-50 border-slate-200'}`}>
+                            <span className={`block text-[10px] ${isDark ? 'text-slate-400' : 'text-slate-500'}`}>Judul &amp; Lokasi</span>
+                            <span className={`font-semibold ${isDark ? 'text-slate-100' : 'text-slate-800'}`}>
+                                {changes.title || '-'}{changes.location ? ` • ${changes.location}` : ''}
+                            </span>
+                        </div>
+                    </div>
+
+                    {fieldEntries.length === 0 && restoredLocked.length === 0 ? (
+                        <div className={`p-2.5 rounded-lg border text-xs ${
+                            isDark ? 'bg-slate-900 border-slate-800 text-slate-300' : 'bg-slate-50 border-slate-200 text-slate-600'
+                        }`}>
+                            Tidak ada rincian field yang tercatat.
+                        </div>
+                    ) : fieldEntries.length > 0 ? (
+                        <div className="space-y-2">
+                            {fieldEntries.map(([fieldName, diffVal]) => {
+                                const beforeText = typeof diffVal === 'object' && diffVal !== null
+                                    ? String(diffVal.from ?? '(Kosong)')
+                                    : '(Kosong)';
+                                const afterText = typeof diffVal === 'object' && diffVal !== null
+                                    ? String(diffVal.to ?? '(Kosong)')
+                                    : String(diffVal ?? '(Kosong)');
+                                return (
+                                    <div key={fieldName} className="space-y-1">
+                                        <span className={`text-[11px] font-semibold ${isDark ? 'text-slate-300' : 'text-slate-700'}`}>
+                                            {fieldName}
+                                        </span>
+                                        <div className="grid grid-cols-1 sm:grid-cols-[1fr_auto_1fr] items-start gap-2">
+                                            <div className={`p-2.5 rounded-lg border space-y-0.5 ${
+                                                isDark ? 'bg-rose-950/20 border-rose-500/20 text-rose-100' : 'bg-rose-50 border-rose-200 text-rose-900'
+                                            }`}>
+                                                <span className={`block text-[9px] font-bold uppercase tracking-wider ${isDark ? 'text-rose-400/80' : 'text-rose-700'}`}>Sebelum</span>
+                                                <p className="whitespace-pre-wrap break-words text-[11px] leading-relaxed">{beforeText || '(Kosong)'}</p>
+                                            </div>
+                                            <div className={`flex justify-center pt-3 ${isDark ? 'text-emerald-400' : 'text-emerald-600'}`}>
+                                                <ArrowRight className="h-4 w-4 rotate-90 sm:rotate-0" />
+                                            </div>
+                                            <div className={`p-2.5 rounded-lg border space-y-0.5 ${
+                                                isDark ? 'bg-emerald-950/20 border-emerald-500/30 text-emerald-100' : 'bg-emerald-50 border-emerald-200 text-emerald-900'
+                                            }`}>
+                                                <span className={`block text-[9px] font-bold uppercase tracking-wider ${isDark ? 'text-emerald-400/80' : 'text-emerald-700'}`}>Sesudah</span>
+                                                <p className="whitespace-pre-wrap break-words text-[11px] font-medium leading-relaxed">{afterText || '(Kosong)'}</p>
+                                            </div>
+                                        </div>
+                                    </div>
+                                );
+                            })}
+                        </div>
+                    ) : null}
+
+                    {restoredLocked.length > 0 && (
+                        <div className={`p-3 rounded-lg border space-y-2 ${
+                            isDark ? 'bg-amber-950/20 border-amber-500/30' : 'bg-amber-50/70 border-amber-200'
+                        }`}>
+                            <div className={`flex items-center gap-1.5 text-[11px] font-bold ${isDark ? 'text-amber-300' : 'text-amber-900'}`}>
+                                <RotateCcw className="h-3.5 w-3.5 text-amber-500 shrink-0" />
+                                <span>Kolom Terkunci Dikembalikan di Google Sheet ({restoredLocked.length})</span>
+                            </div>
+                            <div className="space-y-2">
+                                {restoredLocked.map(([colName, val]) => {
+                                    const sheetVal = typeof val === 'object' && val !== null ? String(val.sheet ?? '(Kosong)') : String(val ?? '(Kosong)');
+                                    const restoreVal = typeof val === 'object' && val !== null ? String(val.restore_to ?? '(Kosong)') : '(Sesuai Dashboard)';
+                                    return (
+                                        <div key={colName} className="space-y-1">
+                                            <span className={`text-[11px] font-semibold inline-flex items-center gap-1 ${isDark ? 'text-amber-200' : 'text-amber-900'}`}>
+                                                <Lock className="h-3 w-3 opacity-75 shrink-0" />
+                                                {colName}
+                                            </span>
+                                            <div className="grid grid-cols-1 sm:grid-cols-[1fr_auto_1fr] items-start gap-2">
+                                                <div className={`p-2 rounded-lg border space-y-0.5 ${
+                                                    isDark ? 'bg-rose-950/25 border-rose-500/25 text-rose-100' : 'bg-rose-50 border-rose-200 text-rose-900'
+                                                }`}>
+                                                    <span className={`block text-[9px] font-bold uppercase tracking-wider ${isDark ? 'text-rose-400/90' : 'text-rose-700'}`}>Diubah di Sheet</span>
+                                                    <p className="whitespace-pre-wrap break-words text-[11px] line-through opacity-90 leading-relaxed">{sheetVal || '(Kosong)'}</p>
+                                                </div>
+                                                <div className={`flex justify-center pt-2.5 ${isDark ? 'text-amber-400' : 'text-amber-600'}`}>
+                                                    <ArrowRight className="h-4 w-4 rotate-90 sm:rotate-0" />
+                                                </div>
+                                                <div className={`p-2 rounded-lg border space-y-0.5 ${
+                                                    isDark ? 'bg-sky-950/25 border-sky-500/30 text-sky-100' : 'bg-sky-50 border-sky-200 text-sky-900'
+                                                }`}>
+                                                    <span className={`block text-[9px] font-bold uppercase tracking-wider ${isDark ? 'text-sky-400/90' : 'text-sky-700'}`}>Dikembalikan ke Dashboard</span>
+                                                    <p className="whitespace-pre-wrap break-words text-[11px] font-medium leading-relaxed">{restoreVal || '(Kosong)'}</p>
+                                                </div>
+                                            </div>
+                                        </div>
+                                    );
+                                })}
+                            </div>
+                        </div>
+                    )}
+                </div>
+                {renderRawJsonToggle()}
+            </div>
+        );
+    }
+
+    // Issue reopened
+    if (log.action === 'ISSUE_REOPENED') {
+        const depts = Array.isArray(changes.target_departments) ? changes.target_departments : [];
+        return (
+            <div className="space-y-2 pt-1">
+                <div className={`p-3.5 rounded-xl border text-xs space-y-2.5 ${
+                    isDark ? 'bg-amber-950/20 border-amber-500/30' : 'bg-amber-50 border-amber-200'
+                }`}>
+                    <div className="flex flex-wrap items-center justify-between gap-2">
+                        <div className={`flex items-center gap-2 font-bold ${isDark ? 'text-amber-300' : 'text-amber-800'}`}>
+                            <RotateCcw className="h-4 w-4 shrink-0" />
+                            <span>Tiket Isu Dibuka Kembali (Reopen)</span>
+                        </div>
+                        {changes.reopen_count && (
+                            <span className={`px-2 py-0.5 rounded-full text-[10px] font-bold border ${
+                                isDark ? 'bg-amber-500/20 text-amber-200 border-amber-500/40' : 'bg-white text-amber-800 border-amber-300'
+                            }`}>
+                                Dibuka kembali ke-{changes.reopen_count}
+                            </span>
+                        )}
+                    </div>
+                    <div className="grid grid-cols-1 sm:grid-cols-2 gap-2 text-[11px]">
+                        <div className={`p-2 rounded-lg border ${isDark ? 'bg-slate-950 border-slate-800' : 'bg-white border-amber-200'}`}>
+                            <span className={`block text-[10px] ${isDark ? 'text-slate-400' : 'text-slate-500'}`}>Kode Tiket</span>
+                            <span className={`font-mono font-bold ${isDark ? 'text-white' : 'text-slate-900'}`}>#{changes.issue_code || changes.issue_id || '-'}</span>
+                        </div>
+                        <div className={`p-2 rounded-lg border ${isDark ? 'bg-slate-950 border-slate-800' : 'bg-white border-amber-200'}`}>
+                            <span className={`block text-[10px] ${isDark ? 'text-slate-400' : 'text-slate-500'}`}>Departemen Tujuan</span>
+                            <span className={`font-semibold ${isDark ? 'text-amber-200' : 'text-amber-900'}`}>{depts.length > 0 ? depts.join(', ') : '-'}</span>
+                        </div>
+                    </div>
+                    {changes.title && (
+                        <div className={`text-[11px] font-semibold ${isDark ? 'text-slate-100' : 'text-slate-900'}`}>
+                            Judul: {changes.title}
+                        </div>
+                    )}
+                    {changes.reason && (
+                        <div className={`p-2.5 rounded-lg border text-[11px] ${isDark ? 'bg-slate-950 border-slate-800 text-amber-100' : 'bg-white border-amber-200 text-amber-950'}`}>
+                            <span className={`block text-[10px] font-semibold mb-0.5 ${isDark ? 'text-amber-400' : 'text-amber-700'}`}>Alasan Dibuka Kembali:</span>
+                            <p className="whitespace-pre-wrap break-words leading-relaxed">{changes.reason}</p>
+                        </div>
+                    )}
+                </div>
+                {renderRawJsonToggle()}
+            </div>
+        );
+    }
+
+    // Issue deleted (soft delete)
+    if (log.action === 'ISSUE_DELETED') {
+        const depts = Array.isArray(changes.target_departments) ? changes.target_departments : [];
+        const deleteReason = changes.deletion_reason || changes.reason || '';
+        return (
+            <div className="space-y-2 pt-1">
+                <div className={`p-3.5 rounded-xl border text-xs space-y-2.5 ${
+                    isDark ? 'bg-rose-950/20 border-rose-500/30' : 'bg-rose-50 border-rose-200'
+                }`}>
+                    <div className="flex flex-wrap items-center justify-between gap-2">
+                        <div className={`flex items-center gap-2 font-bold ${isDark ? 'text-rose-300' : 'text-rose-800'}`}>
+                            <Trash2 className="h-4 w-4 shrink-0" />
+                            <span>Tiket Isu Dihapus (Soft Delete)</span>
+                        </div>
+                        {changes.status_at_deletion && (
+                            <span className={`px-2 py-0.5 rounded-full text-[10px] font-bold border ${
+                                isDark ? 'bg-rose-500/20 text-rose-200 border-rose-500/40' : 'bg-white text-rose-800 border-rose-300'
+                            }`}>
+                                Status saat dihapus: {changes.status_at_deletion} ({changes.age_minutes ?? 0}m)
+                            </span>
+                        )}
+                    </div>
+                    <div className="grid grid-cols-1 sm:grid-cols-2 gap-2 text-[11px]">
+                        <div className={`p-2 rounded-lg border ${isDark ? 'bg-slate-950 border-slate-800' : 'bg-white border-rose-200'}`}>
+                            <span className={`block text-[10px] ${isDark ? 'text-slate-400' : 'text-slate-500'}`}>Kode Tiket</span>
+                            <span className={`font-mono font-bold ${isDark ? 'text-white' : 'text-slate-900'}`}>#{changes.issue_code || changes.issue_id || '-'}</span>
+                        </div>
+                        <div className={`p-2 rounded-lg border ${isDark ? 'bg-slate-950 border-slate-800' : 'bg-white border-rose-200'}`}>
+                            <span className={`block text-[10px] ${isDark ? 'text-slate-400' : 'text-slate-500'}`}>Lokasi &amp; Departemen</span>
+                            <span className={`font-semibold ${isDark ? 'text-slate-100' : 'text-slate-800'}`}>
+                                {changes.location || '-'}{depts.length > 0 ? ` • ${depts.join(', ')}` : ''}
+                            </span>
+                        </div>
+                    </div>
+                    {changes.title && (
+                        <div className={`text-[11px] font-semibold ${isDark ? 'text-slate-100' : 'text-slate-900'}`}>
+                            Judul: {changes.title}
+                        </div>
+                    )}
+                    {deleteReason && (
+                        <div className={`p-2.5 rounded-lg border text-[11px] ${isDark ? 'bg-slate-950 border-slate-800 text-rose-100' : 'bg-white border-rose-200 text-rose-950'}`}>
+                            <span className={`block text-[10px] font-semibold mb-0.5 ${isDark ? 'text-rose-400' : 'text-rose-700'}`}>Alasan Penghapusan:</span>
+                            <p className="whitespace-pre-wrap break-words leading-relaxed">{deleteReason}</p>
+                        </div>
+                    )}
+                </div>
+                {renderRawJsonToggle()}
+            </div>
+        );
+    }
+
+    // Issue delete requested / rejected
+    if (log.action === 'ISSUE_DELETE_REQUESTED' || log.action === 'ISSUE_DELETE_REQUEST_REJECTED') {
+        const isRejected = log.action === 'ISSUE_DELETE_REQUEST_REJECTED';
+        const reasonText = isRejected ? (changes.rejection_reason || '') : (changes.reason || '');
+        return (
+            <div className="space-y-2 pt-1">
+                <div className={`p-3.5 rounded-xl border text-xs space-y-2.5 ${
+                    isRejected
+                        ? isDark ? 'bg-orange-950/20 border-orange-500/30' : 'bg-orange-50 border-orange-200'
+                        : isDark ? 'bg-amber-950/20 border-amber-500/30' : 'bg-amber-50 border-amber-200'
+                }`}>
+                    <div className={`flex items-center gap-2 font-bold ${
+                        isRejected
+                            ? isDark ? 'text-orange-300' : 'text-orange-800'
+                            : isDark ? 'text-amber-300' : 'text-amber-800'
+                    }`}>
+                        <Shield className="h-4 w-4 shrink-0" />
+                        <span>{isRejected ? 'Pengajuan Hapus Tiket Ditolak Admin' : 'Pengajuan Hapus Tiket ke Admin'}</span>
+                    </div>
+                    <div className="grid grid-cols-1 sm:grid-cols-2 gap-2 text-[11px]">
+                        <div className={`p-2 rounded-lg border ${isDark ? 'bg-slate-950 border-slate-800' : 'bg-white border-slate-200'}`}>
+                            <span className={`block text-[10px] ${isDark ? 'text-slate-400' : 'text-slate-500'}`}>Kode Tiket</span>
+                            <span className={`font-mono font-bold ${isDark ? 'text-white' : 'text-slate-900'}`}>#{changes.issue_code || changes.issue_id || '-'}</span>
+                        </div>
+                        <div className={`p-2 rounded-lg border ${isDark ? 'bg-slate-950 border-slate-800' : 'bg-white border-slate-200'}`}>
+                            <span className={`block text-[10px] ${isDark ? 'text-slate-400' : 'text-slate-500'}`}>
+                                {isRejected ? 'Pemohon yang Ditolak' : 'Status / Lokasi'}
+                            </span>
+                            <span className={`font-semibold ${isDark ? 'text-slate-100' : 'text-slate-800'}`}>
+                                {isRejected
+                                    ? (changes.rejected_requester || '-')
+                                    : `${changes.status || '-'}${changes.location ? ` • ${changes.location}` : ''}`}
+                            </span>
+                        </div>
+                    </div>
+                    {changes.title && (
+                        <div className={`text-[11px] font-semibold ${isDark ? 'text-slate-100' : 'text-slate-900'}`}>
+                            Judul: {changes.title}
+                        </div>
+                    )}
+                    {isRejected && changes.original_request_reason && (
+                        <div className={`p-2.5 rounded-lg border text-[11px] ${isDark ? 'bg-slate-950 border-slate-800 text-slate-300' : 'bg-white border-slate-200 text-slate-700'}`}>
+                            <span className="block text-[10px] font-semibold mb-0.5 opacity-80">Alasan Pengajuan Awal:</span>
+                            <p className="whitespace-pre-wrap break-words leading-relaxed">{changes.original_request_reason}</p>
+                        </div>
+                    )}
+                    {reasonText && (
+                        <div className={`p-2.5 rounded-lg border text-[11px] ${isDark ? 'bg-slate-950 border-slate-800 text-slate-100' : 'bg-white border-slate-200 text-slate-900'}`}>
+                            <span className="block text-[10px] font-semibold mb-0.5 opacity-80">
+                                {isRejected ? 'Alasan Penolakan Admin:' : 'Alasan Pengajuan Hapus:'}
+                            </span>
+                            <p className="whitespace-pre-wrap break-words leading-relaxed">{reasonText}</p>
+                        </div>
+                    )}
+                </div>
+                {renderRawJsonToggle()}
+            </div>
+        );
+    }
+
+    // Spreadsheet connected / full sync
+    if (log.action === 'SPREADSHEET_CONNECTED' || log.action === 'SHEETS_FULL_SYNC') {
+        const isConnected = log.action === 'SPREADSHEET_CONNECTED';
+        return (
+            <div className="space-y-2 pt-1">
+                <div className={`p-3.5 rounded-xl border text-xs space-y-2 ${
+                    isDark ? 'bg-teal-950/20 border-teal-500/30' : 'bg-teal-50/70 border-teal-200'
+                }`}>
+                    <div className={`flex items-center gap-2 font-bold ${isDark ? 'text-teal-300' : 'text-teal-800'}`}>
+                        <FileSpreadsheet className="h-4 w-4 shrink-0" />
+                        <span>{isConnected ? 'Google Spreadsheet Tahunan Dihubungkan' : 'Sinkronisasi Penuh Google Sheets'}</span>
+                    </div>
+                    {isConnected ? (
+                        <div className="space-y-1 text-[11px]">
+                            <div>Tahun Operasional: <strong>{changes.year || '-'}</strong></div>
+                            {changes.spreadsheet_id && <div className="font-mono text-[10px] break-all opacity-80">ID: {changes.spreadsheet_id}</div>}
+                            {changes.url && <div className="font-mono text-[10px] break-all opacity-80">URL: {changes.url}</div>}
+                        </div>
+                    ) : (
+                        <div className="space-y-1 text-[11px]">
+                            <div>Status: <strong>{changes.success ? 'Berhasil' : 'Gagal'}</strong></div>
+                            {changes.total_issues !== null && changes.total_issues !== undefined && (
+                                <div>Total Isu Disinkronkan: <strong>{changes.total_issues}</strong></div>
+                            )}
+                            {changes.message && <p className="opacity-90">{changes.message}</p>}
+                        </div>
+                    )}
+                </div>
+                {renderRawJsonToggle()}
             </div>
         );
     }

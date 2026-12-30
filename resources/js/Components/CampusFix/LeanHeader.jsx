@@ -11,7 +11,7 @@ import {
     Sun,
     Moon,
     Ticket,
-    Users,
+    ShieldCheck,
     LogIn,
 } from 'lucide-react';
 import { useLanguage } from '@/context/LanguageContext';
@@ -617,17 +617,17 @@ export function LeanHeader({
                                                 ? `w-7 sm:w-auto px-0 sm:px-2.5 ${activeEmeraldNavClass}`
                                                 : `w-7 sm:w-auto sm:px-2.5 ${inactiveNavClass}`
                                         }`}
-                                        title={isEn ? 'User Management & Audit Trail' : 'Manajemen Pengguna & Audit Trail'}
-                                        aria-label={isEn ? 'User Management' : 'Manajemen Pengguna'}
+                                        title={isEn ? 'Admin Panel (Users, Audit, WA & Departments)' : 'Panel Admin (Pengguna, Audit, WA & Departemen)'}
+                                        aria-label={isEn ? 'Admin Panel' : 'Panel Admin'}
                                         aria-current={isUsers ? 'page' : undefined}
                                     >
-                                        <Users
+                                        <ShieldCheck
                                             className={`w-4 h-4 shrink-0 ${
                                                 isUsers ? 'text-white' : 'text-current opacity-80'
                                             }`}
                                         />
                                         <span className={isUsers ? 'hidden sm:inline' : 'hidden xl:inline'}>
-                                            {isEn ? 'Users' : 'Pengguna'}
+                                            {isEn ? 'Admin Panel' : 'Panel Admin'}
                                         </span>
                                     </Link>
                                 )}
