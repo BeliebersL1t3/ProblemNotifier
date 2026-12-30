@@ -1262,17 +1262,40 @@ export function AuditDiffViewer({ log }) {
         const restoredLocked = changes.restored_locked_columns && typeof changes.restored_locked_columns === 'object' && !Array.isArray(changes.restored_locked_columns)
             ? Object.entries(changes.restored_locked_columns)
             : [];
+        const isFromSheet = String(changes.source || '').toLowerCase().includes('google sheet') || restoredLocked.length > 0;
+        const headerTitle = isFromSheet && fieldEntries.length > 0 && restoredLocked.length > 0
+            ? 'Tarik Edit & Restore Kolom Google Sheet'
+            : isFromSheet && restoredLocked.length > 0
+            ? 'Restore Kolom Terkunci di Google Sheet'
+            : isFromSheet && fieldEntries.length > 0
+            ? 'Tarik Edit Teks dari Google Sheet'
+            : 'Perubahan Data Tiket Isu';
+        const headerAccentClass = isFromSheet && restoredLocked.length > 0
+            ? isDark ? 'text-amber-300' : 'text-amber-900'
+            : isFromSheet && fieldEntries.length > 0
+            ? isDark ? 'text-emerald-300' : 'text-emerald-800'
+            : isDark ? 'text-sky-300' : 'text-sky-800';
+        const headerIconWrapClass = isFromSheet && restoredLocked.length > 0
+            ? isDark ? 'bg-amber-500/15 text-amber-400' : 'bg-amber-100 text-amber-700'
+            : isFromSheet && fieldEntries.length > 0
+            ? isDark ? 'bg-emerald-500/15 text-emerald-400' : 'bg-emerald-100 text-emerald-700'
+            : isDark ? 'bg-sky-500/15 text-sky-400' : 'bg-sky-100 text-sky-700';
+        const HeaderIcon = isFromSheet && restoredLocked.length > 0 && fieldEntries.length === 0
+            ? RotateCcw
+            : isFromSheet
+            ? FileSpreadsheet
+            : Sliders;
         return (
             <div className="space-y-2.5 pt-1">
                 <div className={`p-3.5 rounded-xl border space-y-3 ${
                     isDark ? 'bg-slate-950 border-slate-800' : 'bg-white border-slate-200'
                 }`}>
                     <div className="flex flex-wrap items-center justify-between gap-2">
-                        <div className={`flex items-center gap-2 text-xs font-bold ${isDark ? 'text-sky-300' : 'text-sky-800'}`}>
-                            <div className={`p-1 rounded-md ${isDark ? 'bg-sky-500/15 text-sky-400' : 'bg-sky-100 text-sky-700'}`}>
-                                <Sliders className="h-3.5 w-3.5" />
+                        <div className={`flex items-center gap-2 text-xs font-bold ${headerAccentClass}`}>
+                            <div className={`p-1 rounded-md ${headerIconWrapClass}`}>
+                                <HeaderIcon className="h-3.5 w-3.5" />
                             </div>
-                            <span>Perubahan Data Tiket Isu</span>
+                            <span>{headerTitle}</span>
                         </div>
                         {changes.edit_number && (
                             <span className={`px-2 py-0.5 rounded-full text-[10px] font-semibold border ${

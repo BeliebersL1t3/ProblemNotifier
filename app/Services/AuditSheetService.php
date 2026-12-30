@@ -87,6 +87,24 @@ class AuditSheetService
             return 'Profil / Izin Diperbarui';
         }
 
+        if ($action === 'ISSUE_UPDATED' && $changes !== null) {
+            $source = strtolower((string) ($changes['source'] ?? ''));
+            $restored = is_array($changes['restored_locked_columns'] ?? null) ? $changes['restored_locked_columns'] : [];
+            $allowed = is_array($changes['changes'] ?? null) ? $changes['changes'] : [];
+            $isFromSheet = str_contains($source, 'google sheet') || !empty($restored);
+
+            if ($isFromSheet && !empty($allowed) && !empty($restored)) {
+                return 'Tarik & Restore Sheet';
+            }
+            if ($isFromSheet && !empty($restored)) {
+                return 'Restore Sheet Isu';
+            }
+            if ($isFromSheet && !empty($allowed)) {
+                return 'Tarik Edit Sheet';
+            }
+            return 'Tiket Isu Diperbarui';
+        }
+
         return match ($action) {
             'USER_CREATED'                    => 'Akun Baru Dibuat',
             'USER_CREATED_VIA_SHEET_SYNC'     => 'User Baru (Sync Sheet)',

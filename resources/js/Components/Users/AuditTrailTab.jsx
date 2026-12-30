@@ -4,7 +4,7 @@ import {
     Shield, Clock, User, AlertCircle, RefreshCw, ChevronRight, Eye, 
     Activity, FileSpreadsheet, ExternalLink, CheckCircle2, Search, Filter, 
     Calendar, KeyRound, ShieldAlert, Sliders, ArrowUpRight, ArrowDownRight,
-    Database, Layers, MessageSquare, Building2, Tag
+    Database, Layers, MessageSquare, Building2, Tag, RotateCcw
 } from 'lucide-react';
 import { extractDifferences } from './AuditDiffViewer';
 import { AuditDetailModal } from './AuditDetailModal';
@@ -175,13 +175,24 @@ export function AuditTrailTab() {
                 const action = (log.action || '').toLowerCase();
                 const issueCode = (log.changes?.issue_code || '').toLowerCase();
                 const issueTitle = (log.changes?.title || '').toLowerCase();
+                const issueSource = String(log.changes?.source || '').toLowerCase();
+                const hasRestoredLocked = Boolean(
+                    log.changes?.restored_locked_columns &&
+                    typeof log.changes.restored_locked_columns === 'object' &&
+                    Object.keys(log.changes.restored_locked_columns).length > 0
+                );
+                const matchesSheetAlias =
+                    (log.action === 'ISSUE_UPDATED' && (issueSource.includes('google sheet') || hasRestoredLocked)) &&
+                    (q.includes('sheet') || q.includes('restore') || q.includes('tarik') || q.includes('pulih'));
                 if (
                     !target.includes(q) &&
                     !admin.includes(q) &&
                     !ip.includes(q) &&
                     !action.includes(q) &&
                     !issueCode.includes(q) &&
-                    !issueTitle.includes(q)
+                    !issueTitle.includes(q) &&
+                    !issueSource.includes(q) &&
+                    !matchesSheetAlias
                 ) {
                     return false;
                 }
@@ -245,6 +256,23 @@ export function AuditTrailTab() {
             topAdmin,
         };
     }, [logs, totalCount]);
+
+    const getIssueUpdateSheetMeta = (log) => {
+        const c = log?.changes || {};
+        const sourceStr = String(c.source || '');
+        const changedFields =
+            c.changes && typeof c.changes === 'object' && !Array.isArray(c.changes)
+                ? Object.keys(c.changes)
+                : [];
+        const restoredFields =
+            c.restored_locked_columns &&
+            typeof c.restored_locked_columns === 'object' &&
+            !Array.isArray(c.restored_locked_columns)
+                ? Object.keys(c.restored_locked_columns)
+                : [];
+        const isFromSheet = sourceStr.toLowerCase().includes('google sheet') || restoredFields.length > 0;
+        return { sourceStr, changedFields, restoredFields, isFromSheet };
+    };
 
     const getDisplayTargetName = (log) => {
         const raw = (log?.target_user_name || '').trim();
@@ -339,9 +367,15 @@ export function AuditTrailTab() {
 
         if (log.action === 'ISSUE_UPDATED') {
             const c = log.changes || {};
-            const changedFields = c.changes && typeof c.changes === 'object' ? Object.keys(c.changes) : [];
+            const { sourceStr, changedFields, restoredFields, isFromSheet } = getIssueUpdateSheetMeta(log);
             return (
                 <div className="flex flex-wrap items-center gap-1 mt-1">
+                    {isFromSheet && sourceStr && (
+                        <span className={`inline-flex items-center gap-1 px-1.5 py-0.5 rounded text-[10px] font-semibold border ${isDark ? 'bg-emerald-500/15 text-emerald-300 border-emerald-500/30' : 'bg-emerald-50 text-emerald-800 border-emerald-200'}`}>
+                            <FileSpreadsheet className="h-2.5 w-2.5 shrink-0" />
+                            <span>{sourceStr}</span>
+                        </span>
+                    )}
                     {c.edit_number && (
                         <span className={`px-1.5 py-0.5 rounded text-[10px] font-semibold border ${isDark ? 'bg-sky-500/15 text-sky-300 border-sky-500/30' : 'bg-sky-50 text-sky-700 border-sky-200'}`}>
                             Edit #{c.edit_number}
@@ -349,7 +383,13 @@ export function AuditTrailTab() {
                     )}
                     {changedFields.length > 0 && (
                         <span className={`px-1.5 py-0.5 rounded text-[10px] font-medium border truncate max-w-xs ${isDark ? 'bg-slate-800/80 text-slate-300 border-slate-700' : 'bg-slate-100 text-slate-700 border-slate-200'}`} title={changedFields.join(', ')}>
-                            Diubah: {changedFields.join(', ')}
+                            {isFromSheet ? 'Teks ditarik' : 'Diubah'}: {changedFields.join(', ')}
+                        </span>
+                    )}
+                    {restoredFields.length > 0 && (
+                        <span className={`inline-flex items-center gap-1 px-1.5 py-0.5 rounded text-[10px] font-semibold border truncate max-w-xs ${isDark ? 'bg-amber-500/15 text-amber-300 border-amber-500/30' : 'bg-amber-50 text-amber-900 border-amber-300'}`} title={restoredFields.join(', ')}>
+                            <RotateCcw className="h-2.5 w-2.5 shrink-0" />
+                            <span className="truncate">Dipulihkan di Sheet: {restoredFields.join(', ')}</span>
                         </span>
                     )}
                 </div>
@@ -788,13 +828,39 @@ export function AuditTrailTab() {
                         )}
                     </span>
                 );
-            case 'ISSUE_UPDATED':
+            case 'ISSUE_UPDATED': {
+                const { changedFields, restoredFields, isFromSheet } = getIssueUpdateSheetMeta(log);
+                if (isFromSheet && changedFields.length > 0 && restoredFields.length > 0) {
+                    return (
+                        <span className={`px-2.5 py-0.5 rounded-md text-[11px] font-bold border inline-flex items-center gap-1.5 ${isDark ? 'bg-amber-500/20 text-amber-200 border-amber-500/40' : 'bg-amber-100 text-amber-900 border-amber-300'}`}>
+                            <FileSpreadsheet className="h-3 w-3 text-amber-500 shrink-0" />
+                            <span>Tarik &amp; Restore Sheet</span>
+                        </span>
+                    );
+                }
+                if (isFromSheet && restoredFields.length > 0) {
+                    return (
+                        <span className={`px-2.5 py-0.5 rounded-md text-[11px] font-bold border inline-flex items-center gap-1.5 ${isDark ? 'bg-amber-500/20 text-amber-300 border-amber-500/40' : 'bg-amber-100 text-amber-900 border-amber-300'}`}>
+                            <RotateCcw className="h-3 w-3 text-amber-500 shrink-0" />
+                            <span>Restore Sheet Isu</span>
+                        </span>
+                    );
+                }
+                if (isFromSheet && changedFields.length > 0) {
+                    return (
+                        <span className={`px-2.5 py-0.5 rounded-md text-[11px] font-bold border inline-flex items-center gap-1.5 ${isDark ? 'bg-emerald-500/20 text-emerald-300 border-emerald-500/40' : 'bg-emerald-100 text-emerald-800 border-emerald-200'}`}>
+                            <FileSpreadsheet className="h-3 w-3 text-emerald-500 shrink-0" />
+                            <span>Tarik Edit Sheet</span>
+                        </span>
+                    );
+                }
                 return (
                     <span className={`px-2.5 py-0.5 rounded-md text-[11px] font-bold border inline-flex items-center gap-1.5 ${isDark ? 'bg-sky-500/20 text-sky-300 border-sky-500/40' : 'bg-sky-100 text-sky-800 border-sky-200'}`}>
-                        <Sliders className="h-3 w-3 text-sky-500" />
+                        <Sliders className="h-3 w-3 text-sky-500 shrink-0" />
                         <span>Tiket Diperbarui</span>
                     </span>
                 );
+            }
             case 'ISSUE_DELETE_REQUESTED':
                 return (
                     <span className={`px-2.5 py-0.5 rounded-md text-[11px] font-bold border inline-flex items-center gap-1.5 ${isDark ? 'bg-amber-500/20 text-amber-300 border-amber-500/40' : 'bg-amber-100 text-amber-800 border-amber-200'}`}>
