@@ -1,6 +1,6 @@
 import { useState, useEffect, useRef, useCallback } from 'react';
 import { createPortal } from 'react-dom';
-import { Bell, Check, Clock, Ticket, ExternalLink, CheckCheck, Crown, X, BellRing, Volume2, VolumeX } from 'lucide-react';
+import { Bell, Check, Clock, Ticket, ExternalLink, CheckCheck, Crown, X, BellRing, Volume2, VolumeX, AlertTriangle } from 'lucide-react';
 import { Link } from '@inertiajs/react';
 import { useLanguage } from '@/context/LanguageContext';
 import {
@@ -374,10 +374,14 @@ export default function NotificationDropdown({ isMobile = false, themeVariant = 
                                                 ? isDark ? 'bg-rose-500/20 text-rose-300 border-rose-500/40' : 'bg-rose-100 text-rose-700 border-rose-200'
                                                 : item.type === 'hod_status_change'
                                                 ? isDark ? 'bg-amber-500/20 text-amber-300 border-amber-500/40' : 'bg-amber-100 text-amber-700 border-amber-200'
+                                                : item.type === 'sheet_drift_alert'
+                                                ? isDark ? 'bg-rose-500/20 text-rose-300 border-rose-500/40' : 'bg-rose-100 text-rose-700 border-rose-200'
                                                 : isDark ? 'bg-sky-500/20 text-sky-300 border-sky-500/40' : 'bg-sky-100 text-sky-700 border-sky-200'
                                         }`}>
                                             {item.type === 'hod_status_change' ? (
                                                 <Crown className={`w-3.5 h-3.5 ${isDark ? 'text-amber-300' : 'text-amber-600'}`} />
+                                            ) : item.type === 'sheet_drift_alert' ? (
+                                                <AlertTriangle className={`w-3.5 h-3.5 ${isDark ? 'text-rose-300' : 'text-rose-600'}`} />
                                             ) : (
                                                 <Ticket className="w-3.5 h-3.5" />
                                             )}
@@ -427,7 +431,13 @@ export default function NotificationDropdown({ isMobile = false, themeVariant = 
                                                                  isDark ? 'text-emerald-400 hover:text-emerald-300' : 'text-emerald-700 hover:text-emerald-900'
                                                              }`}
                                                          >
-                                                             {item.link.includes('profile') ? 'Lihat Profil' : item.link.includes('users') ? 'Kelola Akun' : 'Lihat Tiket'} <ExternalLink className="w-2.5 h-2.5" />
+                                                             {item.type === 'sheet_drift_alert' || item.link.includes('open_sheet_pull')
+                                                                 ? 'Tinjau Sheet'
+                                                                 : item.link.includes('profile')
+                                                                 ? 'Lihat Profil'
+                                                                 : item.link.includes('users')
+                                                                 ? 'Kelola Akun'
+                                                                 : 'Lihat Tiket'} <ExternalLink className="w-2.5 h-2.5" />
                                                          </Link>
                                                      )}
                                                  </div>

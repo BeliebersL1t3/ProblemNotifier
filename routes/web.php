@@ -200,6 +200,9 @@ Route::middleware(['auth', 'active'])->group(function () {
     Route::post('/lapangan/spreadsheets/pull-edits', [LeanController::class, 'pullSpreadsheetEdits'])
         ->middleware('throttle:sheets-sync')
         ->name('lean.spreadsheets.pullEdits');
+    Route::get('/lapangan/spreadsheets/drift-status', [LeanController::class, 'getSpreadsheetDriftStatus'])
+        ->middleware('throttle:sheets-auto')
+        ->name('lean.spreadsheets.driftStatus');
 });
 
 // Dedicated API endpoints for WhatsApp Bot V2 (Strictly protected by X-Bot-Key)

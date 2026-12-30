@@ -43,7 +43,7 @@ class WhatsAppTemplateService
     }
 
     /**
-     * Central registry of all 41 active WhatsApp message templates.
+     * Central registry of all 42 active WhatsApp message templates.
      *
      * @return array<string, array<string, mixed>>
      */
@@ -1381,6 +1381,39 @@ class WhatsAppTemplateService
                     . "📱 *+{{new_phone}}*\n"
                     . "{{#previous_phone}}_(Sebelumnya: +{{previous_phone}})_\n{{/previous_phone}}"
                     . "\nMohon simpan nomor ini agar notifikasi & perintah bot berjalan lancar.",
+            ],
+            'admin_sheet_drift_alert' => [
+                'category'       => 'account_system',
+                'name_id'        => 'Peringatan Perubahan Google Sheet',
+                'name_en'        => 'Google Sheet Drift Alert',
+                'description_id' => 'Dikirim ke semua Admin aktif saat sistem mendeteksi header kolom bergeser, kolom terkunci diubah, atau edit teks belum ditarik di Google Sheet.',
+                'description_en' => 'Sent to active Admins when shifted headers, locked-column tampering, or unpulled safe text edits are detected in Google Sheet.',
+                'recipient_id'   => 'Semua Admin Aktif (DM)',
+                'recipient_en'   => 'All Active Admins (DM)',
+                'can_disable'    => true,
+                'required_vars'  => [],
+                'variables'      => [
+                    ['key' => 'admin_name', 'label' => 'Nama Admin', 'sample' => 'Phillip Admin'],
+                    ['key' => 'severity_label', 'label' => 'Tingkat Peringatan', 'sample' => '⚠️ PERINGATAN KOLOM TERKUNCI'],
+                    ['key' => 'years_summary', 'label' => 'Ringkasan Tahun', 'sample' => '2026 (2 kolom terkunci diubah, 1 edit teks belum ditarik)'],
+                    ['key' => 'header_error_summary', 'label' => 'Detail Header Rusak', 'sample' => '• 2026: Tab Desember (3 kolom header bergeser)', 'optional' => true],
+                    ['key' => 'locked_count', 'label' => 'Jumlah Baris Terkunci', 'sample' => '2'],
+                    ['key' => 'allowed_count', 'label' => 'Jumlah Edit Teks', 'sample' => '1'],
+                    ['key' => 'header_error_count', 'label' => 'Jumlah Tab Header Rusak', 'sample' => '0'],
+                    ['key' => 'dashboard_url', 'label' => 'Link Tinjau Sheet', 'sample' => "{$sampleBase}/lapangan?open_sheet_pull=1"],
+                    ['key' => 'checked_at', 'label' => 'Waktu Pengecekan', 'sample' => '30 Des 2026 12:00 WIB'],
+                ],
+                'default_body'   => "{{severity_label}}\n\n"
+                    . "Halo *{{admin_name}}*,\n"
+                    . "Sistem pemantauan mendeteksi ketidaksesuaian pada Google Spreadsheet isu:\n\n"
+                    . "📊 *Ringkasan:* {{years_summary}}\n"
+                    . "• Header Kolom Bermasalah: *{{header_error_count}}* tab\n"
+                    . "• Baris Kolom Terkunci Diubah: *{{locked_count}}* baris\n"
+                    . "• Edit Teks Belum Ditarik: *{{allowed_count}}* baris\n"
+                    . "{{#header_error_summary}}\n🚨 *Detail Header Bergeser:*\n{{header_error_summary}}\n{{/header_error_summary}}"
+                    . "\n🕒 *Dicek pada:* {{checked_at}}\n\n"
+                    . "Silakan tinjau, tarik edit yang diizinkan, atau pulihkan kolom terkunci langsung dari Dashboard:\n"
+                    . "🔗 {{dashboard_url}}",
             ],
         ];
     }

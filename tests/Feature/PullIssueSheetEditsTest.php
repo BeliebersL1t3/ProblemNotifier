@@ -37,11 +37,12 @@ class PullIssueSheetEditsTest extends TestCase
         );
     }
 
-    private function bindFakeSheetService(array $rows, array &$capturedBatchUpdates = []): void
+    private function bindFakeSheetService(array $rows, array &$capturedBatchUpdates = [], ?array $headerRow = null): void
     {
+        $allRows = array_merge([$headerRow ?? LeanSheetDirectService::getHeaders()], $rows);
         $vr = new ValueRange();
-        $vr->setRange("'Desember'!A2:U");
-        $vr->setValues($rows);
+        $vr->setRange("'Desember'!A1:U");
+        $vr->setValues($allRows);
 
         $batchResp = new BatchGetValuesResponse();
         $batchResp->setValueRanges([$vr]);
@@ -333,5 +334,53 @@ class PullIssueSheetEditsTest extends TestCase
         $this->assertSame('Rina', $audit->changes['restored_locked_columns']['Pelapor']['restore_to'] ?? null);
         $this->assertSame('Resolved', $audit->changes['restored_locked_columns']['Status']['sheet'] ?? null);
         $this->assertSame('Open', $audit->changes['restored_locked_columns']['Status']['restore_to'] ?? null);
+    }
+
+    public function test_shifted_header_row_reports_header_errors_and_skips_corrupted_tab(): void
+    {
+        $admin = User::factory()->create([
+            'role'            => 'admin',
+            'department'      => 'Admin',
+            'approval_status' => 'approved',
+            'is_active'       => true,
+        ]);
+
+        $issue = LeanIssue::create([
+            'title'              => 'Pintu macet',
+            'description'        => 'Engsel berkarat',
+            'location'           => 'Villa 2',
+            'target_departments' => ['Engineer'],
+            'reporter_name'      => 'Andi',
+            'reporter_dept'      => 'Housekeeping',
+            'status'             => 'open',
+        ]);
+
+        $row = $this->buildBaselineRow($issue);
+        $row[5] = 'Judul Bergeser';
+
+        $badHeaders = LeanSheetDirectService::getHeaders();
+        $badHeaders[4] = 'Kolom Disisipkan';
+        $badHeaders[5] = 'Lokasi';
+
+        $captured = [];
+        $this->bindFakeSheetService([$row], $captured, $badHeaders);
+
+        $res = $this->actingAs($admin)
+            ->postJson('/lapangan/spreadsheets/pull-edits', [
+                'year'    => 2026,
+                'dry_run' => true,
+            ])
+            ->assertOk()
+            ->assertJsonPath('success', true)
+            ->assertJsonPath('header_error_count', 1)
+            ->assertJsonPath('changed_count', 0)
+            ->assertJsonPath('matched_issues', 0);
+
+        $this->assertSame('Desember', $res->json('header_errors.0.tab'));
+        $this->assertSame(2, $res->json('header_errors.0.mismatch_count'));
+        $this->assertSame('E', $res->json('header_errors.0.mismatches.0.column'));
+        $this->assertSame('Lokasi', $res->json('header_errors.0.mismatches.0.expected'));
+        $this->assertSame('Kolom Disisipkan', $res->json('header_errors.0.mismatches.0.actual'));
+        $this->assertCount(0, $captured);
     }
 }

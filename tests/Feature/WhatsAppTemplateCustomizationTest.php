@@ -22,7 +22,7 @@ class WhatsAppTemplateCustomizationTest extends TestCase
     public function test_all_registered_templates_render_cleanly_with_sample_data(): void
     {
         $registry = WhatsAppTemplateService::registry();
-        $this->assertCount(41, $registry);
+        $this->assertCount(42, $registry);
 
         foreach ($registry as $key => $def) {
             $preview = WhatsAppTemplateService::renderPreview($key);
@@ -100,7 +100,7 @@ class WhatsAppTemplateCustomizationTest extends TestCase
             ->getJson('/api/whatsapp-templates')
             ->assertOk()
             ->assertJsonPath('success', true)
-            ->assertJsonCount(41, 'templates');
+            ->assertJsonCount(42, 'templates');
 
         // Update custom body
         $this->actingAs($admin)

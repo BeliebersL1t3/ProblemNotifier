@@ -1683,6 +1683,8 @@ class LeanSheetDirectService
                 'changed_count'             => 0,
                 'allowed_changed_count'     => 0,
                 'locked_restore_count'      => 0,
+                'header_error_count'        => 0,
+                'header_errors'             => [],
                 'updated_count'             => 0,
                 'restored_sheet_rows_count' => 0,
                 'warnings'                  => ['Belum ada tab bulanan yang ditemukan di Spreadsheet tahun ' . $year . '.'],
@@ -1691,7 +1693,7 @@ class LeanSheetDirectService
         }
 
         $service = $this->getSheetsService();
-        $ranges = array_map(fn (string $month) => "'{$month}'!A2:U", $activeMonths);
+        $ranges = array_map(fn (string $month) => "'{$month}'!A1:U", $activeMonths);
 
         try {
             $batchResp = $service->spreadsheets_values->batchGet($targetSheetId, [
@@ -1739,6 +1741,7 @@ class LeanSheetDirectService
         $matchedIssues = 0;
         $seenIssueIds = [];
         $warnings = [];
+        $headerErrors = [];
         $plannedItems = [];
 
         foreach ($valueRanges as $idx => $vr) {
@@ -1752,7 +1755,53 @@ class LeanSheetDirectService
             }
 
             $rows = $vr->getValues() ?: [];
-            foreach ($rows as $r => $row) {
+            $startsAtRow2 = $rawRange !== '' && preg_match('/![A-Z]+2:/i', $rawRange) === 1;
+            $dataRows = $rows;
+
+            if (!$startsAtRow2 && !empty($rows)) {
+                $hasAnyContent = false;
+                foreach ($rows as $checkRow) {
+                    if (!is_array($checkRow)) {
+                        continue;
+                    }
+                    foreach ($checkRow as $cellVal) {
+                        if ($normalize($cellVal) !== '') {
+                            $hasAnyContent = true;
+                            break 2;
+                        }
+                    }
+                }
+
+                if ($hasAnyContent) {
+                    $headerRow = is_array($rows[0]) ? $rows[0] : [];
+                    $mismatches = [];
+                    foreach ($headers as $c => $expectedHeader) {
+                        $actualHeader = $normalize($headerRow[$c] ?? '');
+                        if (mb_strtolower($actualHeader) !== mb_strtolower($expectedHeader)) {
+                            $mismatches[] = [
+                                'column'   => chr(65 + $c),
+                                'expected' => $expectedHeader,
+                                'actual'   => $actualHeader !== '' ? $actualHeader : '(Kosong)',
+                            ];
+                        }
+                    }
+
+                    if (!empty($mismatches)) {
+                        $mismatchCount = count($mismatches);
+                        $headerErrors[] = [
+                            'tab'            => $tabTitle,
+                            'mismatches'     => $mismatches,
+                            'mismatch_count' => $mismatchCount,
+                        ];
+                        $warnings[] = "Tab {$tabTitle}: Struktur header kolom (A1:U1) bergeser/berubah ({$mismatchCount} kolom tidak cocok). Tab dilewati demi keamanan — periksa Sheet atau jalankan Full Sync.";
+                        continue;
+                    }
+                }
+
+                $dataRows = array_slice($rows, 1);
+            }
+
+            foreach ($dataRows as $r => $row) {
                 $rowNumber = $r + 2;
                 $rawCode = strtoupper(ltrim($normalize($row[0] ?? ''), '#'));
                 if ($rawCode === '') {
@@ -1905,6 +1954,8 @@ class LeanSheetDirectService
                 'changed_count'         => count($previewItems),
                 'allowed_changed_count' => $allowedChangedCount,
                 'locked_restore_count'  => $lockedRestoreCount,
+                'header_error_count'    => count($headerErrors),
+                'header_errors'         => $headerErrors,
                 'warnings'              => $warnings,
                 'items'                 => $previewItems,
             ];
@@ -2057,6 +2108,8 @@ class LeanSheetDirectService
                     'spreadsheet_id'            => $targetSheetId,
                     'updated_count'             => 0,
                     'restored_sheet_rows_count' => 0,
+                    'header_error_count'        => count($headerErrors),
+                    'header_errors'             => $headerErrors,
                     'warnings'                  => $warnings,
                     'items'                     => $updatedItems,
                     'message'                   => 'Gagal mengembalikan kolom terkunci ke Google Sheet. Periksa log sistem.',
@@ -2081,6 +2134,8 @@ class LeanSheetDirectService
             'spreadsheet_id'            => $targetSheetId,
             'updated_count'             => $dbUpdatedCount,
             'restored_sheet_rows_count' => $restoredSheetRowsCount,
+            'header_error_count'        => count($headerErrors),
+            'header_errors'             => $headerErrors,
             'warnings'                  => $warnings,
             'items'                     => $updatedItems,
             'message'                   => $message,

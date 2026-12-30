@@ -13,6 +13,11 @@ Schedule::command('lean:reconcile-sheets')
     ->withoutOverlapping()
     ->runInBackground();
 
+Schedule::command('lean:check-sheet-drift --force')
+    ->hourly()
+    ->withoutOverlapping()
+    ->runInBackground();
+
 Schedule::command('lean:check-escalations')
     ->everyMinute()
     ->withoutOverlapping()

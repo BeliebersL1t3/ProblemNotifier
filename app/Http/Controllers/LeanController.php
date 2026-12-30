@@ -3276,6 +3276,9 @@ class LeanController extends Controller
         }
 
         try {
+            if (!empty($result['success'])) {
+                \App\Services\SheetDriftMonitorService::forgetSnapshot();
+            }
             UserAuditLog::record(
                 $user,
                 null,
@@ -3359,6 +3362,7 @@ class LeanController extends Controller
         $result['data'] = $configs;
 
         if (!empty($result['success'])) {
+            \App\Services\SheetDriftMonitorService::forgetSnapshot();
             $yearKey = (string) $validated['year'];
             try {
                 UserAuditLog::record(
@@ -3428,7 +3432,31 @@ class LeanController extends Controller
             $lock->release();
         }
 
+        if (!empty($result['success'])) {
+            \App\Services\SheetDriftMonitorService::forgetSnapshot();
+        }
+
         return response()->json($result, !empty($result['success']) ? 200 : 422);
+    }
+
+    /**
+     * Admin-only non-blocking status endpoint returning cached (15m) or refreshed
+     * Google Sheet drift findings across all connected yearly Spreadsheets.
+     */
+    public function getSpreadsheetDriftStatus(Request $request)
+    {
+        $authUser = $request->user();
+        if (!$authUser || !$authUser->isAdmin()) {
+            return response()->json([
+                'success' => false,
+                'message' => 'Hanya Administrator yang dapat mengakses status integritas Google Spreadsheet.',
+            ], 403);
+        }
+
+        $force = $request->boolean('refresh', false);
+        $status = app(\App\Services\SheetDriftMonitorService::class)->getStatus($force, true);
+
+        return response()->json($status);
     }
 
     /**

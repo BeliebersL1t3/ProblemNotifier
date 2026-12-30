@@ -34,6 +34,9 @@ import {
 const BotControlModal = lazy(() =>
     import('@/Components/CampusFix/BotControlModal').then((m) => ({ default: m.BotControlModal }))
 );
+const SheetDriftBanner = lazy(() =>
+    import('@/Components/CampusFix/SheetDriftBanner').then((m) => ({ default: m.SheetDriftBanner }))
+);
 
 export function LeanHeader({
     activePage = 'dashboard', // 'dashboard' | 'tickets' | 'users' | 'profile'
@@ -719,6 +722,13 @@ export function LeanHeader({
                     </div>
                 </div>
             </header>
+
+            {/* ADMIN-ONLY GOOGLE SHEET DRIFT ALERT BANNER */}
+            {isAdmin && (
+                <Suspense fallback={null}>
+                    <SheetDriftBanner isDark={isDark} lang={lang} />
+                </Suspense>
+            )}
 
             {/* BOT CONTROL MODAL (CONFIGURED FOR BOT V2 - ADMIN ONLY) */}
             {isAdmin && botControlModalOpen && (

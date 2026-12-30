@@ -43,6 +43,7 @@ export function PullIssueSheetEditsModal({
     const [successMsg, setSuccessMsg] = useState('');
     const [items, setItems] = useState([]);
     const [warnings, setWarnings] = useState([]);
+    const [headerErrors, setHeaderErrors] = useState([]);
     const [scannedRows, setScannedRows] = useState(0);
     const [matchedIssues, setMatchedIssues] = useState(0);
     const [selectedIds, setSelectedIds] = useState([]);
@@ -72,6 +73,7 @@ export function PullIssueSheetEditsModal({
         setSuccessMsg('');
         setItems([]);
         setWarnings([]);
+        setHeaderErrors([]);
         setSelectedIds([]);
         try {
             const res = await axios.post('/lapangan/spreadsheets/pull-edits', {
@@ -82,6 +84,7 @@ export function PullIssueSheetEditsModal({
                 const foundItems = Array.isArray(res.data.items) ? res.data.items : [];
                 setItems(foundItems);
                 setWarnings(Array.isArray(res.data.warnings) ? res.data.warnings : []);
+                setHeaderErrors(Array.isArray(res.data.header_errors) ? res.data.header_errors : []);
                 setScannedRows(Number(res.data.scanned_rows ?? 0));
                 setMatchedIssues(Number(res.data.matched_issues ?? 0));
                 setSelectedIds(foundItems.map((it) => it.issue_id));
@@ -152,9 +155,13 @@ export function PullIssueSheetEditsModal({
                         : `Berhasil menerapkan ${res.data.updated_count ?? 0} perubahan isu dari Google Sheet.`);
                 setSuccessMsg(msg);
                 setWarnings(Array.isArray(res.data.warnings) ? res.data.warnings : []);
+                setHeaderErrors(Array.isArray(res.data.header_errors) ? res.data.header_errors : []);
                 setItems([]);
                 setSelectedIds([]);
                 onApplied?.(res.data);
+                if (typeof window !== 'undefined') {
+                    window.dispatchEvent(new CustomEvent('telunas:sheet-drift-updated'));
+                }
                 router.reload({ only: ['issues'], preserveScroll: true });
             } else {
                 setErrorMsg(
@@ -334,6 +341,66 @@ export function PullIssueSheetEditsModal({
                         </div>
                     )}
 
+                    {headerErrors.length > 0 && (
+                        <div
+                            className={`p-3.5 rounded-xl border text-xs space-y-2 ${
+                                isDark
+                                    ? 'bg-rose-950/40 border-rose-500/40 text-rose-100'
+                                    : 'bg-rose-50 border-rose-300 text-rose-950'
+                            }`}
+                        >
+                            <div className="font-bold flex items-center gap-2">
+                                <AlertTriangle className="w-4 h-4 shrink-0 text-rose-500" />
+                                <span>
+                                    {isEn
+                                        ? `Critical: Shifted/Corrupted Column Headers Detected (${headerErrors.length} tab(s))`
+                                        : `Darurat: Struktur Header Kolom (A1:U1) Bergeser/Berubah (${headerErrors.length} tab)`}
+                                </span>
+                            </div>
+                            <p className="text-[11px] opacity-90 leading-relaxed">
+                                {isEn
+                                    ? 'Affected tabs are skipped automatically to prevent pulling or overwriting misaligned columns. Please fix the column order in Google Sheet or run Full Sync from the Analytics tab.'
+                                    : 'Tab yang terdampak otomatis dilewati demi keamanan agar tidak salah baca/timpa kolom. Perbaiki urutan kolom di Google Sheet atau jalankan Full Sync dari tab Analisis.'}
+                            </p>
+                            <div className="space-y-1.5">
+                                {headerErrors.map((he, idx) => (
+                                    <div
+                                        key={`${he.tab}-${idx}`}
+                                        className={`p-2 rounded-lg border text-[11px] space-y-1 ${
+                                            isDark
+                                                ? 'bg-slate-950/70 border-rose-500/30'
+                                                : 'bg-white border-rose-200'
+                                        }`}
+                                    >
+                                        <div className="font-bold">
+                                            Tab {he.tab} ({he.mismatch_count || (he.mismatches || []).length}{' '}
+                                            {isEn ? 'mismatched column(s)' : 'kolom tidak cocok'})
+                                        </div>
+                                        <ul className="list-disc pl-5 space-y-0.5 text-[10px] opacity-90">
+                                            {(he.mismatches || []).slice(0, 6).map((m, mi) => (
+                                                <li key={mi}>
+                                                    {isEn ? 'Col' : 'Kolom'}{' '}
+                                                    <strong className="font-mono">{m.column}</strong>:{' '}
+                                                    {isEn ? 'expected' : 'seharusnya'}{' '}
+                                                    <strong>{m.expected}</strong>,{' '}
+                                                    {isEn ? 'found' : 'ditemukan'}{' '}
+                                                    <strong className="text-rose-500">{m.actual}</strong>
+                                                </li>
+                                            ))}
+                                            {(he.mismatches || []).length > 6 && (
+                                                <li>
+                                                    {isEn
+                                                        ? `...and ${he.mismatches.length - 6} more.`
+                                                        : `...dan ${he.mismatches.length - 6} lainnya.`}
+                                                </li>
+                                            )}
+                                        </ul>
+                                    </div>
+                                ))}
+                            </div>
+                        </div>
+                    )}
+
                     {warnings.length > 0 && (
                         <div
                             className={`p-3 rounded-xl border text-[11px] space-y-1 ${
@@ -374,7 +441,7 @@ export function PullIssueSheetEditsModal({
                                     : `Memindai tab bulanan di Google Sheet tahun ${activeYear}...`}
                             </p>
                         </div>
-                    ) : !errorMsg && !successMsg && items.length === 0 ? (
+                    ) : !errorMsg && !successMsg && items.length === 0 && headerErrors.length === 0 ? (
                         <div
                             className={`py-10 px-4 rounded-2xl border text-center space-y-2 ${
                                 isDark
