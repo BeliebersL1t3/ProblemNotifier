@@ -12,6 +12,14 @@ import { useLanguage } from '@/context/LanguageContext';
 import { useLeanTheme } from '@/hooks/useLeanTheme';
 import { AuditTrailSkeleton } from '@/Components/CampusFix/SkeletonUI';
 
+const ISSUE_ACTIONS = [
+    'ISSUE_UPDATED',
+    'ISSUE_REOPENED',
+    'ISSUE_DELETED',
+    'ISSUE_DELETE_REQUESTED',
+    'ISSUE_DELETE_REQUEST_REJECTED',
+];
+
 export function AuditTrailTab() {
     const { lang } = useLanguage();
     const { isDark } = useLeanTheme();
@@ -153,7 +161,8 @@ export function AuditTrailTab() {
                 if (actionFilter === 'archive' && !['USER_ARCHIVED', 'BATCH_USERS_ARCHIVED'].includes(log.action)) return false;
                 if (actionFilter === 'restore' && !['USER_RESTORED', 'BATCH_USERS_RESTORED'].includes(log.action)) return false;
                 if (actionFilter === 'sheet_sync' && !['PASSWORD_UPDATED_VIA_SHEET_SYNC', 'USER_UPDATED_VIA_SHEET_SYNC', 'USER_CREATED_VIA_SHEET_SYNC', 'BATCH_USERS_SYNCED_FROM_SHEET', 'EMPLOYEES_EXPORTED_TO_SHEET'].includes(log.action)) return false;
-                if (actionFilter === 'operations' && !['ISSUE_DELETED', 'ISSUE_REOPENED', 'SPREADSHEET_CONNECTED', 'SHEETS_FULL_SYNC'].includes(log.action)) return false;
+                if (actionFilter === 'issues' && !ISSUE_ACTIONS.includes(log.action)) return false;
+                if (actionFilter === 'operations' && ![...ISSUE_ACTIONS, 'SPREADSHEET_CONNECTED', 'SHEETS_FULL_SYNC'].includes(log.action)) return false;
                 if (actionFilter === 'config' && !['wa_template_updated', 'wa_template_toggled', 'wa_template_reset', 'wa_templates_reset_all', 'department_created', 'department_updated', 'department_deleted', 'subdivision_added', 'subdivision_renamed', 'subdivision_removed'].includes(log.action)) return false;
             }
 
@@ -164,7 +173,16 @@ export function AuditTrailTab() {
                 const admin = (log.admin_name || '').toLowerCase();
                 const ip = (log.ip_address || '').toLowerCase();
                 const action = (log.action || '').toLowerCase();
-                if (!target.includes(q) && !admin.includes(q) && !ip.includes(q) && !action.includes(q)) {
+                const issueCode = (log.changes?.issue_code || '').toLowerCase();
+                const issueTitle = (log.changes?.title || '').toLowerCase();
+                if (
+                    !target.includes(q) &&
+                    !admin.includes(q) &&
+                    !ip.includes(q) &&
+                    !action.includes(q) &&
+                    !issueCode.includes(q) &&
+                    !issueTitle.includes(q)
+                ) {
                     return false;
                 }
             }
@@ -315,6 +333,61 @@ export function AuditTrailTab() {
                     <span className={`px-1.5 py-0.5 rounded text-[10px] font-medium border ${isDark ? 'bg-teal-500/15 text-teal-300 border-teal-500/30' : 'bg-teal-50 text-teal-700 border-teal-200'}`}>
                         {count !== undefined ? `${count} data dikirim ke Google Sheet` : 'Data dikirim ke Google Sheet'}
                     </span>
+                </div>
+            );
+        }
+
+        if (log.action === 'ISSUE_UPDATED') {
+            const c = log.changes || {};
+            const changedFields = c.changes && typeof c.changes === 'object' ? Object.keys(c.changes) : [];
+            return (
+                <div className="flex flex-wrap items-center gap-1 mt-1">
+                    {c.edit_number && (
+                        <span className={`px-1.5 py-0.5 rounded text-[10px] font-semibold border ${isDark ? 'bg-sky-500/15 text-sky-300 border-sky-500/30' : 'bg-sky-50 text-sky-700 border-sky-200'}`}>
+                            Edit #{c.edit_number}
+                        </span>
+                    )}
+                    {changedFields.length > 0 && (
+                        <span className={`px-1.5 py-0.5 rounded text-[10px] font-medium border truncate max-w-xs ${isDark ? 'bg-slate-800/80 text-slate-300 border-slate-700' : 'bg-slate-100 text-slate-700 border-slate-200'}`} title={changedFields.join(', ')}>
+                            Diubah: {changedFields.join(', ')}
+                        </span>
+                    )}
+                </div>
+            );
+        }
+
+        if (log.action === 'ISSUE_DELETE_REQUESTED') {
+            const c = log.changes || {};
+            return (
+                <div className="flex flex-wrap items-center gap-1 mt-1">
+                    {c.status && (
+                        <span className={`px-1.5 py-0.5 rounded text-[10px] font-semibold border ${isDark ? 'bg-amber-500/15 text-amber-300 border-amber-500/30' : 'bg-amber-50 text-amber-700 border-amber-200'}`}>
+                            Status: {c.status}
+                        </span>
+                    )}
+                    {c.reason && (
+                        <span className={`px-1.5 py-0.5 rounded text-[10px] font-medium border truncate max-w-xs ${isDark ? 'bg-slate-800/80 text-slate-300 border-slate-700' : 'bg-slate-100 text-slate-700 border-slate-200'}`} title={c.reason}>
+                            Alasan: {c.reason}
+                        </span>
+                    )}
+                </div>
+            );
+        }
+
+        if (log.action === 'ISSUE_DELETE_REQUEST_REJECTED') {
+            const c = log.changes || {};
+            return (
+                <div className="flex flex-wrap items-center gap-1 mt-1">
+                    {c.rejected_requester && (
+                        <span className={`px-1.5 py-0.5 rounded text-[10px] font-semibold border ${isDark ? 'bg-slate-700/80 text-slate-200 border-slate-600' : 'bg-slate-100 text-slate-700 border-slate-300'}`}>
+                            Pemohon: {c.rejected_requester}
+                        </span>
+                    )}
+                    {c.rejection_reason && (
+                        <span className={`px-1.5 py-0.5 rounded text-[10px] font-medium border truncate max-w-xs ${isDark ? 'bg-slate-800/80 text-slate-300 border-slate-700' : 'bg-slate-100 text-slate-700 border-slate-200'}`} title={c.rejection_reason}>
+                            Alasan: {c.rejection_reason}
+                        </span>
+                    )}
                 </div>
             );
         }
@@ -715,6 +788,27 @@ export function AuditTrailTab() {
                         )}
                     </span>
                 );
+            case 'ISSUE_UPDATED':
+                return (
+                    <span className={`px-2.5 py-0.5 rounded-md text-[11px] font-bold border inline-flex items-center gap-1.5 ${isDark ? 'bg-sky-500/20 text-sky-300 border-sky-500/40' : 'bg-sky-100 text-sky-800 border-sky-200'}`}>
+                        <Sliders className="h-3 w-3 text-sky-500" />
+                        <span>Tiket Diperbarui</span>
+                    </span>
+                );
+            case 'ISSUE_DELETE_REQUESTED':
+                return (
+                    <span className={`px-2.5 py-0.5 rounded-md text-[11px] font-bold border inline-flex items-center gap-1.5 ${isDark ? 'bg-amber-500/20 text-amber-300 border-amber-500/40' : 'bg-amber-100 text-amber-800 border-amber-200'}`}>
+                        <AlertCircle className="h-3 w-3 text-amber-500" />
+                        <span>Pengajuan Hapus Tiket</span>
+                    </span>
+                );
+            case 'ISSUE_DELETE_REQUEST_REJECTED':
+                return (
+                    <span className={`px-2.5 py-0.5 rounded-md text-[11px] font-bold border inline-flex items-center gap-1.5 ${isDark ? 'bg-orange-500/20 text-orange-300 border-orange-500/40' : 'bg-orange-100 text-orange-800 border-orange-200'}`}>
+                        <Shield className="h-3 w-3 text-orange-500" />
+                        <span>Hapus Tiket Ditolak</span>
+                    </span>
+                );
             case 'ISSUE_DELETED':
                 return (
                     <span className={`px-2.5 py-0.5 rounded-md text-[11px] font-bold border inline-flex items-center gap-1.5 ${isDark ? 'bg-rose-500/20 text-rose-300 border-rose-500/40' : 'bg-rose-100 text-rose-800 border-rose-200'}`}>
@@ -983,7 +1077,7 @@ export function AuditTrailTab() {
                             type="text"
                             value={searchQuery}
                             onChange={(e) => setSearchQuery(e.target.value)}
-                            placeholder="Cari nama akun staf, admin pelaksana, IP address..."
+                            placeholder="Cari kode isu, nama akun staf, admin pelaksana, IP..."
                             className={`w-full pl-10 pr-4 py-2.5 rounded-xl border text-xs focus:outline-none focus:ring-2 focus:ring-emerald-500/30 transition-colors duration-150 ${
                                 isDark
                                     ? 'bg-slate-950 border-slate-700 text-white placeholder-slate-500 focus:border-emerald-500'
@@ -1036,6 +1130,7 @@ export function AuditTrailTab() {
                             }`}
                         >
                             <option value="all">Semua Tipe Aksi</option>
+                            <option value="issues">Perubahan Isu</option>
                             <option value="profile_permission">Perubahan Izin / Profil</option>
                             <option value="password">Reset Password</option>
                             <option value="created">User Baru Dibuat</option>

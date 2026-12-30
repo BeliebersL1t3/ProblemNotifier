@@ -327,7 +327,7 @@ function UsersInner({ initialUsers, initialStats }) {
                 isDark ? 'lean-theme-dark text-slate-100' : 'lean-theme-light text-slate-800'
             } min-h-screen flex flex-col font-sans pb-28 md:pb-12 transition-colors duration-300 w-full max-w-full overflow-x-clip selection:bg-emerald-500 selection:text-white`}
         >
-            <Head title={lang === 'id' ? 'Kelola Akun & Hak Akses' : 'User Management'} />
+            <Head title={lang === 'id' ? 'Panel Admin & Konfigurasi' : 'Admin Panel & Configuration'} />
 
             <LeanHeader activePage="users" />
 
@@ -355,7 +355,7 @@ function UsersInner({ initialUsers, initialStats }) {
                                         isDark ? 'text-white' : 'text-slate-900'
                                     }`}
                                 >
-                                    {lang === 'id' ? 'Manajemen Pengguna & Hak Akses' : 'User Management & Permissions'}
+                                    {lang === 'id' ? 'Panel Admin & Konfigurasi' : 'Admin Panel & Configuration'}
                                 </h1>
                                 <span className={`px-2 py-0.5 rounded-md text-[11px] font-medium border ${
                                     isDark
@@ -367,8 +367,8 @@ function UsersInner({ initialUsers, initialStats }) {
                             </div>
                             <p className={`text-xs sm:text-sm mt-1 ${isDark ? 'text-slate-400' : 'text-slate-500'}`}>
                                 {lang === 'id'
-                                    ? 'Kelola akun staf, wewenang departemen, hak akses, dan pantau riwayat keamanan resort'
-                                    : 'Manage staff credentials, department scopes, access permissions, and security audit logs'}
+                                    ? 'Kelola akun staf, audit perubahan isu & sistem, template pesan WA, serta departemen resort'
+                                    : 'Manage staff accounts, issue & security audit logs, WhatsApp templates, and resort departments'}
                             </p>
                         </div>
                     </div>

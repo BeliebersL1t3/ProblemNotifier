@@ -1216,6 +1216,28 @@ class LeanController extends Controller
         }
 
         $editedIssue = $lockedIssue->fresh();
+        try {
+            $issueCode = self::formatIssueCode($editedIssue);
+            UserAuditLog::record(
+                $user,
+                null,
+                'ISSUE_UPDATED',
+                [
+                    'issue_id'    => $editedIssue->id,
+                    'issue_code'  => $issueCode,
+                    'title'       => $editedIssue->title,
+                    'location'    => $editedIssue->location,
+                    'edit_number' => $newEditCount,
+                    'changes'     => $changes,
+                ],
+                null,
+                null,
+                "#{$issueCode} — {$editedIssue->title}"
+            );
+        } catch (\Throwable $e) {
+            Log::warning("Failed recording ISSUE_UPDATED audit log for issue #{$editedIssue->id}: " . $e->getMessage());
+        }
+
         dispatch(function () use ($editedIssue, $actorName, $actorDept, $newEditCount, $changes, $imageChanged) {
             try {
                 $this->notifyGroupsEdited($editedIssue, $actorName, $actorDept, $newEditCount, $changes, $imageChanged);

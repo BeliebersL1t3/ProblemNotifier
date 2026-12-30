@@ -1254,6 +1254,285 @@ export function AuditDiffViewer({ log }) {
         );
     }
 
+    // Issue edited / updated
+    if (log.action === 'ISSUE_UPDATED') {
+        const fieldEntries = changes.changes && typeof changes.changes === 'object'
+            ? Object.entries(changes.changes)
+            : [];
+        return (
+            <div className="space-y-2.5 pt-1">
+                <div className={`p-3.5 rounded-xl border space-y-3 ${
+                    isDark ? 'bg-slate-950 border-slate-800' : 'bg-white border-slate-200'
+                }`}>
+                    <div className="flex flex-wrap items-center justify-between gap-2">
+                        <div className={`flex items-center gap-2 text-xs font-bold ${isDark ? 'text-sky-300' : 'text-sky-800'}`}>
+                            <div className={`p-1 rounded-md ${isDark ? 'bg-sky-500/15 text-sky-400' : 'bg-sky-100 text-sky-700'}`}>
+                                <Sliders className="h-3.5 w-3.5" />
+                            </div>
+                            <span>Perubahan Data Tiket Isu</span>
+                        </div>
+                        {changes.edit_number && (
+                            <span className={`px-2 py-0.5 rounded-full text-[10px] font-semibold border ${
+                                isDark ? 'bg-sky-500/15 text-sky-300 border-sky-500/30' : 'bg-sky-50 text-sky-800 border-sky-200'
+                            }`}>
+                                Edit #{changes.edit_number}
+                            </span>
+                        )}
+                    </div>
+
+                    <div className="grid grid-cols-1 sm:grid-cols-3 gap-2 text-[11px]">
+                        <div className={`p-2 rounded-lg border ${isDark ? 'bg-slate-900 border-slate-800' : 'bg-slate-50 border-slate-200'}`}>
+                            <span className={`block text-[10px] ${isDark ? 'text-slate-400' : 'text-slate-500'}`}>Kode Tiket</span>
+                            <span className={`font-mono font-bold ${isDark ? 'text-white' : 'text-slate-900'}`}>#{changes.issue_code || changes.issue_id || '-'}</span>
+                        </div>
+                        <div className={`p-2 rounded-lg border sm:col-span-2 ${isDark ? 'bg-slate-900 border-slate-800' : 'bg-slate-50 border-slate-200'}`}>
+                            <span className={`block text-[10px] ${isDark ? 'text-slate-400' : 'text-slate-500'}`}>Judul &amp; Lokasi</span>
+                            <span className={`font-semibold ${isDark ? 'text-slate-100' : 'text-slate-800'}`}>
+                                {changes.title || '-'}{changes.location ? ` • ${changes.location}` : ''}
+                            </span>
+                        </div>
+                    </div>
+
+                    {fieldEntries.length === 0 ? (
+                        <div className={`p-2.5 rounded-lg border text-xs ${
+                            isDark ? 'bg-slate-900 border-slate-800 text-slate-300' : 'bg-slate-50 border-slate-200 text-slate-600'
+                        }`}>
+                            Tidak ada rincian field yang tercatat.
+                        </div>
+                    ) : (
+                        <div className="space-y-2">
+                            {fieldEntries.map(([fieldName, diffVal]) => {
+                                const beforeText = typeof diffVal === 'object' && diffVal !== null
+                                    ? String(diffVal.from ?? '(Kosong)')
+                                    : '(Kosong)';
+                                const afterText = typeof diffVal === 'object' && diffVal !== null
+                                    ? String(diffVal.to ?? '(Kosong)')
+                                    : String(diffVal ?? '(Kosong)');
+                                return (
+                                    <div key={fieldName} className="space-y-1">
+                                        <span className={`text-[11px] font-semibold ${isDark ? 'text-slate-300' : 'text-slate-700'}`}>
+                                            {fieldName}
+                                        </span>
+                                        <div className="grid grid-cols-1 sm:grid-cols-[1fr_auto_1fr] items-start gap-2">
+                                            <div className={`p-2.5 rounded-lg border space-y-0.5 ${
+                                                isDark ? 'bg-rose-950/20 border-rose-500/20 text-rose-100' : 'bg-rose-50 border-rose-200 text-rose-900'
+                                            }`}>
+                                                <span className={`block text-[9px] font-bold uppercase tracking-wider ${isDark ? 'text-rose-400/80' : 'text-rose-700'}`}>Sebelum</span>
+                                                <p className="whitespace-pre-wrap break-words text-[11px] leading-relaxed">{beforeText || '(Kosong)'}</p>
+                                            </div>
+                                            <div className={`flex justify-center pt-3 ${isDark ? 'text-emerald-400' : 'text-emerald-600'}`}>
+                                                <ArrowRight className="h-4 w-4 rotate-90 sm:rotate-0" />
+                                            </div>
+                                            <div className={`p-2.5 rounded-lg border space-y-0.5 ${
+                                                isDark ? 'bg-emerald-950/20 border-emerald-500/30 text-emerald-100' : 'bg-emerald-50 border-emerald-200 text-emerald-900'
+                                            }`}>
+                                                <span className={`block text-[9px] font-bold uppercase tracking-wider ${isDark ? 'text-emerald-400/80' : 'text-emerald-700'}`}>Sesudah</span>
+                                                <p className="whitespace-pre-wrap break-words text-[11px] font-medium leading-relaxed">{afterText || '(Kosong)'}</p>
+                                            </div>
+                                        </div>
+                                    </div>
+                                );
+                            })}
+                        </div>
+                    )}
+                </div>
+                {renderRawJsonToggle()}
+            </div>
+        );
+    }
+
+    // Issue reopened
+    if (log.action === 'ISSUE_REOPENED') {
+        const depts = Array.isArray(changes.target_departments) ? changes.target_departments : [];
+        return (
+            <div className="space-y-2 pt-1">
+                <div className={`p-3.5 rounded-xl border text-xs space-y-2.5 ${
+                    isDark ? 'bg-amber-950/20 border-amber-500/30' : 'bg-amber-50 border-amber-200'
+                }`}>
+                    <div className="flex flex-wrap items-center justify-between gap-2">
+                        <div className={`flex items-center gap-2 font-bold ${isDark ? 'text-amber-300' : 'text-amber-800'}`}>
+                            <RotateCcw className="h-4 w-4 shrink-0" />
+                            <span>Tiket Isu Dibuka Kembali (Reopen)</span>
+                        </div>
+                        {changes.reopen_count && (
+                            <span className={`px-2 py-0.5 rounded-full text-[10px] font-bold border ${
+                                isDark ? 'bg-amber-500/20 text-amber-200 border-amber-500/40' : 'bg-white text-amber-800 border-amber-300'
+                            }`}>
+                                Dibuka kembali ke-{changes.reopen_count}
+                            </span>
+                        )}
+                    </div>
+                    <div className="grid grid-cols-1 sm:grid-cols-2 gap-2 text-[11px]">
+                        <div className={`p-2 rounded-lg border ${isDark ? 'bg-slate-950 border-slate-800' : 'bg-white border-amber-200'}`}>
+                            <span className={`block text-[10px] ${isDark ? 'text-slate-400' : 'text-slate-500'}`}>Kode Tiket</span>
+                            <span className={`font-mono font-bold ${isDark ? 'text-white' : 'text-slate-900'}`}>#{changes.issue_code || changes.issue_id || '-'}</span>
+                        </div>
+                        <div className={`p-2 rounded-lg border ${isDark ? 'bg-slate-950 border-slate-800' : 'bg-white border-amber-200'}`}>
+                            <span className={`block text-[10px] ${isDark ? 'text-slate-400' : 'text-slate-500'}`}>Departemen Tujuan</span>
+                            <span className={`font-semibold ${isDark ? 'text-amber-200' : 'text-amber-900'}`}>{depts.length > 0 ? depts.join(', ') : '-'}</span>
+                        </div>
+                    </div>
+                    {changes.title && (
+                        <div className={`text-[11px] font-semibold ${isDark ? 'text-slate-100' : 'text-slate-900'}`}>
+                            Judul: {changes.title}
+                        </div>
+                    )}
+                    {changes.reason && (
+                        <div className={`p-2.5 rounded-lg border text-[11px] ${isDark ? 'bg-slate-950 border-slate-800 text-amber-100' : 'bg-white border-amber-200 text-amber-950'}`}>
+                            <span className={`block text-[10px] font-semibold mb-0.5 ${isDark ? 'text-amber-400' : 'text-amber-700'}`}>Alasan Dibuka Kembali:</span>
+                            <p className="whitespace-pre-wrap break-words leading-relaxed">{changes.reason}</p>
+                        </div>
+                    )}
+                </div>
+                {renderRawJsonToggle()}
+            </div>
+        );
+    }
+
+    // Issue deleted (soft delete)
+    if (log.action === 'ISSUE_DELETED') {
+        const depts = Array.isArray(changes.target_departments) ? changes.target_departments : [];
+        const deleteReason = changes.deletion_reason || changes.reason || '';
+        return (
+            <div className="space-y-2 pt-1">
+                <div className={`p-3.5 rounded-xl border text-xs space-y-2.5 ${
+                    isDark ? 'bg-rose-950/20 border-rose-500/30' : 'bg-rose-50 border-rose-200'
+                }`}>
+                    <div className="flex flex-wrap items-center justify-between gap-2">
+                        <div className={`flex items-center gap-2 font-bold ${isDark ? 'text-rose-300' : 'text-rose-800'}`}>
+                            <Trash2 className="h-4 w-4 shrink-0" />
+                            <span>Tiket Isu Dihapus (Soft Delete)</span>
+                        </div>
+                        {changes.status_at_deletion && (
+                            <span className={`px-2 py-0.5 rounded-full text-[10px] font-bold border ${
+                                isDark ? 'bg-rose-500/20 text-rose-200 border-rose-500/40' : 'bg-white text-rose-800 border-rose-300'
+                            }`}>
+                                Status saat dihapus: {changes.status_at_deletion} ({changes.age_minutes ?? 0}m)
+                            </span>
+                        )}
+                    </div>
+                    <div className="grid grid-cols-1 sm:grid-cols-2 gap-2 text-[11px]">
+                        <div className={`p-2 rounded-lg border ${isDark ? 'bg-slate-950 border-slate-800' : 'bg-white border-rose-200'}`}>
+                            <span className={`block text-[10px] ${isDark ? 'text-slate-400' : 'text-slate-500'}`}>Kode Tiket</span>
+                            <span className={`font-mono font-bold ${isDark ? 'text-white' : 'text-slate-900'}`}>#{changes.issue_code || changes.issue_id || '-'}</span>
+                        </div>
+                        <div className={`p-2 rounded-lg border ${isDark ? 'bg-slate-950 border-slate-800' : 'bg-white border-rose-200'}`}>
+                            <span className={`block text-[10px] ${isDark ? 'text-slate-400' : 'text-slate-500'}`}>Lokasi &amp; Departemen</span>
+                            <span className={`font-semibold ${isDark ? 'text-slate-100' : 'text-slate-800'}`}>
+                                {changes.location || '-'}{depts.length > 0 ? ` • ${depts.join(', ')}` : ''}
+                            </span>
+                        </div>
+                    </div>
+                    {changes.title && (
+                        <div className={`text-[11px] font-semibold ${isDark ? 'text-slate-100' : 'text-slate-900'}`}>
+                            Judul: {changes.title}
+                        </div>
+                    )}
+                    {deleteReason && (
+                        <div className={`p-2.5 rounded-lg border text-[11px] ${isDark ? 'bg-slate-950 border-slate-800 text-rose-100' : 'bg-white border-rose-200 text-rose-950'}`}>
+                            <span className={`block text-[10px] font-semibold mb-0.5 ${isDark ? 'text-rose-400' : 'text-rose-700'}`}>Alasan Penghapusan:</span>
+                            <p className="whitespace-pre-wrap break-words leading-relaxed">{deleteReason}</p>
+                        </div>
+                    )}
+                </div>
+                {renderRawJsonToggle()}
+            </div>
+        );
+    }
+
+    // Issue delete requested / rejected
+    if (log.action === 'ISSUE_DELETE_REQUESTED' || log.action === 'ISSUE_DELETE_REQUEST_REJECTED') {
+        const isRejected = log.action === 'ISSUE_DELETE_REQUEST_REJECTED';
+        const reasonText = isRejected ? (changes.rejection_reason || '') : (changes.reason || '');
+        return (
+            <div className="space-y-2 pt-1">
+                <div className={`p-3.5 rounded-xl border text-xs space-y-2.5 ${
+                    isRejected
+                        ? isDark ? 'bg-orange-950/20 border-orange-500/30' : 'bg-orange-50 border-orange-200'
+                        : isDark ? 'bg-amber-950/20 border-amber-500/30' : 'bg-amber-50 border-amber-200'
+                }`}>
+                    <div className={`flex items-center gap-2 font-bold ${
+                        isRejected
+                            ? isDark ? 'text-orange-300' : 'text-orange-800'
+                            : isDark ? 'text-amber-300' : 'text-amber-800'
+                    }`}>
+                        <Shield className="h-4 w-4 shrink-0" />
+                        <span>{isRejected ? 'Pengajuan Hapus Tiket Ditolak Admin' : 'Pengajuan Hapus Tiket ke Admin'}</span>
+                    </div>
+                    <div className="grid grid-cols-1 sm:grid-cols-2 gap-2 text-[11px]">
+                        <div className={`p-2 rounded-lg border ${isDark ? 'bg-slate-950 border-slate-800' : 'bg-white border-slate-200'}`}>
+                            <span className={`block text-[10px] ${isDark ? 'text-slate-400' : 'text-slate-500'}`}>Kode Tiket</span>
+                            <span className={`font-mono font-bold ${isDark ? 'text-white' : 'text-slate-900'}`}>#{changes.issue_code || changes.issue_id || '-'}</span>
+                        </div>
+                        <div className={`p-2 rounded-lg border ${isDark ? 'bg-slate-950 border-slate-800' : 'bg-white border-slate-200'}`}>
+                            <span className={`block text-[10px] ${isDark ? 'text-slate-400' : 'text-slate-500'}`}>
+                                {isRejected ? 'Pemohon yang Ditolak' : 'Status / Lokasi'}
+                            </span>
+                            <span className={`font-semibold ${isDark ? 'text-slate-100' : 'text-slate-800'}`}>
+                                {isRejected
+                                    ? (changes.rejected_requester || '-')
+                                    : `${changes.status || '-'}${changes.location ? ` • ${changes.location}` : ''}`}
+                            </span>
+                        </div>
+                    </div>
+                    {changes.title && (
+                        <div className={`text-[11px] font-semibold ${isDark ? 'text-slate-100' : 'text-slate-900'}`}>
+                            Judul: {changes.title}
+                        </div>
+                    )}
+                    {isRejected && changes.original_request_reason && (
+                        <div className={`p-2.5 rounded-lg border text-[11px] ${isDark ? 'bg-slate-950 border-slate-800 text-slate-300' : 'bg-white border-slate-200 text-slate-700'}`}>
+                            <span className="block text-[10px] font-semibold mb-0.5 opacity-80">Alasan Pengajuan Awal:</span>
+                            <p className="whitespace-pre-wrap break-words leading-relaxed">{changes.original_request_reason}</p>
+                        </div>
+                    )}
+                    {reasonText && (
+                        <div className={`p-2.5 rounded-lg border text-[11px] ${isDark ? 'bg-slate-950 border-slate-800 text-slate-100' : 'bg-white border-slate-200 text-slate-900'}`}>
+                            <span className="block text-[10px] font-semibold mb-0.5 opacity-80">
+                                {isRejected ? 'Alasan Penolakan Admin:' : 'Alasan Pengajuan Hapus:'}
+                            </span>
+                            <p className="whitespace-pre-wrap break-words leading-relaxed">{reasonText}</p>
+                        </div>
+                    )}
+                </div>
+                {renderRawJsonToggle()}
+            </div>
+        );
+    }
+
+    // Spreadsheet connected / full sync
+    if (log.action === 'SPREADSHEET_CONNECTED' || log.action === 'SHEETS_FULL_SYNC') {
+        const isConnected = log.action === 'SPREADSHEET_CONNECTED';
+        return (
+            <div className="space-y-2 pt-1">
+                <div className={`p-3.5 rounded-xl border text-xs space-y-2 ${
+                    isDark ? 'bg-teal-950/20 border-teal-500/30' : 'bg-teal-50/70 border-teal-200'
+                }`}>
+                    <div className={`flex items-center gap-2 font-bold ${isDark ? 'text-teal-300' : 'text-teal-800'}`}>
+                        <FileSpreadsheet className="h-4 w-4 shrink-0" />
+                        <span>{isConnected ? 'Google Spreadsheet Tahunan Dihubungkan' : 'Sinkronisasi Penuh Google Sheets'}</span>
+                    </div>
+                    {isConnected ? (
+                        <div className="space-y-1 text-[11px]">
+                            <div>Tahun Operasional: <strong>{changes.year || '-'}</strong></div>
+                            {changes.spreadsheet_id && <div className="font-mono text-[10px] break-all opacity-80">ID: {changes.spreadsheet_id}</div>}
+                            {changes.url && <div className="font-mono text-[10px] break-all opacity-80">URL: {changes.url}</div>}
+                        </div>
+                    ) : (
+                        <div className="space-y-1 text-[11px]">
+                            <div>Status: <strong>{changes.success ? 'Berhasil' : 'Gagal'}</strong></div>
+                            {changes.total_issues !== null && changes.total_issues !== undefined && (
+                                <div>Total Isu Disinkronkan: <strong>{changes.total_issues}</strong></div>
+                            )}
+                            {changes.message && <p className="opacity-90">{changes.message}</p>}
+                        </div>
+                    )}
+                </div>
+                {renderRawJsonToggle()}
+            </div>
+        );
+    }
+
     // Standard Diff comparison (before & after)
     const diffs = extractDifferences(changes);
 
