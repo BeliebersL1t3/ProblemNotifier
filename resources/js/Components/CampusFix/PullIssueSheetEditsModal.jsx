@@ -21,6 +21,8 @@ import {
     DownloadCloud,
     ShieldCheck,
     Calendar,
+    RotateCcw,
+    Lock,
 } from 'lucide-react';
 
 export function PullIssueSheetEditsModal({
@@ -149,6 +151,7 @@ export function PullIssueSheetEditsModal({
                         ? `Applied ${res.data.updated_count ?? 0} issue updates from Google Sheet.`
                         : `Berhasil menerapkan ${res.data.updated_count ?? 0} perubahan isu dari Google Sheet.`);
                 setSuccessMsg(msg);
+                setWarnings(Array.isArray(res.data.warnings) ? res.data.warnings : []);
                 setItems([]);
                 setSelectedIds([]);
                 onApplied?.(res.data);
@@ -175,6 +178,18 @@ export function PullIssueSheetEditsModal({
     };
 
     const allSelected = items.length > 0 && selectedIds.length === items.length;
+    const selectedItems = useMemo(
+        () => items.filter((it) => selectedIds.includes(it.issue_id)),
+        [items, selectedIds]
+    );
+    const selectedAllowedCount = useMemo(
+        () => selectedItems.filter((it) => Object.keys(it.changes || {}).length > 0).length,
+        [selectedItems]
+    );
+    const selectedLockedCount = useMemo(
+        () => selectedItems.filter((it) => Object.keys(it.locked_changes || {}).length > 0).length,
+        [selectedItems]
+    );
 
     return (
         <Dialog open={open} onOpenChange={onOpenChange}>
@@ -264,17 +279,21 @@ export function PullIssueSheetEditsModal({
                     <p className="leading-relaxed">
                         {isEn ? (
                             <>
-                                <strong>Option 1 (Safe Whitelist):</strong> Only{' '}
+                                <strong>Option 1 (Whitelist + Auto-Restore):</strong> Only{' '}
                                 <strong>Title, Description, Location, Pending Reason,</strong> and{' '}
-                                <strong>Resolution Note</strong> are scanned. Status, Department,
-                                Timestamps, Workers, and Delete remain locked to the Dashboard.
+                                <strong>Resolution Note</strong> will be pulled into the Dashboard.
+                                Any edits to locked columns (<strong>Status, Department, Timestamps,
+                                Workers, Active/Deleted,</strong> etc.) will be automatically{' '}
+                                <strong>restored in Google Sheet</strong> to match the Dashboard.
                             </>
                         ) : (
                             <>
-                                <strong>Opsi 1 (Whitelist Aman):</strong> Hanya menarik 5 kolom teks:{' '}
-                                <strong>Judul, Deskripsi, Lokasi, Alasan Pending,</strong> dan{' '}
-                                <strong>Catatan Penyelesaian</strong>. Status, Departemen, Waktu,
-                                Pekerja, &amp; Hapus tetap terkunci di Dashboard.
+                                <strong>Opsi 1 (Whitelist + Auto-Restore):</strong> Kolom teks yang
+                                diizinkan (<strong>Judul, Deskripsi, Lokasi, Alasan Pending,
+                                Catatan Penyelesaian</strong>) akan masuk ke Dashboard, sedangkan
+                                perubahan pada kolom terkunci (<strong>Status, Departemen, Waktu,
+                                Pekerja, Aktif/Hapus,</strong> dll.) akan otomatis{' '}
+                                <strong>dikembalikan di Google Sheet</strong> sesuai data Dashboard.
                             </>
                         )}
                     </p>
@@ -365,12 +384,12 @@ export function PullIssueSheetEditsModal({
                         >
                             <CheckCircle2 className="w-8 h-8 mx-auto text-emerald-500" />
                             <p className={`text-sm font-bold ${isDark ? 'text-white' : 'text-slate-900'}`}>
-                                {isEn ? 'All Safe Text Fields Are Already In Sync' : 'Seluruh Teks Sudah Sinkron'}
+                                {isEn ? 'All Columns Are Already In Sync' : 'Seluruh Kolom Sudah Sinkron'}
                             </p>
                             <p className="text-xs opacity-80">
                                 {isEn
-                                    ? `Scanned ${scannedRows} rows (${matchedIssues} matched issues). No differences detected.`
-                                    : `Memindai ${scannedRows} baris (${matchedIssues} isu aktif cocok). Tidak ada perbedaan teks.`}
+                                    ? `Scanned ${scannedRows} rows (${matchedIssues} matched issues). No allowed text edits or locked column changes detected.`
+                                    : `Memindai ${scannedRows} baris (${matchedIssues} isu aktif cocok). Tidak ada perbedaan teks maupun perubahan kolom terkunci.`}
                             </p>
                         </div>
                     ) : items.length > 0 ? (
@@ -412,13 +431,18 @@ export function PullIssueSheetEditsModal({
                             {items.map((item) => {
                                 const isChecked = selectedIds.includes(item.issue_id);
                                 const changeEntries = Object.entries(item.changes || {});
+                                const lockedEntries = Object.entries(item.locked_changes || {});
                                 return (
                                     <div
                                         key={item.issue_id}
                                         className={`rounded-xl border p-3.5 space-y-2.5 transition-colors ${
                                             isChecked
                                                 ? isDark
-                                                    ? 'bg-slate-950 border-emerald-500/40'
+                                                    ? lockedEntries.length > 0 && changeEntries.length === 0
+                                                        ? 'bg-slate-950 border-amber-500/40'
+                                                        : 'bg-slate-950 border-emerald-500/40'
+                                                    : lockedEntries.length > 0 && changeEntries.length === 0
+                                                    ? 'bg-white border-amber-300 shadow-xs'
                                                     : 'bg-white border-emerald-300 shadow-xs'
                                                 : isDark
                                                 ? 'bg-slate-950/60 border-slate-800 opacity-75'
@@ -449,6 +473,33 @@ export function PullIssueSheetEditsModal({
                                                         >
                                                             {item.sheet_tab} • Baris #{item.row_number}
                                                         </span>
+                                                        {changeEntries.length > 0 && (
+                                                            <span
+                                                                className={`px-1.5 py-0.5 rounded text-[10px] font-semibold border ${
+                                                                    isDark
+                                                                        ? 'bg-emerald-500/15 border-emerald-500/30 text-emerald-300'
+                                                                        : 'bg-emerald-50 border-emerald-200 text-emerald-800'
+                                                                }`}
+                                                            >
+                                                                {isEn
+                                                                    ? `Update Dashboard (${changeEntries.length})`
+                                                                    : `Update ke Dashboard (${changeEntries.length})`}
+                                                            </span>
+                                                        )}
+                                                        {lockedEntries.length > 0 && (
+                                                            <span
+                                                                className={`inline-flex items-center gap-1 px-1.5 py-0.5 rounded text-[10px] font-semibold border ${
+                                                                    isDark
+                                                                        ? 'bg-amber-500/15 border-amber-500/30 text-amber-300'
+                                                                        : 'bg-amber-50 border-amber-300 text-amber-900'
+                                                                }`}
+                                                            >
+                                                                <Lock className="w-2.5 h-2.5 shrink-0" />
+                                                                {isEn
+                                                                    ? `Restore in Sheet (${lockedEntries.length} locked)`
+                                                                    : `Restore di Sheet (${lockedEntries.length} kolom terkunci)`}
+                                                            </span>
+                                                        )}
                                                     </div>
                                                     <p
                                                         className={`text-xs font-semibold truncate mt-0.5 ${
@@ -461,64 +512,154 @@ export function PullIssueSheetEditsModal({
                                             </div>
                                         </div>
 
-                                        <div className="space-y-2 pt-1">
-                                            {changeEntries.map(([field, diff]) => (
-                                                <div key={field} className="space-y-1">
-                                                    <span
-                                                        className={`text-[11px] font-semibold ${
-                                                            isDark ? 'text-slate-300' : 'text-slate-700'
-                                                        }`}
-                                                    >
-                                                        {field}
-                                                    </span>
-                                                    <div className="grid grid-cols-1 sm:grid-cols-[1fr_auto_1fr] items-start gap-2">
-                                                        <div
-                                                            className={`p-2 rounded-lg border space-y-0.5 ${
-                                                                isDark
-                                                                    ? 'bg-rose-950/20 border-rose-500/20 text-rose-100'
-                                                                    : 'bg-rose-50 border-rose-200 text-rose-900'
+                                        {changeEntries.length > 0 && (
+                                            <div className="space-y-2 pt-1">
+                                                {changeEntries.map(([field, diff]) => (
+                                                    <div key={field} className="space-y-1">
+                                                        <span
+                                                            className={`text-[11px] font-semibold ${
+                                                                isDark ? 'text-slate-300' : 'text-slate-700'
                                                             }`}
                                                         >
-                                                            <span
-                                                                className={`block text-[9px] font-bold uppercase tracking-wider ${
-                                                                    isDark ? 'text-rose-400/80' : 'text-rose-700'
+                                                            {field}
+                                                        </span>
+                                                        <div className="grid grid-cols-1 sm:grid-cols-[1fr_auto_1fr] items-start gap-2">
+                                                            <div
+                                                                className={`p-2 rounded-lg border space-y-0.5 ${
+                                                                    isDark
+                                                                        ? 'bg-rose-950/20 border-rose-500/20 text-rose-100'
+                                                                        : 'bg-rose-50 border-rose-200 text-rose-900'
                                                                 }`}
                                                             >
-                                                                {isEn ? 'Dashboard (Before)' : 'Dashboard (Sebelum)'}
-                                                            </span>
-                                                            <p className="whitespace-pre-wrap break-words text-[11px] leading-relaxed">
-                                                                {diff?.from || '(Kosong)'}
-                                                            </p>
-                                                        </div>
-                                                        <div
-                                                            className={`flex justify-center pt-2.5 ${
-                                                                isDark ? 'text-emerald-400' : 'text-emerald-600'
-                                                            }`}
-                                                        >
-                                                            <ArrowRight className="w-4 h-4 rotate-90 sm:rotate-0" />
-                                                        </div>
-                                                        <div
-                                                            className={`p-2 rounded-lg border space-y-0.5 ${
-                                                                isDark
-                                                                    ? 'bg-emerald-950/20 border-emerald-500/30 text-emerald-100'
-                                                                    : 'bg-emerald-50 border-emerald-200 text-emerald-900'
-                                                            }`}
-                                                        >
-                                                            <span
-                                                                className={`block text-[9px] font-bold uppercase tracking-wider ${
-                                                                    isDark ? 'text-emerald-400/80' : 'text-emerald-700'
+                                                                <span
+                                                                    className={`block text-[9px] font-bold uppercase tracking-wider ${
+                                                                        isDark ? 'text-rose-400/80' : 'text-rose-700'
+                                                                    }`}
+                                                                >
+                                                                    {isEn ? 'Dashboard (Before)' : 'Dashboard (Sebelum)'}
+                                                                </span>
+                                                                <p className="whitespace-pre-wrap break-words text-[11px] leading-relaxed">
+                                                                    {diff?.from || '(Kosong)'}
+                                                                </p>
+                                                            </div>
+                                                            <div
+                                                                className={`flex justify-center pt-2.5 ${
+                                                                    isDark ? 'text-emerald-400' : 'text-emerald-600'
                                                                 }`}
                                                             >
-                                                                {isEn ? 'Google Sheet (After)' : 'Google Sheet (Sesudah)'}
-                                                            </span>
-                                                            <p className="whitespace-pre-wrap break-words text-[11px] font-medium leading-relaxed">
-                                                                {diff?.to || '(Kosong)'}
-                                                            </p>
+                                                                <ArrowRight className="w-4 h-4 rotate-90 sm:rotate-0" />
+                                                            </div>
+                                                            <div
+                                                                className={`p-2 rounded-lg border space-y-0.5 ${
+                                                                    isDark
+                                                                        ? 'bg-emerald-950/20 border-emerald-500/30 text-emerald-100'
+                                                                        : 'bg-emerald-50 border-emerald-200 text-emerald-900'
+                                                                }`}
+                                                            >
+                                                                <span
+                                                                    className={`block text-[9px] font-bold uppercase tracking-wider ${
+                                                                        isDark ? 'text-emerald-400/80' : 'text-emerald-700'
+                                                                    }`}
+                                                                >
+                                                                    {isEn ? 'Google Sheet (After)' : 'Google Sheet (Sesudah)'}
+                                                                </span>
+                                                                <p className="whitespace-pre-wrap break-words text-[11px] font-medium leading-relaxed">
+                                                                    {diff?.to || '(Kosong)'}
+                                                                </p>
+                                                            </div>
                                                         </div>
                                                     </div>
+                                                ))}
+                                            </div>
+                                        )}
+
+                                        {lockedEntries.length > 0 && (
+                                            <div
+                                                className={`rounded-lg border p-2.5 space-y-2 ${
+                                                    changeEntries.length > 0 ? 'mt-2' : 'mt-1'
+                                                } ${
+                                                    isDark
+                                                        ? 'bg-amber-950/20 border-amber-500/30'
+                                                        : 'bg-amber-50/70 border-amber-200'
+                                                }`}
+                                            >
+                                                <div
+                                                    className={`flex items-center gap-1.5 text-[11px] font-bold ${
+                                                        isDark ? 'text-amber-300' : 'text-amber-900'
+                                                    }`}
+                                                >
+                                                    <RotateCcw className="w-3.5 h-3.5 shrink-0 text-amber-500" />
+                                                    <span>
+                                                        {isEn
+                                                            ? 'Locked Columns — Will Be Restored in Google Sheet'
+                                                            : 'Kolom Terkunci — Akan Dikembalikan di Google Sheet'}
+                                                    </span>
                                                 </div>
-                                            ))}
-                                        </div>
+                                                <div className="space-y-2">
+                                                    {lockedEntries.map(([colName, diff]) => (
+                                                        <div key={colName} className="space-y-1">
+                                                            <span
+                                                                className={`text-[11px] font-semibold inline-flex items-center gap-1 ${
+                                                                    isDark ? 'text-amber-200' : 'text-amber-900'
+                                                                }`}
+                                                            >
+                                                                <Lock className="w-3 h-3 opacity-75 shrink-0" />
+                                                                {colName}
+                                                            </span>
+                                                            <div className="grid grid-cols-1 sm:grid-cols-[1fr_auto_1fr] items-start gap-2">
+                                                                <div
+                                                                    className={`p-2 rounded-lg border space-y-0.5 ${
+                                                                        isDark
+                                                                            ? 'bg-rose-950/25 border-rose-500/25 text-rose-100'
+                                                                            : 'bg-rose-50 border-rose-200 text-rose-900'
+                                                                    }`}
+                                                                >
+                                                                    <span
+                                                                        className={`block text-[9px] font-bold uppercase tracking-wider ${
+                                                                            isDark ? 'text-rose-400/90' : 'text-rose-700'
+                                                                        }`}
+                                                                    >
+                                                                        {isEn
+                                                                            ? 'Changed in Sheet (Not Allowed)'
+                                                                            : 'Diubah di Sheet (Tidak Diizinkan)'}
+                                                                    </span>
+                                                                    <p className="whitespace-pre-wrap break-words text-[11px] line-through opacity-90 leading-relaxed">
+                                                                        {diff?.sheet || '(Kosong)'}
+                                                                    </p>
+                                                                </div>
+                                                                <div
+                                                                    className={`flex justify-center pt-2.5 ${
+                                                                        isDark ? 'text-amber-400' : 'text-amber-600'
+                                                                    }`}
+                                                                >
+                                                                    <ArrowRight className="w-4 h-4 rotate-90 sm:rotate-0" />
+                                                                </div>
+                                                                <div
+                                                                    className={`p-2 rounded-lg border space-y-0.5 ${
+                                                                        isDark
+                                                                            ? 'bg-sky-950/25 border-sky-500/30 text-sky-100'
+                                                                            : 'bg-sky-50 border-sky-200 text-sky-900'
+                                                                    }`}
+                                                                >
+                                                                    <span
+                                                                        className={`block text-[9px] font-bold uppercase tracking-wider ${
+                                                                            isDark ? 'text-sky-400/90' : 'text-sky-700'
+                                                                        }`}
+                                                                    >
+                                                                        {isEn
+                                                                            ? 'Restored (Dashboard Value)'
+                                                                            : 'Dikembalikan (Data Dashboard)'}
+                                                                    </span>
+                                                                    <p className="whitespace-pre-wrap break-words text-[11px] font-medium leading-relaxed">
+                                                                        {diff?.restore_to || '(Kosong)'}
+                                                                    </p>
+                                                                </div>
+                                                            </div>
+                                                        </div>
+                                                    ))}
+                                                </div>
+                                            </div>
+                                        )}
                                     </div>
                                 );
                             })}
@@ -577,8 +718,16 @@ export function PullIssueSheetEditsModal({
                                 <span>
                                     {applying
                                         ? isEn
-                                            ? 'Applying...'
-                                            : 'Menerapkan...'
+                                            ? 'Processing...'
+                                            : 'Memproses...'
+                                        : selectedAllowedCount > 0 && selectedLockedCount > 0
+                                        ? isEn
+                                            ? `Apply & Restore (${selectedIds.length})`
+                                            : `Terapkan & Restore (${selectedIds.length} Baris)`
+                                        : selectedLockedCount > 0
+                                        ? isEn
+                                            ? `Restore ${selectedIds.length} Sheet Row(s)`
+                                            : `Restore ${selectedIds.length} Baris di Sheet`
                                         : isEn
                                         ? `Apply ${selectedIds.length} Change(s)`
                                         : `Terapkan ${selectedIds.length} Perubahan`}

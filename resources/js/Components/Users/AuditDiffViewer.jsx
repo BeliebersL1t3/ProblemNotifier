@@ -3,7 +3,7 @@ import {
     ArrowRight, User, Mail, Phone, Shield, Building2, Sliders, 
     KeyRound, CheckCircle2, XCircle, Code, Info,
     RotateCcw, Trash2, Eye, EyeOff, FileSpreadsheet,
-    MessageSquare, Plus, Tag
+    MessageSquare, Plus, Tag, Lock
 } from 'lucide-react';
 import { useLeanTheme } from '@/hooks/useLeanTheme';
 
@@ -1259,6 +1259,9 @@ export function AuditDiffViewer({ log }) {
         const fieldEntries = changes.changes && typeof changes.changes === 'object'
             ? Object.entries(changes.changes)
             : [];
+        const restoredLocked = changes.restored_locked_columns && typeof changes.restored_locked_columns === 'object' && !Array.isArray(changes.restored_locked_columns)
+            ? Object.entries(changes.restored_locked_columns)
+            : [];
         return (
             <div className="space-y-2.5 pt-1">
                 <div className={`p-3.5 rounded-xl border space-y-3 ${
@@ -1302,13 +1305,13 @@ export function AuditDiffViewer({ log }) {
                         </div>
                     </div>
 
-                    {fieldEntries.length === 0 ? (
+                    {fieldEntries.length === 0 && restoredLocked.length === 0 ? (
                         <div className={`p-2.5 rounded-lg border text-xs ${
                             isDark ? 'bg-slate-900 border-slate-800 text-slate-300' : 'bg-slate-50 border-slate-200 text-slate-600'
                         }`}>
                             Tidak ada rincian field yang tercatat.
                         </div>
-                    ) : (
+                    ) : fieldEntries.length > 0 ? (
                         <div className="space-y-2">
                             {fieldEntries.map(([fieldName, diffVal]) => {
                                 const beforeText = typeof diffVal === 'object' && diffVal !== null
@@ -1342,6 +1345,48 @@ export function AuditDiffViewer({ log }) {
                                     </div>
                                 );
                             })}
+                        </div>
+                    ) : null}
+
+                    {restoredLocked.length > 0 && (
+                        <div className={`p-3 rounded-lg border space-y-2 ${
+                            isDark ? 'bg-amber-950/20 border-amber-500/30' : 'bg-amber-50/70 border-amber-200'
+                        }`}>
+                            <div className={`flex items-center gap-1.5 text-[11px] font-bold ${isDark ? 'text-amber-300' : 'text-amber-900'}`}>
+                                <RotateCcw className="h-3.5 w-3.5 text-amber-500 shrink-0" />
+                                <span>Kolom Terkunci Dikembalikan di Google Sheet ({restoredLocked.length})</span>
+                            </div>
+                            <div className="space-y-2">
+                                {restoredLocked.map(([colName, val]) => {
+                                    const sheetVal = typeof val === 'object' && val !== null ? String(val.sheet ?? '(Kosong)') : String(val ?? '(Kosong)');
+                                    const restoreVal = typeof val === 'object' && val !== null ? String(val.restore_to ?? '(Kosong)') : '(Sesuai Dashboard)';
+                                    return (
+                                        <div key={colName} className="space-y-1">
+                                            <span className={`text-[11px] font-semibold inline-flex items-center gap-1 ${isDark ? 'text-amber-200' : 'text-amber-900'}`}>
+                                                <Lock className="h-3 w-3 opacity-75 shrink-0" />
+                                                {colName}
+                                            </span>
+                                            <div className="grid grid-cols-1 sm:grid-cols-[1fr_auto_1fr] items-start gap-2">
+                                                <div className={`p-2 rounded-lg border space-y-0.5 ${
+                                                    isDark ? 'bg-rose-950/25 border-rose-500/25 text-rose-100' : 'bg-rose-50 border-rose-200 text-rose-900'
+                                                }`}>
+                                                    <span className={`block text-[9px] font-bold uppercase tracking-wider ${isDark ? 'text-rose-400/90' : 'text-rose-700'}`}>Diubah di Sheet</span>
+                                                    <p className="whitespace-pre-wrap break-words text-[11px] line-through opacity-90 leading-relaxed">{sheetVal || '(Kosong)'}</p>
+                                                </div>
+                                                <div className={`flex justify-center pt-2.5 ${isDark ? 'text-amber-400' : 'text-amber-600'}`}>
+                                                    <ArrowRight className="h-4 w-4 rotate-90 sm:rotate-0" />
+                                                </div>
+                                                <div className={`p-2 rounded-lg border space-y-0.5 ${
+                                                    isDark ? 'bg-sky-950/25 border-sky-500/30 text-sky-100' : 'bg-sky-50 border-sky-200 text-sky-900'
+                                                }`}>
+                                                    <span className={`block text-[9px] font-bold uppercase tracking-wider ${isDark ? 'text-sky-400/90' : 'text-sky-700'}`}>Dikembalikan ke Dashboard</span>
+                                                    <p className="whitespace-pre-wrap break-words text-[11px] font-medium leading-relaxed">{restoreVal || '(Kosong)'}</p>
+                                                </div>
+                                            </div>
+                                        </div>
+                                    );
+                                })}
+                            </div>
                         </div>
                     )}
                 </div>

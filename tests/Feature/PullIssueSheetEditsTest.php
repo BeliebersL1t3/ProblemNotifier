@@ -5,10 +5,11 @@ namespace Tests\Feature;
 use App\Models\LeanIssue;
 use App\Models\User;
 use App\Models\UserAuditLog;
-use App\Services\GoogleSheetsSyncService;
 use App\Services\LeanSheetDirectService;
 use Google\Service\Sheets;
 use Google\Service\Sheets\BatchGetValuesResponse;
+use Google\Service\Sheets\BatchUpdateValuesRequest;
+use Google\Service\Sheets\BatchUpdateValuesResponse;
 use Google\Service\Sheets\Resource\SpreadsheetsValues;
 use Google\Service\Sheets\ValueRange;
 use Illuminate\Foundation\Testing\RefreshDatabase;
@@ -27,10 +28,19 @@ class PullIssueSheetEditsTest extends TestCase
         Config::set('telunas.google_sheets.sync_enabled', true);
     }
 
-    private function bindFakeSheetService(array $rows, int $year = 2026): void
+    private function buildBaselineRow(LeanIssue $issue): array
+    {
+        $helper = new LeanSheetDirectService();
+        return array_map(
+            static fn ($v) => (string) ($v ?? ''),
+            $helper->formatIssueRow($issue)
+        );
+    }
+
+    private function bindFakeSheetService(array $rows, array &$capturedBatchUpdates = []): void
     {
         $vr = new ValueRange();
-        $vr->setRange("'Desember'!A2:S");
+        $vr->setRange("'Desember'!A2:U");
         $vr->setValues($rows);
 
         $batchResp = new BatchGetValuesResponse();
@@ -38,6 +48,16 @@ class PullIssueSheetEditsTest extends TestCase
 
         $valuesMock = $this->createMock(SpreadsheetsValues::class);
         $valuesMock->method('batchGet')->willReturn($batchResp);
+        $valuesMock->method('batchUpdate')->willReturnCallback(
+            function (string $spreadsheetId, BatchUpdateValuesRequest $postBody) use (&$capturedBatchUpdates) {
+                $capturedBatchUpdates[] = [
+                    'spreadsheet_id'     => $spreadsheetId,
+                    'value_input_option' => $postBody->getValueInputOption(),
+                    'data'               => $postBody->getData(),
+                ];
+                return new BatchUpdateValuesResponse();
+            }
+        );
 
         $sheetsStub = $this->createMock(Sheets::class);
         $sheetsStub->spreadsheets_values = $valuesMock;
@@ -72,7 +92,7 @@ class PullIssueSheetEditsTest extends TestCase
             ->assertStatus(403);
     }
 
-    public function test_dry_run_preview_detects_only_five_safe_columns_without_mutating_db(): void
+    public function test_dry_run_preview_detects_allowed_edits_and_locked_column_tampering_without_mutating(): void
     {
         $admin = User::factory()->create([
             'role'            => 'admin',
@@ -93,29 +113,26 @@ class PullIssueSheetEditsTest extends TestCase
             'resolution_note'    => 'Pending: Menunggu part',
         ]);
 
-        $code = GoogleSheetsSyncService::formatIssueCode($issue);
-
-        // Row matching active issue: edits title/desc/loc/pending/resnote AND attempts to change status/dept/active
-        $activeRow = array_fill(0, 19, '');
-        $activeRow[0] = $code;
+        // Start from canonical 21-column row, then modify all 5 allowed cols + tamper 3 locked cols
+        $activeRow = $this->buildBaselineRow($issue);
         $activeRow[4] = 'Villa 01 - Kamar Utama';
         $activeRow[5] = '[Limpahan dari GR-261201-1] AC Villa 01 mati total';
         $activeRow[6] = 'Tidak dingin sejak pagi';
-        $activeRow[7] = 'Kitchen'; // MUST BE IGNORED
-        $activeRow[8] = 'Resolved'; // MUST BE IGNORED
+        $activeRow[7] = 'Kitchen'; // Locked — MUST be flagged for restore
+        $activeRow[8] = 'Resolved'; // Locked — MUST be flagged for restore
         $activeRow[9] = 'Menunggu kompresor';
         $activeRow[15] = 'Catatan sudah dirapikan';
-        $activeRow[18] = '1';
+        $activeRow[18] = '0'; // Locked — Aktif di Dashboard tampered 1 -> 0
 
         // Historical transfer row (MUST BE SKIPPED)
-        $historyRow = array_fill(0, 19, '');
-        $historyRow[0] = $code;
+        $historyRow = $this->buildBaselineRow($issue);
         $historyRow[4] = 'Should Ignore';
         $historyRow[5] = 'Should Ignore';
         $historyRow[8] = 'Dialihkan (ke Engineer)';
         $historyRow[18] = '0';
 
-        $this->bindFakeSheetService([$activeRow, $historyRow]);
+        $capturedBatchUpdates = [];
+        $this->bindFakeSheetService([$activeRow, $historyRow], $capturedBatchUpdates);
 
         $res = $this->actingAs($admin)
             ->postJson('/lapangan/spreadsheets/pull-edits', [
@@ -126,6 +143,8 @@ class PullIssueSheetEditsTest extends TestCase
             ->assertJsonPath('success', true)
             ->assertJsonPath('dry_run', true)
             ->assertJsonPath('changed_count', 1)
+            ->assertJsonPath('allowed_changed_count', 1)
+            ->assertJsonPath('locked_restore_count', 1)
             ->assertJsonPath('matched_issues', 1);
 
         $item = $res->json('items.0');
@@ -136,17 +155,26 @@ class PullIssueSheetEditsTest extends TestCase
         $this->assertSame('Menunggu kompresor', $item['changes']['Alasan Pending']['to']);
         $this->assertSame('Catatan sudah dirapikan', $item['changes']['Catatan Penyelesaian']['to']);
         $this->assertArrayNotHasKey('Status', $item['changes']);
-        $this->assertArrayNotHasKey('Departemen', $item['changes']);
+        $this->assertArrayNotHasKey('Departemen Dituju', $item['changes']);
 
-        // DB and Audit Log must remain untouched in dry-run
+        // Locked columns flagged for restore back to canonical Dashboard values
+        $this->assertSame('Kitchen', $item['locked_changes']['Departemen Dituju']['sheet']);
+        $this->assertSame('Engineer', $item['locked_changes']['Departemen Dituju']['restore_to']);
+        $this->assertSame('Resolved', $item['locked_changes']['Status']['sheet']);
+        $this->assertSame('Pending', $item['locked_changes']['Status']['restore_to']);
+        $this->assertSame('0', $item['locked_changes']['Aktif di Dashboard']['sheet']);
+        $this->assertSame('1', $item['locked_changes']['Aktif di Dashboard']['restore_to']);
+
+        // DB, Audit Log, and Sheet write API must remain untouched in dry-run
         $fresh = $issue->fresh();
         $this->assertSame('AC Villa 1 mati', $fresh->title);
         $this->assertSame('pending', $fresh->status);
         $this->assertSame(['Engineer'], $fresh->target_departments);
         $this->assertSame(0, UserAuditLog::where('action', 'ISSUE_UPDATED')->count());
+        $this->assertCount(0, $capturedBatchUpdates);
     }
 
-    public function test_apply_updates_only_safe_columns_and_records_audit_log(): void
+    public function test_apply_updates_allowed_columns_and_restores_locked_columns_in_sheet(): void
     {
         $admin = User::factory()->create([
             'role'            => 'admin',
@@ -166,20 +194,17 @@ class PullIssueSheetEditsTest extends TestCase
             'status'             => 'in_progress',
         ]);
 
-        $code = GoogleSheetsSyncService::formatIssueCode($issue);
-
-        $row = array_fill(0, 19, '');
-        $row[0] = $code;
+        $row = $this->buildBaselineRow($issue);
         $row[4] = 'Taman Depan Dermaga';
         $row[5] = 'Lampu taman padam';
         $row[6] = 'Lampu jalur pantai sisi timur padam';
-        $row[7] = 'IT'; // MUST BE IGNORED
-        $row[8] = 'Resolved'; // MUST BE IGNORED
-        $row[9] = '';
+        $row[7] = 'IT'; // Locked — MUST be restored to Engineer
+        $row[8] = 'Resolved'; // Locked — MUST be restored to In Progress
         $row[15] = 'Sudah ganti bohlam baru';
-        $row[18] = '1';
+        $row[19] = 'Hacker'; // Locked — Dihapus Oleh MUST be restored to ''
 
-        $this->bindFakeSheetService([$row]);
+        $capturedBatchUpdates = [];
+        $this->bindFakeSheetService([$row], $capturedBatchUpdates);
 
         $this->actingAs($admin)
             ->postJson('/lapangan/spreadsheets/pull-edits', [
@@ -190,23 +215,123 @@ class PullIssueSheetEditsTest extends TestCase
             ->assertOk()
             ->assertJsonPath('success', true)
             ->assertJsonPath('dry_run', false)
-            ->assertJsonPath('updated_count', 1);
+            ->assertJsonPath('updated_count', 1)
+            ->assertJsonPath('restored_sheet_rows_count', 1);
 
         $fresh = $issue->fresh();
         $this->assertSame('Lampu taman padam', $fresh->title);
         $this->assertSame('Lampu jalur pantai sisi timur padam', $fresh->description);
         $this->assertSame('Taman Depan Dermaga', $fresh->location);
         $this->assertSame('Sudah ganti bohlam baru', $fresh->resolution_note);
-        // Locked fields unchanged
+        // Locked fields unchanged in DB
         $this->assertSame('in_progress', $fresh->status);
         $this->assertSame(['Engineer'], $fresh->target_departments);
         $this->assertFalse((bool) $fresh->needs_sheets_sync);
 
-        // Audit log created with source and changes
+        // Sheet batchUpdate MUST have restored row A2:U2 in RAW mode with new allowed text + original locked values
+        $this->assertCount(1, $capturedBatchUpdates);
+        $batch = $capturedBatchUpdates[0];
+        $this->assertSame('RAW', $batch['value_input_option']);
+        $this->assertCount(1, $batch['data']);
+        $vr = $batch['data'][0];
+        $this->assertSame("'Desember'!A2:U2", $vr->getRange());
+        $writtenRow = $vr->getValues()[0];
+        $this->assertSame('Taman Depan Dermaga', $writtenRow[4]);
+        $this->assertSame('Lampu taman padam', $writtenRow[5]);
+        $this->assertSame('Lampu jalur pantai sisi timur padam', $writtenRow[6]);
+        $this->assertSame('Engineer', $writtenRow[7]);
+        $this->assertSame('In Progress', $writtenRow[8]);
+        $this->assertSame('Sudah ganti bohlam baru', $writtenRow[15]);
+        $this->assertSame(1, $writtenRow[18]);
+        $this->assertSame('', $writtenRow[19]);
+
+        // Audit log records both allowed changes and restored locked columns
         $audit = UserAuditLog::where('action', 'ISSUE_UPDATED')->first();
         $this->assertNotNull($audit);
         $this->assertSame('Phillip Admin', $audit->admin_name);
         $this->assertStringContainsString('Google Sheet', $audit->changes['source'] ?? '');
         $this->assertSame('Lampu taman padam', $audit->changes['changes']['Judul']['to'] ?? null);
+        $this->assertSame('Resolved', $audit->changes['restored_locked_columns']['Status']['sheet'] ?? null);
+        $this->assertSame('In Progress', $audit->changes['restored_locked_columns']['Status']['restore_to'] ?? null);
+        $this->assertSame('IT', $audit->changes['restored_locked_columns']['Departemen Dituju']['sheet'] ?? null);
+        $this->assertSame('Hacker', $audit->changes['restored_locked_columns']['Dihapus Oleh']['sheet'] ?? null);
+    }
+
+    public function test_apply_restore_only_row_reverts_sheet_without_mutating_db_or_adding_edit_timeline(): void
+    {
+        $admin = User::factory()->create([
+            'role'            => 'admin',
+            'staff_name'      => 'Phillip Admin',
+            'department'      => 'Admin',
+            'approval_status' => 'approved',
+            'is_active'       => true,
+        ]);
+
+        $issue = LeanIssue::create([
+            'title'              => 'Keran wastafel bocor',
+            'description'        => 'Menetes terus',
+            'location'           => 'Toilet Lobby',
+            'target_departments' => ['Engineer'],
+            'reporter_name'      => 'Rina',
+            'reporter_dept'      => 'Front Office',
+            'status'             => 'open',
+        ]);
+
+        // Tamper ONLY locked columns; allowed 5 text columns match DB exactly
+        $row = $this->buildBaselineRow($issue);
+        $row[2] = 'Palsu';
+        $row[8] = 'Resolved';
+
+        $capturedDryRun = [];
+        $this->bindFakeSheetService([$row], $capturedDryRun);
+
+        $this->actingAs($admin)
+            ->postJson('/lapangan/spreadsheets/pull-edits', [
+                'year'    => 2026,
+                'dry_run' => true,
+            ])
+            ->assertOk()
+            ->assertJsonPath('changed_count', 1)
+            ->assertJsonPath('allowed_changed_count', 0)
+            ->assertJsonPath('locked_restore_count', 1);
+
+        $this->assertCount(0, $capturedDryRun);
+
+        $capturedApply = [];
+        $this->bindFakeSheetService([$row], $capturedApply);
+
+        $this->actingAs($admin)
+            ->postJson('/lapangan/spreadsheets/pull-edits', [
+                'year'      => 2026,
+                'dry_run'   => false,
+                'issue_ids' => [$issue->id],
+            ])
+            ->assertOk()
+            ->assertJsonPath('success', true)
+            ->assertJsonPath('updated_count', 0)
+            ->assertJsonPath('restored_sheet_rows_count', 1);
+
+        // No spurious 'edited' timeline entry on DB issue
+        $fresh = $issue->fresh();
+        $editedLogs = array_filter(
+            is_array($fresh->progress_logs) ? $fresh->progress_logs : [],
+            static fn ($entry) => ($entry['action'] ?? '') === 'edited'
+        );
+        $this->assertCount(0, $editedLogs);
+
+        // Sheet row restored back to canonical values
+        $this->assertCount(1, $capturedApply);
+        $writtenRow = $capturedApply[0]['data'][0]->getValues()[0];
+        $this->assertSame('Rina', $writtenRow[2]);
+        $this->assertSame('Open', $writtenRow[8]);
+
+        // Audit log recorded the restore
+        $audit = UserAuditLog::where('action', 'ISSUE_UPDATED')->first();
+        $this->assertNotNull($audit);
+        $this->assertSame([], $audit->changes['changes'] ?? null);
+        $this->assertSame('Palsu', $audit->changes['restored_locked_columns']['Pelapor']['sheet'] ?? null);
+        $this->assertSame('Rina', $audit->changes['restored_locked_columns']['Pelapor']['restore_to'] ?? null);
+        $this->assertSame('Resolved', $audit->changes['restored_locked_columns']['Status']['sheet'] ?? null);
+        $this->assertSame('Open', $audit->changes['restored_locked_columns']['Status']['restore_to'] ?? null);
     }
 }
