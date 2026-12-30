@@ -5278,6 +5278,12 @@ export function LeanAnalyticsView({
                             if (!isOpen) setPullSheetYear(null);
                         }}
                         year={pullSheetYear}
+                        availableYears={
+                            Object.keys(yearlySpreadsheets || {}).length > 0
+                                ? Object.keys(yearlySpreadsheets)
+                                : availableYears
+                        }
+                        onYearChange={(nextYear) => setPullSheetYear(nextYear)}
                         isDark={isDark}
                         lang={lang}
                     />

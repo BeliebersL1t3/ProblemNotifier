@@ -1,4 +1,4 @@
-import React, { useState, useEffect, useCallback } from 'react';
+import React, { useState, useEffect, useCallback, useMemo } from 'react';
 import axios from 'axios';
 import { router } from '@inertiajs/react';
 import {
@@ -20,17 +20,21 @@ import {
     Square,
     DownloadCloud,
     ShieldCheck,
+    Calendar,
 } from 'lucide-react';
 
 export function PullIssueSheetEditsModal({
     open,
     onOpenChange,
     year,
+    availableYears = [],
+    onYearChange,
     isDark = false,
     lang = 'id',
     onApplied,
 }) {
     const isEn = lang === 'en';
+    const [activeYear, setActiveYear] = useState(() => (year ? Number(year) : new Date().getFullYear()));
     const [loading, setLoading] = useState(false);
     const [applying, setApplying] = useState(false);
     const [errorMsg, setErrorMsg] = useState('');
@@ -41,8 +45,26 @@ export function PullIssueSheetEditsModal({
     const [matchedIssues, setMatchedIssues] = useState(0);
     const [selectedIds, setSelectedIds] = useState([]);
 
-    const runPreviewScan = useCallback(async () => {
-        if (!year) return;
+    useEffect(() => {
+        if (open && year) {
+            setActiveYear(Number(year));
+        }
+    }, [open, year]);
+
+    const yearOptions = useMemo(() => {
+        const set = new Set();
+        (availableYears || []).forEach((y) => {
+            const n = Number(y);
+            if (Number.isInteger(n) && n >= 2020 && n <= 2100) {
+                set.add(n);
+            }
+        });
+        if (activeYear) set.add(Number(activeYear));
+        return Array.from(set).sort((a, b) => b - a);
+    }, [availableYears, activeYear]);
+
+    const runPreviewScan = useCallback(async (targetYear = activeYear) => {
+        if (!targetYear) return;
         setLoading(true);
         setErrorMsg('');
         setSuccessMsg('');
@@ -51,7 +73,7 @@ export function PullIssueSheetEditsModal({
         setSelectedIds([]);
         try {
             const res = await axios.post('/lapangan/spreadsheets/pull-edits', {
-                year: Number(year),
+                year: Number(targetYear),
                 dry_run: true,
             });
             if (res.data?.success) {
@@ -80,13 +102,20 @@ export function PullIssueSheetEditsModal({
         } finally {
             setLoading(false);
         }
-    }, [year, isEn]);
+    }, [activeYear, isEn]);
 
     useEffect(() => {
-        if (open && year) {
-            runPreviewScan();
+        if (open && activeYear) {
+            runPreviewScan(activeYear);
         }
-    }, [open, year, runPreviewScan]);
+    }, [open, activeYear, runPreviewScan]);
+
+    const handleYearSelect = (e) => {
+        const nextYear = Number(e.target.value);
+        if (!Number.isInteger(nextYear) || nextYear === activeYear) return;
+        setActiveYear(nextYear);
+        onYearChange?.(nextYear);
+    };
 
     const toggleSelectAll = () => {
         if (selectedIds.length === items.length) {
@@ -103,13 +132,13 @@ export function PullIssueSheetEditsModal({
     };
 
     const handleApply = async () => {
-        if (!year || selectedIds.length === 0) return;
+        if (!activeYear || selectedIds.length === 0) return;
         setApplying(true);
         setErrorMsg('');
         setSuccessMsg('');
         try {
             const res = await axios.post('/lapangan/spreadsheets/pull-edits', {
-                year: Number(year),
+                year: Number(activeYear),
                 dry_run: false,
                 issue_ids: selectedIds,
             });
@@ -173,15 +202,43 @@ export function PullIssueSheetEditsModal({
                             <DownloadCloud className="w-5 h-5" />
                         </div>
                         <div className="min-w-0">
-                            <DialogTitle
-                                className={`text-base sm:text-lg font-bold ${
-                                    isDark ? 'text-white' : 'text-slate-900'
-                                }`}
-                            >
-                                {isEn
-                                    ? `Pull Safe Edits from Issues Sheet (${year ?? ''})`
-                                    : `Tarik Edit dari Sheet Isu (${year ?? ''})`}
-                            </DialogTitle>
+                            <div className="flex flex-wrap items-center gap-2.5">
+                                <DialogTitle
+                                    className={`text-base sm:text-lg font-bold ${
+                                        isDark ? 'text-white' : 'text-slate-900'
+                                    }`}
+                                >
+                                    {isEn ? 'Pull Safe Edits from Issues Sheet' : 'Tarik Edit dari Sheet Isu'}
+                                </DialogTitle>
+                                <label
+                                    className={`inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full border text-xs font-bold transition-colors ${
+                                        isDark
+                                            ? 'bg-slate-800 border-slate-600 text-emerald-300'
+                                            : 'bg-emerald-50 border-emerald-300 text-emerald-800'
+                                    }`}
+                                >
+                                    <Calendar className="w-3.5 h-3.5 shrink-0" />
+                                    <select
+                                        value={activeYear}
+                                        onChange={handleYearSelect}
+                                        disabled={loading || applying}
+                                        aria-label={isEn ? 'Select Spreadsheet Year' : 'Pilih Tahun Spreadsheet'}
+                                        className={`bg-transparent border-0 p-0 pr-5 text-xs font-bold font-mono focus:ring-0 focus:outline-none cursor-pointer disabled:opacity-60 ${
+                                            isDark ? 'text-emerald-300' : 'text-emerald-800'
+                                        }`}
+                                    >
+                                        {yearOptions.map((y) => (
+                                            <option
+                                                key={y}
+                                                value={y}
+                                                className={isDark ? 'bg-slate-900 text-slate-100' : 'bg-white text-slate-900'}
+                                            >
+                                                {y}
+                                            </option>
+                                        ))}
+                                    </select>
+                                </label>
+                            </div>
                             <DialogDescription
                                 className={`text-xs mt-0.5 ${
                                     isDark ? 'text-slate-400' : 'text-slate-500'
@@ -294,8 +351,8 @@ export function PullIssueSheetEditsModal({
                             <Loader2 className="w-6 h-6 animate-spin text-emerald-500" />
                             <p className={`text-xs font-medium ${isDark ? 'text-slate-300' : 'text-slate-600'}`}>
                                 {isEn
-                                    ? `Scanning monthly tabs in ${year} Google Sheet...`
-                                    : `Memindai tab bulanan di Google Sheet tahun ${year}...`}
+                                    ? `Scanning monthly tabs in ${activeYear} Google Sheet...`
+                                    : `Memindai tab bulanan di Google Sheet tahun ${activeYear}...`}
                             </p>
                         </div>
                     ) : !errorMsg && !successMsg && items.length === 0 ? (
@@ -479,7 +536,7 @@ export function PullIssueSheetEditsModal({
                 >
                     <button
                         type="button"
-                        onClick={runPreviewScan}
+                        onClick={() => runPreviewScan(activeYear)}
                         disabled={loading || applying}
                         className={`inline-flex items-center justify-center gap-1.5 px-3.5 py-2 rounded-xl text-xs font-semibold border transition-colors cursor-pointer disabled:opacity-50 ${
                             isDark
