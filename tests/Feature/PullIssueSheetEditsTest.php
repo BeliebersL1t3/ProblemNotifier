@@ -383,4 +383,81 @@ class PullIssueSheetEditsTest extends TestCase
         $this->assertSame('Kolom Disisipkan', $res->json('header_errors.0.mismatches.0.actual'));
         $this->assertCount(0, $captured);
     }
+
+    public function test_audit_sheet_service_formats_sheet_restore_and_config_logs_readably(): void
+    {
+        $restoreOnly = [
+            'issue_id'                => 399,
+            'issue_code'              => 'GR-261221-399',
+            'title'                   => 'gnset meledak',
+            'location'                => 'TPI - Gudang / Genset',
+            'source'                  => 'Google Sheet (2026 • Desember #7)',
+            'changes'                 => [],
+            'restored_locked_columns' => [
+                'Aktif di Dashboard' => ['sheet' => '0', 'restore_to' => '1'],
+            ],
+        ];
+        $this->assertSame(
+            'Restore Sheet Isu',
+            \App\Services\AuditSheetService::formatActionLabel('ISSUE_UPDATED', $restoreOnly)
+        );
+        $restoreSummary = \App\Services\AuditSheetService::formatChangesSummary($restoreOnly, 'ISSUE_UPDATED');
+        $this->assertStringContainsString('Sumber: Google Sheet (2026 • Desember #7)', $restoreSummary);
+        $this->assertStringContainsString('Dipulihkan di Sheet: Aktif di Dashboard (Sheet: "0" -> Dashboard: "1")', $restoreSummary);
+        $this->assertStringNotContainsString('{', $restoreSummary);
+
+        $mixedPullRestore = [
+            'issue_id'   => 12,
+            'issue_code' => 'ENG-261201-12',
+            'source'     => 'Google Sheet (2026 • Desember #2)',
+            'changes'    => [
+                'Judul' => ['from' => 'Lama', 'to' => 'Baru'],
+            ],
+            'restored_locked_columns' => [
+                'Status' => ['sheet' => 'Resolved', 'restore_to' => 'Open'],
+            ],
+        ];
+        $this->assertSame(
+            'Tarik & Restore Sheet',
+            \App\Services\AuditSheetService::formatActionLabel('ISSUE_UPDATED', $mixedPullRestore)
+        );
+        $mixedSummary = \App\Services\AuditSheetService::formatChangesSummary($mixedPullRestore, 'ISSUE_UPDATED');
+        $this->assertStringContainsString('Teks ditarik: Judul: "Lama" -> "Baru"', $mixedSummary);
+        $this->assertStringContainsString('Dipulihkan di Sheet: Status (Sheet: "Resolved" -> Dashboard: "Open")', $mixedSummary);
+
+        $this->assertSame(
+            'Template WA Diperbarui',
+            \App\Services\AuditSheetService::formatActionLabel('wa_template_updated')
+        );
+        $waSummary = \App\Services\AuditSheetService::formatChangesSummary([
+            'body' => ['from' => "Halo\nDunia", 'to' => 'meledak'],
+        ], 'wa_template_updated');
+        $this->assertStringContainsString('Isi pesan diubah: "Halo / Dunia" -> "meledak"', $waSummary);
+        $this->assertStringNotContainsString('{', $waSummary);
+
+        $this->assertSame(
+            'Template WA Direset',
+            \App\Services\AuditSheetService::formatActionLabel('wa_template_reset')
+        );
+        $this->assertSame(
+            'Template dikembalikan ke format bawaan sistem.',
+            \App\Services\AuditSheetService::formatChangesSummary(
+                ['key' => 'reporter_created', 'action' => 'reset_to_default'],
+                'wa_template_reset'
+            )
+        );
+
+        $this->assertSame(
+            'Departemen Diperbarui',
+            \App\Services\AuditSheetService::formatActionLabel('department_updated')
+        );
+        $deptSummary = \App\Services\AuditSheetService::formatChangesSummary([
+            'before'       => ['display_label' => 'Eng', 'short_code' => 'ENG', 'is_active' => true],
+            'after'        => ['display_label' => 'Engineering', 'short_code' => 'ENG', 'is_active' => false],
+            'synced_users' => 4,
+        ], 'department_updated');
+        $this->assertStringContainsString('Nama Tampilan: Eng -> Engineering', $deptSummary);
+        $this->assertStringContainsString('Status: Aktif -> Nonaktif', $deptSummary);
+        $this->assertStringContainsString('(4 staf disinkronkan)', $deptSummary);
+    }
 }

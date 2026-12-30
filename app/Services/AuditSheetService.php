@@ -131,6 +131,16 @@ class AuditSheetService
             'ISSUE_DELETE_REQUEST_REJECTED'   => 'Pengajuan Hapus Tiket Ditolak',
             'SPREADSHEET_CONNECTED'           => 'Spreadsheet Tahunan Dihubungkan',
             'SHEETS_FULL_SYNC'                => 'Sinkronisasi Penuh Google Sheets',
+            'wa_template_updated'             => 'Template WA Diperbarui',
+            'wa_template_toggled'             => 'Status Template WA Diubah',
+            'wa_template_reset'               => 'Template WA Direset',
+            'wa_templates_reset_all'          => 'Semua Template WA Direset',
+            'department_created'              => 'Departemen Baru Ditambahkan',
+            'department_updated'              => 'Departemen Diperbarui',
+            'department_deleted'              => 'Departemen Dihapus',
+            'subdivision_added'               => 'Subdivisi Ditambahkan',
+            'subdivision_renamed'             => 'Subdivisi Diubah Nama',
+            'subdivision_removed'             => 'Subdivisi Dihapus',
             default                           => (string) $action,
         };
     }
@@ -556,10 +566,185 @@ class AuditSheetService
         };
     }
 
-    public static function formatChangesSummary(?array $changes): string
+    private static function truncateReadable(mixed $text, int $maxLen = 90): string
+    {
+        $clean = trim((string) preg_replace('/\s+/', ' ', str_replace(["\r\n", "\r", "\n"], ' / ', (string) ($text ?? ''))));
+        if ($clean === '') {
+            return '(Kosong)';
+        }
+        if (mb_strlen($clean) <= $maxLen) {
+            return $clean;
+        }
+        return rtrim(mb_substr($clean, 0, max(1, $maxLen - 3))) . '...';
+    }
+
+    public static function formatChangesSummary(?array $changes, ?string $action = null): string
     {
         if (empty($changes)) {
             return '-';
+        }
+
+        // Case 0a: Issue updated (Dashboard edit / Google Sheet pull / Locked-column restore)
+        $isIssueUpdated = $action === 'ISSUE_UPDATED'
+            || (isset($changes['issue_code']) && (array_key_exists('changes', $changes) || array_key_exists('restored_locked_columns', $changes)));
+        if ($isIssueUpdated) {
+            $parts = [];
+            $source = (string) ($changes['source'] ?? '');
+            $allowed = is_array($changes['changes'] ?? null) ? $changes['changes'] : [];
+            $restored = is_array($changes['restored_locked_columns'] ?? null) ? $changes['restored_locked_columns'] : [];
+            $isFromSheet = str_contains(strtolower($source), 'google sheet') || !empty($restored);
+
+            if ($source !== '') {
+                $parts[] = "Sumber: {$source}";
+            }
+            if (!empty($changes['edit_number'])) {
+                $parts[] = "Edit #{$changes['edit_number']}";
+            }
+            if (!empty($allowed)) {
+                $allowedList = [];
+                foreach ($allowed as $field => $diff) {
+                    if (is_array($diff)) {
+                        $fromVal = self::truncateReadable($diff['from'] ?? '(Kosong)', 80);
+                        $toVal = self::truncateReadable($diff['to'] ?? '(Kosong)', 80);
+                        $allowedList[] = "{$field}: \"{$fromVal}\" -> \"{$toVal}\"";
+                    } else {
+                        $allowedList[] = "{$field}: \"" . self::truncateReadable($diff, 80) . '"';
+                    }
+                }
+                $prefix = $isFromSheet ? 'Teks ditarik: ' : 'Diubah: ';
+                $parts[] = $prefix . implode('; ', $allowedList);
+            }
+            if (!empty($restored)) {
+                $restoredList = [];
+                foreach ($restored as $col => $diff) {
+                    if (is_array($diff)) {
+                        $sheetVal = self::truncateReadable($diff['sheet'] ?? '(Kosong)', 80);
+                        $restoreVal = self::truncateReadable($diff['restore_to'] ?? '(Kosong)', 80);
+                        $restoredList[] = "{$col} (Sheet: \"{$sheetVal}\" -> Dashboard: \"{$restoreVal}\")";
+                    } else {
+                        $restoredList[] = "{$col} (dipulihkan)";
+                    }
+                }
+                $parts[] = 'Dipulihkan di Sheet: ' . implode('; ', $restoredList);
+            }
+
+            if (!empty($parts)) {
+                return implode(' | ', $parts);
+            }
+            $code = $changes['issue_code'] ?? '-';
+            return "Tiket #{$code} diperbarui.";
+        }
+
+        // Case 0b: Issue delete requested / rejected
+        if ($action === 'ISSUE_DELETE_REQUESTED') {
+            $code = $changes['issue_code'] ?? '-';
+            $meta = [];
+            if (!empty($changes['status'])) {
+                $meta[] = "status: {$changes['status']}";
+            }
+            if (!empty($changes['location'])) {
+                $meta[] = "lokasi: {$changes['location']}";
+            }
+            $metaText = !empty($meta) ? ' (' . implode(', ', $meta) . ')' : '';
+            $reason = self::truncateReadable($changes['reason'] ?? '-', 140);
+            return "Pengajuan hapus tiket #{$code}{$metaText}. Alasan: {$reason}";
+        }
+        if ($action === 'ISSUE_DELETE_REQUEST_REJECTED') {
+            $code = $changes['issue_code'] ?? '-';
+            $requester = $changes['rejected_requester'] ?? '-';
+            $reason = self::truncateReadable($changes['rejection_reason'] ?? '-', 140);
+            return "Pengajuan hapus tiket #{$code} oleh {$requester} ditolak. Alasan: {$reason}";
+        }
+
+        // Case 0c: WhatsApp template configuration logs
+        if ($action === 'wa_template_updated' || (isset($changes['body']) && is_array($changes['body']))) {
+            $parts = [];
+            if (isset($changes['body']) && is_array($changes['body'])) {
+                $fromBody = self::truncateReadable($changes['body']['from'] ?? '(Kosong)', 70);
+                $toBody = self::truncateReadable($changes['body']['to'] ?? '(Kosong)', 70);
+                $parts[] = "Isi pesan diubah: \"{$fromBody}\" -> \"{$toBody}\"";
+            }
+            if (isset($changes['is_enabled']) && is_array($changes['is_enabled'])) {
+                $fromSt = $changes['is_enabled']['from'] ?? '-';
+                $toSt = $changes['is_enabled']['to'] ?? '-';
+                $parts[] = "Status: {$fromSt} -> {$toSt}";
+            }
+            if (!empty($parts)) {
+                return implode(' | ', $parts);
+            }
+            $key = $changes['key'] ?? '-';
+            return "Template WA ({$key}) disimpan.";
+        }
+        if ($action === 'wa_template_toggled' || (isset($changes['is_enabled']) && is_array($changes['is_enabled']) && count($changes) === 1)) {
+            $fromSt = $changes['is_enabled']['from'] ?? '-';
+            $toSt = $changes['is_enabled']['to'] ?? '-';
+            return "Status template diubah: {$fromSt} -> {$toSt}";
+        }
+        if ($action === 'wa_template_reset' || ($changes['action'] ?? null) === 'reset_to_default') {
+            return 'Template dikembalikan ke format bawaan sistem.';
+        }
+        if ($action === 'wa_templates_reset_all' || isset($changes['reset_count'])) {
+            $cnt = (int) ($changes['reset_count'] ?? 0);
+            return "Seluruh template WA dikembalikan ke bawaan ({$cnt} template direset).";
+        }
+
+        // Case 0d: Department & Subdivision configuration logs (must precede generic user before/after check)
+        if ($action === 'department_created') {
+            $label = $changes['display_label'] ?? ($changes['name'] ?? '-');
+            $shortCode = $changes['short_code'] ?? '-';
+            $subCount = is_array($changes['subdivisions'] ?? null) ? count($changes['subdivisions']) : 0;
+            return "Departemen baru: {$label} (Kode: {$shortCode}, {$subCount} subdivisi)";
+        }
+        if ($action === 'department_updated') {
+            $before = is_array($changes['before'] ?? null) ? $changes['before'] : [];
+            $after = is_array($changes['after'] ?? null) ? $changes['after'] : [];
+            $diffs = [];
+            $deptFields = [
+                'display_label' => 'Nama Tampilan',
+                'short_code'    => 'Kode',
+                'color_bg'      => 'Warna',
+            ];
+            foreach ($deptFields as $k => $lbl) {
+                if (array_key_exists($k, $after) && ($before[$k] ?? null) !== $after[$k]) {
+                    $b = $before[$k] ?? '(Kosong)';
+                    $a = $after[$k] ?? '(Kosong)';
+                    $diffs[] = "{$lbl}: {$b} -> {$a}";
+                }
+            }
+            if (array_key_exists('is_active', $after) && array_key_exists('is_active', $before) && (bool) $before['is_active'] !== (bool) $after['is_active']) {
+                $diffs[] = 'Status: ' . ($before['is_active'] ? 'Aktif' : 'Nonaktif') . ' -> ' . ($after['is_active'] ? 'Aktif' : 'Nonaktif');
+            }
+            if (isset($after['subdivisions']) && is_array($after['subdivisions']) && ($before['subdivisions'] ?? null) !== $after['subdivisions']) {
+                $diffs[] = 'Subdivisi: ' . (implode(', ', $after['subdivisions']) ?: '(Kosong)');
+            }
+            $summary = !empty($diffs) ? implode(' | ', $diffs) : 'Konfigurasi departemen diperbarui';
+            $synced = (int) ($changes['synced_users'] ?? 0);
+            if ($synced > 0) {
+                $summary .= " ({$synced} staf disinkronkan)";
+            }
+            return $summary;
+        }
+        if ($action === 'department_deleted') {
+            $label = $changes['display_label'] ?? ($changes['name'] ?? '-');
+            return "Departemen \"{$label}\" dihapus permanen.";
+        }
+        if ($action === 'subdivision_added') {
+            $sub = $changes['subdivision'] ?? '-';
+            $dept = $changes['department'] ?? '-';
+            return "Subdivisi \"{$sub}\" ditambahkan ke departemen {$dept}.";
+        }
+        if ($action === 'subdivision_renamed') {
+            $dept = $changes['department'] ?? '-';
+            $from = $changes['from'] ?? '-';
+            $to = $changes['to'] ?? '-';
+            $synced = (int) ($changes['synced_users'] ?? 0);
+            return "Subdivisi di {$dept} diubah nama: \"{$from}\" -> \"{$to}\"" . ($synced > 0 ? " ({$synced} staf disinkronkan)" : '');
+        }
+        if ($action === 'subdivision_removed') {
+            $sub = $changes['subdivision'] ?? '-';
+            $dept = $changes['department'] ?? '-';
+            $affected = (int) ($changes['affected_users'] ?? 0);
+            return "Subdivisi \"{$sub}\" dihapus dari departemen {$dept}" . ($affected > 0 ? " ({$affected} staf terdampak)" : '');
         }
 
         // Case 1: Batch Action
@@ -800,7 +985,7 @@ class AuditSheetService
             self::formatActionLabel($log->action, $log->changes),
             $log->admin_name ?: ($log->admin?->staff_name ?: ($log->admin?->name ?: 'System')),
             $log->target_user_name ?: ($log->targetUser?->staff_name ?: ($log->targetUser?->name ?: 'Multi Akun')),
-            self::formatChangesSummary($log->changes),
+            self::formatChangesSummary($log->changes, $log->action),
             ($log->ip_address === '::1' ? '127.0.0.1' : ($log->ip_address ?: '-')),
         ];
     }
