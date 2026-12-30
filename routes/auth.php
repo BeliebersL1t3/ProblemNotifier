@@ -45,26 +45,26 @@ Route::middleware('guest')->group(function () {
     }
 
     Route::post('login/bot-start', [LoginOtpController::class, 'startBotForRecovery'])
-        ->middleware('throttle:6,1')
+        ->middleware('throttle:bot-recovery-start')
         ->name('login.bot.start');
 
     Route::get('login/bot-status', [LoginOtpController::class, 'botRecoveryStatus'])
-        ->middleware('throttle:30,1')
+        ->middleware('throttle:bot-recovery-status')
         ->name('login.bot.status');
 
     Route::post('login/bot-pair', [LoginOtpController::class, 'requestBotPairingForRecovery'])
-        ->middleware('throttle:6,1')
+        ->middleware('throttle:bot-recovery-pair')
         ->name('login.bot.pair');
 
     Route::get('login/otp', [LoginOtpController::class, 'show'])
         ->name('login.otp');
 
     Route::post('login/otp', [LoginOtpController::class, 'verify'])
-        ->middleware('throttle:10,1')
+        ->middleware('throttle:otp-verify')
         ->name('login.otp.verify');
 
     Route::post('login/otp/resend', [LoginOtpController::class, 'resend'])
-        ->middleware('throttle:5,1')
+        ->middleware('throttle:otp-resend')
         ->name('login.otp.resend');
 
     Route::post('login/otp/cancel', [LoginOtpController::class, 'cancel'])

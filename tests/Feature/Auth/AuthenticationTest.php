@@ -766,4 +766,78 @@ class AuthenticationTest extends TestCase
             ->assertJsonPath('success', true)
             ->assertJsonPath('pairing_code', 'ABCD-1234');
     }
+
+    public function test_polling_bot_status_does_not_rate_limit_otp_verification(): void
+    {
+        $connected = false;
+        $capturedOtp = null;
+        Http::fake([
+            '*/notify-direct' => function (\Illuminate\Http\Client\Request $request) use (&$capturedOtp, &$connected) {
+                if (!$connected) {
+                    return Http::response(['error' => 'Not connected'], 503);
+                }
+                $body = $request->data();
+                if (isset($body['message']) && preg_match('/\b(\d{6})\b/', (string) $body['message'], $m)) {
+                    $capturedOtp = $m[1];
+                }
+                return Http::response(['success' => true], 200);
+            },
+        ]);
+        $this->mock(WhatsAppBotLauncher::class, function (MockInterface $mock) use (&$connected) {
+            $mock->shouldReceive('inspectStatus')->andReturnUsing(function () use (&$connected) {
+                return $connected
+                    ? [
+                        'reachable'  => true,
+                        'connected'  => true,
+                        'state'      => 'connected',
+                        'raw_status' => 'connected',
+                        'message'    => 'Bot aktif.',
+                    ]
+                    : [
+                        'reachable'  => true,
+                        'connected'  => false,
+                        'state'      => 'needs_pairing',
+                        'raw_status' => 'qr_ready',
+                        'message'    => 'Scan QR.',
+                    ];
+            });
+            $mock->shouldReceive('fetchAuthState')->andReturn([
+                'qr'           => 'data:image/png;base64,iVBORw0KGgo=',
+                'pairingCode'  => null,
+                'pairingPhone' => null,
+                'status'       => 'qr_ready',
+            ]);
+        });
+
+        $admin = User::factory()->create([
+            'role'            => 'admin',
+            'whatsapp_number' => '081312867285',
+            'is_active'       => true,
+            'approval_status' => 'approved',
+        ]);
+
+        $this->from('/telunas123454321/login')->post('/telunas123454321/login', [
+            'email'    => $admin->email,
+            'password' => 'password',
+        ])->assertSessionHas(LoginOtpController::BOT_RECOVERY_SESSION_KEY);
+
+        // Simulate polling /login/bot-status 15 times while scanning QR
+        for ($i = 0; $i < 15; $i++) {
+            $this->getJson('/login/bot-status')->assertOk();
+        }
+
+        // Now WhatsApp connects and dispatches OTP automatically
+        $connected = true;
+        $this->getJson('/login/bot-status')
+            ->assertOk()
+            ->assertJsonPath('status', 'otp_sent');
+
+        $this->assertNotNull($capturedOtp);
+
+        // Submitting OTP MUST NOT hit 429 Too Many Requests
+        $this->post('/login/otp', ['otp' => $capturedOtp])
+            ->assertRedirect(route('lean.index', absolute: false));
+
+        $this->assertAuthenticatedAs($admin);
+    }
 }

@@ -117,5 +117,38 @@ class AppServiceProvider extends ServiceProvider
         RateLimiter::for('csrf-refresh', function (Request $request) {
             return Limit::perMinute(60)->by('csrf:' . ($request->user()?->id ?: $request->ip()));
         });
+
+        // Dedicated isolated limiters so polling /login/bot-status never shares a bucket with /login/otp
+        RateLimiter::for('bot-recovery-start', function (Request $request) {
+            return Limit::perMinute(6)->by('bot-rec-start:' . $request->ip());
+        });
+
+        RateLimiter::for('bot-recovery-status', function (Request $request) {
+            $key = $request->hasSession() ? $request->session()->getId() : $request->ip();
+
+            return Limit::perMinute(60)->by('bot-rec-status:' . $key);
+        });
+
+        RateLimiter::for('bot-recovery-pair', function (Request $request) {
+            return Limit::perMinute(6)->by('bot-rec-pair:' . $request->ip());
+        });
+
+        RateLimiter::for('otp-verify', function (Request $request) {
+            $sessKey = $request->hasSession() ? $request->session()->getId() : $request->ip();
+
+            return [
+                Limit::perMinute(10)->by('otp-verify-sess:' . $sessKey),
+                Limit::perMinute(60)->by('otp-verify-ip:' . $request->ip()),
+            ];
+        });
+
+        RateLimiter::for('otp-resend', function (Request $request) {
+            $sessKey = $request->hasSession() ? $request->session()->getId() : $request->ip();
+
+            return [
+                Limit::perMinute(5)->by('otp-resend-sess:' . $sessKey),
+                Limit::perMinute(30)->by('otp-resend-ip:' . $request->ip()),
+            ];
+        });
     }
 }
