@@ -1,16 +1,28 @@
-import React, { useState, useEffect, useMemo } from 'react';
+import React, { useState, useEffect, useMemo, useCallback, lazy, Suspense } from 'react';
 import axios from 'axios';
 import { 
     Shield, Clock, User, AlertCircle, RefreshCw, ChevronRight, Eye, 
     Activity, FileSpreadsheet, ExternalLink, CheckCircle2, Search, Filter, 
     Calendar, KeyRound, ShieldAlert, Sliders, ArrowUpRight, ArrowDownRight,
-    Database, Layers, MessageSquare, Building2, Tag, RotateCcw
+    Database, Layers, MessageSquare, Building2, Tag, RotateCcw, Settings,
+    DownloadCloud
 } from 'lucide-react';
 import { extractDifferences } from './AuditDiffViewer';
 import { AuditDetailModal } from './AuditDetailModal';
 import { useLanguage } from '@/context/LanguageContext';
 import { useLeanTheme } from '@/hooks/useLeanTheme';
 import { AuditTrailSkeleton } from '@/Components/CampusFix/SkeletonUI';
+
+const YearlySpreadsheetManagerModal = lazy(() =>
+    import('@/Components/CampusFix/YearlySpreadsheetManagerModal').then((m) => ({
+        default: m.YearlySpreadsheetManagerModal,
+    }))
+);
+const PullIssueSheetEditsModal = lazy(() =>
+    import('@/Components/CampusFix/PullIssueSheetEditsModal').then((m) => ({
+        default: m.PullIssueSheetEditsModal,
+    }))
+);
 
 const ISSUE_ACTIONS = [
     'ISSUE_UPDATED',
@@ -35,6 +47,67 @@ export function AuditTrailTab() {
     const [searchQuery, setSearchQuery] = useState('');
     const [actionFilter, setActionFilter] = useState('all');
     const [timeFilter, setTimeFilter] = useState('all'); // 'today' | 'week' | 'month' | '6months' | 'year' | 'all'
+
+    // Yearly Issues Spreadsheet Controls (moved here into Admin Panel)
+    const [yearlySpreadsheets, setYearlySpreadsheets] = useState({});
+    const [botEmail, setBotEmail] = useState('campusfix-bot@campusfix-504605.iam.gserviceaccount.com');
+    const [selectedIssueYear, setSelectedIssueYear] = useState(() => String(new Date().getFullYear()));
+    const [isManageSheetsOpen, setIsManageSheetsOpen] = useState(false);
+    const [manageSheetsInitialYear, setManageSheetsInitialYear] = useState('2027');
+    const [pullSheetYear, setPullSheetYear] = useState(null);
+
+    const fetchIssueSpreadsheets = useCallback(async () => {
+        try {
+            const res = await axios.get('/lapangan/spreadsheets');
+            if (res.data?.success) {
+                const sheets = res.data.yearly_spreadsheets || res.data.data || {};
+                setYearlySpreadsheets(sheets);
+                if (res.data.bot_email) {
+                    setBotEmail(res.data.bot_email);
+                }
+                const years = Object.keys(sheets).sort((a, b) => Number(b) - Number(a));
+                if (years.length > 0 && !sheets[selectedIssueYear]) {
+                    setSelectedIssueYear(years[0]);
+                }
+            }
+        } catch (err) {
+            console.error('[AuditTrailTab] Failed fetching yearly spreadsheets:', err);
+        }
+    }, [selectedIssueYear]);
+
+    useEffect(() => {
+        fetchIssueSpreadsheets();
+    }, []); // eslint-disable-line react-hooks/exhaustive-deps
+
+    // Auto-open Kelola Sheet modal when arriving from deep link (?open_manage_sheets=1&sheet_year=YYYY)
+    useEffect(() => {
+        if (typeof window === 'undefined') return;
+        const params = new URLSearchParams(window.location.search);
+        if (params.get('open_manage_sheets') !== '1') return;
+        const yearParam = params.get('sheet_year');
+        if (yearParam && /^\d{4}$/.test(yearParam)) {
+            setManageSheetsInitialYear(yearParam);
+        }
+        setIsManageSheetsOpen(true);
+        params.delete('open_manage_sheets');
+        params.delete('sheet_year');
+        const nextQuery = params.toString();
+        window.history.replaceState({}, '', `${window.location.pathname}${nextQuery ? `?${nextQuery}` : ''}${window.location.hash || ''}`);
+    }, []);
+
+    const connectedIssueYears = useMemo(
+        () => Object.keys(yearlySpreadsheets || {}).sort((a, b) => Number(b) - Number(a)),
+        [yearlySpreadsheets]
+    );
+
+    const selectedIssueSheetUrl = useMemo(() => {
+        return (
+            yearlySpreadsheets?.[selectedIssueYear]?.url ||
+            yearlySpreadsheets?.['2026']?.url ||
+            (connectedIssueYears.length > 0 ? yearlySpreadsheets?.[connectedIssueYears[0]]?.url : '') ||
+            ''
+        );
+    }, [yearlySpreadsheets, selectedIssueYear, connectedIssueYears]);
 
     const fetchLogs = async (period = timeFilter) => {
         setLoading(true);
@@ -999,6 +1072,103 @@ export function AuditTrailTab() {
 
     return (
         <div className="space-y-5 animate-in fade-in duration-200">
+            {/* 0. Google Spreadsheet Isu Tahunan Controls (Admin Panel Only) */}
+            <div className={`rounded-2xl border p-4 sm:p-5 shadow-md ${
+                isDark
+                    ? 'border-sky-500/35 bg-gradient-to-r from-sky-950/35 via-slate-900 to-slate-800/80'
+                    : 'border-sky-200 bg-gradient-to-r from-sky-50/90 via-white to-slate-50'
+            }`}>
+                <div className="flex flex-col lg:flex-row items-start lg:items-center justify-between gap-4">
+                    <div className="flex items-center gap-3.5 min-w-0">
+                        <div className={`p-3 rounded-2xl border shadow-inner shrink-0 ${
+                            isDark
+                                ? 'bg-sky-500/20 text-sky-400 border-sky-500/40'
+                                : 'bg-sky-100 text-sky-700 border-sky-200'
+                        }`}>
+                            <Layers className="h-6 w-6" />
+                        </div>
+                        <div className="min-w-0">
+                            <div className="flex items-center gap-2.5 flex-wrap">
+                                <h3 className={`text-base sm:text-lg font-semibold tracking-tight ${isDark ? 'text-white' : 'text-slate-900'}`}>
+                                    {lang === 'en' ? 'Yearly Issues Google Spreadsheets' : 'Google Spreadsheet Isu Tahunan'}
+                                </h3>
+                                <span className={`px-2 py-0.5 rounded-md text-[10px] font-semibold border ${
+                                    isDark
+                                        ? 'bg-sky-500/20 text-sky-300 border-sky-500/40'
+                                        : 'bg-sky-100 text-sky-800 border-sky-300'
+                                }`}>
+                                    {connectedIssueYears.length} {lang === 'en' ? 'Years Connected' : 'Tahun Terhubung'}
+                                </span>
+                            </div>
+                            <p className={`text-xs mt-0.5 ${isDark ? 'text-slate-400' : 'text-slate-600'}`}>
+                                {lang === 'en'
+                                    ? 'Manage yearly Issues Sheets, jump to active sheet, pull allowed text edits, and auto-restore locked columns.'
+                                    : 'Kelola file Google Sheet isu per tahun, buka sheet aktif, serta tarik edit teks aman & pulihkan kolom terkunci.'}
+                            </p>
+                        </div>
+                    </div>
+
+                    <div className="flex items-center gap-2 w-full lg:w-auto flex-wrap lg:flex-nowrap justify-end">
+                        {connectedIssueYears.length > 0 && (
+                            <select
+                                value={selectedIssueYear}
+                                onChange={(e) => setSelectedIssueYear(e.target.value)}
+                                aria-label={lang === 'en' ? 'Select Issues Sheet Year' : 'Pilih Tahun Sheet Isu'}
+                                className={`h-9 px-3 rounded-xl text-xs font-bold font-mono border shadow-sm cursor-pointer ${
+                                    isDark
+                                        ? 'bg-slate-900 border-slate-700 text-emerald-300'
+                                        : 'bg-white border-slate-300 text-emerald-800'
+                                }`}
+                            >
+                                {connectedIssueYears.map((yr) => (
+                                    <option key={yr} value={yr}>{yr}</option>
+                                ))}
+                            </select>
+                        )}
+                        {selectedIssueSheetUrl && (
+                            <a
+                                href={selectedIssueSheetUrl}
+                                target="_blank"
+                                rel="noopener noreferrer"
+                                className="inline-flex items-center justify-center gap-1.5 px-3.5 py-2 rounded-xl text-xs font-semibold bg-emerald-600 hover:bg-emerald-500 text-white keep-white shadow-sm transition-colors duration-150 cursor-pointer shrink-0"
+                                title={lang === 'en' ? `Open Issues Sheet (${selectedIssueYear})` : `Buka Google Sheet Isu (${selectedIssueYear})`}
+                            >
+                                <FileSpreadsheet className="w-4 h-4 shrink-0" />
+                                <span>{lang === 'en' ? `Open Sheet (${selectedIssueYear})` : `Ke Sheet (${selectedIssueYear})`}</span>
+                                <ExternalLink className="w-3.5 h-3.5 shrink-0 opacity-90" />
+                            </a>
+                        )}
+                        <button
+                            type="button"
+                            onClick={() => {
+                                setManageSheetsInitialYear(String(new Date().getFullYear() + 1));
+                                setIsManageSheetsOpen(true);
+                            }}
+                            className={`inline-flex items-center justify-center gap-1.5 px-3.5 py-2 rounded-xl text-xs font-semibold border shadow-sm transition-colors duration-150 cursor-pointer shrink-0 ${
+                                isDark
+                                    ? 'bg-slate-800 hover:bg-slate-700 text-emerald-400 border-slate-700'
+                                    : 'bg-white hover:bg-slate-50 text-emerald-700 border-slate-300'
+                            }`}
+                        >
+                            <Settings className="w-4 h-4 shrink-0" />
+                            <span>{lang === 'en' ? 'Manage Sheets' : 'Kelola Sheet'}</span>
+                        </button>
+                        <button
+                            type="button"
+                            onClick={() => setPullSheetYear(Number(selectedIssueYear) || new Date().getFullYear())}
+                            className={`inline-flex items-center justify-center gap-1.5 px-3.5 py-2 rounded-xl text-xs font-semibold border shadow-sm transition-colors duration-150 cursor-pointer shrink-0 ${
+                                isDark
+                                    ? 'bg-slate-800 hover:bg-slate-700 text-sky-300 border-slate-700'
+                                    : 'bg-white hover:bg-sky-50 text-sky-700 border-sky-200'
+                            }`}
+                        >
+                            <DownloadCloud className="w-4 h-4 shrink-0" />
+                            <span>{lang === 'en' ? 'Pull Sheet Edits' : 'Tarik Edit Sheet'}</span>
+                        </button>
+                    </div>
+                </div>
+            </div>
+
             {/* 1. Google Spreadsheet Connection & Live Sync Card */}
             <div className={`rounded-2xl border p-4 sm:p-5 shadow-md ${
                 isDark
@@ -1453,6 +1623,47 @@ export function AuditTrailTab() {
                     />
                 );
             })()}
+
+            {isManageSheetsOpen && (
+                <Suspense fallback={null}>
+                    <YearlySpreadsheetManagerModal
+                        open={isManageSheetsOpen}
+                        onOpenChange={setIsManageSheetsOpen}
+                        initialYear={manageSheetsInitialYear}
+                        yearlySpreadsheets={yearlySpreadsheets}
+                        botEmail={botEmail}
+                        isDark={isDark}
+                        lang={lang}
+                        onConnected={(updatedSheets) => {
+                            if (updatedSheets) {
+                                setYearlySpreadsheets(updatedSheets);
+                            }
+                            fetchIssueSpreadsheets();
+                            fetchLogs(timeFilter);
+                        }}
+                        onOpenPullEdits={(yr) => setPullSheetYear(yr)}
+                    />
+                </Suspense>
+            )}
+
+            {pullSheetYear !== null && (
+                <Suspense fallback={null}>
+                    <PullIssueSheetEditsModal
+                        open={pullSheetYear !== null}
+                        onOpenChange={(isOpen) => {
+                            if (!isOpen) setPullSheetYear(null);
+                        }}
+                        year={pullSheetYear}
+                        availableYears={connectedIssueYears}
+                        onYearChange={(nextYear) => setPullSheetYear(nextYear)}
+                        isDark={isDark}
+                        lang={lang}
+                        onApplied={() => {
+                            fetchLogs(timeFilter);
+                        }}
+                    />
+                </Suspense>
+            )}
         </div>
     );
 }
