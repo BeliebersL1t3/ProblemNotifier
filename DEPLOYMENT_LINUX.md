@@ -49,7 +49,8 @@ cd /var/www/TelunasIssueTracker
 composer install --no-dev --optimize-autoloader
 
 # Build frontend Vite (wajib dijalankan di server karena public/build di-ignore Git)
-npm ci
+# Flag --legacy-peer-deps dipakai untuk menghindari konflik peer dependency Vite 8 vs @vitejs/plugin-react 4.7
+npm ci --legacy-peer-deps
 npm run build
 
 # Dependensi WhatsApp Bot V2
@@ -115,6 +116,8 @@ TRUSTED_PROXIES=
 # Generate string acak baru (mis. openssl rand -hex 32)
 BOT_API_KEY=<string-acak-panjang>
 BOT_PORT=3000
+# Biarkan false agar saat pairing awal / ganti nomor tidak otomatis broadcast ke seluruh grup Telunas
+BOT_ANNOUNCE_NUMBER_CHANGE=false
 # Opsional bila bot perlu memanggil Laravel lewat HTTP lokal
 # BASE_URL=http://127.0.0.1
 
@@ -140,7 +143,11 @@ sudo -u www-data php artisan optimize
 > **JANGAN jalankan `php artisan db:seed` di produksi!**
 > `DatabaseSeeder` berisi seeder akun dan tiket **dummy** (`DepartmentUsersSeeder`, `ApprovalTicketSeeder`).
 >
-> Jika memulai dari database kosong (bukan migrasi dump MySQL lama), buat **1 akun Admin pertama** lewat `php artisan tinker`:
+> Jika memulai dari database kosong (bukan migrasi dump MySQL lama), buat **1 akun Admin pertama** lewat `php artisan tinker` (gunakan `HOME=/tmp XDG_CONFIG_HOME=/tmp` agar PsySH tidak gagal menulis ke `/var/www/.config`):
+> ```bash
+> sudo -u www-data env HOME=/tmp XDG_CONFIG_HOME=/tmp php artisan tinker
+> ```
+> Lalu jalankan:
 > ```php
 > \App\Models\User::create([
 >     'name' => 'Admin Telunas',
@@ -282,7 +289,7 @@ Tambahkan baris berikut:
 
 ### A. File & Kunci WAJIB dari Telunas (kirim terpisah di luar Git)
 - [ ] `storage/app/google-credentials.json` (Service Account Google Cloud untuk Sheets)
-- [ ] `whatsapp-bot/config.json` (berisi `generalGroupId` & `departmentGroups` `...@g.us`)
+- [ ] `whatsapp-bot/config.json` (berisi `generalGroupId` & `departmentGroups` `...@g.us`; **pastikan `"lastKnownBotPhone": null`** sebelum diserahkan agar tidak dianggap migrasi nomor lama)
 - [ ] `GOOGLE_LEAN_SPREADSHEET_ID`, `GOOGLE_AUDIT_SPREADSHEET_ID`, `GOOGLE_EMPLOYEE_SPREADSHEET_ID`
 - [ ] `GOOGLE_SHEET_ISSUES_WEBHOOK_URL` & `GOOGLE_SHEET_LOCATIONS_WEBHOOK_URL` (jika masih memakai Apps Script webhook)
 - [ ] `OWNER_WHATSAPP_NUMBER` (nomor eskalasi SLA 3 jam)

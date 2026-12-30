@@ -76,6 +76,7 @@ const BOT_PORT = (() => {
     const p = Number(readEnvVar(['BOT_PORT']));
     return Number.isInteger(p) && p > 0 && p <= 65535 ? p : 3000;
 })();
+const ANNOUNCE_NUMBER_CHANGE = String(readEnvVar(['BOT_ANNOUNCE_NUMBER_CHANGE']) || 'false').trim().toLowerCase() === 'true';
 
 if (!BOT_API_KEY) {
     console.warn('[Security Warning] BOT_API_KEY is not set in .env! Endpoint sensitif akan menolak akses dan sinkronisasi CSRF Laravel dapat gagal.');
@@ -85,16 +86,16 @@ axios.defaults.headers.common['X-Bot-Key'] = BOT_API_KEY;
 // ─── Constants: Department Catalog & Abbreviations ────────────────────────────
 let OFFICIAL_DEPARTMENTS = [
     { code: 'ENG', name: 'Engineer', key: 'engineer' },
-    { code: 'HK',  name: 'Housekeeping', key: 'hk' },
+    { code: 'HK', name: 'Housekeeping', key: 'hk' },
     { code: 'FAS', name: 'Fasilitas', key: 'fasilitas' },
     { code: 'KTC', name: 'Kitchen', key: 'kitchen' },
-    { code: 'IT',  name: 'IT', key: 'it' },
-    { code: 'GR',  name: 'Guest Relations', key: 'gr' },
-    { code: 'HR',  name: 'HR', key: 'hr' },
+    { code: 'IT', name: 'IT', key: 'it' },
+    { code: 'GR', name: 'Guest Relations', key: 'gr' },
+    { code: 'HR', name: 'HR', key: 'hr' },
     { code: 'FIN', name: 'Finance', key: 'finance' },
     { code: 'PRC', name: 'Procurement', key: 'procurement' },
     { code: 'RES', name: 'Reservasi', key: 'reservasi' },
-    { code: 'OE',  name: 'OE', key: 'oe' }
+    { code: 'OE', name: 'OE', key: 'oe' }
 ];
 
 let SUBDEPARTMENT_TO_MAIN = {
@@ -158,7 +159,6 @@ let latestQrDataUrl = null;
 let activePairingCode = null;
 let activePairingPhone = null;
 let botConnectionStatus = 'offline'; // 'offline' | 'connecting' | 'qr_ready' | 'pairing_ready' | 'connected'
-let announceNumberChangeOnConnect = false;
 let staffSyncTimer = null;
 let housekeepingScheduled = false;
 let cachedWaVersion = null;
@@ -789,12 +789,17 @@ async function startSock(forceRefreshVersion = false) {
 
             const currentPhone = globalSock?.user?.id ? globalSock.user.id.split(':')[0] : null;
             const previousPhone = botConfig.lastKnownBotPhone;
-            if (currentPhone && (announceNumberChangeOnConnect || (previousPhone && currentPhone !== previousPhone))) {
-                console.log(`[Bot Migration] Connected with phone +${currentPhone} (prev: ${previousPhone || 'none'})`);
-                setTimeout(() => {
-                    broadcastNewBotNumber(currentPhone, previousPhone);
-                }, 3000);
-                announceNumberChangeOnConnect = false;
+            if (currentPhone && previousPhone && currentPhone !== previousPhone) {
+                if (ANNOUNCE_NUMBER_CHANGE) {
+                    console.log(`[Bot Migration] Connected with phone +${currentPhone} (prev: ${previousPhone}) — broadcasting update.`);
+                    setTimeout(() => {
+                        broadcastNewBotNumber(currentPhone, previousPhone);
+                    }, 3000);
+                } else {
+                    console.log(`[Bot Migration] Connected with phone +${currentPhone} (prev: ${previousPhone}) — auto-broadcast skipped (BOT_ANNOUNCE_NUMBER_CHANGE=false).`);
+                }
+            } else if (currentPhone && !previousPhone) {
+                console.log(`[Bot Migration] First-time link with phone +${currentPhone} — auto-broadcast skipped.`);
             }
             if (currentPhone && botConfig.lastKnownBotPhone !== currentPhone) {
                 botConfig.lastKnownBotPhone = currentPhone;
@@ -997,7 +1002,6 @@ app.post(['/request-pairing-code', '/api/request-pairing-code'], async (req, res
 
         if (globalSock && globalSock.authState?.creds?.registered) {
             console.log('[Pairing V2] Me-reset sesi lama untuk pairing nomor baru...');
-            announceNumberChangeOnConnect = true;
             try {
                 await globalSock.end(new Error('Admin requested pairing new number'));
             } catch (endErr) {
@@ -1021,7 +1025,6 @@ app.post(['/request-pairing-code', '/api/request-pairing-code'], async (req, res
             return res.status(500).json({ success: false, error: 'Socket bot WhatsApp gagal diinisialisasi.' });
         }
 
-        announceNumberChangeOnConnect = true;
         const rawCode = await globalSock.requestPairingCode(cleanPhone);
         let formattedCode = String(rawCode || '').trim();
         if (formattedCode.length === 8 && !formattedCode.includes('-')) {
@@ -1047,7 +1050,6 @@ app.post(['/request-pairing-code', '/api/request-pairing-code'], async (req, res
 app.post(['/unlink', '/api/unlink'], async (req, res) => {
     try {
         console.log('[Bot Unlink V2] Permintaan putuskan sesi diterima.');
-        announceNumberChangeOnConnect = true;
         latestQrDataUrl = null;
         latestQrString = null;
         activePairingCode = null;
