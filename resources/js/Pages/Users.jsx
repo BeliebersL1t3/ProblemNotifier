@@ -372,31 +372,6 @@ function UsersInner({ initialUsers, initialStats }) {
                             </p>
                         </div>
                     </div>
-
-                    {/* Top Action Buttons */}
-                    <div className="flex flex-wrap items-center gap-2.5 w-full sm:w-auto">
-                        <button
-                            type="button"
-                            onClick={() => setIsEmployeeSheetModalOpen(true)}
-                            className={`flex items-center justify-center gap-2 px-3.5 py-2.5 rounded-xl text-xs font-semibold transition-colors duration-150 border cursor-pointer ${
-                                isDark
-                                    ? 'bg-emerald-950/40 border-emerald-500/40 text-emerald-300 hover:bg-emerald-900/50'
-                                    : 'bg-emerald-50 border-emerald-300 text-emerald-800 hover:bg-emerald-100'
-                            }`}
-                            title={lang === 'id' ? 'Sinkronkan data staf dari Google Spreadsheet Master' : 'Sync staff from Google Spreadsheet'}
-                        >
-                            <FileSpreadsheet className="h-4 w-4 text-emerald-400" />
-                            <span>{lang === 'id' ? 'Sync Spreadsheet Karyawan' : 'Sync Employee Sheet'}</span>
-                        </button>
-                        <button
-                            type="button"
-                            onClick={handleCreateUser}
-                            className="flex items-center justify-center gap-2 px-4 py-2.5 rounded-xl text-xs font-semibold bg-emerald-600 hover:bg-emerald-500 text-white keep-white transition-colors duration-150 shadow-sm cursor-pointer"
-                        >
-                            <Plus className="h-4 w-4" />
-                            <span>{lang === 'id' ? 'Tambah Akun' : 'New User'}</span>
-                        </button>
-                    </div>
                 </div>
 
                 {/* Primary Tab Navigation: Users Management vs Audit Trail vs WhatsApp Templates vs Departments */}
@@ -506,6 +481,47 @@ function UsersInner({ initialUsers, initialStats }) {
 
                 {activeMainTab === 'users' ? (
                     <>
+                        {/* Users Directory Toolbar */}
+                        <div className="rounded-2xl border p-4 sm:p-5 flex flex-col sm:flex-row sm:items-center justify-between gap-3 liquid-glass-card">
+                            <div className="min-w-0">
+                                <div className="flex items-center gap-2 flex-wrap">
+                                    <UsersIcon className="h-4 w-4 text-emerald-500 shrink-0" />
+                                    <h2 className={`text-base font-semibold ${isDark ? 'text-white' : 'text-slate-900'}`}>
+                                        {lang === 'id' ? 'Daftar Pengguna' : 'Users Directory'}
+                                    </h2>
+                                </div>
+                                <p className={`text-xs mt-1 ${isDark ? 'text-slate-400' : 'text-slate-500'}`}>
+                                    {lang === 'id'
+                                        ? 'Kelola akun staf, izin akses, reset password, serta sinkronisasi dari Master Spreadsheet Karyawan.'
+                                        : 'Manage staff accounts, permissions, password resets, and sync from the Master Employee Sheet.'}
+                                </p>
+                            </div>
+
+                            <div className="flex flex-wrap items-center gap-2.5 w-full sm:w-auto shrink-0">
+                                <button
+                                    type="button"
+                                    onClick={() => setIsEmployeeSheetModalOpen(true)}
+                                    className={`flex items-center justify-center gap-2 px-3.5 py-2 rounded-xl text-xs font-semibold transition-colors duration-150 border cursor-pointer ${
+                                        isDark
+                                            ? 'bg-emerald-950/40 border-emerald-500/40 text-emerald-300 hover:bg-emerald-900/50'
+                                            : 'bg-emerald-50 border-emerald-300 text-emerald-800 hover:bg-emerald-100'
+                                    }`}
+                                    title={lang === 'id' ? 'Sinkronkan data staf dari Google Spreadsheet Master' : 'Sync staff from Google Spreadsheet'}
+                                >
+                                    <FileSpreadsheet className="h-4 w-4 text-emerald-400" />
+                                    <span>{lang === 'id' ? 'Sync Spreadsheet Karyawan' : 'Sync Employee Sheet'}</span>
+                                </button>
+                                <button
+                                    type="button"
+                                    onClick={handleCreateUser}
+                                    className="flex items-center justify-center gap-2 px-4 py-2 rounded-xl text-xs font-semibold bg-emerald-600 hover:bg-emerald-500 text-white keep-white transition-colors duration-150 shadow-sm cursor-pointer"
+                                >
+                                    <Plus className="h-4 w-4" />
+                                    <span>{lang === 'id' ? 'Tambah Akun' : 'New User'}</span>
+                                </button>
+                            </div>
+                        </div>
+
                         {/* Quick Stats Grid - 4 Balanced Columns, All Clickable with Two-Way Filter Sync */}
                         <div className="grid grid-cols-2 sm:grid-cols-2 lg:grid-cols-4 gap-3">
                             {/* Total Akun Stat Card */}
