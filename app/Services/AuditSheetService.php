@@ -63,12 +63,84 @@ class AuditSheetService
         return [
             'ID Log',
             'Waktu Kejadian (WIB)',
+            'Kategori',
             'Tipe Aksi',
             'Admin Pelaksana',
-            'Target Akun / Pengguna',
+            'Target Akun / Objek',
             'Keterangan & Rincian Perubahan',
             'Alamat IP',
         ];
+    }
+
+    public static function formatCategoryLabel(?string $action, ?array $changes = null): string
+    {
+        if ($action === 'USER_UPDATED' && is_array($changes)) {
+            $info = self::extractUpdateDiffs($changes);
+            if ($info['has_password']) {
+                return 'Keamanan';
+            }
+            $after = is_array($changes['after'] ?? null) ? $changes['after'] : [];
+            $before = is_array($changes['before'] ?? null) ? $changes['before'] : [];
+            if (array_key_exists('role', $after) && trim((string) ($before['role'] ?? '')) !== trim((string) $after['role'])) {
+                return 'Keamanan';
+            }
+            if (array_key_exists('permissions', $after) && ($before['permissions'] ?? null) !== $after['permissions']) {
+                return 'Keamanan';
+            }
+        }
+
+        return match ($action) {
+            'PASSWORD_RESET',
+            'PASSWORD_SELF_RESET',
+            'PASSWORD_UPDATED_VIA_SHEET_SYNC',
+            'PERMISSIONS_UPDATED',
+            'BATCH_PERMISSIONS_UPDATED',
+            'USER_PERMISSIONS_BATCH_UPDATED',
+            'USER_PROMOTED_HOD',
+            'USER_DEMOTED_HOD'                => 'Keamanan',
+            'ISSUE_UPDATED',
+            'ISSUE_DELETED',
+            'ISSUE_REOPENED',
+            'ISSUE_DELETE_REQUESTED',
+            'ISSUE_DELETE_REQUEST_REJECTED',
+            'SPREADSHEET_CONNECTED',
+            'SHEETS_FULL_SYNC'                => 'Isu & Sheet',
+            'department_created',
+            'department_updated',
+            'department_deleted',
+            'subdivision_added',
+            'subdivision_renamed',
+            'subdivision_removed'             => 'Departemen',
+            'wa_template_updated',
+            'wa_template_toggled',
+            'wa_template_reset',
+            'wa_templates_reset_all'          => 'Template WA',
+            'USER_CREATED',
+            'USER_CREATED_VIA_SHEET_SYNC',
+            'USER_UPDATED',
+            'USER_UPDATED_VIA_SHEET_SYNC',
+            'USER_ARCHIVED',
+            'USER_RESTORED',
+            'BATCH_USERS_ARCHIVED',
+            'BATCH_USERS_RESTORED',
+            'BATCH_USERS_SYNCED_FROM_SHEET',
+            'EMPLOYEES_EXPORTED_TO_SHEET'     => 'Pengguna',
+            default                           => 'Sistem',
+        };
+    }
+
+    /**
+     * Format multiple detail lines cleanly with bullet prefixes for spreadsheet readability.
+     *
+     * @param array<int, string> $lines
+     */
+    private static function formatBulletLines(array $lines): string
+    {
+        $filtered = array_values(array_filter($lines, static fn ($line) => trim((string) $line) !== ''));
+        if (count($filtered) <= 1) {
+            return $filtered[0] ?? '-';
+        }
+        return '• ' . implode("\n• ", $filtered);
     }
 
     public static function formatActionLabel(?string $action, ?array $changes = null): string
@@ -631,7 +703,7 @@ class AuditSheetService
             }
 
             if (!empty($parts)) {
-                return implode(' | ', $parts);
+                return self::formatBulletLines($parts);
             }
             $code = $changes['issue_code'] ?? '-';
             return "Tiket #{$code} diperbarui.";
@@ -672,7 +744,7 @@ class AuditSheetService
                 $parts[] = "Status: {$fromSt} -> {$toSt}";
             }
             if (!empty($parts)) {
-                return implode(' | ', $parts);
+                return self::formatBulletLines($parts);
             }
             $key = $changes['key'] ?? '-';
             return "Template WA ({$key}) disimpan.";
@@ -719,10 +791,12 @@ class AuditSheetService
             if (isset($after['subdivisions']) && is_array($after['subdivisions']) && ($before['subdivisions'] ?? null) !== $after['subdivisions']) {
                 $diffs[] = 'Subdivisi: ' . (implode(', ', $after['subdivisions']) ?: '(Kosong)');
             }
-            $summary = !empty($diffs) ? implode(' | ', $diffs) : 'Konfigurasi departemen diperbarui';
+            $summary = !empty($diffs) ? self::formatBulletLines($diffs) : 'Konfigurasi departemen diperbarui';
             $synced = (int) ($changes['synced_users'] ?? 0);
             if ($synced > 0) {
-                $summary .= " ({$synced} staf disinkronkan)";
+                $summary .= count($diffs) > 1
+                    ? "\n• ({$synced} staf disinkronkan)"
+                    : " ({$synced} staf disinkronkan)";
             }
             return $summary;
         }
@@ -840,7 +914,7 @@ class AuditSheetService
                         $details[] = "+{$extra} lainnya";
                     }
                     if (!empty($details)) {
-                        $summary .= ' Rincian: ' . implode('; ', $details);
+                        $summary .= "\nRincian:\n• " . implode("\n• ", $details);
                     }
                 }
 
@@ -931,7 +1005,8 @@ class AuditSheetService
                 ? ($changes['sheet_synced'] ? ' [Sheet Karyawan: Tersinkron]' : ' [Sheet Karyawan: Gagal Sync]')
                 : '';
 
-            return (count($diffs) > 0 ? $prefix . implode(' | ', $diffs) : $prefix . 'Tidak ada perubahan data') . $suffix;
+            $diffText = count($diffs) > 0 ? self::formatBulletLines($diffs) : 'Tidak ada perubahan data';
+            return ($prefix . $diffText) . $suffix;
         }
 
         // Case 6: HOD toggle
@@ -984,6 +1059,7 @@ class AuditSheetService
         return [
             (string) $log->id,
             $wibTime,
+            self::formatCategoryLabel($log->action, $log->changes),
             self::formatActionLabel($log->action, $log->changes),
             $log->admin_name ?: ($log->admin?->staff_name ?: ($log->admin?->name ?: 'System')),
             $log->target_user_name ?: ($log->targetUser?->staff_name ?: ($log->targetUser?->name ?: 'Multi Akun')),
@@ -1119,7 +1195,26 @@ class AuditSheetService
     }
 
     /**
-     * Ensure headers and styling on the specific monthly sheet tab.
+     * Convert hex color (#RRGGBB) to Google Sheets API RGB float array.
+     *
+     * @return array{red: float, green: float, blue: float}
+     */
+    private static function hexToRgb(string $hex): array
+    {
+        $clean = ltrim(trim($hex), '#');
+        if (strlen($clean) !== 6) {
+            return ['red' => 1.0, 'green' => 1.0, 'blue' => 1.0];
+        }
+        return [
+            'red'   => round(hexdec(substr($clean, 0, 2)) / 255, 4),
+            'green' => round(hexdec(substr($clean, 2, 2)) / 255, 4),
+            'blue'  => round(hexdec(substr($clean, 4, 2)) / 255, 4),
+        ];
+    }
+
+    /**
+     * Ensure 8-column headers, Telunas light emerald theme, zebra banding, basic filter,
+     * and automatic Conditional Formatting badges on a monthly audit tab.
      */
     public function ensureHeaderAndStyling(?int $sheetId = null, ?string $sheetTitle = null): void
     {
@@ -1130,15 +1225,60 @@ class AuditSheetService
                 $sheetTitle = self::getSheetTitleForDate();
             }
 
-            if ($sheetId === null) {
-                if (empty($this->sheetCache)) {
-                    $this->getSpreadsheetSheets();
+            // Inspect sheet metadata once to safely handle column expansion, banding, and conditional formats
+            $meta = $service->spreadsheets->get($this->spreadsheetId, [
+                'fields' => 'sheets(properties(sheetId,title,gridProperties),bandedRanges(bandedRangeId),conditionalFormats)',
+            ]);
+
+            $targetSheet = null;
+            foreach ($meta->getSheets() ?: [] as $sheet) {
+                $props = $sheet->getProperties();
+                if (!$props) {
+                    continue;
                 }
+                if ($sheetId !== null && (int) $props->getSheetId() === $sheetId) {
+                    $targetSheet = $sheet;
+                    $sheetTitle = (string) $props->getTitle();
+                    break;
+                }
+                if ($sheetId === null && (string) $props->getTitle() === $sheetTitle) {
+                    $targetSheet = $sheet;
+                    $sheetId = (int) $props->getSheetId();
+                    break;
+                }
+            }
+
+            if ($sheetId === null) {
                 $sheetId = $this->sheetCache[$sheetTitle] ?? 0;
             }
 
-            // 1. Write Header row values: 'Okt 2026'!A1:G1
-            $headerRange = "'{$sheetTitle}'!A1:G1";
+            $requests = [];
+            $gridProps = $targetSheet?->getProperties()?->getGridProperties();
+            $colCount = (int) ($gridProps?->getColumnCount() ?? 8);
+            $rowCount = max(2, (int) ($gridProps?->getRowCount() ?? 100));
+
+            // 1. Expand sheet to at least 8 columns (A:H) before updating values
+            if ($colCount < 8) {
+                $requests[] = new Request([
+                    'appendDimension' => [
+                        'sheetId'   => $sheetId,
+                        'dimension' => 'COLUMNS',
+                        'length'    => 8 - $colCount,
+                    ],
+                ]);
+                $colCount = 8;
+            }
+
+            if (!empty($requests)) {
+                $service->spreadsheets->batchUpdate(
+                    $this->spreadsheetId,
+                    new BatchUpdateSpreadsheetRequest(['requests' => $requests])
+                );
+                $requests = [];
+            }
+
+            // 2. Write 8-column header row: 'Des 2026'!A1:H1
+            $headerRange = "'{$sheetTitle}'!A1:H1";
             $valueRange = new ValueRange([
                 'values' => [self::getHeaders()],
             ]);
@@ -1146,140 +1286,269 @@ class AuditSheetService
                 'valueInputOption' => 'RAW',
             ]);
 
-            // 2. Style headers: Charcoal background #1C1B0E, Gold text #C9AA71, Bold, Freeze Row 1
-            $requests = [
-                // Freeze row 1
-                new Request([
-                    'updateSheetProperties' => [
-                        'properties' => [
-                            'sheetId' => $sheetId,
-                            'gridProperties' => [
-                                'frozenRowCount' => 1,
+            // 3. Remove previous banding & conditional format rules so re-syncing is idempotent
+            foreach ($targetSheet?->getBandedRanges() ?: [] as $band) {
+                if ($band && $band->getBandedRangeId() !== null) {
+                    $requests[] = new Request([
+                        'deleteBanding' => [
+                            'bandedRangeId' => (int) $band->getBandedRangeId(),
+                        ],
+                    ]);
+                }
+            }
+
+            $existingRules = $targetSheet?->getConditionalFormats() ?: [];
+            for ($i = count($existingRules) - 1; $i >= 0; $i--) {
+                $requests[] = new Request([
+                    'deleteConditionalFormatRule' => [
+                        'sheetId' => $sheetId,
+                        'index'   => $i,
+                    ],
+                ]);
+            }
+
+            $emeraldDark = self::hexToRgb('#065F46');
+            $emeraldMid = self::hexToRgb('#047857');
+            $white = self::hexToRgb('#FFFFFF');
+            $zebraBg = self::hexToRgb('#F8FAFC');
+            $textDark = self::hexToRgb('#1E293B');
+            $textMuted = self::hexToRgb('#64748B');
+            $borderLight = self::hexToRgb('#E2E8F0');
+
+            // 4. Freeze row 1 & set comfortable header height
+            $requests[] = new Request([
+                'updateSheetProperties' => [
+                    'properties' => [
+                        'sheetId'        => $sheetId,
+                        'gridProperties' => [
+                            'frozenRowCount' => 1,
+                        ],
+                    ],
+                    'fields' => 'gridProperties.frozenRowCount',
+                ],
+            ]);
+            $requests[] = new Request([
+                'updateDimensionProperties' => [
+                    'range' => [
+                        'sheetId'    => $sheetId,
+                        'dimension'  => 'ROWS',
+                        'startIndex' => 0,
+                        'endIndex'   => 1,
+                    ],
+                    'properties' => ['pixelSize' => 38],
+                    'fields'     => 'pixelSize',
+                ],
+            ]);
+
+            // 5. Style Header Row 1 (A1:H1): Telunas Deep Emerald + Crisp White Bold
+            $requests[] = new Request([
+                'repeatCell' => [
+                    'range' => [
+                        'sheetId'          => $sheetId,
+                        'startRowIndex'    => 0,
+                        'endRowIndex'      => 1,
+                        'startColumnIndex' => 0,
+                        'endColumnIndex'   => 8,
+                    ],
+                    'cell' => [
+                        'userEnteredFormat' => [
+                            'backgroundColor' => $emeraldDark,
+                            'textFormat'      => [
+                                'foregroundColor' => $white,
+                                'fontFamily'      => 'Inter',
+                                'fontSize'        => 10,
+                                'bold'            => true,
+                            ],
+                            'horizontalAlignment' => 'CENTER',
+                            'verticalAlignment'   => 'MIDDLE',
+                            'wrapStrategy'        => 'WRAP',
+                            'borders'             => [
+                                'bottom' => [
+                                    'style' => 'SOLID_MEDIUM',
+                                    'color' => $emeraldMid,
+                                ],
                             ],
                         ],
-                        'fields' => 'gridProperties.frozenRowCount',
                     ],
-                ]),
-                // Style Header Row 1
-                new Request([
+                    'fields' => 'userEnteredFormat(backgroundColor,textFormat,horizontalAlignment,verticalAlignment,wrapStrategy,borders.bottom)',
+                ],
+            ]);
+
+            // 6. Explicitly clear inherited dark backgrounds & reset readable styling on Data Rows (A2:H)
+            $requests[] = new Request([
+                'repeatCell' => [
+                    'range' => [
+                        'sheetId'          => $sheetId,
+                        'startRowIndex'    => 1,
+                        'startColumnIndex' => 0,
+                        'endColumnIndex'   => 8,
+                    ],
+                    'cell' => [
+                        'userEnteredFormat' => [
+                            'textFormat' => [
+                                'foregroundColor' => $textDark,
+                                'fontFamily'      => 'Inter',
+                                'fontSize'        => 10,
+                                'bold'            => false,
+                            ],
+                            'verticalAlignment' => 'TOP',
+                            'wrapStrategy'      => 'WRAP',
+                        ],
+                    ],
+                    'fields' => 'userEnteredFormat(backgroundColor,textFormat,verticalAlignment,wrapStrategy)',
+                ],
+            ]);
+
+            // 7. Light crisp cell borders across data rows (A2:H)
+            $thinBorder = [
+                'style' => 'SOLID',
+                'color' => $borderLight,
+            ];
+            $requests[] = new Request([
+                'updateBorders' => [
+                    'range' => [
+                        'sheetId'          => $sheetId,
+                        'startRowIndex'    => 1,
+                        'endRowIndex'      => $rowCount,
+                        'startColumnIndex' => 0,
+                        'endColumnIndex'   => 8,
+                    ],
+                    'top'             => $thinBorder,
+                    'bottom'          => $thinBorder,
+                    'left'            => $thinBorder,
+                    'right'           => $thinBorder,
+                    'innerHorizontal' => $thinBorder,
+                    'innerVertical'   => $thinBorder,
+                ],
+            ]);
+
+            // 8. Per-column alignments & typography on data rows (A2:H)
+            $colFormats = [
+                [0, 1, 'CENTER', false, $textMuted], // A: ID Log
+                [1, 2, 'CENTER', false, $textDark],  // B: Waktu (WIB)
+                [2, 3, 'CENTER', true,  $textDark],  // C: Kategori
+                [3, 4, 'CENTER', true,  $textDark],  // D: Tipe Aksi
+                [4, 5, 'LEFT',   true,  $textDark],  // E: Admin Pelaksana
+                [5, 6, 'LEFT',   false, $textDark],  // F: Target Akun / Objek
+                [6, 7, 'LEFT',   false, $textDark],  // G: Keterangan & Rincian
+                [7, 8, 'CENTER', false, $textMuted], // H: Alamat IP
+            ];
+            foreach ($colFormats as [$startCol, $endCol, $align, $bold, $fg]) {
+                $requests[] = new Request([
                     'repeatCell' => [
                         'range' => [
                             'sheetId'          => $sheetId,
-                            'startRowIndex'    => 0,
-                            'endRowIndex'      => 1,
-                            'startColumnIndex' => 0,
-                            'endColumnIndex'   => 7,
+                            'startRowIndex'    => 1,
+                            'startColumnIndex' => $startCol,
+                            'endColumnIndex'   => $endCol,
                         ],
                         'cell' => [
                             'userEnteredFormat' => [
-                                'backgroundColor' => [
-                                    'red'   => 0.110,
-                                    'green' => 0.106,
-                                    'blue'  => 0.055,
+                                'horizontalAlignment' => $align,
+                                'textFormat'          => [
+                                    'foregroundColor' => $fg,
+                                    'bold'            => $bold,
                                 ],
-                                'textFormat' => [
-                                    'foregroundColor' => [
-                                        'red'   => 0.788,
-                                        'green' => 0.667,
-                                        'blue'  => 0.443,
-                                    ],
-                                    'fontSize' => 10,
-                                    'bold'     => true,
-                                ],
-                                'horizontalAlignment' => 'CENTER',
-                                'verticalAlignment'   => 'MIDDLE',
-                                'wrapStrategy'        => 'WRAP',
                             ],
                         ],
-                        'fields' => 'userEnteredFormat(backgroundColor,textFormat,horizontalAlignment,verticalAlignment,wrapStrategy)',
+                        'fields' => 'userEnteredFormat(horizontalAlignment,textFormat.foregroundColor,textFormat.bold)',
                     ],
-                ]),
-                // Set Column Widths
-                new Request([
+                ]);
+            }
+
+            // 9. Column widths tailored for 8-column layout (A:H)
+            $widths = [72, 165, 135, 205, 155, 230, 540, 120];
+            foreach ($widths as $colIdx => $px) {
+                $requests[] = new Request([
                     'updateDimensionProperties' => [
                         'range' => [
                             'sheetId'    => $sheetId,
                             'dimension'  => 'COLUMNS',
-                            'startIndex' => 0,
-                            'endIndex'   => 1,
+                            'startIndex' => $colIdx,
+                            'endIndex'   => $colIdx + 1,
                         ],
-                        'properties' => ['pixelSize' => 80], // ID
+                        'properties' => ['pixelSize' => $px],
                         'fields'     => 'pixelSize',
                     ],
-                ]),
-                new Request([
-                    'updateDimensionProperties' => [
+                ]);
+            }
+
+            // 10. Alternating row banding (zebra striping) across A1:H
+            $requests[] = new Request([
+                'addBanding' => [
+                    'bandedRange' => [
                         'range' => [
-                            'sheetId'    => $sheetId,
-                            'dimension'  => 'COLUMNS',
-                            'startIndex' => 1,
-                            'endIndex'   => 2,
+                            'sheetId'          => $sheetId,
+                            'startRowIndex'    => 0,
+                            'startColumnIndex' => 0,
+                            'endColumnIndex'   => 8,
                         ],
-                        'properties' => ['pixelSize' => 180], // Waktu
-                        'fields'     => 'pixelSize',
+                        'rowProperties' => [
+                            'headerColor'     => $emeraldDark,
+                            'firstBandColor'  => $white,
+                            'secondBandColor' => $zebraBg,
+                        ],
                     ],
-                ]),
-                new Request([
-                    'updateDimensionProperties' => [
+                ],
+            ]);
+
+            // 11. Active Basic Filter bar on A1:H
+            $requests[] = new Request([
+                'setBasicFilter' => [
+                    'filter' => [
                         'range' => [
-                            'sheetId'    => $sheetId,
-                            'dimension'  => 'COLUMNS',
-                            'startIndex' => 2,
-                            'endIndex'   => 3,
+                            'sheetId'          => $sheetId,
+                            'startRowIndex'    => 0,
+                            'startColumnIndex' => 0,
+                            'endColumnIndex'   => 8,
                         ],
-                        'properties' => ['pixelSize' => 180], // Tipe Aksi
-                        'fields'     => 'pixelSize',
                     ],
-                ]),
-                new Request([
-                    'updateDimensionProperties' => [
-                        'range' => [
-                            'sheetId'    => $sheetId,
-                            'dimension'  => 'COLUMNS',
-                            'startIndex' => 3,
-                            'endIndex'   => 4,
+                ],
+            ]);
+
+            // 12. Conditional Formatting rules (automatic color-coded badges on future real-time appends)
+            $ruleIdx = 0;
+            $addRule = static function (int $startCol, int $endCol, string $type, string $value, string $bgHex, string $fgHex) use (&$requests, &$ruleIdx, $sheetId) {
+                $requests[] = new Request([
+                    'addConditionalFormatRule' => [
+                        'rule' => [
+                            'ranges' => [[
+                                'sheetId'          => $sheetId,
+                                'startRowIndex'    => 1,
+                                'startColumnIndex' => $startCol,
+                                'endColumnIndex'   => $endCol,
+                            ]],
+                            'booleanRule' => [
+                                'condition' => [
+                                    'type'   => $type,
+                                    'values' => [['userEnteredValue' => $value]],
+                                ],
+                                'format' => [
+                                    'backgroundColor' => self::hexToRgb($bgHex),
+                                    'textFormat'      => [
+                                        'foregroundColor' => self::hexToRgb($fgHex),
+                                        'bold'            => true,
+                                    ],
+                                ],
+                            ],
                         ],
-                        'properties' => ['pixelSize' => 160], // Admin
-                        'fields'     => 'pixelSize',
+                        'index' => $ruleIdx++,
                     ],
-                ]),
-                new Request([
-                    'updateDimensionProperties' => [
-                        'range' => [
-                            'sheetId'    => $sheetId,
-                            'dimension'  => 'COLUMNS',
-                            'startIndex' => 4,
-                            'endIndex'   => 5,
-                        ],
-                        'properties' => ['pixelSize' => 220], // Target
-                        'fields'     => 'pixelSize',
-                    ],
-                ]),
-                new Request([
-                    'updateDimensionProperties' => [
-                        'range' => [
-                            'sheetId'    => $sheetId,
-                            'dimension'  => 'COLUMNS',
-                            'startIndex' => 5,
-                            'endIndex'   => 6,
-                        ],
-                        'properties' => ['pixelSize' => 400], // Keterangan
-                        'fields'     => 'pixelSize',
-                    ],
-                ]),
-                new Request([
-                    'updateDimensionProperties' => [
-                        'range' => [
-                            'sheetId'    => $sheetId,
-                            'dimension'  => 'COLUMNS',
-                            'startIndex' => 6,
-                            'endIndex'   => 7,
-                        ],
-                        'properties' => ['pixelSize' => 130], // IP
-                        'fields'     => 'pixelSize',
-                    ],
-                ]),
-            ];
+                ]);
+            };
+
+            // Column C: Kategori badges
+            $addRule(2, 3, 'TEXT_EQ', 'Keamanan',    '#FFE4E6', '#9F1239');
+            $addRule(2, 3, 'TEXT_EQ', 'Pengguna',    '#ECFDF5', '#065F46');
+            $addRule(2, 3, 'TEXT_EQ', 'Isu & Sheet', '#E0F2FE', '#075985');
+            $addRule(2, 3, 'TEXT_EQ', 'Departemen',  '#EDE9FE', '#5B21B6');
+            $addRule(2, 3, 'TEXT_EQ', 'Template WA', '#CCFBF1', '#115E59');
+
+            // Column D: Tipe Aksi semantic colors
+            $addRule(3, 4, 'CUSTOM_FORMULA', '=REGEXMATCH(LOWER($D2), "archive|hapus|password|dicabut|ditolak")', '#FEE2E2', '#991B1B');
+            $addRule(3, 4, 'CUSTOM_FORMULA', '=REGEXMATCH(LOWER($D2), "baru|dipulihkan|pemulihan|diangkat|ditambahkan")', '#DCFCE7', '#166534');
+            $addRule(3, 4, 'CUSTOM_FORMULA', '=REGEXMATCH(LOWER($D2), "izin|wewenang|restore|reopen|pengajuan|direset")', '#FEF3C7', '#92400E');
+            $addRule(3, 4, 'CUSTOM_FORMULA', '=REGEXMATCH(LOWER($D2), "diperbarui|tarik|sync|ekspor|dihubungkan|sinkronisasi|diubah")', '#DBEAFE', '#1E40AF');
 
             $batchUpdate = new BatchUpdateSpreadsheetRequest(['requests' => $requests]);
             $service->spreadsheets->batchUpdate($this->spreadsheetId, $batchUpdate);
@@ -1299,6 +1568,7 @@ class AuditSheetService
         return [
             "📅 {$monthName}",
             "=== AWAL PERIODE BULAN {$monthName} ===",
+            "---",
             "---",
             "---",
             "---",
@@ -1327,7 +1597,7 @@ class AuditSheetService
             $rowsToAppend = [self::formatRow($log)];
 
             $valueRange = new ValueRange(['values' => $rowsToAppend]);
-            $service->spreadsheets_values->append($this->spreadsheetId, "'{$sheetTitle}'!A:G", $valueRange, [
+            $service->spreadsheets_values->append($this->spreadsheetId, "'{$sheetTitle}'!A:H", $valueRange, [
                 'valueInputOption' => 'RAW',
                 'insertDataOption' => 'INSERT_ROWS',
             ]);
@@ -1370,7 +1640,7 @@ class AuditSheetService
             foreach ($groupedRows as $sheetTitle => $rowsToAppend) {
                 $this->ensureSheetExists($sheetTitle);
                 $valueRange = new ValueRange(['values' => $rowsToAppend]);
-                $service->spreadsheets_values->append($this->spreadsheetId, "'{$sheetTitle}'!A:G", $valueRange, [
+                $service->spreadsheets_values->append($this->spreadsheetId, "'{$sheetTitle}'!A:H", $valueRange, [
                     'valueInputOption' => 'RAW',
                     'insertDataOption' => 'INSERT_ROWS',
                 ]);
@@ -1659,7 +1929,7 @@ class AuditSheetService
             }
 
             if (!empty($rows)) {
-                $range = "'{$sheetTitle}'!A2:G" . (count($rows) + 1);
+                $range = "'{$sheetTitle}'!A2:H" . (count($rows) + 1);
                 $valueRange = new ValueRange(['values' => $rows]);
                 $service->spreadsheets_values->update($this->spreadsheetId, $range, $valueRange, [
                     'valueInputOption' => 'RAW',

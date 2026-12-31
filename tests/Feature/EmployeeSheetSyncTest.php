@@ -1291,10 +1291,11 @@ class EmployeeSheetSyncTest extends TestCase
         $freshForSheet = UserAuditLog::where('id', $targetBatch->id)->get();
         AuditSheetService::enrichBatchSyncLogs($freshForSheet);
         $row = AuditSheetService::formatRow($freshForSheet->first());
-        $this->assertStringContainsString('Total 3 password di-hash (2 ganti password akun lama + 1 password awal akun baru), 59 tetap', $row[5]);
-        $this->assertStringContainsString('[Diubah #57] Wahyu Pest Control (Password: Diubah)', $row[5]);
-        $this->assertStringContainsString('[Diubah #62] Wayan GRE (Password: Diubah)', $row[5]);
-        $this->assertStringContainsString('[Baru #63] yyyyyyyy (Dept: IT, Subdivisi: GRE, Role: Staff, Password awal di-hash)', $row[5]);
+        $this->assertSame('Pengguna', $row[2]);
+        $this->assertStringContainsString('Total 3 password di-hash (2 ganti password akun lama + 1 password awal akun baru), 59 tetap', $row[6]);
+        $this->assertStringContainsString('[Diubah #57] Wahyu Pest Control (Password: Diubah)', $row[6]);
+        $this->assertStringContainsString('[Diubah #62] Wayan GRE (Password: Diubah)', $row[6]);
+        $this->assertStringContainsString('[Baru #63] yyyyyyyy (Dept: IT, Subdivisi: GRE, Role: Staff, Password awal di-hash)', $row[6]);
 
         // Verify database row remained completely untouched (immutable audit log)
         $dbBatch = $targetBatch->fresh();

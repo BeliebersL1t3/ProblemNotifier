@@ -461,6 +461,55 @@ class PullIssueSheetEditsTest extends TestCase
         $this->assertStringContainsString('(4 staf disinkronkan)', $deptSummary);
     }
 
+    public function test_audit_sheet_uses_eight_column_layout_with_category_and_multiline_details(): void
+    {
+        $headers = \App\Services\AuditSheetService::getHeaders();
+        $this->assertCount(8, $headers);
+        $this->assertSame('ID Log', $headers[0]);
+        $this->assertSame('Kategori', $headers[2]);
+        $this->assertSame('Tipe Aksi', $headers[3]);
+        $this->assertSame('Alamat IP', $headers[7]);
+
+        $this->assertSame('Keamanan', \App\Services\AuditSheetService::formatCategoryLabel('PASSWORD_RESET'));
+        $this->assertSame('Pengguna', \App\Services\AuditSheetService::formatCategoryLabel('USER_CREATED'));
+        $this->assertSame('Isu & Sheet', \App\Services\AuditSheetService::formatCategoryLabel('ISSUE_UPDATED'));
+        $this->assertSame('Departemen', \App\Services\AuditSheetService::formatCategoryLabel('department_created'));
+        $this->assertSame('Template WA', \App\Services\AuditSheetService::formatCategoryLabel('wa_template_updated'));
+        $this->assertSame('Keamanan', \App\Services\AuditSheetService::formatCategoryLabel('USER_UPDATED', [
+            'before' => ['department' => 'IT'],
+            'after'  => ['department' => 'IT', 'password_reset' => true],
+        ]));
+        $this->assertSame('Pengguna', \App\Services\AuditSheetService::formatCategoryLabel('USER_UPDATED', [
+            'before' => ['department' => 'IT'],
+            'after'  => ['department' => 'HR'],
+        ]));
+
+        $log = new \App\Models\UserAuditLog([
+            'action'           => 'department_updated',
+            'admin_name'       => 'Phillip',
+            'target_user_name' => 'Departemen: Engineer',
+            'changes'          => [
+                'before' => ['display_label' => 'Eng', 'is_active' => true],
+                'after'  => ['display_label' => 'Engineering', 'is_active' => false],
+            ],
+            'ip_address'       => '127.0.0.1',
+        ]);
+        $log->id = 141;
+        $log->created_at = \Carbon\Carbon::parse('2026-12-31 11:00:00', 'Asia/Jakarta');
+
+        $row = \App\Services\AuditSheetService::formatRow($log);
+        $this->assertCount(8, $row);
+        $this->assertSame('141', $row[0]);
+        $this->assertSame('Departemen', $row[2]);
+        $this->assertSame('Departemen Diperbarui', $row[3]);
+        $this->assertSame('Phillip', $row[4]);
+        $this->assertSame('Departemen: Engineer', $row[5]);
+        $this->assertStringContainsString("• Nama Tampilan: Eng -> Engineering\n• Status: Aktif -> Nonaktif", $row[6]);
+        $this->assertSame('127.0.0.1', $row[7]);
+
+        $this->assertCount(8, \App\Services\AuditSheetService::formatMonthSeparator('2026-12'));
+    }
+
     public function test_audit_logs_endpoint_supports_custom_wib_date_range_and_single_date(): void
     {
         $admin = User::factory()->create([
