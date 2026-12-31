@@ -35,6 +35,9 @@ const WhatsAppTemplatesTab = lazy(() =>
 const DepartmentsTab = lazy(() =>
     import('@/Components/Users/DepartmentsTab').then((m) => ({ default: m.DepartmentsTab }))
 );
+const GoogleIntegrationTab = lazy(() =>
+    import('@/Components/Users/GoogleIntegrationTab').then((m) => ({ default: m.GoogleIntegrationTab }))
+);
 
 export default function UsersPage({ initialUsers = [], initialStats = {} }) {
     return <UsersInner initialUsers={initialUsers} initialStats={initialStats} />;
@@ -85,12 +88,41 @@ function UsersInner({ initialUsers, initialStats }) {
     const [isUserModalOpen, setIsUserModalOpen] = useState(false);
     const [selectedUser, setSelectedUser] = useState(null);
     const [isEmployeeSheetModalOpen, setIsEmployeeSheetModalOpen] = useState(false);
+    const [googleIssuesCount, setGoogleIssuesCount] = useState(0);
     const [activeMainTab, setActiveMainTab] = useState(() => {
         if (typeof window === 'undefined') return 'users';
         const tabParam = new URLSearchParams(window.location.search).get('tab');
-        if (tabParam === 'wa-templates' || tabParam === 'audit' || tabParam === 'departments' || tabParam === 'issue-audit') return tabParam;
+        if (
+            tabParam === 'wa-templates' ||
+            tabParam === 'audit' ||
+            tabParam === 'departments' ||
+            tabParam === 'issue-audit' ||
+            tabParam === 'google-integration'
+        ) {
+            return tabParam;
+        }
         return 'users';
-    }); // 'users' | 'audit' | 'wa-templates' | 'departments' | 'issue-audit'
+    }); // 'users' | 'audit' | 'wa-templates' | 'departments' | 'issue-audit' | 'google-integration'
+
+    // Lightweight cached Google Sheets permission badge check (zero Google API calls)
+    useEffect(() => {
+        let active = true;
+        axios
+            .get('/api/google-integration/status')
+            .then((res) => {
+                if (!active) return;
+                const count = Number(res.data?.access_report?.summary?.needs_attention ?? 0);
+                if (Number.isFinite(count)) {
+                    setGoogleIssuesCount(count);
+                }
+            })
+            .catch((err) => {
+                console.warn('[Users] Failed checking cached Google integration status:', err);
+            });
+        return () => {
+            active = false;
+        };
+    }, []);
 
     const switchMainTab = (nextTab) => {
         setActiveMainTab(nextTab);
@@ -466,7 +498,7 @@ function UsersInner({ initialUsers, initialStats }) {
                     <button
                         type="button"
                         onClick={() => switchMainTab('issue-audit')}
-                        className={`col-span-2 sm:col-span-1 flex items-center justify-center sm:justify-start gap-1.5 sm:gap-2 px-3 sm:px-4 py-2.5 rounded-xl text-xs sm:text-sm font-semibold transition-colors duration-150 cursor-pointer border ${
+                        className={`flex items-center justify-center sm:justify-start gap-1.5 sm:gap-2 px-3 sm:px-4 py-2.5 rounded-xl text-xs sm:text-sm font-semibold transition-colors duration-150 cursor-pointer border ${
                             activeMainTab === 'issue-audit'
                                 ? 'bg-emerald-600 border-emerald-500 text-white keep-white shadow-sm'
                                 : isDark
@@ -476,6 +508,37 @@ function UsersInner({ initialUsers, initialStats }) {
                     >
                         <FileSpreadsheet className={`h-4 w-4 shrink-0 ${activeMainTab === 'issue-audit' ? 'text-white' : 'text-sky-500'}`} />
                         <span className="truncate">{lang === 'id' ? 'Audit & Sheet Isu' : 'Issues Audit & Sheets'}</span>
+                    </button>
+
+                    <button
+                        type="button"
+                        onClick={() => switchMainTab('google-integration')}
+                        className={`flex items-center justify-center sm:justify-start gap-1.5 sm:gap-2 px-3 sm:px-4 py-2.5 rounded-xl text-xs sm:text-sm font-semibold transition-colors duration-150 cursor-pointer border ${
+                            activeMainTab === 'google-integration'
+                                ? 'bg-emerald-600 border-emerald-500 text-white keep-white shadow-sm'
+                                : isDark
+                                    ? 'liquid-glass-subtle text-slate-300 hover:text-white'
+                                    : 'liquid-glass-subtle text-slate-600 hover:text-slate-900'
+                        }`}
+                    >
+                        <KeyRound className={`h-4 w-4 shrink-0 ${activeMainTab === 'google-integration' ? 'text-white' : 'text-amber-500'}`} />
+                        <span className="truncate">{lang === 'id' ? 'Integrasi Google' : 'Google Integration'}</span>
+                        {googleIssuesCount > 0 && (
+                            <span
+                                className={`px-1.5 py-0.5 rounded-md text-[10px] font-bold tabular-nums shrink-0 ${
+                                    activeMainTab === 'google-integration'
+                                        ? 'bg-white/25 text-white keep-white'
+                                        : 'bg-rose-500 text-white keep-white'
+                                }`}
+                                title={
+                                    lang === 'id'
+                                        ? `${googleIssuesCount} spreadsheet belum memiliki izin Editor`
+                                        : `${googleIssuesCount} spreadsheet(s) missing Editor access`
+                                }
+                            >
+                                {googleIssuesCount}
+                            </span>
+                        )}
                     </button>
                 </div>
 
@@ -1351,6 +1414,15 @@ function UsersInner({ initialUsers, initialStats }) {
                 ) : activeMainTab === 'issue-audit' ? (
                     <Suspense fallback={<AuditTrailSkeleton isDark={isDark} />}>
                         <AuditTrailTab key="audit-issues" mode="issues" />
+                    </Suspense>
+                ) : activeMainTab === 'google-integration' ? (
+                    <Suspense fallback={<AuditTrailSkeleton isDark={isDark} />}>
+                        <GoogleIntegrationTab
+                            isDark={isDark}
+                            lang={lang}
+                            showToast={showToast}
+                            onIssuesCountChange={setGoogleIssuesCount}
+                        />
                     </Suspense>
                 ) : (
                     <Suspense fallback={<AuditTrailSkeleton isDark={isDark} />}>

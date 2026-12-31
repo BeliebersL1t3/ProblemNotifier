@@ -4,6 +4,7 @@ use App\Http\Controllers\ApprovalTicketController;
 use App\Http\Controllers\Auth\EmailUpdateController;
 use App\Http\Controllers\BotControlController;
 use App\Http\Controllers\DepartmentController;
+use App\Http\Controllers\GoogleIntegrationController;
 use App\Http\Controllers\LeanController;
 use App\Http\Controllers\NotificationController;
 use App\Http\Controllers\ProfileController;
@@ -139,6 +140,12 @@ Route::prefix('api')->group(function () {
         Route::patch('/departments/{department}/subdivisions', [DepartmentController::class, 'renameSubdivision']);
         Route::delete('/departments/{department}/subdivisions', [DepartmentController::class, 'removeSubdivision']);
         Route::post('/user-audit-logs/reconcile-sheet', [UserController::class, 'reconcileAuditSheet'])->middleware('throttle:sheets-auto');
+
+        // Google Service Account & Sheet Editor Permission Checker (Admin Only)
+        Route::get('/google-integration/status', [GoogleIntegrationController::class, 'status']);
+        Route::post('/google-integration/check-sheets', [GoogleIntegrationController::class, 'checkSheets'])->middleware('throttle:sheets-sync');
+        Route::post('/google-integration/credentials', [GoogleIntegrationController::class, 'updateCredentials'])->middleware('throttle:10,1');
+        Route::post('/google-integration/credentials/rollback', [GoogleIntegrationController::class, 'rollbackCredentials'])->middleware('throttle:10,1');
 
         // Wildcard numeric ID routes
         Route::match(['put', 'patch', 'post'], '/users/{id}', [UserController::class, 'update'])->whereNumber('id');

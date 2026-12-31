@@ -97,7 +97,9 @@ class AuditSheetService
             'BATCH_PERMISSIONS_UPDATED',
             'USER_PERMISSIONS_BATCH_UPDATED',
             'USER_PROMOTED_HOD',
-            'USER_DEMOTED_HOD'                => 'Keamanan',
+            'USER_DEMOTED_HOD',
+            'google_credentials_updated',
+            'google_credentials_rolled_back'  => 'Keamanan',
             'ISSUE_UPDATED',
             'ISSUE_DELETED',
             'ISSUE_REOPENED',
@@ -215,6 +217,8 @@ class AuditSheetService
             'subdivision_added'               => 'Subdivisi Ditambahkan',
             'subdivision_renamed'             => 'Subdivisi Diubah Nama',
             'subdivision_removed'             => 'Subdivisi Dihapus',
+            'google_credentials_updated'      => 'Kredensial Google Diperbarui',
+            'google_credentials_rolled_back'  => 'Kredensial Google Dikembalikan',
             default                           => (string) $action,
         };
     }
@@ -760,6 +764,25 @@ class AuditSheetService
         if ($action === 'wa_templates_reset_all' || isset($changes['reset_count'])) {
             $cnt = (int) ($changes['reset_count'] ?? 0);
             return "Seluruh template WA dikembalikan ke bawaan ({$cnt} template direset).";
+        }
+
+        if ($action === 'google_credentials_updated' || $action === 'google_credentials_rolled_back') {
+            $before = is_array($changes['before'] ?? null) ? $changes['before'] : [];
+            $after = is_array($changes['after'] ?? null) ? $changes['after'] : [];
+            $lines = [];
+            if (($before['client_email'] ?? '') !== ($after['client_email'] ?? '')) {
+                $bEmail = $before['client_email'] ?? '(Belum Ada)';
+                $aEmail = $after['client_email'] ?? '-';
+                $lines[] = "Email Service Account: {$bEmail} -> {$aEmail}";
+            } elseif (!empty($after['client_email'])) {
+                $lines[] = "Email Service Account: {$after['client_email']} (kunci dirotasi)";
+            }
+            if (($before['project_id'] ?? '') !== ($after['project_id'] ?? '')) {
+                $bProj = $before['project_id'] ?? '(Belum Ada)';
+                $aProj = $after['project_id'] ?? '-';
+                $lines[] = "Project ID: {$bProj} -> {$aProj}";
+            }
+            return self::formatBulletLines($lines ?: ['Kredensial Service Account Google diperbarui.']);
         }
 
         // Case 0d: Department & Subdivision configuration logs (must precede generic user before/after check)
