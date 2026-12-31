@@ -1,6 +1,6 @@
 import React, { useEffect, useRef, useState } from 'react';
 import { router } from '@inertiajs/react';
-import { LayoutGrid, MapPin, BarChart3, User, Users } from 'lucide-react';
+import { LayoutGrid, MapPin, BarChart3, User, ShieldCheck } from 'lucide-react';
 import { useLanguage } from '@/context/LanguageContext';
 
 const DESTINATIONS = {
@@ -33,11 +33,11 @@ const DESTINATIONS = {
         subEn: 'Account & Settings',
     },
     users: {
-        icon: Users,
-        labelId: 'Pengguna',
-        labelEn: 'Users',
-        subId: 'Manajemen Akun & Audit',
-        subEn: 'Accounts & Audit Trail',
+        icon: ShieldCheck,
+        labelId: 'Panel Admin',
+        labelEn: 'Admin Panel',
+        subId: 'Akun, Audit, WA & Departemen',
+        subEn: 'Users, Audit, WA & Departments',
     },
 };
 

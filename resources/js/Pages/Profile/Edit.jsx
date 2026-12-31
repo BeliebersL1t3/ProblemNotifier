@@ -5,7 +5,7 @@ import {
     User, Lock, KeyRound, LogOut, Shield, Building2, CheckCircle2, 
     AlertCircle, Loader2, Mail, Tag, ShieldCheck, RefreshCw,
     Phone, MessageSquare, Check, Smartphone, Unlink, Trash2,
-    Users as UsersIcon, ChevronRight, ShieldAlert, Camera, UploadCloud,
+    ChevronRight, ShieldAlert, Camera, UploadCloud,
     Image as ImageIcon, X, Ticket, Clock, ArrowRightLeft, Globe, Crown,
     ExternalLink, Bell, BellRing, Volume2, VolumeX, Wifi, WifiOff
 } from 'lucide-react';
@@ -734,25 +734,25 @@ function ProfileInner({ pendingTicket, pendingTransferTicket, pendingNameTicket,
                                         : 'bg-emerald-100 text-emerald-700 border-emerald-200'
                                 }`}
                             >
-                                <UsersIcon className="h-7 w-7" />
+                                <ShieldCheck className="h-7 w-7" />
                             </div>
                             <div>
                                 <div className="flex items-center gap-2">
                                     <h2 className={`text-base sm:text-lg font-semibold tracking-tight ${isDark ? 'text-white' : 'text-slate-900'}`}>
-                                        {lang === 'id' ? 'Manajemen Pengguna & Hak Akses' : 'User Management & Permissions'}
+                                        {lang === 'id' ? 'Panel Admin & Konfigurasi' : 'Admin Panel & Configuration'}
                                     </h2>
                                     <span className={`px-2 py-0.5 rounded-md text-[11px] font-medium border ${
                                         isDark
                                             ? 'bg-emerald-950/60 text-emerald-300 border-emerald-500/40'
                                             : 'bg-emerald-50 text-emerald-700 border-emerald-200'
                                     }`}>
-                                        Admin
+                                        Admin Hub
                                     </span>
                                 </div>
                                 <p className={`text-xs mt-0.5 max-w-xl leading-relaxed ${isDark ? 'text-slate-400' : 'text-slate-600'}`}>
                                     {lang === 'id'
-                                        ? 'Atur akun staf, reset password, konfigurasi departemen, matriks izin akses (Barrier), serta pantau audit log keamanan resort.'
-                                        : 'Manage staff credentials, reset passwords, configure department scopes, access barriers, and review security audit logs.'}
+                                        ? 'Kelola akun staf, audit perubahan isu & keamanan, template pesan WA, departemen resort, serta sinkronisasi Google Sheets.'
+                                        : 'Manage staff accounts, issue & security audit logs, WhatsApp templates, resort departments, and Google Sheets sync.'}
                                 </p>
                             </div>
                         </div>
@@ -763,7 +763,7 @@ function ProfileInner({ pendingTicket, pendingTransferTicket, pendingNameTicket,
                             className="w-full sm:w-auto flex items-center justify-center gap-2 px-5 py-3 rounded-xl text-xs font-semibold bg-emerald-600 hover:bg-emerald-500 text-white keep-white transition-colors duration-150 shadow-sm cursor-pointer shrink-0"
                         >
                             <ShieldAlert className="h-4 w-4" />
-                            <span>{lang === 'id' ? 'Buka Kelola Semua Akun' : 'Open User Management'}</span>
+                            <span>{lang === 'id' ? 'Buka Panel Admin' : 'Open Admin Panel'}</span>
                             <ChevronRight className="h-4 w-4" />
                         </Link>
                     </div>
