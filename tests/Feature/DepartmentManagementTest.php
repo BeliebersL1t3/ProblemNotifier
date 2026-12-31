@@ -200,4 +200,77 @@ class DepartmentManagementTest extends TestCase
             ->assertJsonPath('success', true)
             ->assertJsonCount(11, 'departments');
     }
+
+    public function test_duplicate_department_name_label_or_alias_is_denied_case_insensitively(): void
+    {
+        $admin = User::factory()->create([
+            'role'            => 'admin',
+            'is_active'       => true,
+            'approval_status' => 'approved',
+        ]);
+
+        $laundryRes = $this->actingAs($admin)
+            ->postJson('/api/departments', [
+                'name'          => 'Laundry',
+                'display_label' => 'Laundry & Linen',
+                'short_code'    => 'LND',
+                'color_bg'      => '#14B8A6',
+                'aliases'       => ['linen'],
+            ])
+            ->assertStatus(201)
+            ->assertJsonPath('success', true);
+
+        $laundryId = $laundryRes->json('department.id');
+
+        // Case-insensitive name duplicates, whitespace-padded name, display label collision, alias collision
+        foreach ([
+            ['name' => 'laundry'],
+            ['name' => '  LAUNDRY  '],
+            ['name' => 'Laundry & Linen'],
+            ['name' => 'LINEN'],
+            ['name' => 'NewDept', 'display_label' => 'Laundry & Linen'],
+        ] as $payload) {
+            $this->actingAs($admin)
+                ->postJson('/api/departments', $payload)
+                ->assertStatus(422)
+                ->assertJsonPath('success', false);
+        }
+
+        // Deactivate Laundry and verify creating it again is still denied with inactive hint
+        $this->actingAs($admin)
+            ->putJson("/api/departments/{$laundryId}", ['is_active' => false])
+            ->assertOk();
+
+        $inactiveRes = $this->actingAs($admin)
+            ->postJson('/api/departments', ['name' => 'Laundry'])
+            ->assertStatus(422)
+            ->assertJsonPath('success', false);
+        $this->assertStringContainsString('nonaktif', mb_strtolower((string) $inactiveRes->json('message')));
+
+        // Create Spa and verify updating display_label to collide with Laundry & Linen is denied
+        $spaRes = $this->actingAs($admin)
+            ->postJson('/api/departments', [
+                'name'          => 'Spa',
+                'display_label' => 'Spa Center',
+                'short_code'    => 'SPA',
+                'color_bg'      => '#EC4899',
+            ])
+            ->assertStatus(201);
+
+        $spaId = $spaRes->json('department.id');
+
+        $this->actingAs($admin)
+            ->putJson("/api/departments/{$spaId}", ['display_label' => 'Laundry & Linen'])
+            ->assertStatus(422)
+            ->assertJsonPath('success', false);
+
+        // Updating Spa's own short_code/color_bg without changing its label still succeeds
+        $this->actingAs($admin)
+            ->putJson("/api/departments/{$spaId}", [
+                'short_code' => 'SPC',
+                'color_bg'   => '#F97316',
+            ])
+            ->assertOk()
+            ->assertJsonPath('department.short_code', 'SPC');
+    }
 }
