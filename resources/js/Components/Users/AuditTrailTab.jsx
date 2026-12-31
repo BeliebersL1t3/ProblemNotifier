@@ -358,7 +358,7 @@ export function AuditTrailTab({ mode = 'general' }) {
                     if (actionFilter === 'archive' && !['USER_ARCHIVED', 'BATCH_USERS_ARCHIVED'].includes(log.action)) return false;
                     if (actionFilter === 'restore' && !['USER_RESTORED', 'BATCH_USERS_RESTORED'].includes(log.action)) return false;
                     if (actionFilter === 'sheet_sync' && !['PASSWORD_UPDATED_VIA_SHEET_SYNC', 'USER_UPDATED_VIA_SHEET_SYNC', 'USER_CREATED_VIA_SHEET_SYNC', 'BATCH_USERS_SYNCED_FROM_SHEET', 'EMPLOYEES_EXPORTED_TO_SHEET'].includes(log.action)) return false;
-                    if (actionFilter === 'config' && !['wa_template_updated', 'wa_template_toggled', 'wa_template_reset', 'wa_templates_reset_all', 'department_created', 'department_updated', 'department_deleted', 'subdivision_added', 'subdivision_renamed', 'subdivision_removed', 'google_credentials_updated', 'google_credentials_rolled_back'].includes(log.action)) return false;
+                    if (actionFilter === 'config' && !['wa_template_updated', 'wa_template_toggled', 'wa_template_reset', 'wa_templates_reset_all', 'department_created', 'department_updated', 'department_deleted', 'subdivision_added', 'subdivision_renamed', 'subdivision_removed', 'google_credentials_updated', 'google_credentials_rolled_back', 'whatsapp_groups_updated', 'escalation_phones_updated', 'audit_spreadsheet_updated'].includes(log.action)) return false;
                 }
             }
 
@@ -1172,6 +1172,27 @@ export function AuditTrailTab({ mode = 'general' }) {
                     <span className={`px-2.5 py-0.5 rounded-md text-[11px] font-bold border inline-flex items-center gap-1.5 ${isDark ? 'bg-sky-500/20 text-sky-300 border-sky-500/40' : 'bg-sky-100 text-sky-800 border-sky-200'}`}>
                         <RefreshCw className="h-3 w-3 text-sky-500" />
                         <span>{isEn ? 'Google Key Rolled Back' : 'Kredensial Google Dikembalikan'}</span>
+                    </span>
+                );
+            case 'whatsapp_groups_updated':
+                return (
+                    <span className={`px-2.5 py-0.5 rounded-md text-[11px] font-bold border inline-flex items-center gap-1.5 ${isDark ? 'bg-emerald-500/20 text-emerald-300 border-emerald-500/40' : 'bg-emerald-100 text-emerald-800 border-emerald-200'}`}>
+                        <MessageSquare className="h-3 w-3 text-emerald-500" />
+                        <span>{isEn ? 'WA Groups Mapped' : 'Pemetaan Grup WA'}</span>
+                    </span>
+                );
+            case 'escalation_phones_updated':
+                return (
+                    <span className={`px-2.5 py-0.5 rounded-md text-[11px] font-bold border inline-flex items-center gap-1.5 ${isDark ? 'bg-amber-500/20 text-amber-300 border-amber-500/40' : 'bg-amber-100 text-amber-800 border-amber-200'}`}>
+                        <KeyRound className="h-3 w-3 text-amber-500" />
+                        <span>{isEn ? 'Escalation Phones Updated' : 'No. WA Eskalasi Diubah'}</span>
+                    </span>
+                );
+            case 'audit_spreadsheet_updated':
+                return (
+                    <span className={`px-2.5 py-0.5 rounded-md text-[11px] font-bold border inline-flex items-center gap-1.5 ${isDark ? 'bg-sky-500/20 text-sky-300 border-sky-500/40' : 'bg-sky-100 text-sky-800 border-sky-200'}`}>
+                        <FileSpreadsheet className="h-3 w-3 text-sky-500" />
+                        <span>{isEn ? 'Audit Sheet Changed' : 'Link Audit Sheet Diubah'}</span>
                     </span>
                 );
             case 'department_created':

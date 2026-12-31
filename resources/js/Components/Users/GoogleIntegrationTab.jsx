@@ -18,7 +18,11 @@ import {
     HelpCircle,
     ChevronDown,
     ChevronUp,
+    Edit3,
+    Save,
 } from 'lucide-react';
+import { SystemHealthBar } from './SystemHealthBar';
+import { WhatsAppRoutingSection } from './WhatsAppRoutingSection';
 
 function formatWibDateTime(iso, isEn) {
     if (!iso) return isEn ? 'Never' : 'Belum pernah';
@@ -51,6 +55,12 @@ export function GoogleIntegrationTab({ isDark, lang, showToast, onIssuesCountCha
     const [loadError, setLoadError] = useState('');
     const [credentials, setCredentials] = useState(null);
     const [report, setReport] = useState(null);
+    const [overview, setOverview] = useState(null);
+
+    // Inline Audit Sheet URL Switcher (#2)
+    const [editingAuditSheet, setEditingAuditSheet] = useState(false);
+    const [auditSheetInput, setAuditSheetInput] = useState('');
+    const [savingAuditSheet, setSavingAuditSheet] = useState(false);
 
     const [copied, setCopied] = useState(false);
     const [showReplacePanel, setShowReplacePanel] = useState(false);
@@ -70,9 +80,14 @@ export function GoogleIntegrationTab({ isDark, lang, showToast, onIssuesCountCha
     onIssuesCountChangeRef.current = onIssuesCountChange;
     isEnRef.current = isEn;
 
-    const syncCountToParent = useCallback((nextReport) => {
+    const syncCountToParent = useCallback((nextReport, nextOverview = null) => {
         const cb = onIssuesCountChangeRef.current;
         if (!cb) return;
+        const ov = nextOverview;
+        if (ov && Number.isFinite(Number(ov.attention_count))) {
+            cb(Number(ov.attention_count));
+            return;
+        }
         const count = Number(nextReport?.summary?.needs_attention ?? 0);
         cb(Number.isFinite(count) ? count : 0);
     }, []);
@@ -130,13 +145,15 @@ export function GoogleIntegrationTab({ isDark, lang, showToast, onIssuesCountCha
             setLoading(true);
             setLoadError('');
             try {
-                const res = await axios.get('/api/google-integration/status');
+                const res = await axios.get('/api/system-integration/overview');
                 if (!active) return;
                 if (res.data?.success) {
-                    setCredentials(res.data.credentials || null);
-                    if (res.data.access_report) {
-                        setReport(res.data.access_report);
-                        syncCountToParent(res.data.access_report);
+                    setOverview(res.data);
+                    setCredentials(res.data.google_sheets?.credentials || null);
+                    const cachedReport = res.data.google_sheets?.access_report || null;
+                    if (cachedReport) {
+                        setReport(cachedReport);
+                        syncCountToParent(cachedReport, res.data);
                         setLoading(false);
                     } else {
                         // First visit with empty cache — automatically run live permission check
@@ -151,7 +168,7 @@ export function GoogleIntegrationTab({ isDark, lang, showToast, onIssuesCountCha
                 console.error('[GoogleIntegrationTab] Initial load failed:', err);
                 setLoadError(
                     err.response?.data?.message ||
-                        (en ? 'Failed loading Google integration status.' : 'Gagal memuat status integrasi Google.')
+                        (en ? 'Failed loading system integration status.' : 'Gagal memuat status integrasi sistem.')
                 );
                 setLoading(false);
             }
@@ -162,6 +179,48 @@ export function GoogleIntegrationTab({ isDark, lang, showToast, onIssuesCountCha
         };
         // eslint-disable-next-line react-hooks/exhaustive-deps
     }, []);
+
+    const handleSaveAuditSheet = async (e) => {
+        e.preventDefault();
+        const trimmed = auditSheetInput.trim();
+        if (!trimmed) {
+            showToastRef.current?.(isEnRef.current ? 'Enter a valid Google Sheet URL or ID.' : 'Masukkan URL atau ID Google Sheet yang valid.', true);
+            return;
+        }
+        setSavingAuditSheet(true);
+        try {
+            const res = await axios.post('/api/system-integration/audit-sheet', { url: trimmed });
+            if (res.data?.success) {
+                setCredentials(res.data.credentials || null);
+                setReport(res.data.access_report || null);
+                syncCountToParent(res.data.access_report);
+                setOverview((prev) =>
+                    prev
+                        ? {
+                              ...prev,
+                              google_sheets: {
+                                  ...prev.google_sheets,
+                                  credentials: res.data.credentials || prev.google_sheets?.credentials,
+                                  access_report: res.data.access_report || prev.google_sheets?.access_report,
+                                  audit_source: res.data.audit_source || 'admin_panel',
+                              },
+                          }
+                        : prev
+                );
+                setEditingAuditSheet(false);
+                setAuditSheetInput('');
+                showToastRef.current?.(res.data.message);
+            }
+        } catch (err) {
+            console.error('[GoogleIntegrationTab] Save audit sheet failed:', err);
+            showToastRef.current?.(
+                err.response?.data?.message || (isEnRef.current ? 'Failed updating Audit Sheet link.' : 'Gagal memperbarui link Audit Sheet.'),
+                true
+            );
+        } finally {
+            setSavingAuditSheet(false);
+        }
+    };
 
     const handleCopyEmail = async () => {
         const email = credentials?.client_email;
@@ -444,6 +503,9 @@ export function GoogleIntegrationTab({ isDark, lang, showToast, onIssuesCountCha
 
     return (
         <div className="space-y-4">
+            {/* #4: System Health & Scheduler Heartbeat Bar */}
+            <SystemHealthBar overview={overview} googleReport={report} isDark={isDark} isEn={isEn} />
+
             {/* Active Service Account Card */}
             <div className="rounded-2xl border p-4 sm:p-5 space-y-4 liquid-glass-card">
                 <div className="flex flex-col lg:flex-row lg:items-start justify-between gap-4">
@@ -887,31 +949,116 @@ export function GoogleIntegrationTab({ isDark, lang, showToast, onIssuesCountCha
                                         </p>
                                     </div>
 
-                                    {sheet.url && (
-                                        <a
-                                            href={sheet.url}
-                                            target="_blank"
-                                            rel="noopener noreferrer"
-                                            className={`inline-flex items-center justify-center gap-1.5 px-3 py-2 rounded-xl text-xs font-semibold border shrink-0 self-start sm:self-center ${
-                                                isIssueRow
-                                                    ? 'bg-emerald-600 hover:bg-emerald-500 border-emerald-500 text-white keep-white'
-                                                    : isDark
-                                                        ? 'bg-slate-800/80 hover:bg-slate-700 border-slate-700 text-slate-200'
-                                                        : 'bg-white hover:bg-slate-100 border-slate-300 text-slate-700'
-                                            }`}
-                                        >
-                                            <ExternalLink className="h-3.5 w-3.5" />
-                                            <span>{isEn ? 'Open Sheet' : 'Buka Sheet'}</span>
-                                        </a>
-                                    )}
+                                        <div className="flex items-center gap-2 shrink-0 self-start sm:self-center">
+                                            {sheet.key === 'audit_trail' && (
+                                                <button
+                                                    type="button"
+                                                    onClick={() => {
+                                                        setAuditSheetInput(sheet.url || sheet.spreadsheet_id || '');
+                                                        setEditingAuditSheet((prev) => !prev);
+                                                    }}
+                                                    className={`inline-flex items-center justify-center gap-1.5 px-3 py-2 rounded-xl text-xs font-semibold border cursor-pointer ${
+                                                        isDark
+                                                            ? 'bg-slate-800/80 hover:bg-slate-700 border-slate-700 text-slate-200'
+                                                            : 'bg-white hover:bg-slate-100 border-slate-300 text-slate-700'
+                                                    }`}
+                                                >
+                                                    <Edit3 className="h-3.5 w-3.5" />
+                                                    <span>{isEn ? 'Change Link' : 'Ubah Link'}</span>
+                                                </button>
+                                            )}
+
+                                            {sheet.url && (
+                                                <a
+                                                    href={sheet.url}
+                                                    target="_blank"
+                                                    rel="noopener noreferrer"
+                                                    className={`inline-flex items-center justify-center gap-1.5 px-3 py-2 rounded-xl text-xs font-semibold border ${
+                                                        isIssueRow
+                                                            ? 'bg-emerald-600 hover:bg-emerald-500 border-emerald-500 text-white keep-white'
+                                                            : isDark
+                                                                ? 'bg-slate-800/80 hover:bg-slate-700 border-slate-700 text-slate-200'
+                                                                : 'bg-white hover:bg-slate-100 border-slate-300 text-slate-700'
+                                                    }`}
+                                                >
+                                                    <ExternalLink className="h-3.5 w-3.5" />
+                                                    <span>{isEn ? 'Open Sheet' : 'Buka Sheet'}</span>
+                                                </a>
+                                            )}
+                                        </div>
+                                    </div>
+                                );
+                            })}
+                        </div>
+                    )}
+
+                    {/* Inline Audit Sheet URL Switcher Form (#2) */}
+                    {editingAuditSheet && (
+                        <form
+                            onSubmit={handleSaveAuditSheet}
+                            className={`p-4 sm:px-5 border-t space-y-2.5 ${isDark ? 'border-slate-800 bg-slate-950/60' : 'border-slate-200 bg-slate-50/80'}`}
+                        >
+                            <div className={`text-xs font-bold ${isDark ? 'text-white' : 'text-slate-900'}`}>
+                                {isEn ? 'Update Audit Trail Google Sheet URL / ID' : 'Ubah URL / ID Google Sheet Audit Trail'}
+                            </div>
+                            <div className="flex flex-col sm:flex-row gap-2">
+                                <input
+                                    type="text"
+                                    value={auditSheetInput}
+                                    onChange={(e) => setAuditSheetInput(e.target.value)}
+                                    placeholder="https://docs.google.com/spreadsheets/d/1.../edit"
+                                    className={`flex-1 rounded-xl border px-3 py-2 text-xs font-mono focus:outline-none focus:ring-2 focus:ring-emerald-500/40 ${
+                                        isDark ? 'bg-slate-900 border-slate-700 text-white placeholder:text-slate-600' : 'bg-white border-slate-300 text-slate-900 placeholder:text-slate-400'
+                                    }`}
+                                />
+                                <div className="flex items-center gap-2 shrink-0">
+                                    <button
+                                        type="button"
+                                        onClick={() => setEditingAuditSheet(false)}
+                                        className={`px-3 py-2 rounded-xl border text-xs font-semibold cursor-pointer ${
+                                            isDark ? 'bg-slate-900 border-slate-700 text-slate-300' : 'bg-white border-slate-300 text-slate-700'
+                                        }`}
+                                    >
+                                        {isEn ? 'Cancel' : 'Batal'}
+                                    </button>
+                                    <button
+                                        type="submit"
+                                        disabled={savingAuditSheet}
+                                        className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl text-xs font-semibold bg-emerald-600 hover:bg-emerald-500 text-white keep-white cursor-pointer disabled:opacity-50"
+                                    >
+                                        {savingAuditSheet ? <Loader2 className="h-3.5 w-3.5 animate-spin" /> : <Save className="h-3.5 w-3.5" />}
+                                        <span>{isEn ? 'Save & Check' : 'Simpan & Cek'}</span>
+                                    </button>
                                 </div>
-                            );
-                        })}
-                    </div>
-                )}
+                            </div>
+                        </form>
+                    )}
+                </div>
+
+                {/* #1 & #3: WhatsApp Group Mapping + 3-Hour SLA Escalation Numbers */}
+                <WhatsAppRoutingSection
+                    initialWaGroups={overview?.wa_groups}
+                    initialEscalation={overview?.escalation}
+                    isDark={isDark}
+                    isEn={isEn}
+                    showToast={showToast}
+                    onStateChanged={(patch) => {
+                        setOverview((prev) => {
+                            if (!prev) return prev;
+                            const nextWa = patch.wa_groups || prev.wa_groups;
+                            const nextEsc = patch.escalation || prev.escalation;
+                            const nextAttention =
+                                Number(report?.summary?.needs_attention ?? 0) +
+                                Number(nextWa?.unmapped_count ?? 0) +
+                                (Number(prev.wa_outbox?.failed ?? 0) > 0 ? 1 : 0);
+                            const nextOv = { ...prev, wa_groups: nextWa, escalation: nextEsc, attention_count: nextAttention };
+                            syncCountToParent(report, nextOv);
+                            return nextOv;
+                        });
+                    }}
+                />
             </div>
-        </div>
-    );
-}
+        );
+    }
 
 export default GoogleIntegrationTab;
