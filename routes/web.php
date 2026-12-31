@@ -6,6 +6,7 @@ use App\Http\Controllers\BotControlController;
 use App\Http\Controllers\DepartmentController;
 use App\Http\Controllers\GoogleIntegrationController;
 use App\Http\Controllers\LeanController;
+use App\Http\Controllers\SystemIntegrationController;
 use App\Http\Controllers\NotificationController;
 use App\Http\Controllers\ProfileController;
 use App\Http\Controllers\PushSubscriptionController;
@@ -146,6 +147,15 @@ Route::prefix('api')->group(function () {
         Route::post('/google-integration/check-sheets', [GoogleIntegrationController::class, 'checkSheets'])->middleware('throttle:sheets-sync');
         Route::post('/google-integration/credentials', [GoogleIntegrationController::class, 'updateCredentials'])->middleware('throttle:10,1');
         Route::post('/google-integration/credentials/rollback', [GoogleIntegrationController::class, 'rollbackCredentials'])->middleware('throttle:10,1');
+
+        // System Health, WhatsApp Group Mapping, Escalation Numbers & Audit Sheet Switcher (Admin Only)
+        Route::get('/system-integration/overview', [SystemIntegrationController::class, 'overview']);
+        Route::get('/system-integration/wa-groups', [SystemIntegrationController::class, 'getWaGroups']);
+        Route::post('/system-integration/wa-groups', [SystemIntegrationController::class, 'saveWaGroups'])->middleware('throttle:30,1');
+        Route::post('/system-integration/wa-groups/test', [SystemIntegrationController::class, 'testWaGroup'])->middleware('throttle:notification-actions');
+        Route::post('/system-integration/escalation-phones', [SystemIntegrationController::class, 'saveEscalationPhones'])->middleware('throttle:30,1');
+        Route::post('/system-integration/escalation-phones/test', [SystemIntegrationController::class, 'testEscalationPhones'])->middleware('throttle:notification-actions');
+        Route::post('/system-integration/audit-sheet', [SystemIntegrationController::class, 'updateAuditSheet'])->middleware('throttle:sheets-sync');
 
         // Wildcard numeric ID routes
         Route::match(['put', 'patch', 'post'], '/users/{id}', [UserController::class, 'update'])->whereNumber('id');

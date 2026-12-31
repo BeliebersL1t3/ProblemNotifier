@@ -301,9 +301,7 @@ class CheckLeanIssueEscalationsCommand extends Command
      */
     protected function resolveOwnerPhones(): array
     {
-        $raw = (string) config('services.bot.owner_whatsapp', '08113861133');
-        $parts = array_filter(array_map('trim', explode(',', $raw)), fn (string $v) => $v !== '');
-        return array_values(array_unique($parts));
+        return app(\App\Services\SystemSettingsService::class)->getOwnerWhatsAppPhones();
     }
 
     protected function formatMinutesIndonesian(int $minutes): string

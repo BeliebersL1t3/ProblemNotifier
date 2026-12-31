@@ -11,6 +11,7 @@ use Google\Service\Sheets\ClearValuesRequest;
 use Google\Service\Sheets\Request;
 use Google\Service\Sheets\ValueRange;
 use Illuminate\Support\Facades\Cache;
+use Illuminate\Support\Facades\File;
 use Illuminate\Support\Facades\Log;
 
 class AuditSheetService
@@ -18,11 +19,62 @@ class AuditSheetService
     private const MONTHLY_TAB_PATTERN = '/^(Jan|Feb|Mar|Apr|Mei|Jun|Jul|Agu|Sep|Okt|Nov|Des)\s+\d{4}$/i';
     private ?Sheets $sheets = null;
     private string $spreadsheetId;
+    private string $configPath;
     private string $sheetName = 'Sheet1';
 
     public function __construct()
     {
-        $this->spreadsheetId = trim((string) config('services.google.audit_spreadsheet_id', ''));
+        $this->configPath = storage_path('app/audit_spreadsheet_config.json');
+        $this->spreadsheetId = $this->loadConfiguredSpreadsheetId();
+    }
+
+    private function loadConfiguredSpreadsheetId(): string
+    {
+        if (File::exists($this->configPath)) {
+            try {
+                $content = json_decode(File::get($this->configPath), true);
+                if (is_array($content) && !empty($content['spreadsheet_id'])) {
+                    return trim((string) $content['spreadsheet_id']);
+                }
+            } catch (\Throwable $e) {
+                Log::warning('AuditSheetService: Failed parsing audit_spreadsheet_config.json: ' . $e->getMessage());
+            }
+        }
+
+        return trim((string) config('services.google.audit_spreadsheet_id', ''));
+    }
+
+    public function setSpreadsheetId(string $urlOrId): ?string
+    {
+        $id = EmployeeSheetService::extractSpreadsheetId($urlOrId);
+        if (!$id) {
+            return null;
+        }
+
+        $this->spreadsheetId = $id;
+        $this->sheetCache = [];
+
+        File::ensureDirectoryExists(dirname($this->configPath));
+        File::put($this->configPath, json_encode([
+            'spreadsheet_id' => $id,
+            'updated_at'     => Carbon::now('Asia/Jakarta')->toIso8601String(),
+        ], JSON_PRETTY_PRINT));
+
+        Cache::forget(GoogleServiceAccountManager::ACCESS_CACHE_KEY);
+
+        return $id;
+    }
+
+    public function getSpreadsheetSource(): string
+    {
+        if (File::exists($this->configPath)) {
+            $decoded = json_decode((string) @file_get_contents($this->configPath), true);
+            if (is_array($decoded) && !empty($decoded['spreadsheet_id'])) {
+                return 'admin_panel';
+            }
+        }
+
+        return trim((string) config('services.google.audit_spreadsheet_id', '')) !== '' ? 'env' : 'none';
     }
 
     /**
@@ -99,14 +151,16 @@ class AuditSheetService
             'USER_PROMOTED_HOD',
             'USER_DEMOTED_HOD',
             'google_credentials_updated',
-            'google_credentials_rolled_back'  => 'Keamanan',
+            'google_credentials_rolled_back',
+            'escalation_phones_updated'       => 'Keamanan',
             'ISSUE_UPDATED',
             'ISSUE_DELETED',
             'ISSUE_REOPENED',
             'ISSUE_DELETE_REQUESTED',
             'ISSUE_DELETE_REQUEST_REJECTED',
             'SPREADSHEET_CONNECTED',
-            'SHEETS_FULL_SYNC'                => 'Isu & Sheet',
+            'SHEETS_FULL_SYNC',
+            'audit_spreadsheet_updated'       => 'Isu & Sheet',
             'department_created',
             'department_updated',
             'department_deleted',
@@ -219,6 +273,9 @@ class AuditSheetService
             'subdivision_removed'             => 'Subdivisi Dihapus',
             'google_credentials_updated'      => 'Kredensial Google Diperbarui',
             'google_credentials_rolled_back'  => 'Kredensial Google Dikembalikan',
+            'whatsapp_groups_updated'         => 'Pemetaan Grup WA Diperbarui',
+            'escalation_phones_updated'       => 'Nomor WA Eskalasi Diperbarui',
+            'audit_spreadsheet_updated'       => 'Link Audit Sheet Diperbarui',
             default                           => (string) $action,
         };
     }
@@ -783,6 +840,32 @@ class AuditSheetService
                 $lines[] = "Project ID: {$bProj} -> {$aProj}";
             }
             return self::formatBulletLines($lines ?: ['Kredensial Service Account Google diperbarui.']);
+        }
+
+        if ($action === 'whatsapp_groups_updated') {
+            $lines = [];
+            if (isset($changes['general_changed']) && $changes['general_changed']) {
+                $beforeGen = $changes['before_general'] ?: '(Kosong)';
+                $afterGen = $changes['after_general'] ?: '(Kosong)';
+                $lines[] = "Grup Umum: {$beforeGen} -> {$afterGen}";
+            }
+            $updatedDepts = is_array($changes['updated_departments'] ?? null) ? $changes['updated_departments'] : [];
+            if (!empty($updatedDepts)) {
+                $lines[] = 'Departemen diperbarui: ' . implode(', ', $updatedDepts);
+            }
+            return self::formatBulletLines($lines ?: ['Pemetaan grup WhatsApp disimpan.']);
+        }
+        if ($action === 'escalation_phones_updated') {
+            $beforeList = is_array($changes['before'] ?? null) ? $changes['before'] : [];
+            $afterList = is_array($changes['after'] ?? null) ? $changes['after'] : [];
+            $bText = !empty($beforeList) ? implode(', ', $beforeList) : '(Kosong)';
+            $aText = !empty($afterList) ? implode(', ', $afterList) : '(Kosong)';
+            return "Nomor WA Eskalasi 3 Jam: {$bText} -> {$aText}";
+        }
+        if ($action === 'audit_spreadsheet_updated') {
+            $beforeId = $changes['before_id'] ?? '(Kosong)';
+            $afterId = $changes['after_id'] ?? '-';
+            return "Audit Spreadsheet ID: {$beforeId} -> {$afterId}";
         }
 
         // Case 0d: Department & Subdivision configuration logs (must precede generic user before/after check)

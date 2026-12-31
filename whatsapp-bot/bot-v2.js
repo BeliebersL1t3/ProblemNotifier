@@ -992,7 +992,10 @@ app.use([
     '/notify', '/api/notify',
     '/shutdown', '/api/shutdown',
     '/cleanup-stats', '/api/cleanup-stats',
-    '/cleanup-auth', '/api/cleanup-auth'
+    '/cleanup-auth', '/api/cleanup-auth',
+    '/groups', '/api/groups',
+    '/groups/mapping', '/api/groups/mapping',
+    '/groups/test-ping', '/api/groups/test-ping'
 ], authenticateInbound);
 
 app.use(['/notify-direct', '/api/notify-direct', '/notify', '/api/notify'], notifyRateLimiter.middleware((req) => `notify:${req.ip || 'local'}`));
@@ -1357,6 +1360,123 @@ app.post(['/cleanup-auth', '/api/cleanup-auth'], async (req, res) => {
     } catch (e) {
         console.error('[Housekeeping API V2] Error running cleanup:', e.message);
         res.status(500).json({ success: false, error: e.message });
+    }
+});
+
+app.get(['/groups', '/api/groups'], async (req, res) => {
+    try {
+        const connected = isWhatsAppConnected();
+        const botPhone = globalSock?.user?.id
+            ? String(globalSock.user.id).split(':')[0].split('@')[0]
+            : (botConfig.lastKnownBotPhone || null);
+        let groups = [];
+        let fetchError = null;
+
+        if (connected && globalSock && typeof globalSock.groupFetchAllParticipating === 'function') {
+            try {
+                const rawGroups = await globalSock.groupFetchAllParticipating();
+                groups = Object.values(rawGroups || {})
+                    .map((g) => ({
+                        id: String(g.id || ''),
+                        subject: String(g.subject || '(Tanpa Nama Grup)'),
+                        size: Array.isArray(g.participants) ? g.participants.length : Number(g.size || 0),
+                        isCommunity: Boolean(g.isCommunity),
+                        isCommunityAnnounce: Boolean(g.isCommunityAnnounce),
+                    }))
+                    .filter((g) => g.id.endsWith('@g.us'))
+                    .sort((a, b) => a.subject.localeCompare(b.subject));
+            } catch (err) {
+                fetchError = err?.message || 'Gagal membaca daftar grup WhatsApp.';
+                console.warn('[Groups API V2] groupFetchAllParticipating failed:', fetchError);
+            }
+        }
+
+        return res.json({
+            success: true,
+            connected,
+            status: botConnectionStatus,
+            botPhone,
+            config: {
+                generalGroupId: botConfig.generalGroupId || null,
+                departmentGroups: botConfig.departmentGroups || {},
+            },
+            groups,
+            fetchError,
+        });
+    } catch (e) {
+        console.error('[Groups API V2] Error:', e.message);
+        return res.status(500).json({ success: false, error: e.message });
+    }
+});
+
+app.post(['/groups/mapping', '/api/groups/mapping'], (req, res) => {
+    try {
+        const body = req.body || {};
+        const generalRaw = body.generalGroupId;
+        const deptGroupsRaw = body.departmentGroups;
+
+        let nextGeneral = null;
+        if (generalRaw !== null && generalRaw !== undefined && String(generalRaw).trim() !== '') {
+            const gClean = String(generalRaw).trim();
+            if (!gClean.endsWith('@g.us')) {
+                return res.status(400).json({ success: false, error: 'generalGroupId harus berakhiran @g.us atau kosong.' });
+            }
+            nextGeneral = gClean;
+        }
+
+        if (deptGroupsRaw !== undefined && (typeof deptGroupsRaw !== 'object' || deptGroupsRaw === null || Array.isArray(deptGroupsRaw))) {
+            return res.status(400).json({ success: false, error: 'departmentGroups harus berupa objek.' });
+        }
+
+        const nextDeptGroups = { ...(botConfig.departmentGroups || {}) };
+        if (deptGroupsRaw) {
+            for (const [rawKey, rawVal] of Object.entries(deptGroupsRaw)) {
+                const key = String(rawKey || '').trim().toLowerCase();
+                if (!key) continue;
+                const val = rawVal === null || rawVal === undefined ? '' : String(rawVal).trim();
+                if (val !== '' && !val.endsWith('@g.us')) {
+                    return res.status(400).json({ success: false, error: `ID grup untuk "${key}" harus berakhiran @g.us atau kosong.` });
+                }
+                nextDeptGroups[key] = val;
+            }
+        }
+
+        botConfig.generalGroupId = nextGeneral;
+        botConfig.departmentGroups = nextDeptGroups;
+        saveConfig();
+
+        return res.json({
+            success: true,
+            config: {
+                generalGroupId: botConfig.generalGroupId,
+                departmentGroups: botConfig.departmentGroups,
+            },
+        });
+    } catch (e) {
+        console.error('[Groups Mapping API V2] Error:', e.message);
+        return res.status(500).json({ success: false, error: e.message });
+    }
+});
+
+app.post(['/groups/test-ping', '/api/groups/test-ping'], async (req, res) => {
+    try {
+        const groupId = String(req.body?.groupId || '').trim();
+        const label = String(req.body?.label || 'Grup').trim();
+        if (!groupId || !groupId.endsWith('@g.us')) {
+            return res.status(400).json({ success: false, error: 'groupId wajib diisi dan berakhiran @g.us.' });
+        }
+        if (!isWhatsAppConnected() || !globalSock) {
+            return res.status(503).json({ success: false, error: 'WhatsApp Bot belum terhubung.' });
+        }
+
+        const customText = String(req.body?.message || '').trim();
+        const text = customText || `✅ *Tes Koneksi Bot Telunas*\nGrup *${label}* berhasil terhubung ke Panel Admin Telunas Issue Tracker.`;
+        await sendMessageWithTimeout(groupId, { text }, 8000);
+        return res.json({ success: true });
+    } catch (e) {
+        console.error('[Groups Test Ping V2] Error:', e.message);
+        const httpCode = /timeout|not connected/i.test(String(e.message || '')) ? 503 : 500;
+        return res.status(httpCode).json({ success: false, error: e.message });
     }
 });
 

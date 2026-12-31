@@ -104,20 +104,20 @@ function UsersInner({ initialUsers, initialStats }) {
         return 'users';
     }); // 'users' | 'audit' | 'wa-templates' | 'departments' | 'issue-audit' | 'google-integration'
 
-    // Lightweight cached Google Sheets permission badge check (zero Google API calls)
+    // Lightweight system & integrations attention badge check (zero Google API calls)
     useEffect(() => {
         let active = true;
         axios
-            .get('/api/google-integration/status')
+            .get('/api/system-integration/overview')
             .then((res) => {
                 if (!active) return;
-                const count = Number(res.data?.access_report?.summary?.needs_attention ?? 0);
+                const count = Number(res.data?.attention_count ?? 0);
                 if (Number.isFinite(count)) {
                     setGoogleIssuesCount(count);
                 }
             })
             .catch((err) => {
-                console.warn('[Users] Failed checking cached Google integration status:', err);
+                console.warn('[Users] Failed checking cached system integration overview:', err);
             });
         return () => {
             active = false;
@@ -537,7 +537,7 @@ function UsersInner({ initialUsers, initialStats }) {
                         }`}
                     >
                         <KeyRound className={`h-4 w-4 shrink-0 ${activeMainTab === 'google-integration' ? 'text-white' : 'text-amber-500'}`} />
-                        <span className="truncate">{lang === 'id' ? 'Integrasi Google' : 'Google Integration'}</span>
+                        <span className="truncate">{lang === 'id' ? 'Integrasi & Sistem' : 'Integrations & System'}</span>
                         {googleIssuesCount > 0 && (
                             <span
                                 className={`px-1.5 py-0.5 rounded-md text-[10px] font-bold tabular-nums shrink-0 ${
@@ -547,8 +547,8 @@ function UsersInner({ initialUsers, initialStats }) {
                                 }`}
                                 title={
                                     lang === 'id'
-                                        ? `${googleIssuesCount} spreadsheet belum memiliki izin Editor`
-                                        : `${googleIssuesCount} spreadsheet(s) missing Editor access`
+                                        ? `${googleIssuesCount} item integrasi perlu perhatian`
+                                        : `${googleIssuesCount} integration item(s) need attention`
                                 }
                             >
                                 {googleIssuesCount}
