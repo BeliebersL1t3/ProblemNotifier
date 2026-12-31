@@ -358,7 +358,7 @@ export function AuditTrailTab({ mode = 'general' }) {
                     if (actionFilter === 'archive' && !['USER_ARCHIVED', 'BATCH_USERS_ARCHIVED'].includes(log.action)) return false;
                     if (actionFilter === 'restore' && !['USER_RESTORED', 'BATCH_USERS_RESTORED'].includes(log.action)) return false;
                     if (actionFilter === 'sheet_sync' && !['PASSWORD_UPDATED_VIA_SHEET_SYNC', 'USER_UPDATED_VIA_SHEET_SYNC', 'USER_CREATED_VIA_SHEET_SYNC', 'BATCH_USERS_SYNCED_FROM_SHEET', 'EMPLOYEES_EXPORTED_TO_SHEET'].includes(log.action)) return false;
-                    if (actionFilter === 'config' && !['wa_template_updated', 'wa_template_toggled', 'wa_template_reset', 'wa_templates_reset_all', 'department_created', 'department_updated', 'department_deleted', 'subdivision_added', 'subdivision_renamed', 'subdivision_removed'].includes(log.action)) return false;
+                    if (actionFilter === 'config' && !['wa_template_updated', 'wa_template_toggled', 'wa_template_reset', 'wa_templates_reset_all', 'department_created', 'department_updated', 'department_deleted', 'subdivision_added', 'subdivision_renamed', 'subdivision_removed', 'google_credentials_updated', 'google_credentials_rolled_back'].includes(log.action)) return false;
                 }
             }
 
@@ -725,6 +725,19 @@ export function AuditTrailTab({ mode = 'general' }) {
                 <div className="flex flex-wrap items-center gap-1 mt-1">
                     <span className={`px-1.5 py-0.5 rounded text-[10px] font-semibold border ${isDark ? 'bg-amber-500/15 text-amber-300 border-amber-500/30' : 'bg-amber-50 text-amber-700 border-amber-200'}`}>
                         {cnt !== undefined ? `${cnt} template direset` : 'Reset ke bawaan'}
+                    </span>
+                </div>
+            );
+        }
+
+        if (log.action === 'google_credentials_updated' || log.action === 'google_credentials_rolled_back') {
+            const c = log.changes || {};
+            const beforeEmail = c.before?.client_email || '(Belum Ada)';
+            const afterEmail = c.after?.client_email || '-';
+            return (
+                <div className="flex flex-wrap items-center gap-1 mt-1">
+                    <span className={`px-1.5 py-0.5 rounded text-[10px] font-mono border ${isDark ? 'bg-slate-800/80 text-slate-300 border-slate-700' : 'bg-slate-100 text-slate-700 border-slate-200'}`}>
+                        {beforeEmail} → {afterEmail}
                     </span>
                 </div>
             );
@@ -1145,6 +1158,20 @@ export function AuditTrailTab({ mode = 'general' }) {
                     <span className={`px-2.5 py-0.5 rounded-md text-[11px] font-bold border inline-flex items-center gap-1.5 ${isDark ? 'bg-amber-500/20 text-amber-300 border-amber-500/40' : 'bg-amber-100 text-amber-800 border-amber-200'}`}>
                         <RefreshCw className="h-3 w-3 text-amber-500" />
                         <span>{isEn ? 'All WA Templates Reset' : 'Reset Semua Template WA'}</span>
+                    </span>
+                );
+            case 'google_credentials_updated':
+                return (
+                    <span className={`px-2.5 py-0.5 rounded-md text-[11px] font-bold border inline-flex items-center gap-1.5 ${isDark ? 'bg-amber-500/20 text-amber-300 border-amber-500/40' : 'bg-amber-100 text-amber-800 border-amber-200'}`}>
+                        <KeyRound className="h-3 w-3 text-amber-500" />
+                        <span>{isEn ? 'Google Key Updated' : 'Kredensial Google Diperbarui'}</span>
+                    </span>
+                );
+            case 'google_credentials_rolled_back':
+                return (
+                    <span className={`px-2.5 py-0.5 rounded-md text-[11px] font-bold border inline-flex items-center gap-1.5 ${isDark ? 'bg-sky-500/20 text-sky-300 border-sky-500/40' : 'bg-sky-100 text-sky-800 border-sky-200'}`}>
+                        <RefreshCw className="h-3 w-3 text-sky-500" />
+                        <span>{isEn ? 'Google Key Rolled Back' : 'Kredensial Google Dikembalikan'}</span>
                     </span>
                 );
             case 'department_created':
