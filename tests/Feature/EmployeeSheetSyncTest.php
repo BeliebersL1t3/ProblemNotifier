@@ -45,22 +45,21 @@ class EmployeeSheetSyncTest extends TestCase
 
     protected function tearDown(): void
     {
-        // Explicitly guarantee production config is always restored to 1KM1AXSZS6-KXJdnKUfpfYaWypyKa8Homam4ce3t160M
-        $prodConfig = [
-            'spreadsheet_id' => '1KM1AXSZS6-KXJdnKUfpfYaWypyKa8Homam4ce3t160M',
-            'updated_at'     => Carbon::now('Asia/Jakarta')->toIso8601String(),
-        ];
-        File::put($this->configFilePath, json_encode($prodConfig, JSON_PRETTY_PRINT));
+        if ($this->originalConfigFileContent !== null) {
+            File::put($this->configFilePath, $this->originalConfigFileContent);
+        } elseif (File::exists($this->configFilePath)) {
+            File::delete($this->configFilePath);
+        }
 
         parent::tearDown();
     }
 
     public function test_extract_spreadsheet_id(): void
     {
-        $url1 = 'https://docs.google.com/spreadsheets/d/1hF2X6DrcWvOv4h77T_B4pmcNklO2-Zq2CzAiAR-UYIg/edit#gid=0';
-        $this->assertEquals('1hF2X6DrcWvOv4h77T_B4pmcNklO2-Zq2CzAiAR-UYIg', EmployeeSheetService::extractSpreadsheetId($url1));
+        $url1 = 'https://docs.google.com/spreadsheets/d/1TEST_LEAN_ISSUES_SHEET_ID_DUMMY_00000000001/edit#gid=0';
+        $this->assertEquals('1TEST_LEAN_ISSUES_SHEET_ID_DUMMY_00000000001', EmployeeSheetService::extractSpreadsheetId($url1));
 
-        $rawId = '11FJllelJdd37tR9dUnCawgU1iycm6bQOLMgHM2t-z84';
+        $rawId = '1TEST_AUDIT_LOGS_SHEET_ID_DUMMY_000000000002';
         $this->assertEquals($rawId, EmployeeSheetService::extractSpreadsheetId($rawId));
 
         $this->assertNull(EmployeeSheetService::extractSpreadsheetId(''));
@@ -255,12 +254,12 @@ class EmployeeSheetSyncTest extends TestCase
         ]);
 
         $mockService = $this->createMock(EmployeeSheetService::class);
-        $mockService->method('getSpreadsheetId')->willReturn('1KM1AXSZS6-KXJdnKUfpfYaWypyKa8Homam4ce3t160M');
+        $mockService->method('getSpreadsheetId')->willReturn('1TEST_EMPLOYEE_MASTER_SHEET_ID_DUMMY_0000003');
         $mockService->method('exportAllEmployeesToSheet')->willReturn([
             'success'         => true,
             'message'         => '59 data karyawan berhasil diekspor.',
             'count'           => 59,
-            'spreadsheet_url' => 'https://docs.google.com/spreadsheets/d/1KM1AXSZS6-KXJdnKUfpfYaWypyKa8Homam4ce3t160M/edit',
+            'spreadsheet_url' => 'https://docs.google.com/spreadsheets/d/1TEST_EMPLOYEE_MASTER_SHEET_ID_DUMMY_0000003/edit',
         ]);
         $mockService->method('syncEmployeesFromSheet')->willReturn([
             'success'          => true,
@@ -270,7 +269,7 @@ class EmployeeSheetSyncTest extends TestCase
             'hashed_passwords' => 0,
             'skipped'          => 0,
             'errors'           => [],
-            'spreadsheet_url'  => 'https://docs.google.com/spreadsheets/d/1KM1AXSZS6-KXJdnKUfpfYaWypyKa8Homam4ce3t160M/edit',
+            'spreadsheet_url'  => 'https://docs.google.com/spreadsheets/d/1TEST_EMPLOYEE_MASTER_SHEET_ID_DUMMY_0000003/edit',
         ]);
 
         $this->app->instance(EmployeeSheetService::class, $mockService);
@@ -1086,7 +1085,7 @@ class EmployeeSheetSyncTest extends TestCase
 
         $exportSummary = AuditSheetService::formatChangesSummary([
             'count'          => 61,
-            'spreadsheet_id' => '1KM1AXSZS6-KXJdnKUfpfYaWypyKa8Homam4ce3t160M',
+            'spreadsheet_id' => '1TEST_EMPLOYEE_MASTER_SHEET_ID_DUMMY_0000003',
         ]);
         $this->assertStringContainsString('Ekspor 61 akun karyawan ke Google Spreadsheet', $exportSummary);
 
