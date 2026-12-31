@@ -62,17 +62,24 @@ export function GoogleIntegrationTab({ isDark, lang, showToast, onIssuesCountCha
     const [rollingBack, setRollingBack] = useState(false);
     const [formError, setFormError] = useState('');
 
-    const syncCountToParent = useCallback(
-        (nextReport) => {
-            if (!onIssuesCountChange) return;
-            const count = Number(nextReport?.summary?.needs_attention ?? 0);
-            onIssuesCountChange(Number.isFinite(count) ? count : 0);
-        },
-        [onIssuesCountChange]
-    );
+    // Keep latest callbacks/locale in refs so mount effects and handlers never re-fire on parent re-renders
+    const showToastRef = useRef(showToast);
+    const onIssuesCountChangeRef = useRef(onIssuesCountChange);
+    const isEnRef = useRef(isEn);
+    showToastRef.current = showToast;
+    onIssuesCountChangeRef.current = onIssuesCountChange;
+    isEnRef.current = isEn;
+
+    const syncCountToParent = useCallback((nextReport) => {
+        const cb = onIssuesCountChangeRef.current;
+        if (!cb) return;
+        const count = Number(nextReport?.summary?.needs_attention ?? 0);
+        cb(Number.isFinite(count) ? count : 0);
+    }, []);
 
     const runPermissionCheck = useCallback(
         async (silent = false) => {
+            const en = isEnRef.current;
             setChecking(true);
             setLoadError('');
             try {
@@ -84,41 +91,42 @@ export function GoogleIntegrationTab({ isDark, lang, showToast, onIssuesCountCha
                     if (!silent) {
                         const att = Number(res.data.access_report?.summary?.needs_attention ?? 0);
                         if (att > 0) {
-                            showToast?.(
-                                isEn
+                            showToastRef.current?.(
+                                en
                                     ? `${att} spreadsheet(s) still need Editor permission.`
                                     : `${att} spreadsheet masih belum memiliki izin Editor.`,
                                 true
                             );
                         } else {
-                            showToast?.(
-                                isEn
+                            showToastRef.current?.(
+                                en
                                     ? 'All connected spreadsheets have Editor access!'
                                     : 'Semua spreadsheet terhubung sudah memiliki izin Editor!'
                             );
                         }
                     }
                 } else {
-                    setLoadError(res.data?.message || (isEn ? 'Failed checking sheets.' : 'Gagal memeriksa izin sheet.'));
+                    setLoadError(res.data?.message || (en ? 'Failed checking sheets.' : 'Gagal memeriksa izin sheet.'));
                 }
             } catch (err) {
                 console.error('[GoogleIntegrationTab] Check sheets failed:', err);
                 const msg =
                     err.response?.data?.message ||
-                    (isEn ? 'Failed checking spreadsheet permissions.' : 'Gagal memeriksa izin akses spreadsheet.');
+                    (en ? 'Failed checking spreadsheet permissions.' : 'Gagal memeriksa izin akses spreadsheet.');
                 setLoadError(msg);
-                if (!silent) showToast?.(msg, true);
+                if (!silent) showToastRef.current?.(msg, true);
             } finally {
                 setChecking(false);
                 setLoading(false);
             }
         },
-        [isEn, showToast, syncCountToParent]
+        [syncCountToParent]
     );
 
     useEffect(() => {
         let active = true;
         const loadInitial = async () => {
+            const en = isEnRef.current;
             setLoading(true);
             setLoadError('');
             try {
@@ -135,7 +143,7 @@ export function GoogleIntegrationTab({ isDark, lang, showToast, onIssuesCountCha
                         await runPermissionCheck(true);
                     }
                 } else {
-                    setLoadError(res.data?.message || (isEn ? 'Failed loading status.' : 'Gagal memuat status.'));
+                    setLoadError(res.data?.message || (en ? 'Failed loading status.' : 'Gagal memuat status.'));
                     setLoading(false);
                 }
             } catch (err) {
@@ -143,7 +151,7 @@ export function GoogleIntegrationTab({ isDark, lang, showToast, onIssuesCountCha
                 console.error('[GoogleIntegrationTab] Initial load failed:', err);
                 setLoadError(
                     err.response?.data?.message ||
-                        (isEn ? 'Failed loading Google integration status.' : 'Gagal memuat status integrasi Google.')
+                        (en ? 'Failed loading Google integration status.' : 'Gagal memuat status integrasi Google.')
                 );
                 setLoading(false);
             }
@@ -152,7 +160,8 @@ export function GoogleIntegrationTab({ isDark, lang, showToast, onIssuesCountCha
         return () => {
             active = false;
         };
-    }, [isEn, runPermissionCheck, syncCountToParent]);
+        // eslint-disable-next-line react-hooks/exhaustive-deps
+    }, []);
 
     const handleCopyEmail = async () => {
         const email = credentials?.client_email;

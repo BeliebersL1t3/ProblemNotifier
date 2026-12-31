@@ -1,4 +1,4 @@
-import { useState, useEffect, useRef, lazy, Suspense } from 'react';
+import { useState, useEffect, useRef, useCallback, lazy, Suspense } from 'react';
 import axios from 'axios';
 import { Head, Link, usePage } from '@inertiajs/react';
 import { 
@@ -137,13 +137,28 @@ function UsersInner({ initialUsers, initialStats }) {
         }
     };
 
-    // Toast notification
+    // Toast notification (memoized so child tabs never re-run mount effects on parent state updates)
     const [toastMessage, setToastMessage] = useState(null);
+    const toastTimerRef = useRef(null);
 
-    const showToast = (msg, isError = false) => {
+    const showToast = useCallback((msg, isError = false) => {
         setToastMessage({ text: msg, isError });
-        setTimeout(() => setToastMessage(null), 4000);
-    };
+        if (toastTimerRef.current) {
+            clearTimeout(toastTimerRef.current);
+        }
+        toastTimerRef.current = setTimeout(() => {
+            setToastMessage(null);
+            toastTimerRef.current = null;
+        }, 4000);
+    }, []);
+
+    useEffect(() => {
+        return () => {
+            if (toastTimerRef.current) {
+                clearTimeout(toastTimerRef.current);
+            }
+        };
+    }, []);
 
     // Reset selection when changing status tabs
     useEffect(() => {
