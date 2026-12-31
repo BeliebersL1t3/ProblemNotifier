@@ -101,6 +101,89 @@ export function DepartmentsTab({ isDark, lang, showToast, onCatalogChanged }) {
     const [formError, setFormError] = useState('');
     const [focusedField, setFocusedField] = useState(null);
 
+    const duplicateCheck = useMemo(() => {
+        const norm = (v) => String(v || '').trim().replace(/\s+/g, ' ').toLowerCase();
+        const others = departments.filter((d) => !editingDept || d.id !== editingDept.id);
+        const normName = norm(formName);
+        const normLabel = norm(formLabel);
+
+        let nameError = '';
+        let labelError = '';
+        let codeWarning = '';
+
+        const inactiveHint = (d) =>
+            d.is_active
+                ? ''
+                : isEn
+                    ? ' (currently inactive — reactivate it from the list instead)'
+                    : ' (saat ini nonaktif — aktifkan kembali dari daftar)';
+
+        if (!editingDept && normName) {
+            if (normName === 'admin' || normName === 'administrator') {
+                nameError = isEn ? '"Admin" is reserved by the system.' : 'Nama "Admin" dicadangkan oleh sistem.';
+            } else {
+                for (const d of others) {
+                    const exName = norm(d.name);
+                    const exLabelRaw = String(d.display_label || d.name).trim();
+                    const exLabel = norm(exLabelRaw);
+                    const exAliases = Array.isArray(d.aliases) ? d.aliases.map((a) => norm(a)).filter(Boolean) : [];
+
+                    if (normName === exName) {
+                        nameError = isEn
+                            ? `Department "${d.name}" already exists${inactiveHint(d)}.`
+                            : `Departemen "${d.name}" sudah ada${inactiveHint(d)}.`;
+                        break;
+                    }
+                    if (normName === exLabel) {
+                        nameError = isEn
+                            ? `Conflicts with display label "${exLabelRaw}" of department ${d.name}${inactiveHint(d)}.`
+                            : `Nama departemen bentrok dengan nama tampilan "${exLabelRaw}" milik departemen ${d.name}${inactiveHint(d)}.`;
+                        break;
+                    }
+                    if (exAliases.includes(normName)) {
+                        nameError = isEn
+                            ? `"${formName.trim()}" is already registered as an alias for ${exLabelRaw}${inactiveHint(d)}.`
+                            : `"${formName.trim()}" sudah terdaftar sebagai alias departemen ${exLabelRaw}${inactiveHint(d)}.`;
+                        break;
+                    }
+                }
+            }
+        }
+
+        if (normLabel) {
+            for (const d of others) {
+                const exName = norm(d.name);
+                const exLabelRaw = String(d.display_label || d.name).trim();
+                const exLabel = norm(exLabelRaw);
+
+                if (normLabel === exName || normLabel === exLabel) {
+                    labelError = isEn
+                        ? `Display label "${formLabel.trim()}" is already used by ${exLabelRaw}${inactiveHint(d)}.`
+                        : `Nama tampilan "${formLabel.trim()}" sudah digunakan oleh departemen ${exLabelRaw}${inactiveHint(d)}.`;
+                    break;
+                }
+            }
+        }
+
+        if (formCode.trim() || formName.trim()) {
+            const effectiveCode = (formCode.trim() || deriveShortCode(formName)).toUpperCase();
+            const codeOwner = others.find((d) => String(d.short_code || '').toUpperCase() === effectiveCode);
+            if (codeOwner) {
+                const ownerLabel = codeOwner.display_label || codeOwner.name;
+                codeWarning = isEn
+                    ? `Prefix "${effectiveCode}" is already used by ${ownerLabel}. Consider using a unique prefix.`
+                    : `Prefix "${effectiveCode}" sudah dipakai oleh ${ownerLabel}. Sebaiknya pakai prefix unik.`;
+            }
+        }
+
+        return {
+            nameError,
+            labelError,
+            codeWarning,
+            blockingError: nameError || labelError || '',
+        };
+    }, [departments, editingDept, formName, formLabel, formCode, isEn]);
+
     const fetchDepartments = useCallback(async () => {
         setLoading(true);
         setLoadError('');
@@ -215,6 +298,10 @@ export function DepartmentsTab({ isDark, lang, showToast, onCatalogChanged }) {
     const handleSubmitModal = async (e) => {
         e.preventDefault();
         setFormError('');
+        if (duplicateCheck.blockingError) {
+            setFormError(duplicateCheck.blockingError);
+            return;
+        }
         const cleanName = formName.trim();
         if (!editingDept && !cleanName) {
             setFormError(isEn ? 'Department name is required.' : 'Nama departemen wajib diisi.');
@@ -877,15 +964,28 @@ export function DepartmentsTab({ isDark, lang, showToast, onCatalogChanged }) {
                                                     }
                                                 }}
                                                 placeholder={isEn ? 'e.g. Laundry' : 'cth. Laundry'}
-                                                className={`w-full rounded-xl border px-3 py-2 text-xs focus:outline-none focus:ring-2 focus:ring-emerald-500/40 disabled:opacity-60 ${
-                                                    isDark ? 'bg-slate-950 border-slate-700 text-white' : 'bg-white border-slate-300 text-slate-900'
+                                                className={`w-full rounded-xl border px-3 py-2 text-xs focus:outline-none focus:ring-2 disabled:opacity-60 ${
+                                                    duplicateCheck.nameError
+                                                        ? 'border-rose-500 ring-2 ring-rose-500/30 focus:ring-rose-500/40'
+                                                        : 'focus:ring-emerald-500/40'
+                                                } ${
+                                                    isDark
+                                                        ? `bg-slate-950 ${duplicateCheck.nameError ? '' : 'border-slate-700'} text-white`
+                                                        : `bg-white ${duplicateCheck.nameError ? '' : 'border-slate-300'} text-slate-900`
                                                 }`}
                                             />
-                                            <p className={`text-[10px] mt-1 leading-snug ${isDark ? 'text-slate-400' : 'text-slate-500'}`}>
-                                                {isEn
-                                                    ? 'Permanent ID stored in DB & Google Sheet.'
-                                                    : 'ID permanen yang tersimpan di DB & Google Sheet.'}
-                                            </p>
+                                            {duplicateCheck.nameError ? (
+                                                <p className="text-[10px] mt-1 leading-snug text-rose-500 font-medium flex items-start gap-1">
+                                                    <AlertTriangle className="h-3 w-3 shrink-0 mt-0.5" />
+                                                    <span>{duplicateCheck.nameError}</span>
+                                                </p>
+                                            ) : (
+                                                <p className={`text-[10px] mt-1 leading-snug ${isDark ? 'text-slate-400' : 'text-slate-500'}`}>
+                                                    {isEn
+                                                        ? 'Permanent ID stored in DB & Google Sheet.'
+                                                        : 'ID permanen yang tersimpan di DB & Google Sheet.'}
+                                                </p>
+                                            )}
                                         </div>
 
                                         <div>
@@ -907,11 +1007,18 @@ export function DepartmentsTab({ isDark, lang, showToast, onCatalogChanged }) {
                                                     isDark ? 'bg-slate-950 border-slate-700 text-white' : 'bg-white border-slate-300 text-slate-900'
                                                 }`}
                                             />
-                                            <p className={`text-[10px] mt-1 leading-snug ${isDark ? 'text-slate-400' : 'text-slate-500'}`}>
-                                                {isEn
-                                                    ? 'Front letters of every ticket ID.'
-                                                    : 'Huruf depan pada nomor tiket isu.'}
-                                            </p>
+                                            {duplicateCheck.codeWarning ? (
+                                                <p className="text-[10px] mt-1 leading-snug text-amber-500 font-medium flex items-start gap-1">
+                                                    <AlertTriangle className="h-3 w-3 shrink-0 mt-0.5" />
+                                                    <span>{duplicateCheck.codeWarning}</span>
+                                                </p>
+                                            ) : (
+                                                <p className={`text-[10px] mt-1 leading-snug ${isDark ? 'text-slate-400' : 'text-slate-500'}`}>
+                                                    {isEn
+                                                        ? 'Front letters of every ticket ID.'
+                                                        : 'Huruf depan pada nomor tiket isu.'}
+                                                </p>
+                                            )}
                                         </div>
                                     </div>
 
@@ -926,15 +1033,28 @@ export function DepartmentsTab({ isDark, lang, showToast, onCatalogChanged }) {
                                             onBlur={() => setFocusedField(null)}
                                             onChange={(e) => setFormLabel(e.target.value)}
                                             placeholder={formName || (isEn ? 'e.g. HR, Legal, L&D' : 'cth. HR, Legal, L&D')}
-                                            className={`w-full rounded-xl border px-3 py-2 text-xs focus:outline-none focus:ring-2 focus:ring-emerald-500/40 ${
-                                                isDark ? 'bg-slate-950 border-slate-700 text-white' : 'bg-white border-slate-300 text-slate-900'
+                                            className={`w-full rounded-xl border px-3 py-2 text-xs focus:outline-none focus:ring-2 ${
+                                                duplicateCheck.labelError
+                                                    ? 'border-rose-500 ring-2 ring-rose-500/30 focus:ring-rose-500/40'
+                                                    : 'focus:ring-emerald-500/40'
+                                            } ${
+                                                isDark
+                                                    ? `bg-slate-950 ${duplicateCheck.labelError ? '' : 'border-slate-700'} text-white`
+                                                    : `bg-white ${duplicateCheck.labelError ? '' : 'border-slate-300'} text-slate-900`
                                             }`}
                                         />
-                                        <p className={`text-[10px] mt-1 leading-snug ${isDark ? 'text-slate-400' : 'text-slate-500'}`}>
-                                            {isEn
-                                                ? 'Name shown in cards, filters & dropdowns (editable anytime).'
-                                                : 'Nama yang tampil di kartu, filter & dropdown (bebas diubah kapan saja).'}
-                                        </p>
+                                        {duplicateCheck.labelError ? (
+                                            <p className="text-[10px] mt-1 leading-snug text-rose-500 font-medium flex items-start gap-1">
+                                                <AlertTriangle className="h-3 w-3 shrink-0 mt-0.5" />
+                                                <span>{duplicateCheck.labelError}</span>
+                                            </p>
+                                        ) : (
+                                            <p className={`text-[10px] mt-1 leading-snug ${isDark ? 'text-slate-400' : 'text-slate-500'}`}>
+                                                {isEn
+                                                    ? 'Name shown in cards, filters & dropdowns (editable anytime).'
+                                                    : 'Nama yang tampil di kartu, filter & dropdown (bebas diubah kapan saja).'}
+                                            </p>
+                                        )}
                                     </div>
 
                                     {/* Color Picker */}
@@ -1094,21 +1214,28 @@ export function DepartmentsTab({ isDark, lang, showToast, onCatalogChanged }) {
                                         </div>
                                     </div>
 
-                                    <label
-                                        className="flex items-center gap-2 text-xs cursor-pointer select-none pt-1"
+                                    <div
+                                        className="pt-1 space-y-1"
                                         onMouseEnter={() => focusedField === null && setFocusedField('active')}
                                         onMouseLeave={() => focusedField === 'active' && setFocusedField(null)}
                                     >
-                                        <input
-                                            type="checkbox"
-                                            checked={formActive}
-                                            onFocus={() => setFocusedField('active')}
-                                            onBlur={() => setFocusedField(null)}
-                                            onChange={(e) => setFormActive(e.target.checked)}
-                                            className="rounded border-slate-400 text-emerald-600 focus:ring-emerald-500"
-                                        />
-                                        <span>{isEn ? 'Active (shown in dropdowns and bot sync)' : 'Aktif (muncul di semua dropdown & sinkronisasi bot)'}</span>
-                                    </label>
+                                        <label className="flex items-center gap-2 text-xs cursor-pointer select-none">
+                                            <input
+                                                type="checkbox"
+                                                checked={formActive}
+                                                onFocus={() => setFocusedField('active')}
+                                                onBlur={() => setFocusedField(null)}
+                                                onChange={(e) => setFormActive(e.target.checked)}
+                                                className="rounded border-slate-400 text-emerald-600 focus:ring-emerald-500"
+                                            />
+                                            <span>{isEn ? 'Active (shown in dropdowns and bot sync)' : 'Aktif (muncul di semua dropdown & sinkronisasi bot)'}</span>
+                                        </label>
+                                        <p className={`text-[10px] pl-6 leading-snug ${isDark ? 'text-slate-400' : 'text-slate-500'}`}>
+                                            {isEn
+                                                ? 'Checked: selectable in Report Issue, Add User, filters & synced to WhatsApp Bot. Unchecked: hidden from new forms/bot while keeping old tickets intact.'
+                                                : 'Dicentang: muncul di Lapor Isu, Tambah Akun, filter & dikenali Bot WA. Tidak dicentang: disembunyikan dari form baru/bot tanpa menghapus tiket lama.'}
+                                        </p>
+                                    </div>
                                 </div>
 
                                 {/* Right Column: Live Dashboard Preview */}
@@ -1154,7 +1281,7 @@ export function DepartmentsTab({ isDark, lang, showToast, onCatalogChanged }) {
                             </button>
                             <button
                                 type="submit"
-                                disabled={formSubmitting}
+                                disabled={formSubmitting || Boolean(duplicateCheck.blockingError)}
                                 className="inline-flex items-center gap-1.5 px-4 py-2 rounded-xl text-xs font-semibold bg-emerald-600 hover:bg-emerald-500 text-white keep-white cursor-pointer disabled:opacity-50"
                             >
                                 {formSubmitting ? <Loader2 className="h-3.5 w-3.5 animate-spin" /> : <Check className="h-3.5 w-3.5" />}

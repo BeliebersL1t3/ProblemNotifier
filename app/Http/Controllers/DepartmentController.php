@@ -277,7 +277,7 @@ class DepartmentController extends Controller
             'is_active'      => 'nullable|boolean',
         ]);
 
-        $name = trim((string) $validated['name']);
+        $name = preg_replace('/\s+/', ' ', trim((string) $validated['name'])) ?? trim((string) $validated['name']);
         if ($name === '') {
             return response()->json(['success' => false, 'message' => 'Nama departemen tidak boleh kosong.'], 422);
         }
@@ -285,12 +285,14 @@ class DepartmentController extends Controller
             return response()->json(['success' => false, 'message' => 'Nama "Admin" dicadangkan oleh sistem.'], 422);
         }
 
-        $duplicate = Department::whereRaw('LOWER(name) = ?', [mb_strtolower($name)])->exists();
-        if ($duplicate) {
-            return response()->json(['success' => false, 'message' => "Departemen \"{$name}\" sudah ada."], 422);
+        $rawLabel = preg_replace('/\s+/', ' ', trim((string) ($validated['display_label'] ?? ''))) ?? trim((string) ($validated['display_label'] ?? ''));
+        $displayLabel = $rawLabel !== '' ? $rawLabel : $name;
+
+        $conflictMsg = $this->findConflictingDepartment($name, $displayLabel);
+        if ($conflictMsg !== null) {
+            return response()->json(['success' => false, 'message' => $conflictMsg], 422);
         }
 
-        $displayLabel = trim((string) ($validated['display_label'] ?? '')) ?: $name;
         $rawCode = strtoupper(preg_replace('/[^A-Za-z0-9]/', '', (string) ($validated['short_code'] ?? '')) ?: '');
         $shortCode = $rawCode !== '' ? substr($rawCode, 0, 5) : DepartmentService::deriveShortCode($name);
 
@@ -371,6 +373,17 @@ class DepartmentController extends Controller
             'is_active'           => 'sometimes|boolean',
         ]);
 
+        $candidateLabel = null;
+        if (array_key_exists('display_label', $validated)) {
+            $rawLabel = preg_replace('/\s+/', ' ', trim((string) $validated['display_label'])) ?? trim((string) $validated['display_label']);
+            $candidateLabel = $rawLabel !== '' ? $rawLabel : $department->name;
+
+            $conflictMsg = $this->findConflictingDepartment(null, $candidateLabel, (int) $department->id);
+            if ($conflictMsg !== null) {
+                return response()->json(['success' => false, 'message' => $conflictMsg], 422);
+            }
+        }
+
         $before = [
             'display_label' => $department->display_label,
             'short_code'    => $department->short_code,
@@ -381,10 +394,9 @@ class DepartmentController extends Controller
 
         $syncedUsersCount = 0;
 
-        DB::transaction(function () use ($validated, $department, &$syncedUsersCount) {
-            if (array_key_exists('display_label', $validated)) {
-                $lbl = trim((string) $validated['display_label']);
-                $department->display_label = $lbl !== '' ? $lbl : $department->name;
+        DB::transaction(function () use ($validated, $department, $candidateLabel, &$syncedUsersCount) {
+            if ($candidateLabel !== null) {
+                $department->display_label = $candidateLabel;
             }
             if (array_key_exists('short_code', $validated)) {
                 $code = strtoupper(preg_replace('/[^A-Za-z0-9]/', '', (string) $validated['short_code']) ?: '');
@@ -717,6 +729,56 @@ class DepartmentController extends Controller
             'success'     => true,
             'departments' => DepartmentService::catalogForBot(),
         ]);
+    }
+
+    private function normalizeDeptComparisonKey(string $value): string
+    {
+        $collapsed = preg_replace('/\s+/', ' ', trim($value)) ?? trim($value);
+        return mb_strtolower($collapsed);
+    }
+
+    private function findConflictingDepartment(?string $name, ?string $displayLabel, ?int $ignoreId = null): ?string
+    {
+        $normName = $name !== null ? $this->normalizeDeptComparisonKey($name) : '';
+        $normLabel = $displayLabel !== null ? $this->normalizeDeptComparisonKey($displayLabel) : '';
+
+        if ($normName === '' && $normLabel === '') {
+            return null;
+        }
+
+        $existingDepartments = Department::query()
+            ->when($ignoreId !== null, static fn ($q) => $q->where('id', '!=', $ignoreId))
+            ->get(['id', 'name', 'display_label', 'aliases', 'is_active']);
+
+        foreach ($existingDepartments as $existing) {
+            $exName = $this->normalizeDeptComparisonKey((string) $existing->name);
+            $exDisplayRaw = trim((string) $existing->display_label) !== '' ? (string) $existing->display_label : (string) $existing->name;
+            $exLabel = $this->normalizeDeptComparisonKey($exDisplayRaw);
+            $exAliases = is_array($existing->aliases)
+                ? array_values(array_filter(array_map(fn ($a) => $this->normalizeDeptComparisonKey((string) $a), $existing->aliases), static fn ($a) => $a !== ''))
+                : [];
+            $inactiveHint = !$existing->is_active ? ' (saat ini nonaktif — aktifkan kembali dari daftar)' : '';
+
+            if ($normName !== '') {
+                if ($normName === $exName) {
+                    return "Departemen \"{$existing->name}\" sudah ada{$inactiveHint}.";
+                }
+                if ($normName === $exLabel) {
+                    return "Nama departemen bentrok dengan nama tampilan \"{$exDisplayRaw}\" milik departemen {$existing->name}{$inactiveHint}.";
+                }
+                if (in_array($normName, $exAliases, true)) {
+                    return "Nama \"{$name}\" sudah terdaftar sebagai alias departemen {$exDisplayRaw}{$inactiveHint}.";
+                }
+            }
+
+            if ($normLabel !== '') {
+                if ($normLabel === $exName || $normLabel === $exLabel) {
+                    return "Nama tampilan \"{$displayLabel}\" sudah digunakan oleh departemen {$exDisplayRaw}{$inactiveHint}.";
+                }
+            }
+        }
+
+        return null;
     }
 
     /**
