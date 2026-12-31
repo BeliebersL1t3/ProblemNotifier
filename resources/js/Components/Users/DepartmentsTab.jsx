@@ -1,4 +1,5 @@
 import React, { useState, useEffect, useMemo, useCallback } from 'react';
+import { createPortal } from 'react-dom';
 import axios from 'axios';
 import {
     Building2,
@@ -19,6 +20,7 @@ import {
 } from 'lucide-react';
 import { setDynamicDepartmentsCatalog } from '@/constants/staff';
 import { syncDepartmentColorsFromCatalog } from '@/constants/departments';
+import { DepartmentLivePreview } from './DepartmentLivePreview';
 
 const COLOR_PRESETS = [
     '#737FCC', // Lavender (HR)
@@ -97,6 +99,7 @@ export function DepartmentsTab({ isDark, lang, showToast, onCatalogChanged }) {
     const [formActive, setFormActive] = useState(true);
     const [formSubmitting, setFormSubmitting] = useState(false);
     const [formError, setFormError] = useState('');
+    const [focusedField, setFocusedField] = useState(null);
 
     const fetchDepartments = useCallback(async () => {
         setLoading(true);
@@ -175,6 +178,7 @@ export function DepartmentsTab({ isDark, lang, showToast, onCatalogChanged }) {
         setFormOrder(maxOrder + 10);
         setFormActive(true);
         setFormError('');
+        setFocusedField(null);
         setModalOpen(true);
     };
 
@@ -193,6 +197,7 @@ export function DepartmentsTab({ isDark, lang, showToast, onCatalogChanged }) {
         setFormOrder(Number(dept.sort_order ?? 100));
         setFormActive(Boolean(dept.is_active));
         setFormError('');
+        setFocusedField(null);
         setModalOpen(true);
     };
 
@@ -795,18 +800,23 @@ export function DepartmentsTab({ isDark, lang, showToast, onCatalogChanged }) {
                 </div>
             )}
 
-            {/* Add / Edit Department Modal */}
-            {modalOpen && (
-                <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/70 backdrop-blur-xs">
+            {/* Add / Edit Department Modal (2-column with Live Dashboard Preview) */}
+            {modalOpen && typeof document !== 'undefined' && createPortal(
+                <div
+                    className="fixed inset-0 z-[70] flex items-center justify-center p-3 sm:p-4 bg-black/70 backdrop-blur-xs"
+                    onClick={() => setModalOpen(false)}
+                >
                     <form
                         onSubmit={handleSubmitModal}
-                        className={`w-full max-w-lg max-h-[90vh] overflow-y-auto rounded-2xl border p-5 sm:p-6 shadow-2xl space-y-4 liquid-glass-modal ${
-                            isDark ? 'liquid-glass-dark text-slate-100' : 'liquid-glass-light text-slate-900'
+                        onClick={(e) => e.stopPropagation()}
+                        className={`w-full max-w-4xl max-h-[92vh] flex flex-col rounded-2xl border shadow-2xl overflow-hidden liquid-glass-modal ${
+                            isDark ? 'liquid-glass-dark bg-slate-900 border-slate-700 text-slate-100' : 'liquid-glass-light bg-white border-slate-200 text-slate-900'
                         }`}
                     >
-                        <div className={`flex items-center justify-between gap-2 pb-3 border-b ${isDark ? 'border-slate-800' : 'border-slate-200'}`}>
+                        {/* Modal Header */}
+                        <div className={`flex items-center justify-between gap-2 px-5 py-4 border-b shrink-0 ${isDark ? 'border-slate-800' : 'border-slate-200'}`}>
                             <div className="flex items-center gap-2.5">
-                                <div className="w-9 h-9 rounded-xl bg-emerald-500/15 border border-emerald-500/30 flex items-center justify-center text-emerald-500">
+                                <div className="w-9 h-9 rounded-xl bg-emerald-500/15 border border-emerald-500/30 flex items-center justify-center text-emerald-500 shrink-0">
                                     <Building2 className="h-4 w-4" />
                                 </div>
                                 <div>
@@ -835,213 +845,302 @@ export function DepartmentsTab({ isDark, lang, showToast, onCatalogChanged }) {
                             </button>
                         </div>
 
-                        {formError && (
-                            <div className="p-3 rounded-xl border border-rose-500/40 bg-rose-500/10 text-rose-400 text-xs flex items-start gap-2">
-                                <AlertTriangle className="h-4 w-4 shrink-0 mt-0.5" />
-                                <span>{formError}</span>
-                            </div>
-                        )}
+                        {/* Scrollable 2-Column Body */}
+                        <div className="flex-1 overflow-y-auto px-5 py-4">
+                            <div className="grid grid-cols-1 lg:grid-cols-[1.05fr_0.95fr] gap-5 items-start">
+                                {/* Left Column: Form Fields */}
+                                <div className="space-y-3.5">
+                                    {formError && (
+                                        <div className="p-3 rounded-xl border border-rose-500/40 bg-rose-500/10 text-rose-400 text-xs flex items-start gap-2">
+                                            <AlertTriangle className="h-4 w-4 shrink-0 mt-0.5" />
+                                            <span>{formError}</span>
+                                        </div>
+                                    )}
 
-                        <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
-                            <div>
-                                <label className={`block text-[11px] font-semibold uppercase tracking-wider mb-1 ${isDark ? 'text-slate-300' : 'text-slate-700'}`}>
-                                    {isEn ? 'Canonical Key Name *' : 'Nama Kanonik / Key *'}
-                                </label>
-                                <input
-                                    type="text"
-                                    required
-                                    disabled={Boolean(editingDept)}
-                                    value={formName}
-                                    onChange={(e) => {
-                                        const val = e.target.value;
-                                        setFormName(val);
-                                        if (!editingDept && formCodeAuto) {
-                                            setFormCode(deriveShortCode(val));
-                                        }
-                                    }}
-                                    placeholder="cth. Laundry"
-                                    className={`w-full rounded-xl border px-3 py-2 text-xs focus:outline-none focus:ring-2 focus:ring-emerald-500/40 disabled:opacity-60 ${
-                                        isDark ? 'bg-slate-950 border-slate-700 text-white' : 'bg-white border-slate-300 text-slate-900'
-                                    }`}
-                                />
-                            </div>
-
-                            <div>
-                                <label className={`block text-[11px] font-semibold uppercase tracking-wider mb-1 ${isDark ? 'text-slate-300' : 'text-slate-700'}`}>
-                                    {isEn ? 'Ticket Code Prefix' : 'Kode Singkat / Prefix Tiket'}
-                                </label>
-                                <input
-                                    type="text"
-                                    maxLength={5}
-                                    value={formCode}
-                                    onChange={(e) => {
-                                        setFormCodeAuto(false);
-                                        setFormCode(e.target.value.toUpperCase().replace(/[^A-Z0-9]/g, ''));
-                                    }}
-                                    placeholder="cth. LAU"
-                                    className={`w-full rounded-xl border px-3 py-2 text-xs font-mono font-semibold uppercase focus:outline-none focus:ring-2 focus:ring-emerald-500/40 ${
-                                        isDark ? 'bg-slate-950 border-slate-700 text-white' : 'bg-white border-slate-300 text-slate-900'
-                                    }`}
-                                />
-                            </div>
-                        </div>
-
-                        <div>
-                            <label className={`block text-[11px] font-semibold uppercase tracking-wider mb-1 ${isDark ? 'text-slate-300' : 'text-slate-700'}`}>
-                                {isEn ? 'Display Label' : 'Nama Tampilan (bebas diubah kapan saja)'}
-                            </label>
-                            <input
-                                type="text"
-                                value={formLabel}
-                                onChange={(e) => setFormLabel(e.target.value)}
-                                placeholder={formName || 'cth. HR, Legal, L&D'}
-                                className={`w-full rounded-xl border px-3 py-2 text-xs focus:outline-none focus:ring-2 focus:ring-emerald-500/40 ${
-                                    isDark ? 'bg-slate-950 border-slate-700 text-white' : 'bg-white border-slate-300 text-slate-900'
-                                }`}
-                            />
-                        </div>
-
-                        {/* Color Picker + Live Badge Preview */}
-                        <div className="space-y-2">
-                            <div className="flex items-center justify-between gap-2">
-                                <label className={`text-[11px] font-semibold uppercase tracking-wider flex items-center gap-1.5 ${isDark ? 'text-slate-300' : 'text-slate-700'}`}>
-                                    <Palette className="h-3.5 w-3.5" />
-                                    <span>{isEn ? 'Department Color' : 'Warna Departemen'}</span>
-                                </label>
-                                <span
-                                    className="px-2.5 py-0.5 rounded-lg text-[11px] font-bold shadow-xs"
-                                    style={{ backgroundColor: formColor, color: computeContrastText(formColor) }}
-                                >
-                                    #{(formCode || deriveShortCode(formName) || 'NEW')}-261223-401
-                                </span>
-                            </div>
-
-                            <div className="flex flex-wrap items-center gap-1.5">
-                                {COLOR_PRESETS.map((hex) => (
-                                    <button
-                                        key={hex}
-                                        type="button"
-                                        onClick={() => setFormColor(hex)}
-                                        className={`w-6 h-6 rounded-lg border-2 transition-transform cursor-pointer ${
-                                            formColor.toUpperCase() === hex.toUpperCase()
-                                                ? 'scale-110 border-white ring-2 ring-emerald-500'
-                                                : 'border-transparent hover:scale-105'
-                                        }`}
-                                        style={{ backgroundColor: hex }}
-                                        title={hex}
-                                    />
-                                ))}
-                                <input
-                                    type="color"
-                                    value={formColor}
-                                    onChange={(e) => setFormColor(e.target.value.toUpperCase())}
-                                    className="w-8 h-6 rounded cursor-pointer border-0 bg-transparent p-0"
-                                    title={isEn ? 'Pick custom color' : 'Pilih warna custom'}
-                                />
-                            </div>
-                        </div>
-
-                        {/* Subdivisions chip builder (on create only; existing departments manage inline on cards) */}
-                        {!editingDept && (
-                            <div className="space-y-2">
-                                <label className={`block text-[11px] font-semibold uppercase tracking-wider ${isDark ? 'text-slate-300' : 'text-slate-700'}`}>
-                                    {isEn ? 'Subdivisions (optional, defaults to dept name)' : 'Subdivisi / Unit Kerja (opsional)'}
-                                </label>
-                                <div className="flex items-center gap-1.5">
-                                    <input
-                                        type="text"
-                                        value={formSubInput}
-                                        onChange={(e) => setFormSubInput(e.target.value)}
-                                        onKeyDown={(e) => {
-                                            if (e.key === 'Enter') {
-                                                e.preventDefault();
-                                                handleAddSubChipInModal();
-                                            }
-                                        }}
-                                        placeholder={isEn ? 'Type subdivision & press Enter' : 'Ketik subdivisi lalu klik Tambah / Enter'}
-                                        className={`flex-1 rounded-xl border px-3 py-2 text-xs focus:outline-none focus:ring-2 focus:ring-emerald-500/40 ${
-                                            isDark ? 'bg-slate-950 border-slate-700 text-white' : 'bg-white border-slate-300 text-slate-900'
-                                        }`}
-                                    />
-                                    <button
-                                        type="button"
-                                        onClick={handleAddSubChipInModal}
-                                        className={`px-3 py-2 rounded-xl border text-xs font-semibold cursor-pointer ${
-                                            isDark
-                                                ? 'bg-slate-800 border-slate-700 text-slate-200 hover:bg-slate-700'
-                                                : 'bg-slate-100 border-slate-300 text-slate-700 hover:bg-slate-200'
-                                        }`}
-                                    >
-                                        + {isEn ? 'Add' : 'Tambah'}
-                                    </button>
-                                </div>
-                                {formSubs.length > 0 && (
-                                    <div className="flex flex-wrap gap-1.5">
-                                        {formSubs.map((s) => (
-                                            <span
-                                                key={s}
-                                                className={`inline-flex items-center gap-1 px-2 py-0.5 rounded-lg text-[11px] font-medium border ${
-                                                    isDark ? 'bg-slate-800 border-slate-700 text-slate-200' : 'bg-slate-50 border-slate-200 text-slate-800'
+                                    <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                                        <div>
+                                            <label className={`block text-[11px] font-semibold uppercase tracking-wider mb-1 ${isDark ? 'text-slate-300' : 'text-slate-700'}`}>
+                                                {isEn ? 'Canonical Key Name *' : 'Nama Kanonik / Key *'}
+                                            </label>
+                                            <input
+                                                type="text"
+                                                required
+                                                disabled={Boolean(editingDept)}
+                                                value={formName}
+                                                onFocus={() => setFocusedField('name')}
+                                                onBlur={() => setFocusedField(null)}
+                                                onChange={(e) => {
+                                                    const val = e.target.value;
+                                                    setFormName(val);
+                                                    if (!editingDept && formCodeAuto) {
+                                                        setFormCode(deriveShortCode(val));
+                                                    }
+                                                }}
+                                                placeholder={isEn ? 'e.g. Laundry' : 'cth. Laundry'}
+                                                className={`w-full rounded-xl border px-3 py-2 text-xs focus:outline-none focus:ring-2 focus:ring-emerald-500/40 disabled:opacity-60 ${
+                                                    isDark ? 'bg-slate-950 border-slate-700 text-white' : 'bg-white border-slate-300 text-slate-900'
                                                 }`}
+                                            />
+                                            <p className={`text-[10px] mt-1 leading-snug ${isDark ? 'text-slate-400' : 'text-slate-500'}`}>
+                                                {isEn
+                                                    ? 'Permanent ID stored in DB & Google Sheet.'
+                                                    : 'ID permanen yang tersimpan di DB & Google Sheet.'}
+                                            </p>
+                                        </div>
+
+                                        <div>
+                                            <label className={`block text-[11px] font-semibold uppercase tracking-wider mb-1 ${isDark ? 'text-slate-300' : 'text-slate-700'}`}>
+                                                {isEn ? 'Ticket Code Prefix' : 'Kode Singkat / Prefix Tiket'}
+                                            </label>
+                                            <input
+                                                type="text"
+                                                maxLength={5}
+                                                value={formCode}
+                                                onFocus={() => setFocusedField('code')}
+                                                onBlur={() => setFocusedField(null)}
+                                                onChange={(e) => {
+                                                    setFormCodeAuto(false);
+                                                    setFormCode(e.target.value.toUpperCase().replace(/[^A-Z0-9]/g, ''));
+                                                }}
+                                                placeholder={isEn ? 'e.g. LAU' : 'cth. LAU'}
+                                                className={`w-full rounded-xl border px-3 py-2 text-xs font-mono font-semibold uppercase focus:outline-none focus:ring-2 focus:ring-emerald-500/40 ${
+                                                    isDark ? 'bg-slate-950 border-slate-700 text-white' : 'bg-white border-slate-300 text-slate-900'
+                                                }`}
+                                            />
+                                            <p className={`text-[10px] mt-1 leading-snug ${isDark ? 'text-slate-400' : 'text-slate-500'}`}>
+                                                {isEn
+                                                    ? 'Front letters of every ticket ID.'
+                                                    : 'Huruf depan pada nomor tiket isu.'}
+                                            </p>
+                                        </div>
+                                    </div>
+
+                                    <div>
+                                        <label className={`block text-[11px] font-semibold uppercase tracking-wider mb-1 ${isDark ? 'text-slate-300' : 'text-slate-700'}`}>
+                                            {isEn ? 'Display Label' : 'Nama Tampilan'}
+                                        </label>
+                                        <input
+                                            type="text"
+                                            value={formLabel}
+                                            onFocus={() => setFocusedField('label')}
+                                            onBlur={() => setFocusedField(null)}
+                                            onChange={(e) => setFormLabel(e.target.value)}
+                                            placeholder={formName || (isEn ? 'e.g. HR, Legal, L&D' : 'cth. HR, Legal, L&D')}
+                                            className={`w-full rounded-xl border px-3 py-2 text-xs focus:outline-none focus:ring-2 focus:ring-emerald-500/40 ${
+                                                isDark ? 'bg-slate-950 border-slate-700 text-white' : 'bg-white border-slate-300 text-slate-900'
+                                            }`}
+                                        />
+                                        <p className={`text-[10px] mt-1 leading-snug ${isDark ? 'text-slate-400' : 'text-slate-500'}`}>
+                                            {isEn
+                                                ? 'Name shown in cards, filters & dropdowns (editable anytime).'
+                                                : 'Nama yang tampil di kartu, filter & dropdown (bebas diubah kapan saja).'}
+                                        </p>
+                                    </div>
+
+                                    {/* Color Picker */}
+                                    <div
+                                        className="space-y-2"
+                                        onMouseEnter={() => focusedField === null && setFocusedField('color')}
+                                        onMouseLeave={() => focusedField === 'color' && setFocusedField(null)}
+                                    >
+                                        <div className="flex items-center justify-between gap-2">
+                                            <label className={`text-[11px] font-semibold uppercase tracking-wider flex items-center gap-1.5 ${isDark ? 'text-slate-300' : 'text-slate-700'}`}>
+                                                <Palette className="h-3.5 w-3.5" />
+                                                <span>{isEn ? 'Department Color' : 'Warna Departemen'}</span>
+                                            </label>
+                                            <span
+                                                className="px-2 py-0.5 rounded-md text-[10px] font-mono font-semibold opacity-80"
+                                                style={{ backgroundColor: formColor, color: computeContrastText(formColor) }}
                                             >
-                                                {s}
+                                                {formColor}
+                                            </span>
+                                        </div>
+
+                                        <div className="flex flex-wrap items-center gap-1.5">
+                                            {COLOR_PRESETS.map((hex) => (
+                                                <button
+                                                    key={hex}
+                                                    type="button"
+                                                    onFocus={() => setFocusedField('color')}
+                                                    onBlur={() => setFocusedField(null)}
+                                                    onClick={() => setFormColor(hex)}
+                                                    className={`w-6 h-6 rounded-lg border-2 transition-transform cursor-pointer ${
+                                                        formColor.toUpperCase() === hex.toUpperCase()
+                                                            ? 'scale-110 border-white ring-2 ring-emerald-500'
+                                                            : 'border-transparent hover:scale-105'
+                                                    }`}
+                                                    style={{ backgroundColor: hex }}
+                                                    title={hex}
+                                                />
+                                            ))}
+                                            <input
+                                                type="color"
+                                                value={formColor}
+                                                onFocus={() => setFocusedField('color')}
+                                                onBlur={() => setFocusedField(null)}
+                                                onChange={(e) => setFormColor(e.target.value.toUpperCase())}
+                                                className="w-8 h-6 rounded cursor-pointer border-0 bg-transparent p-0"
+                                                title={isEn ? 'Pick custom color' : 'Pilih warna custom'}
+                                            />
+                                        </div>
+                                    </div>
+
+                                    {/* Subdivisions chip builder (on create only; existing departments manage inline on cards) */}
+                                    {!editingDept && (
+                                        <div className="space-y-2">
+                                            <label className={`block text-[11px] font-semibold uppercase tracking-wider ${isDark ? 'text-slate-300' : 'text-slate-700'}`}>
+                                                {isEn ? 'Subdivisions (optional)' : 'Subdivisi / Unit Kerja (opsional)'}
+                                            </label>
+                                            <div className="flex items-center gap-1.5">
+                                                <input
+                                                    type="text"
+                                                    value={formSubInput}
+                                                    onFocus={() => setFocusedField('subdivisions')}
+                                                    onBlur={() => setFocusedField(null)}
+                                                    onChange={(e) => setFormSubInput(e.target.value)}
+                                                    onKeyDown={(e) => {
+                                                        if (e.key === 'Enter') {
+                                                            e.preventDefault();
+                                                            handleAddSubChipInModal();
+                                                        }
+                                                    }}
+                                                    placeholder={isEn ? 'Type subdivision & press Enter' : 'Ketik subdivisi lalu klik Tambah / Enter'}
+                                                    className={`flex-1 rounded-xl border px-3 py-2 text-xs focus:outline-none focus:ring-2 focus:ring-emerald-500/40 ${
+                                                        isDark ? 'bg-slate-950 border-slate-700 text-white' : 'bg-white border-slate-300 text-slate-900'
+                                                    }`}
+                                                />
                                                 <button
                                                     type="button"
-                                                    onClick={() => setFormSubs((prev) => prev.filter((x) => x !== s))}
-                                                    className="text-slate-400 hover:text-rose-500 cursor-pointer"
+                                                    onClick={handleAddSubChipInModal}
+                                                    className={`px-3 py-2 rounded-xl border text-xs font-semibold cursor-pointer ${
+                                                        isDark
+                                                            ? 'bg-slate-800 border-slate-700 text-slate-200 hover:bg-slate-700'
+                                                            : 'bg-slate-100 border-slate-300 text-slate-700 hover:bg-slate-200'
+                                                    }`}
                                                 >
-                                                    <X className="h-3 w-3" />
+                                                    + {isEn ? 'Add' : 'Tambah'}
                                                 </button>
-                                            </span>
-                                        ))}
-                                    </div>
-                                )}
-                            </div>
-                        )}
+                                            </div>
+                                            <p className={`text-[10px] leading-snug ${isDark ? 'text-slate-400' : 'text-slate-500'}`}>
+                                                {isEn
+                                                    ? 'Sub-units selectable for staff accounts. Defaults to department name if empty.'
+                                                    : 'Pilihan unit kerja pada akun staf. Default mengikuti nama departemen bila kosong.'}
+                                            </p>
+                                            {formSubs.length > 0 && (
+                                                <div className="flex flex-wrap gap-1.5">
+                                                    {formSubs.map((s) => (
+                                                        <span
+                                                            key={s}
+                                                            className={`inline-flex items-center gap-1 px-2 py-0.5 rounded-lg text-[11px] font-medium border ${
+                                                                isDark ? 'bg-slate-800 border-slate-700 text-slate-200' : 'bg-slate-50 border-slate-200 text-slate-800'
+                                                            }`}
+                                                        >
+                                                            {s}
+                                                            <button
+                                                                type="button"
+                                                                onClick={() => setFormSubs((prev) => prev.filter((x) => x !== s))}
+                                                                className="text-slate-400 hover:text-rose-500 cursor-pointer"
+                                                            >
+                                                                <X className="h-3 w-3" />
+                                                            </button>
+                                                        </span>
+                                                    ))}
+                                                </div>
+                                            )}
+                                        </div>
+                                    )}
 
-                        <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
-                            <div className="sm:col-span-2">
-                                <label className={`block text-[11px] font-semibold uppercase tracking-wider mb-1 ${isDark ? 'text-slate-300' : 'text-slate-700'}`}>
-                                    {isEn ? 'Aliases (comma-separated)' : 'Alias / Kata Kunci Grup WA'}
-                                </label>
-                                <input
-                                    type="text"
-                                    value={formAliases}
-                                    onChange={(e) => setFormAliases(e.target.value)}
-                                    placeholder="cth. linen, cuci"
-                                    className={`w-full rounded-xl border px-3 py-2 text-xs focus:outline-none focus:ring-2 focus:ring-emerald-500/40 ${
-                                        isDark ? 'bg-slate-950 border-slate-700 text-white' : 'bg-white border-slate-300 text-slate-900'
-                                    }`}
-                                />
-                            </div>
-                            <div>
-                                <label className={`block text-[11px] font-semibold uppercase tracking-wider mb-1 ${isDark ? 'text-slate-300' : 'text-slate-700'}`}>
-                                    {isEn ? 'Sort Order' : 'Urutan'}
-                                </label>
-                                <input
-                                    type="number"
-                                    min={0}
-                                    max={9999}
-                                    value={formOrder}
-                                    onChange={(e) => setFormOrder(e.target.value)}
-                                    className={`w-full rounded-xl border px-3 py-2 text-xs tabular-nums focus:outline-none focus:ring-2 focus:ring-emerald-500/40 ${
-                                        isDark ? 'bg-slate-950 border-slate-700 text-white' : 'bg-white border-slate-300 text-slate-900'
-                                    }`}
-                                />
+                                    <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
+                                        <div className="sm:col-span-2">
+                                            <label className={`block text-[11px] font-semibold uppercase tracking-wider mb-1 ${isDark ? 'text-slate-300' : 'text-slate-700'}`}>
+                                                {isEn ? 'Aliases (comma-separated)' : 'Alias / Kata Kunci Sync'}
+                                            </label>
+                                            <input
+                                                type="text"
+                                                value={formAliases}
+                                                onFocus={() => setFocusedField('aliases')}
+                                                onBlur={() => setFocusedField(null)}
+                                                onChange={(e) => setFormAliases(e.target.value)}
+                                                placeholder={isEn ? 'e.g. linen, cuci' : 'cth. linen, cuci'}
+                                                className={`w-full rounded-xl border px-3 py-2 text-xs focus:outline-none focus:ring-2 focus:ring-emerald-500/40 ${
+                                                    isDark ? 'bg-slate-950 border-slate-700 text-white' : 'bg-white border-slate-300 text-slate-900'
+                                                }`}
+                                            />
+                                            <p className={`text-[10px] mt-1 leading-snug ${isDark ? 'text-slate-400' : 'text-slate-500'}`}>
+                                                {isEn
+                                                    ? 'Alternate names matched during Employee Sheet sync.'
+                                                    : 'Nama alternatif yang dikenali saat sync Sheet Karyawan.'}
+                                            </p>
+                                        </div>
+                                        <div>
+                                            <label className={`block text-[11px] font-semibold uppercase tracking-wider mb-1 ${isDark ? 'text-slate-300' : 'text-slate-700'}`}>
+                                                {isEn ? 'Sort Order' : 'Urutan'}
+                                            </label>
+                                            <input
+                                                type="number"
+                                                min={0}
+                                                max={9999}
+                                                value={formOrder}
+                                                onFocus={() => setFocusedField('order')}
+                                                onBlur={() => setFocusedField(null)}
+                                                onChange={(e) => setFormOrder(e.target.value)}
+                                                className={`w-full rounded-xl border px-3 py-2 text-xs tabular-nums focus:outline-none focus:ring-2 focus:ring-emerald-500/40 ${
+                                                    isDark ? 'bg-slate-950 border-slate-700 text-white' : 'bg-white border-slate-300 text-slate-900'
+                                                }`}
+                                            />
+                                            <p className={`text-[10px] mt-1 leading-snug ${isDark ? 'text-slate-400' : 'text-slate-500'}`}>
+                                                {isEn ? 'Smaller = higher up.' : 'Kecil = tampil di atas.'}
+                                            </p>
+                                        </div>
+                                    </div>
+
+                                    <label
+                                        className="flex items-center gap-2 text-xs cursor-pointer select-none pt-1"
+                                        onMouseEnter={() => focusedField === null && setFocusedField('active')}
+                                        onMouseLeave={() => focusedField === 'active' && setFocusedField(null)}
+                                    >
+                                        <input
+                                            type="checkbox"
+                                            checked={formActive}
+                                            onFocus={() => setFocusedField('active')}
+                                            onBlur={() => setFocusedField(null)}
+                                            onChange={(e) => setFormActive(e.target.checked)}
+                                            className="rounded border-slate-400 text-emerald-600 focus:ring-emerald-500"
+                                        />
+                                        <span>{isEn ? 'Active (shown in dropdowns and bot sync)' : 'Aktif (muncul di semua dropdown & sinkronisasi bot)'}</span>
+                                    </label>
+                                </div>
+
+                                {/* Right Column: Live Dashboard Preview */}
+                                <div className="lg:sticky lg:top-0">
+                                    <DepartmentLivePreview
+                                        name={formName}
+                                        displayLabel={formLabel}
+                                        shortCode={formCode || deriveShortCode(formName)}
+                                        colorBg={formColor}
+                                        colorText={computeContrastText(formColor)}
+                                        subdivisions={
+                                            editingDept
+                                                ? editingDept.subdivisions
+                                                : formSubInput.trim()
+                                                    ? [...formSubs, formSubInput.trim()]
+                                                    : formSubs
+                                        }
+                                        aliases={formAliases}
+                                        sortOrder={formOrder}
+                                        isActive={formActive}
+                                        existingDepartments={departments}
+                                        editingDeptId={editingDept?.id || null}
+                                        focusedField={focusedField}
+                                        isDark={isDark}
+                                        isEn={isEn}
+                                    />
+                                </div>
                             </div>
                         </div>
 
-                        <label className="flex items-center gap-2 text-xs cursor-pointer select-none">
-                            <input
-                                type="checkbox"
-                                checked={formActive}
-                                onChange={(e) => setFormActive(e.target.checked)}
-                                className="rounded border-slate-400 text-emerald-600 focus:ring-emerald-500"
-                            />
-                            <span>{isEn ? 'Active (shown in dropdowns and bot sync)' : 'Aktif (muncul di semua dropdown & sinkronisasi bot)'}</span>
-                        </label>
-
-                        <div className={`flex items-center justify-end gap-2 pt-3 border-t ${isDark ? 'border-slate-800' : 'border-slate-200'}`}>
+                        {/* Footer */}
+                        <div className={`flex items-center justify-end gap-2 px-5 py-3.5 border-t shrink-0 ${isDark ? 'border-slate-800 bg-slate-950/50' : 'border-slate-200 bg-slate-50/80'}`}>
                             <button
                                 type="button"
                                 onClick={() => setModalOpen(false)}
@@ -1063,7 +1162,8 @@ export function DepartmentsTab({ isDark, lang, showToast, onCatalogChanged }) {
                             </button>
                         </div>
                     </form>
-                </div>
+                </div>,
+                document.body
             )}
         </div>
     );
